@@ -461,7 +461,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
                 DEPLOY_ID,
                 Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
-                Set.of("https://provider.pst.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
                 Path.of("/tmp/oneid-keystores"),
                 null,
                 null,
@@ -547,7 +547,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
                 DEPLOY_ID,
                 Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
-                Set.of("https://provider.pst.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
                 Path.of("/tmp/oneid-keystores"),
                 null,
                 null,
@@ -603,7 +603,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
                 DEPLOY_ID,
                 Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
-                Set.of("https://provider.pst.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
                 Path.of("/tmp/oneid-keystores"),
                 null,
                 null,
@@ -698,7 +698,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
                 DEPLOY_ID,
                 Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
-                Set.of("https://provider.pst.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
                 Path.of("/tmp/oneid-keystores"),
                 null,
                 null,

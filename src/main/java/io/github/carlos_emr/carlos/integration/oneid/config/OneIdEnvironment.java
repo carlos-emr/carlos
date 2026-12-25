@@ -22,11 +22,12 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.config;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
  * Official Ontario Health ONE ID OIDC and ONE Access Provider Gateway environment definitions
- * (OIDC Specification v1.6.0 §9.7 / Appendix F and Gateway Transport Specification v1.0 §8.0).
+ * (OIDC Specification v1.6.0 §9.7 / Appendix F and Gateway Transport Specification v1.1.0 §8.0).
  *
  * <p>Only {@link #PROD} and {@link #PST} origins are permitted by default trust roots.
  * Non-production {@link #PPE}, {@link #QA}, and {@link #DEV} origins require explicit
@@ -45,6 +46,7 @@ public enum OneIdEnvironment {
             "https://login.oneidfederation.ehealthontario.ca/oidc/oauth2/token/revoke",
             "https://login.oneidfederation.ehealthontario.ca/oidc/connect/endSession",
             "https://login.oneidfederation.ehealthontario.ca/oidc/connect/jwk_uri",
+            "https://provider.ontariohealth.ca",
             "https://provider.ehealthontario.ca"
     ),
     PST(
@@ -56,6 +58,7 @@ public enum OneIdEnvironment {
             "https://login.pst.oneidfederation.ehealthontario.ca/oidc/oauth2/token/revoke",
             "https://login.pst.oneidfederation.ehealthontario.ca/oidc/connect/endSession",
             "https://login.pst.oneidfederation.ehealthontario.ca/oidc/connect/jwk_uri",
+            "https://provider.pst.ontariohealth.ca",
             "https://provider.pst.ehealthontario.ca"
     ),
     PPE(
@@ -67,6 +70,7 @@ public enum OneIdEnvironment {
             "https://login.ppe.oneidfederation.ehealthontario.ca:3443/oidc/oauth2/token/revoke",
             "https://login.ppe.oneidfederation.ehealthontario.ca:3443/oidc/connect/endSession",
             "https://login.ppe.oneidfederation.ehealthontario.ca:3443/oidc/connect/jwk_uri",
+            null,
             null
     ),
     QA(
@@ -78,6 +82,7 @@ public enum OneIdEnvironment {
             "https://login.qa.oneidfederation.ehealthontario.ca:2443/oidc/oauth2/token/revoke",
             "https://login.qa.oneidfederation.ehealthontario.ca:2443/oidc/connect/endSession",
             "https://login.qa.oneidfederation.ehealthontario.ca:2443/oidc/connect/jwk_uri",
+            null,
             null
     ),
     DEV(
@@ -89,6 +94,7 @@ public enum OneIdEnvironment {
             "https://login.dev.oneidfederation.ehealthontario.ca:1443/oidc/oauth2/token/revoke",
             "https://login.dev.oneidfederation.ehealthontario.ca:1443/oidc/connect/endSession",
             "https://login.dev.oneidfederation.ehealthontario.ca:1443/oidc/connect/jwk_uri",
+            null,
             null
     );
 
@@ -103,6 +109,7 @@ public enum OneIdEnvironment {
     private final String defaultEndSessionUrl;
     private final String defaultJwksUrl;
     private final String defaultGatewayOrigin;
+    private final String earlierGatewayOrigin;
 
     OneIdEnvironment(
             boolean defaultAllowed,
@@ -113,7 +120,8 @@ public enum OneIdEnvironment {
             String defaultRevocationUrl,
             String defaultEndSessionUrl,
             String defaultJwksUrl,
-            String defaultGatewayOrigin) {
+            String defaultGatewayOrigin,
+            String earlierGatewayOrigin) {
         this.defaultAllowed = defaultAllowed;
         this.oidcOrigin = oidcOrigin;
         this.defaultAuthorizeUrl = defaultAuthorizeUrl;
@@ -123,6 +131,7 @@ public enum OneIdEnvironment {
         this.defaultEndSessionUrl = defaultEndSessionUrl;
         this.defaultJwksUrl = defaultJwksUrl;
         this.defaultGatewayOrigin = defaultGatewayOrigin;
+        this.earlierGatewayOrigin = earlierGatewayOrigin;
     }
 
     /**
@@ -240,5 +249,38 @@ public enum OneIdEnvironment {
      */
     public Optional<String> getDefaultGatewayOrigin() {
         return Optional.ofNullable(defaultGatewayOrigin);
+    }
+
+    /**
+     * Returns every name of this environment's gateway: the published origin, then the one that version
+     * 1.0 of the gateway specification gave it. Clinics have stored the earlier name, and the sample
+     * tokens of the OIDC specification v1.6.0 still carry it as audience.
+     *
+     * @return List&lt;String&gt; gateway origins, empty where none is standardized
+     */
+    public List<String> getGatewayOrigins() {
+        return defaultGatewayOrigin == null ? List.of() : List.of(defaultGatewayOrigin, earlierGatewayOrigin);
+    }
+
+    /**
+     * Returns every name the gateway at an address has, so that it is known under each of them.
+     *
+     * @param gatewayAddress String configured gateway address, may be {@code null}
+     * @return List&lt;String&gt; both names of an Ontario Health gateway, otherwise the canonical origin of
+     *         the address, or an empty list when it is not an HTTPS address
+     */
+    public static List<String> gatewayNames(String gatewayAddress) {
+        String origin;
+        try {
+            origin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(gatewayAddress);
+        } catch (IllegalArgumentException e) {
+            return List.of();
+        }
+        for (OneIdEnvironment environment : values()) {
+            if (environment.getGatewayOrigins().contains(origin)) {
+                return environment.getGatewayOrigins();
+            }
+        }
+        return List.of(origin);
     }
 }

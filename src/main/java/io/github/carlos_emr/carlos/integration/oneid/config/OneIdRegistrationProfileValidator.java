@@ -78,6 +78,9 @@ public final class OneIdRegistrationProfileValidator {
         return Pattern.compile("^https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$");
     }
 
+    /** Message key: the gateway address holds a path, query or fragment. */
+    static final String ERROR_GATEWAY_ORIGIN_PATH = "oneid.admin.settings.error.gatewayOriginPath";
+
     /** Provisional field names specific to ONE Access Provider Gateway activation. */
     public static final Set<String> GATEWAY_PROVISIONAL_FIELDS = Set.of(
             "gatewayBaseOrigin",
@@ -276,6 +279,9 @@ public final class OneIdRegistrationProfileValidator {
         if (isBlank(profile.getGatewayBaseOrigin())
                 || !trustRoots.isAllowedGatewayUrl(profile.getGatewayBaseOrigin())) {
             errors.add("gatewayBaseOrigin must be an HTTPS origin permitted by server-owned oneid.gateway.allowedOrigins");
+        } else if (!OneIdDeploymentTrustRoots.isHttpsOrigin(profile.getGatewayBaseOrigin())) {
+            // Calls and token checks use the origin only, so what follows it would be dropped unnoticed.
+            errors.add(ERROR_GATEWAY_ORIGIN_PATH);
         }
         if (isBlank(profile.getGatewayClientId())) {
             errors.add("gatewayClientId is required to enable ONE Access Provider Gateway");
@@ -435,9 +441,6 @@ public final class OneIdRegistrationProfileValidator {
 
     private static boolean holdsAddressOf(OneIdEnvironment environment, OneIdRegistrationProfile profile) {
         String oidcOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(environment.getOidcOrigin());
-        String gatewayOrigin = environment.getDefaultGatewayOrigin()
-                .map(OneIdDeploymentTrustRoots::extractCanonicalHttpsOrigin)
-                .orElse(null);
         List<String> candidates = new ArrayList<>(List.of(
                 profile.getIssuer() != null ? profile.getIssuer() : "",
                 profile.getAuthorizeUrl() != null ? profile.getAuthorizeUrl() : "",
@@ -456,7 +459,7 @@ public final class OneIdRegistrationProfileValidator {
             }
             try {
                 String origin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(candidate);
-                if (oidcOrigin.equals(origin) || (gatewayOrigin != null && gatewayOrigin.equals(origin))) {
+                if (oidcOrigin.equals(origin) || environment.getGatewayOrigins().contains(origin)) {
                     return true;
                 }
             } catch (IllegalArgumentException ignored) {

@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -227,6 +228,8 @@ class OneIdTrustAndProfileValidatorUnitTest {
 
         assertThat(defaults.isAllowedGatewayUrl("https://provider.ehealthontario.ca/fhir/Immunization")).isTrue();
         assertThat(defaults.isAllowedGatewayUrl("https://provider.pst.ehealthontario.ca/fhir/Immunization")).isTrue();
+        assertThat(defaults.isAllowedGatewayUrl("https://provider.ontariohealth.ca/fhir/Immunization")).isTrue();
+        assertThat(defaults.isAllowedGatewayUrl("https://provider.pst.ontariohealth.ca/fhir/Immunization")).isTrue();
         assertThat(defaults.isAllowedGatewayUrl("https://evil.example.com/fhir/Immunization")).isFalse();
     }
 
@@ -571,6 +574,37 @@ class OneIdTrustAndProfileValidatorUnitTest {
         profile.setGatewayMtlsKeyAlias("gtwy-mtls-2026");
         profile.setGatewaySubscribedProductVersions(Map.of("DHDR", "1.0.0.0"));
         return profile;
+    }
+
+    @ParameterizedTest(name = "{0} at {1}")
+    @CsvSource({
+            // Gateway Transport Specification v1.1.0, section 8.0, table 4.
+            "PROD, https://provider.ontariohealth.ca", "PST, https://provider.pst.ontariohealth.ca",
+            // The addresses of its version 1.0, which clinics have stored.
+            "PROD, https://provider.ehealthontario.ca", "PST, https://provider.pst.ehealthontario.ca",
+            "PST, https://Provider.PST.ontariohealth.ca:443/"})
+    @DisplayName("should accept the published and the earlier gateway address of the environment, and know each as that environment's")
+    void shouldAcceptTheGatewayAddress_whenItIsPublishedForTheEnvironment(OneIdEnvironment environment, String address) {
+        OneIdRegistrationProfile profile = validGatewayProfile();
+        profile.useEnvironment(environment);
+        profile.setGatewayBaseOrigin(address);
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors()).isEmpty();
+
+        OneIdEnvironment other = environment == OneIdEnvironment.PROD ? OneIdEnvironment.PST : OneIdEnvironment.PROD;
+        profile.useEnvironment(other);
+        assertThat(OneIdRegistrationProfileValidator.holdsAddressOfAnotherEnvironment(profile)).isFalse();
+        profile.setGatewayBaseOrigin(address);
+        assertThat(OneIdRegistrationProfileValidator.holdsAddressOfAnotherEnvironment(profile)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/fhir", "/?tenant=1", "#gateway"})
+    @DisplayName("should refuse a gateway address that holds more than the host")
+    void shouldRefuseTheGatewayAddress_whenItHoldsMoreThanTheHost(String rest) {
+        OneIdRegistrationProfile profile = validGatewayProfile();
+        profile.setGatewayBaseOrigin("https://provider.pst.ontariohealth.ca" + rest);
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
+                .containsExactly("oneid.admin.settings.error.gatewayOriginPath");
     }
 
     @Test

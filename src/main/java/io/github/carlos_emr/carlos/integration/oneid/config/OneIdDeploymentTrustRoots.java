@@ -36,6 +36,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Immutable server-owned ONE ID trust roots loaded exclusively from server configuration files
@@ -94,11 +96,11 @@ public final class OneIdDeploymentTrustRoots {
             OneIdEnvironment.PST.getOidcOrigin()
     );
 
-    /** Default ONE Access Provider Gateway origins: PROD and PST only. */
-    public static final Set<String> DEFAULT_GATEWAY_ORIGINS = Set.of(
-            OneIdEnvironment.PROD.getDefaultGatewayOrigin().orElseThrow(),
-            OneIdEnvironment.PST.getDefaultGatewayOrigin().orElseThrow()
-    );
+    /** Default ONE Access Provider Gateway origins: PROD and PST only, each under both of its names. */
+    public static final Set<String> DEFAULT_GATEWAY_ORIGINS =
+            Stream.of(OneIdEnvironment.PROD, OneIdEnvironment.PST)
+                    .flatMap(environment -> environment.getGatewayOrigins().stream())
+                    .collect(Collectors.toUnmodifiableSet());
 
     private final String deploymentId;
     private final Set<String> allowedOidcOrigins;
@@ -262,6 +264,25 @@ public final class OneIdDeploymentTrustRoots {
             return "https://" + lowerHost;
         }
         return "https://" + lowerHost + ":" + port;
+    }
+
+    /**
+     * Tells whether a text is an HTTPS address that ends after its host and port. One closing slash is
+     * allowed.
+     *
+     * @param url String address to look at, may be {@code null}
+     * @return boolean {@code false} when it holds a path, query or fragment, or is no HTTPS address
+     */
+    public static boolean isHttpsOrigin(String url) {
+        try {
+            extractCanonicalHttpsOrigin(url);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        URI uri = URI.create(url.trim());
+        String path = uri.getRawPath();
+        return (path == null || path.isEmpty() || "/".equals(path))
+                && uri.getRawQuery() == null && uri.getRawFragment() == null;
     }
 
     /**

@@ -163,7 +163,7 @@ public class OneIdRegistrationProfile {
         setEndSessionUrl(target.getDefaultEndSessionUrl());
         setJwksUrl(target.getDefaultJwksUrl());
         setGatewayBaseOrigin(target.getDefaultGatewayOrigin().orElse(null));
-        setAllowedCoAudiences(target.getDefaultGatewayOrigin().map(List::of).orElse(List.of()));
+        setAllowedCoAudiences(target.getGatewayOrigins());
     }
 
     /**

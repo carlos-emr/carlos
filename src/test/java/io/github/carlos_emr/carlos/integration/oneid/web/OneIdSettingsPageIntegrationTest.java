@@ -108,7 +108,9 @@ class OneIdSettingsPageIntegrationTest {
     @BeforeEach
     void setUp() {
         trustRoots = new OneIdDeploymentTrustRoots(
-                DEPLOY_ID, null, null, directory, null, null, "https://emr.example/carlos", true);
+                DEPLOY_ID, OneIdDeploymentTrustRoots.DEFAULT_OIDC_ORIGINS,
+                OneIdDeploymentTrustRoots.DEFAULT_GATEWAY_ORIGINS, directory, null, null,
+                "https://emr.example/carlos", true);
         loader = loaderWithKey((byte) 7);
         OneIdSchemaReadinessVerifier schema = mock(OneIdSchemaReadinessVerifier.class);
         when(schema.verify()).thenReturn(new OneIdSchemaReadinessVerifier.ReadinessReport(true, List.of()));
@@ -175,6 +177,32 @@ class OneIdSettingsPageIntegrationTest {
         }
         assertThat(texts).as("one translation for each language").doesNotHaveDuplicates();
         assertThat(audited).contains("gatewayClientSecret: removed, the value is not recorded");
+    }
+
+    @Test
+    @DisplayName("should offer the published gateway address, store what is typed in its plain form and refuse a path")
+    void shouldStoreThePlainGatewayAddress_whenItIsTypedWithAHarmlessDifference() throws Exception {
+        Document page = open();
+        assertThat(page.selectFirst("#gatewayBaseOrigin").val()).isEqualTo("https://provider.pst.ontariohealth.ca");
+
+        page = save(page, Map.of("gatewayBaseOrigin", " https://Gateway.FAKE.example:443/ "));
+        assertThat(page.selectFirst("#gatewayBaseOrigin").val()).isEqualTo("https://gateway.fake.example");
+        assertThat(draft().getAllowedCoAudiences()).containsExactly("https://gateway.fake.example");
+
+        page = save(page, Map.of("gatewayBaseOrigin", "https://provider.pst.ontariohealth.ca/fhir"));
+        List<String> texts = new ArrayList<>();
+        for (String each : LANGUAGES) {
+            language = each;
+            Document refused = submit(page, "validate", Map.of("validateGateway", "true"));
+            assertThat(refused.text()).as(each).doesNotContain("???");
+            texts.add(refused.select(".alert-danger li").eachText().stream()
+                    .filter(text -> text.contains("https://provider.ontariohealth.ca")).findFirst().orElse(null));
+        }
+        assertThat(texts).doesNotContainNull().doesNotHaveDuplicates();
+    }
+
+    private OneIdRegistrationProfile draft() {
+        return OneIdProfileRuntimeLoader.parseDraftProfileJson(stored.getDraftProfileJson());
     }
 
     private Document open() throws Exception {

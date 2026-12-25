@@ -91,7 +91,7 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
         trustRoots = new OneIdDeploymentTrustRoots(
                 DEPLOY_ID,
                 Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
-                Set.of("https://provider.pst.ehealthontario.ca"),
+                Set.of("https://provider.pst.ontariohealth.ca"),
                 keyFolder, null, null, "https://emr.example/carlos", true);
         loader = new OneIdProfileRuntimeLoader(configDao, trustRoots, mock(OneIdFeatureAvailability.class),
                 new OneIdEnvelopeCipher(new OneIdKeyring(1, Map.of(1, key))), null);

@@ -40,8 +40,7 @@ import java.util.regex.Pattern;
  * <p>Enforces:</p>
  * <ul>
  *   <li>Base origin strictly validated against {@code oneid.gateway.allowedOrigins}
- *       ({@code https://provider.ehealthontario.ca} for PROD,
- *       {@code https://provider.pst.ehealthontario.ca} for PST).</li>
+ *       (by default the gateways of PROD and PST, see {@code OneIdEnvironment#getGatewayOrigins()}).</li>
  *   <li>4-part API product version strings ({@code <Major>.<minor>.<revision>.<build>}, §6.1).</li>
  *   <li>Bounded connect timeout ({@code 5s} default), bounded read timeout ({@code 15s} default,
  *       strictly capped at {@code <= 65s} to accommodate §5.1's {@code 60s} backend SLA without

@@ -29,6 +29,7 @@ import com.nimbusds.jose.crypto.RSADecrypter;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAccessTokenReplayMode;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUpstreamIdpPolicy;
@@ -50,6 +51,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -700,8 +702,7 @@ public class OneIdTokenValidator {
                     OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID,
                     "Token aud claim does not include registered clientId");
         }
-        Set<String> allowed = new LinkedHashSet<>(profile.getAllowedCoAudiences());
-        allowed.add(profile.getClientId());
+        Set<String> allowed = trustedAudiences(profile);
         for (String aud : audiences) {
             if (!allowed.contains(aud)) {
                 throw new OneIdTokenValidationException(
@@ -724,8 +725,7 @@ public class OneIdTokenValidator {
     private static void validateAccessTokenAudience(
             JsonNode claims, OneIdRegistrationProfile profile, GatewayAudience gatewayAudience) {
         List<String> audiences = extractAudiences(claims);
-        Set<String> allowed = new LinkedHashSet<>(profile.getAllowedCoAudiences());
-        allowed.add(profile.getClientId());
+        Set<String> allowed = trustedAudiences(profile);
         for (String aud : audiences) {
             if (!allowed.contains(aud)) {
                 throw new OneIdTokenValidationException(
@@ -733,16 +733,24 @@ public class OneIdTokenValidator {
                         "access_token aud contains an audience outside clientId and allowedCoAudiences");
             }
         }
-        if (gatewayAudience == GatewayAudience.REQUIRED) {
-            String gwOrigin = profile.getGatewayBaseOrigin();
-            if (gwOrigin == null || gwOrigin.isBlank()
-                    || !profile.getAllowedCoAudiences().contains(gwOrigin)
-                    || !audiences.contains(gwOrigin)) {
-                throw new OneIdTokenValidationException(
-                        OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID,
-                        "a gateway token requires access_token aud to contain registered gatewayBaseOrigin");
-            }
+        if (gatewayAudience == GatewayAudience.REQUIRED
+                && Collections.disjoint(audiences, OneIdEnvironment.gatewayNames(profile.getGatewayBaseOrigin()))) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID,
+                    "a gateway token requires access_token aud to contain registered gatewayBaseOrigin");
         }
+    }
+
+    /**
+     * The client, the registered co-audiences and the gateway of the profile. The gateway's names are
+     * taken from its address, not from the co-audiences: an address changed or written differently
+     * there would otherwise make every token of that gateway look like a stranger's.
+     */
+    private static Set<String> trustedAudiences(OneIdRegistrationProfile profile) {
+        Set<String> trusted = new LinkedHashSet<>(profile.getAllowedCoAudiences());
+        trusted.add(profile.getClientId());
+        trusted.addAll(OneIdEnvironment.gatewayNames(profile.getGatewayBaseOrigin()));
+        return trusted;
     }
 
     private static List<String> extractAudiences(JsonNode claims) {

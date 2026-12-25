@@ -56,6 +56,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -589,6 +591,8 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                 OneIdTokenValidator.GatewayAudience.REQUIRED, true);
     }
 
+    private String gatewayNameInToken = "https://provider.pst.ehealthontario.ca";
+
     /**
      * Signs a token pair, serves it from the simulator, exchanges a code for it and validates it.
      *
@@ -615,7 +619,7 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                 .issuer(baseOrigin())
                 .subject("sub-" + serial)
                 .audience(tokenNamesGateway
-                        ? List.of("carlos-sim-client", "https://provider.pst.ehealthontario.ca")
+                        ? List.of("carlos-sim-client", gatewayNameInToken)
                         : List.of("carlos-sim-client"))
                 .claim("azp", "carlos-sim-client")
                 .issueTime(Date.from(now.minusSeconds(5)))
@@ -706,10 +710,62 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
 
-            // An audience that is neither the client nor registered is refused under every rule.
+            // An audience that is neither the client, nor registered, nor the profile's gateway is refused
+            // under every rule.
             profile.setAllowedCoAudiences(List.of());
+            profile.setGatewayBaseOrigin("https://gateway.fake.example");
             assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
                     "audience-4", null, null, List.of(), null, "",
+                    OneIdTokenValidator.GatewayAudience.PERMITTED, true))
+                    .isInstanceOf(OneIdTokenValidationException.class)
+                    .extracting("reason")
+                    .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
+        }
+    }
+
+    @ParameterizedTest(name = "profile {0}, token {1}")
+    @CsvSource({
+            // Ontario Health renamed the gateway: its specification 1.1.0 lists the first name, the
+            // sample tokens of the ONE ID specification 1.6 hold the second.
+            "https://provider.pst.ontariohealth.ca, https://provider.pst.ontariohealth.ca",
+            "https://provider.pst.ontariohealth.ca, https://provider.pst.ehealthontario.ca",
+            "https://provider.pst.ehealthontario.ca, https://provider.pst.ontariohealth.ca",
+            // Stored by an earlier release as they were typed.
+            "https://provider.pst.ehealthontario.ca/, https://provider.pst.ehealthontario.ca",
+            "https://Provider.PST.ehealthontario.ca:443, https://provider.pst.ehealthontario.ca",
+            "https://gateway.fake.example/, https://gateway.fake.example"})
+    @DisplayName("should know the gateway in a token under both of its names, however its address is written in the profile")
+    void shouldAcceptTheGatewayToken_whenItNamesTheGatewayOfTheProfile(String profileAddress, String tokenAudience)
+            throws Exception {
+        Instant fixedNow = Instant.parse("2026-12-05T12:00:00Z");
+        Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
+        nextJwksStatus.set(200);
+        currentJwksJson.set(jwksJson("broker-k1", (RSAPublicKey) brokerKey1.getPublic()));
+        nextTokenStatus.set(200);
+        nextTokenDelayMillis.set(0);
+        OneIdRegistrationProfile profile = simulatorProfile(OneIdJweMode.REQUIRED);
+        profile.setGatewayBaseOrigin(profileAddress);
+        profile.setAllowedCoAudiences(List.of());
+        gatewayNameInToken = tokenAudience;
+        OneIdConsumedTokenJtiDao jtiDao = mock(OneIdConsumedTokenJtiDao.class);
+        when(jtiDao.tryRecordConsumed(any(), any(), any(), any(), any())).thenReturn(true);
+
+        try (OneIdPinnedHttpsTransport transport = simulatorTransport(Duration.ofSeconds(5), Duration.ofSeconds(8))) {
+            OneIdTokenExchangeClient exchangeClient =
+                    new OneIdTokenExchangeClient(transport, new OneIdClientAssertionSigner(fixedClock));
+            OneIdTokenValidator validator = new OneIdTokenValidator(
+                    new OneIdJwksCacheService(transport, fixedClock), jtiDao, fixedClock);
+            Map<String, RSAPrivateKey> decKeys = Map.of("rp-dec-1", (RSAPrivateKey) rpDecryptionKey.getPrivate());
+
+            for (OneIdTokenValidator.GatewayAudience rule : OneIdTokenValidator.GatewayAudience.values()) {
+                assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                        "name-" + rule, null, null, List.of(), null, "", rule, true)).as(rule.name()).isNotNull();
+            }
+
+            // The production gateway is not the test gateway under another name.
+            gatewayNameInToken = "https://provider.ontariohealth.ca";
+            assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                    "name-other", null, null, List.of(), null, "",
                     OneIdTokenValidator.GatewayAudience.PERMITTED, true))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")

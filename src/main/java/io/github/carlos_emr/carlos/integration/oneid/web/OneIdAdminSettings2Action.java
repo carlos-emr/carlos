@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
@@ -233,7 +234,9 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         setIfNonBlank(req.getParameter("decryptionKeystorePath"), p::setDecryptionKeystorePath);
         setIfNonBlank(req.getParameter("activeDecryptionKeyAlias"), p::setActiveDecryptionKeyAlias);
         String shownGatewayOrigin = p.getGatewayBaseOrigin();
-        setIfNonBlank(postedGatewayOrigin, p::setGatewayBaseOrigin);
+        // Capitals, the standard port or a closing slash are no different address, so none is stored.
+        setIfNonBlank(postedGatewayOrigin, typed -> p.setGatewayBaseOrigin(OneIdDeploymentTrustRoots.isHttpsOrigin(typed)
+                ? OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(typed) : typed));
         p.setAllowedCoAudiences(withGatewayOrigin(p.getAllowedCoAudiences(), shownGatewayOrigin, p.getGatewayBaseOrigin()));
         setIfNonBlank(req.getParameter("gatewayClientId"), p::setGatewayClientId);
         setIfNonBlank(req.getParameter("gatewayMtlsKeystorePath"), p::setGatewayMtlsKeystorePath);
@@ -333,15 +336,14 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
     }
 
     /**
-     * The co-audiences with the gateway origin among them in place of the earlier one. A gateway
-     * token names the gateway as its audience, so it is refused when only the origin is changed.
+     * The co-audiences with the names of the gateway among them in place of those of the earlier one,
+     * so that a token for a gateway the clinic no longer uses is not accepted.
      */
     private static List<String> withGatewayOrigin(List<String> coAudiences, String before, String now) {
         Set<String> audiences = new LinkedHashSet<>(coAudiences);
         audiences.remove(before);
-        if (now != null && !now.isBlank()) {
-            audiences.add(now);
-        }
+        OneIdEnvironment.gatewayNames(before).forEach(audiences::remove);
+        audiences.addAll(OneIdEnvironment.gatewayNames(now));
         return new ArrayList<>(audiences);
     }
 

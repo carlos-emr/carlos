@@ -601,8 +601,7 @@ class OneIdAdminSettings2ActionUnitTest {
         assertThat(draft.getJwksUrl()).isEqualTo(environment.getDefaultJwksUrl());
         assertThat(draft.getDiscoveryUrl()).isNull();
         assertThat(draft.getGatewayBaseOrigin()).isEqualTo(environment.getDefaultGatewayOrigin().orElse(null));
-        assertThat(draft.getAllowedCoAudiences())
-                .isEqualTo(environment.getDefaultGatewayOrigin().map(List::of).orElse(List.of()));
+        assertThat(draft.getAllowedCoAudiences()).isEqualTo(environment.getGatewayOrigins());
     }
 
     private void storeADraft(OneIdRegistrationProfile stored) {
