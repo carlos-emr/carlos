@@ -1190,6 +1190,36 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldServeTheStoredPdf_whenTheDocumentIsAnImportedEconsult() throws Exception {
+        prepareDisplayOfPatientDocument();
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+        var econsult = new io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult();
+        econsult.setContents(new byte[] {1});
+        Document imported = new io.github.carlos_emr.carlos.webserv.rest.conversion.OtnEconsultConverter()
+                .getAsDomainObject(null, econsult);
+        assertThat(imported.getDocxml()).isNotBlank();
+        documentDao.getDocument("42").setDocxml(imported.getDocxml());
+
+        action.display();
+
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentAsString()).isEqualTo("%PDF-1.4 synthetic");
+        assertThat(response.getHeader("Content-Disposition")).startsWith("inline");
+    }
+
+    @Test
+    void shouldShowTheStoredHtml_whenItOnlyBeginsLikeAnImportedEconsult() throws Exception {
+        prepareDisplayOfPatientDocument();
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+        documentDao.getDocument("42").setDocxml("<otn-import sha256=\"" + "0".repeat(64) + "\"/><p>FAKE note</p>");
+
+        action.display();
+
+        assertThat(response.getContentType()).startsWith("text/html");
+        assertThat(response.getContentAsString()).contains("FAKE note");
+    }
+
+    @Test
     void shouldWriteOneReadRowNamingThePatient_whenADocumentIsDisplayed() throws Exception {
         prepareDisplayOfPatientDocument();
 

@@ -1360,7 +1360,7 @@ public class ManageDocument2Action extends ActionSupport {
 
         log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
 
-        docxml = d.getDocxml();
+        docxml = Document.isEconsultImportMarker(d.getDocxml()) ? null : d.getDocxml();
         contentType = d.getContenttype();
         filename = d.getDocfilename();
 

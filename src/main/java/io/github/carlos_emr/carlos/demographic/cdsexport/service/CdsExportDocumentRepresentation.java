@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTextRowDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportNativeFieldKeyDto;
@@ -45,7 +46,9 @@ import java.util.Map;
  * file name such as {@code 20260305101500html} that names no file, and its content in
  * {@code document.docxml}. {@code ManageDocument2Action.display} renders a non-blank
  * {@code docxml} as HTML instead of any file, so a document whose {@code docxml} is not empty
- * is represented by that stored HTML and its file is never read.
+ * is represented by that stored HTML and its file is never read. The one exception is an imported
+ * eConsult ({@link Document#isEconsultImportMarker}): its {@code docxml} is only the digest of the
+ * import, and the chart shows its file.
  *
  * <p>Apart from {@code D}, the chart does not read a document's status: its list shows every
  * document whose status is not {@code D} ({@code DocumentDao.findDocuments}) and
@@ -74,12 +77,15 @@ enum CdsExportDocumentRepresentation {
     static CdsExportDocumentRepresentation of(
             Map<String, String> document, Map<String, String> link) {
         if (removed(document.get("status"), link.get("status"))) return REMOVED;
-        // What the chart shows: a non-empty docxml, else the stored file. An Add HTML document
+        // What the chart shows: a non-empty docxml that is not only the digest of an eConsult
+        // import, else the stored file. An Add HTML document
         // whose docxml is empty (only a request the screens never send can empty it) names no
         // file, so its file is missing (CDS_EXPORT_NATIVE_REPORT_FILE_MISSING), as the chart
         // reports when it is opened.
         String html = document.get("docxml");
-        return html != null && !html.isEmpty() ? STORED_HTML : FILE;
+        return html != null && !html.isEmpty() && !Document.isEconsultImportMarker(html)
+                ? STORED_HTML
+                : FILE;
     }
 
     static boolean removed(String documentStatus, String linkStatus) {

@@ -1061,7 +1061,8 @@ declared `bin` rather than left undeclared or held. An Add HTML or Add Link docu
 (`AddEditHtml2Action`: status `H`, content in `document.docxml`, no file) is exported as Format
 Text with that HTML as `Content/TextContent` and FileExtensionAndVersion `html`, because the
 chart renders a non-blank `docxml` instead of any file; a link document's stored page carries its
-URL. Media is left out, since nothing in the document records how it was received. Capture reads
+URL. An imported OTN eConsult keeps only the digest of its import in `docxml`
+(`Document.isEconsultImportMarker`), so it is shown and exported as its stored file. Media is left out, since nothing in the document records how it was received. Capture reads
 only the files of live documents whose content is a file (`Plan.DOCUMENT_FILES`). A soft-deleted
 document (`status = 'D'`, `EDocUtil.deleteDocument`) or a deleted patient link is not shown in the
 chart and is not exported, as the legacy exporter exported active documents only; its document
