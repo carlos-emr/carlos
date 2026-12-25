@@ -668,7 +668,7 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should permit, require or refuse the gateway as an audience by what the request asked for")
+    @DisplayName("should permit or require the gateway as an audience by what the request asked for")
     void shouldApplyGatewayAudienceRule_byWhatTheRequestAskedFor() throws Exception {
         Instant fixedNow = Instant.parse("2026-12-05T12:00:00Z");
         Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
@@ -688,9 +688,9 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     new OneIdJwksCacheService(transport, fixedClock), jtiDao, fixedClock);
             Map<String, RSAPrivateKey> decKeys = Map.of("rp-dec-1", (RSAPrivateKey) rpDecryptionKey.getPrivate());
 
-            // The gateway is on and the request asked for identity only (a sign-in, or the first
-            // trip of a connect). CARLOS sends no aud and the specification makes the gateway
-            // the default audience, so the token is accepted whether it names the gateway or not.
+            // The request asked for identity only (a sign-in, or the first trip of a connect).
+            // CARLOS sends no aud and the specification makes the gateway the default audience,
+            // so the token is accepted whether it names the gateway or not.
             assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
                     "audience-1", null, null, List.of(), null, "",
                     OneIdTokenValidator.GatewayAudience.PERMITTED, true)).isNotNull();
@@ -706,21 +706,10 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
 
-            // With the gateway off a token that names it is refused, and one that does not is accepted.
-            assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
-                    "audience-4", null, null, List.of(), null, "",
-                    OneIdTokenValidator.GatewayAudience.REFUSED, true))
-                    .isInstanceOf(OneIdTokenValidationException.class)
-                    .extracting("reason")
-                    .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
-            assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
-                    "audience-5", null, null, List.of(), null, "",
-                    OneIdTokenValidator.GatewayAudience.REFUSED, false)).isNotNull();
-
             // An audience that is neither the client nor registered is refused under every rule.
             profile.setAllowedCoAudiences(List.of());
             assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
-                    "audience-6", null, null, List.of(), null, "",
+                    "audience-4", null, null, List.of(), null, "",
                     OneIdTokenValidator.GatewayAudience.PERMITTED, true))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
@@ -838,12 +827,13 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.JWE_POLICY_VIOLATION);
 
-            // Disabled gateway mode MUST reject access tokens carrying gateway audience.
+            // The answer to a request for identity only may name the gateway too, so this token passes
+            // the audience check, and is refused only because it has been used before.
             assertThatThrownBy(() -> validator.validateTokenPair(
                     profile, 1L, exchanged, nonce, authCode, false, decKeys, null))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
-                    .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
+                    .isEqualTo(OneIdTokenValidationException.Reason.ACCESS_TOKEN_REPLAY_DETECTED);
 
             // Spoofed upstream IdP containing "oneid" substring MUST be rejected under ONE_ID_ONLY.
             OneIdRegistrationProfile oneIdOnlyProfile = simulatorProfile(OneIdJweMode.REQUIRED);

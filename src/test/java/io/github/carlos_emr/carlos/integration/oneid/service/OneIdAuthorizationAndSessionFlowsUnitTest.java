@@ -550,19 +550,15 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should permit the gateway audience on an identity-only token while the gateway is on")
-    void shouldPermitGatewayAudience_whenGatewayOnAndRequestAskedForIdentityOnly() {
-        OneIdProfileConfig on = activeConfig(true, true, true);
-        OneIdProfileConfig off = activeConfig(true, true, false);
-
+    @DisplayName("should permit the gateway audience on an identity-only token and require it on the gateway's")
+    void shouldPermitGatewayAudience_whenRequestAskedForIdentityOnly() {
         // CARLOS sends no aud and the specification makes the gateway the default audience, so
-        // the token of a sign-in or of a connect's first trip may name it.
-        assertThat(OneIdAuthorizationFlowService.gatewayAudience(on, false))
+        // the token of a sign-in or of a connect's first trip may name it. That does not depend
+        // on whether this clinic uses the gateway.
+        assertThat(OneIdAuthorizationFlowService.gatewayAudience(false))
                 .isEqualTo(OneIdTokenValidator.GatewayAudience.PERMITTED);
-        assertThat(OneIdAuthorizationFlowService.gatewayAudience(on, true))
+        assertThat(OneIdAuthorizationFlowService.gatewayAudience(true))
                 .isEqualTo(OneIdTokenValidator.GatewayAudience.REQUIRED);
-        assertThat(OneIdAuthorizationFlowService.gatewayAudience(off, false))
-                .isEqualTo(OneIdTokenValidator.GatewayAudience.REFUSED);
     }
 
     private static final String ORGANISATION = "2.16.840.1.113883.3.239.9:100000000002";
