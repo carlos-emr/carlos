@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentDeletionService;
@@ -515,8 +516,9 @@ public class BillingOnPayments2Action extends ActionSupport {
         SimpleDateFormat sim = new SimpleDateFormat("yyyy-MM-dd");
         Date paymentdate;
         try {
-            paymentdate = sim.parse(paymentdate1);
-        } catch (java.text.ParseException | NullPointerException e) {
+            // SimpleDateFormat alone reads 2026-02-31 as 3 March, and 31-01-2026 as a day in year 36.
+            paymentdate = sim.parse(BillingDates.normalizeIsoDateText(paymentdate1, "paymentDate"));
+        } catch (java.text.ParseException | IllegalArgumentException e) {
             return writeRejectionJson("Missing or unparseable 'paymentDate' parameter; payment not saved");
         }
 
