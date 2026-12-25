@@ -108,9 +108,10 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
         String safeDemo = isPositiveAsciiDigits(demographicNo) ? demographicNo : "";
 
         dao.setLeftHeading(getText(MODULE_HEADING_KEY));
-        String listUrl = safeContextPath + "/hospitalReportManager/ViewDocList"
-                + (safeDemo.isEmpty() ? "" : "?demographic_no=" + safeDemo);
-        dao.setLeftURL("popupPage(700, 1000, 'hrmDocList', '" + listUrl + "'); return false;");
+        // The page writes the popup call and encodes each part, so the address goes in unescaped.
+        dao.setLeftPopup(700, 1000, "hrmDocList" + safeDemo,
+                request.getContextPath() + "/hospitalReportManager/ViewDocList"
+                        + (safeDemo.isEmpty() ? "" : "?demographic_no=" + safeDemo));
         dao.setRightHeadingID(CMD_HRM);
 
         ArrayList<HashMap<String, ? extends Object>> documents =

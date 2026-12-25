@@ -37,6 +37,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
@@ -118,6 +119,19 @@ class EctDisplayHRM2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should give the page a heading link that it can write as one popup call")
+    void shouldOpenThePatientsReportList_fromTheHeading() {
+        NavBarDisplayDAO section = section(List.of());
+
+        // LeftNavBarDisplay.jsp encodes a ready-made statement as if it were text inside a string,
+        // which no browser can run; only the structured popup makes a heading that opens.
+        assertThat(section.getLeftURL()).isEmpty();
+        assertThat(section.getLeftPopup()).isNotNull();
+        assertThat(section.getLeftPopup().url()).isEqualTo("/carlos/hospitalReportManager/ViewDocList?demographic_no=1");
+        assertThat(section.getLeftPopup().windowName()).endsWith("1");
+    }
+
+    @Test
     @DisplayName("should open a report from the patient's report list with the ids of its earlier versions")
     void shouldCarryEarlierVersionIds_inReportListLink() throws IOException {
         String jsp = Files.readString(REPORT_LIST, StandardCharsets.UTF_8);
@@ -141,6 +155,41 @@ class EctDisplayHRM2ActionUnitTest {
         String longList = String.join(",", java.util.Collections.nCopies(50_000, "123456"));
         assertThat(EctDisplayHRM2Action.earlierVersionsParameter(longList)).isEqualTo("&duplicateLabIds=" + longList);
         assertThat(EctDisplayHRM2Action.earlierVersionsParameter(longList + ",x")).isEmpty();
+    }
+
+    /** The section of FAKE patient 1 as provider 999998 sees it; {@code readIds} are the reports that provider has opened. */
+    private static NavBarDisplayDAO section(List<HashMap<String, Object>> reports, String... readIds) {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        OscarLogDao readLog = mock(OscarLogDao.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        for (String readId : readIds) {
+            when(readLog.hasRead("999998", "hrm", readId)).thenReturn(true);
+        }
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
+        request.setContextPath("/carlos");
+        EctSessionBean chart = new EctSessionBean();
+        chart.providerNo = "999998";
+        chart.demographicNo = "1";
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
+                     mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
+             MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
+                    .thenReturn(security);
+            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
+                    .thenReturn(readLog);
+            hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1"))
+                    .thenReturn(new ArrayList<>(reports));
+            EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action());
+            doReturn("Hospital Reports").when(action).getText(anyString());
+            NavBarDisplayDAO section = new NavBarDisplayDAO();
+            assertThat(action.getInfo(chart, request, section)).isTrue();
+            return section;
+        }
     }
 
     private static HashMap<String, Object> report(int id, String name, String reportDate, String earlierVersions) {
