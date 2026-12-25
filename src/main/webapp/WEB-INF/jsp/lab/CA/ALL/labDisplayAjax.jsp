@@ -795,6 +795,22 @@
                                             </div>
                                         </td>
                                     </tr>
+                                    <%
+                                        String patientRemark = handler.getNteForPID();
+                                        if (patientRemark != null && !patientRemark.isEmpty()) { %>
+                                    <tr>
+                                        <td>
+                                            <div class="FieldData">
+                                                <strong>Remarks:</strong>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="FieldData">
+                                                <carlos:encode value='<%= patientRemark %>' context="htmlWithBreakMarkers"/>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <% } %>
                                 </table>
                             </td>
                         </tr>

@@ -163,7 +163,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
         byte[] rtfBytes = handler.getOBXResult(0, 0).getBytes();
         try (ByteArrayInputStream rtfStream = new ByteArrayInputStream(rtfBytes)) {
             //create & open the document we are going to write to and its writer
-            org.openpdf.text.Document document = new org.openpdf.text.Document();
+            document = new org.openpdf.text.Document();
             RtfWriter2 writer = RtfWriter2.getInstance(document, os);
             document.setPageSize(org.openpdf.text.PageSize.LETTER);
             document.addTitle("CARLOS Laboratory Report");
@@ -1087,6 +1087,16 @@ public class LabPDFCreator extends PdfPageEventHelper {
         table = addTableToTable(table, rInfoTable, 1);
         table = addTableToTable(table, clientTable, 2);
 
+        String remark = patientRemark();
+        if (!remark.isEmpty()) {
+            Phrase remarkPhrase = PdfFonts.phrase("Remarks:\n", boldFont);
+            PdfFonts.addText(remarkPhrase, remark, font);
+            cell = new PdfPCell(remarkPhrase);
+            cell.setPadding(5);
+            cell.setColspan(2);
+            table.addCell(cell);
+        }
+
         table.setWidthPercentage(100);
 
         document.add(table);
@@ -1171,10 +1181,27 @@ public class LabPDFCreator extends PdfPageEventHelper {
 
         clientPhrase = new Phrase();
         clientPhrase.add(new Chunk("cc: Client:  ", boldFont));
-        clientPhrase.add(new Chunk(handler.getCCDocs() + "\n\n", font));
+        clientPhrase.add(new Chunk(handler.getCCDocs() + "\n", font));
         patientInfo.add(clientPhrase);
 
+        String remark = patientRemark();
+        if (!remark.isEmpty()) {
+            clientPhrase = new Phrase();
+            clientPhrase.add(new Chunk("Remarks: ", boldFont));
+            clientPhrase.add(new Chunk(remark + "\n", font));
+            patientInfo.add(clientPhrase);
+        }
+        patientInfo.add(new Chunk("\n", font));
+
         document.add(patientInfo);
+    }
+
+    /**
+     * The laboratory's remark about the patient with its line breaks. For an OLIS report it holds the
+     * consent notice, which everyone who reads the report has to see.
+     */
+    private String patientRemark() {
+        return StringUtils.defaultString(handler.getNteForPID()).replaceAll("(?i)<br\\s*/?>", "\n").trim();
     }
 
     /*
