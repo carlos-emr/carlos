@@ -579,11 +579,17 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
     private static HrmReportDisplayViewModel sampleViewModel(
             boolean inline, boolean linked, BinaryPreviewKind kind, boolean printable, int commentCount,
             String checksum) {
-        return sampleViewModel(inline, linked, kind, commentCount, RELATED);
+        return sampleViewModel(inline, linked, kind, printable, commentCount, checksum, RELATED);
     }
 
     private static HrmReportDisplayViewModel sampleViewModel(boolean inline, boolean linked, BinaryPreviewKind kind,
             int commentCount, List<RelatedReportRow> related) {
+        return sampleViewModel(inline, linked, kind, true, commentCount, "hash-88", related);
+    }
+
+    private static HrmReportDisplayViewModel sampleViewModel(
+            boolean inline, boolean linked, BinaryPreviewKind kind, boolean printable, int commentCount,
+            String checksum, List<RelatedReportRow> related) {
         List<CommentRow> comments = commentCount == 1
                 ? List.of(new CommentRow(701, "999998", "FAKE-Doc", "FAKE note", "2026-10-15 10:00"))
                 : List.of(

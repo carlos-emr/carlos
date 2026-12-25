@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -194,7 +195,7 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
         int newest = report(LAB_DAY.minusDays(1));
         var versions = mock(HrmVersionService.class);
         when(versions.inboxVersions(PROVIDER, 0))
-                .thenReturn(new HrmVersionService.InboxVersions(Map.of(newest, List.of(earlier))));
+                .thenReturn(new HrmVersionService.InboxVersions(Map.of(newest, List.of(earlier)), Set.of()));
         spring.when(() -> SpringUtils.getBean(HrmVersionService.class)).thenReturn(versions);
 
         var inbox = service.getMyUnacknowlegedReports(20);
