@@ -66,15 +66,29 @@
     int rowsAffected = 0;
     CarlosProperties props = CarlosProperties.getInstance();
     int STEP = request.getParameter("step") != null && !request.getParameter("step").equals("") ? Integer.parseInt(request.getParameter("step")) : (props.getProperty("template_time", "").length() > 0 ? Integer.parseInt(props.getProperty("template_time", "")) : 15);
+    boolean isPublic = "Public".equals(request.getParameter("providerid"));
+    boolean isNameRefused = false;
     if (request.getParameter("dboperation") != null && (request.getParameter("dboperation").equals(opSave) || request.getParameter("dboperation").equals(opDelete))) {
-        String pre = request.getParameter("providerid").equals("Public") && !request.getParameter("name").startsWith("P:") ? "P:" : "";
+        boolean isSave = request.getParameter("dboperation").equals(opSave);
+        String typedName = request.getParameter("name");
+        // A public template is stored under "P:" and its name. The key of the table does not tell capitals from
+        // small letters, and its name column holds 20 characters: a longer name would lose its end there.
+        String storedName = !isPublic ? typedName
+                : "P:" + (typedName.regionMatches(true, 0, "P:", 0, 2) ? typedName.substring(2) : typedName);
+        isNameRefused = isSave && isPublic && storedName.length() > 20;
 
-        scheduleTemplateDao.remove(new ScheduleTemplatePrimaryKey(request.getParameter("providerid"), request.getParameter("name")));
+        if (!isNameRefused) {
+            // A public template from elsewhere may be stored without "P:". It goes by the name it has.
+            boolean isRemoved = scheduleTemplateDao.remove(new ScheduleTemplatePrimaryKey(request.getParameter("providerid"), typedName));
+            if (!storedName.equals(typedName) && (isSave || !isRemoved)) {
+                scheduleTemplateDao.remove(new ScheduleTemplatePrimaryKey(request.getParameter("providerid"), storedName));
+            }
+        }
 
-        if (request.getParameter("dboperation") != null && request.getParameter("dboperation").equals(opSave)) {
+        if (isSave && !isNameRefused) {
             ScheduleTemplate scheduleTemplate = new ScheduleTemplate();
             scheduleTemplate.setId(new ScheduleTemplatePrimaryKey());
-            scheduleTemplate.getId().setName(pre + request.getParameter("name"));
+            scheduleTemplate.getId().setName(storedName);
             scheduleTemplate.getId().setProviderNo(request.getParameter("providerid"));
             scheduleTemplate.setSummary(request.getParameter("summary"));
             scheduleTemplate.setTimecode(SxmlMisc.createDataString(request, "timecode", "_", 300));
@@ -157,6 +171,11 @@
                                         for (ScheduleTemplate st : scheduleTemplateDao.findByProviderNoAndName(request.getParameter("providerid"), request.getParameter("name"))) {
                                             myTempBean.setScheduleTemplateBean(st.getId().getProviderNo(), st.getId().getName(), st.getSummary(), st.getTimecode());
                                         }
+                                    } else if (isNameRefused) {
+                                        // The form keeps what was typed, so that only the name has to be changed.
+                                        bEdit = true;
+                                        myTempBean.setScheduleTemplateBean(request.getParameter("providerid"), request.getParameter("name"),
+                                                request.getParameter("summary"), SxmlMisc.createDataString(request, "timecode", "_", 300));
                                     }
 
                                     for (ScheduleTemplate st : scheduleTemplateDao.findByProviderNo(request.getParameter("providerid"))) {
@@ -209,12 +228,17 @@
                 <td colspan=3><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"
                                     color="red"><fmt:message key="schedule.scheduleedittemplate.msgMainLabel"/></font></td>
             </tr>
+            <% if (isNameRefused) { %>
+            <tr bgcolor='ivory'>
+                <td colspan="3"><span role="alert" style="color: red"><fmt:message key="schedule.scheduleedittemplate.msgPublicNameTooLong"/></span></td>
+            </tr>
+            <% } %>
             <tr bgcolor='ivory'>
                 <td nowrap><fmt:message key="schedule.scheduleedittemplate.formTemplateName"/>:
                 </td>
                 <td><input type="text" name="name" size="30" maxlength="20"
                         value="<carlos:encode value='<%= bEdit ? myTempBean.getName() : "" %>' context="htmlAttribute"/>">
-                    <font size='-2'><fmt:message key="schedule.scheduleedittemplate.msgLessTwentyChars"/></font></td>
+                    <font size='-2'><% if (isPublic) { %><fmt:message key="schedule.scheduleedittemplate.msgPublicNameLength"/><% } else { %><fmt:message key="schedule.scheduleedittemplate.msgLessTwentyChars"/><% } %></font></td>
                 <td></td>
             </tr>
             <tr bgcolor='ivory'>
