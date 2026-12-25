@@ -116,6 +116,36 @@ test('editing an imported value enables a new measurement save', () => {
   closed(f);
 });
 
+test('a selected measurement with another observation date is a new measurement', () => {
+  const f = setup();
+  f.context.setDemographicMeasurementModalValues('4.1', 'old instructions', '2026-02-01');
+  f.document.getElementById('currentMeasurementObservationDate').value = '2026-02-09';
+  f.click('meas-btn-save');
+  assert.equal(f.requests.length, 2, 'The reading of the new date must be stored');
+  assert.deepEqual(JSON.parse(JSON.stringify(f.requests[1].data)),
+    {value:'4.1', instruction:'old instructions', dateObserved:'2026-02-09'});
+  assert.equal(f.target.value, '4.1');
+  closed(f);
+});
+
+test('restoring the date and value of a selected measurement does not duplicate it', () => {
+  const f = setup();
+  f.context.setDemographicMeasurementModalValues('4.1', 'in kg', '2026-02-01');
+  const date = f.document.getElementById('currentMeasurementObservationDate');
+  const value = f.document.getElementById('currentMeasurementValue');
+  for (const [input, edited] of [[date, '2026-02-09'], [value, '4.2']]) {
+    const original = input.value;
+    for (const typed of [edited, original]) {
+      input.value = typed;
+      for (const event of ['input', 'change']) if (input.listeners[event]) input.listeners[event]();
+    }
+  }
+  f.click('meas-btn-save');
+  assert.equal(f.requests.length, 1, 'The same value on the same date is already in the chart');
+  assert.equal(f.target.value, '4.1');
+  closed(f);
+});
+
 // Legacy history has only a timestamp, which the modal displays in the browser's local zone.
 const localObservation = new Date(2026, 0, 8);
 for (const [representation, date] of [

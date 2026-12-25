@@ -124,7 +124,8 @@
         'HR': {'name': 'Heart Rate', 'instructions': 'in BPMB'},
         'BP': {'name': 'Blood Pressure', 'instructions': ''}
     };
-    let existingMeasurementUsed = false;
+    // Value and observation date of the listed measurement the user picked, as the two boxes show them, or null.
+    let pickedMeasurement = null;
 
     /**
      * Formats a Date as yyyy-MM-dd in the browser's local time zone. toISOString() is UTC and
@@ -146,7 +147,7 @@
      * @param appointmentNo - The appointment the form is created on
      */
     function displayDemographicMeasurements(elementId, measurementType, demographicNo, demographicDobString, appointmentNo) {
-        existingMeasurementUsed = false;
+        pickedMeasurement = null;
         let demographicDob = new Date(demographicDobString);
 
         local_jQuery.ajax({
@@ -266,8 +267,12 @@
                 showMeasurementDialog(bodyContent, function (save) {
                     if (save === null) return; // Escape and overlay dismissal leave the form unchanged.
                     let refusals = [];
-                    let accepted = !save || existingMeasurementUsed;
-                    if (save && !existingMeasurementUsed) {
+                    // A picked measurement is already in the chart, unless its value or its date was changed since.
+                    let alreadyStored = pickedMeasurement !== null
+                        && currentValueInput.value === pickedMeasurement.value
+                        && obsDateInput.value === pickedMeasurement.dateObserved;
+                    let accepted = !save || alreadyStored;
+                    if (save && !alreadyStored) {
                         // If the user clicks save, complete an ajax call that will save a new measurement record to the database
                         local_jQuery.ajax({
                             type: 'POST',
@@ -323,13 +328,16 @@
         currentMeasurementValueElement.value = currentMeasurementValue;
         measurementInstructionElement.textContent = measurementInstruction;
         currentMeasurementObservationDateElement.value = currentMeasurementObservationDate;
-        existingMeasurementUsed = true;
+        // Read back: a box may show less than it was given, a missing date for example.
+        pickedMeasurement = {
+            value: currentMeasurementValueElement.value,
+            dateObserved: currentMeasurementObservationDateElement.value
+        };
     }
 
     function resetInstructions(measurementType) {
         let measurementInstructionElement = document.getElementById('measurementInstruction');
         measurementInstructionElement.textContent = measurementTypeMap[measurementType].instructions;
-        existingMeasurementUsed = false;
     }
 
     /**
