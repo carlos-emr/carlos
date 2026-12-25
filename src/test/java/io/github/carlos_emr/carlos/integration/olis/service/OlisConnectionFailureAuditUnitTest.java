@@ -203,8 +203,8 @@ class OlisConnectionFailureAuditUnitTest {
                         .build()))
                 .isInstanceOf(OlisTransportException.class);
 
-        verify(audit).recordTransaction(eq("101"), eq(7), any(), eq("Z01"), eq(outcome), any(), anyString(), any(),
-                any(), any(), any(), eq(true), anyInt(), anyLong(), eq(category), eq(code));
+        verify(audit).recordTransaction(eq("101"), eq("101"), eq(7), any(), eq("Z01"), eq(outcome), any(), anyString(),
+                any(), any(), any(), any(), eq(true), anyInt(), anyLong(), eq(category), eq(code));
         verify(overrides, records == 0 ? never() : times(records))
                 .recordHl7InlineOverride(eq("101"), eq(7), any(), any(), any());
     }

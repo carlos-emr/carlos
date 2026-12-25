@@ -290,9 +290,9 @@ class OlisPublishedReplyUnitTest {
 
     private static void verifyLogged(OlisAuditLogService audit, OlisTransactionLog.Outcome outcome, String category,
             String code) {
-        verify(audit).recordTransaction(eq("101"), eq(7), eq(OlisTransactionLog.Transport.HL7_SOAP), eq("Z01"),
-                eq(outcome), eq(200), anyString(), any(), any(), any(), any(), eq(false), anyInt(), anyLong(),
-                eq(category), eq(code));
+        verify(audit).recordTransaction(eq("101"), eq("101"), eq(7), eq(OlisTransactionLog.Transport.HL7_SOAP),
+                eq("Z01"), eq(outcome), eq(200), anyString(), any(), any(), any(), any(), eq(false), anyInt(),
+                anyLong(), eq(category), eq(code));
     }
 
     /** Asks as a clinician. The answer is made from the transaction ID and the printed message. */
