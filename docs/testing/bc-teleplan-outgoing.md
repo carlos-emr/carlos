@@ -84,6 +84,11 @@ chart names another insurer and has no number, the claim keeps the number it was
 billed with for that insurer. Without one, CARLOS does not send the claim again:
 Adjust Bill refuses it, and Bill Status names the invoice and saves the others.
 
+A resubmitted ICBC claim waits under claim status `O`, like an MSP claim, and its
+invoice stays an ICBC one. Claim status `I` comes only from older versions, which set
+corrected ICBC claims aside. No file takes such a claim. Bill Status lists it as UNSENT
+under Not Submitted, and only a user who resubmits it puts it in the next file.
+
 WorkSafeBC forms must belong to the patient on the claim. The writer
 checks the chart PHN against any populated form and claim identifiers and
 uses the same P102 in the preview and the file. When a report is required,

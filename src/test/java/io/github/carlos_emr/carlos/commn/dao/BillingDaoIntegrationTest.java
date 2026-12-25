@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,8 +52,8 @@ import static org.assertj.core.api.Assertions.*;
  * and aggregation queries. Critical for Hibernate 6 migration due to
  * dynamic query construction and Object[] return types.</p>
  *
- * <p>The {@code findByManyThings} method uses native SQL and is documented
- * but not tested here due to MySQL-specific syntax.</p>
+ * <p>The date filters of {@code findByManyThings} use MySQL functions, so they are tested on
+ * MariaDB only.</p>
  *
  * @since 2026-03-04
  * @see BillingDao
@@ -663,6 +664,52 @@ public class BillingDaoIntegrationTest extends CarlosTestBase {
             // row[0] = visitType (String), row[1] = count (Long)
             assertThat(row[0]).isEqualTo("00");
             assertThat(((Number) row[1]).longValue()).isEqualTo(1L);
+        }
+    }
+
+    // ========================================================================
+    // findByManyThings
+    // ========================================================================
+
+    @Nested
+    @DisplayName("findByManyThings")
+    @Tag("read")
+    class FindByManyThings {
+
+        /** Older versions set a corrected ICBC claim aside (I). No Teleplan file takes it, so it is not submitted. */
+        @Test
+        @DisplayName("should list the ICBC claims that were set aside among the claims that are not submitted")
+        void shouldListTheUnsentIcbcClaims_withTheNotSubmittedOnes() {
+            Integer waiting = claim("MSP", "O");
+            Integer unsent = claim("ICBC", "I");
+            // Another line of the invoice can have made it an MSP invoice since.
+            Integer unsentOnMspInvoice = claim("MSP", "I");
+            Integer rejected = claim("ICBC", "R");
+            claim("WCB", "W");
+
+            assertThat(claimsWithStatus("O", false)).containsExactlyInAnyOrder(waiting, unsent, unsentOnMspInvoice);
+            assertThat(claimsWithStatus("O", true)).containsExactlyInAnyOrder(waiting, unsentOnMspInvoice);
+            assertThat(claimsWithStatus("R", false)).containsExactly(rejected);
+            assertThat(claimsWithStatus("%", false)).hasSize(5);
+        }
+
+        private Integer claim(String billingType, String status) {
+            Billing invoice = createBilling(DEMO_NO, PROVIDER_NO, "O", today);
+            invoice.setBillingtype(billingType);
+            entityManager.persist(invoice);
+            Billingmaster line = new Billingmaster();
+            line.setBillingNo(invoice.getId());
+            line.setDemographicNo(DEMO_NO);
+            line.setBillingstatus(status);
+            line.setServiceDate("20260304");
+            entityManager.persist(line);
+            entityManager.flush();
+            return line.getBillingmasterNo();
+        }
+
+        private List<Integer> claimsWithStatus(String status, boolean excludeIcbc) {
+            return billingDao.findByManyThings(status, PROVIDER_NO, null, null, null, false, false, false, excludeIcbc)
+                    .stream().map(row -> ((Number) row[19]).intValue()).toList();
         }
     }
 

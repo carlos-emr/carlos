@@ -99,6 +99,34 @@ class BillingDaoSargableDateUnitTest {
     }
 
     @Test
+    void shouldNumberTheParametersInOrder_whenNotSubmittedClaimsAreFiltered() {
+        BillingDaoImpl dao = new BillingDaoImpl();
+        EntityManager em = mock(EntityManager.class);
+        Query query = mock(Query.class);
+        when(em.createNativeQuery(anyString())).thenReturn(query);
+        when(query.setParameter(anyInt(), any())).thenReturn(query);
+        when(query.getResultList()).thenReturn(Collections.emptyList());
+        ReflectionTestUtils.setField(dao, "entityManager", em);
+
+        dao.findByManyThings("O", "999998", "2026-03-01", "20260331", "41", false, false, false, true);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(em).createNativeQuery(sqlCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+                .contains(" and bm.billingstatus in (?1, ?2) and b.provider_no = ?3")
+                .contains("and ((bm.service_date >= ?4 and bm.service_date <= ?5) or ")
+                .contains(" else bm.service_date end) <= to_days(?11) ")
+                .contains(" and b.demographic_no = ?12 and b.billingType != ?13");
+        verify(query).setParameter(1, "O");
+        verify(query).setParameter(2, "I");
+        verify(query).setParameter(3, "999998");
+        verify(query).setParameter(4, "20260301");
+        verify(query).setParameter(11, "20260331");
+        verify(query).setParameter(12, "41");
+        verify(query).setParameter(13, "ICBC");
+    }
+
+    @Test
     void shouldOmitDatePredicates_whenStartAndEndDatesAreNullOrBlank() {
         BillingDaoImpl dao = new BillingDaoImpl();
         EntityManager em = mock(EntityManager.class);

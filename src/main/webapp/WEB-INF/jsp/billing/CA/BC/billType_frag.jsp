@@ -38,6 +38,7 @@
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <%--
 This jsp fragment displays the Bill Type drop down which is used by the MSP and WCB "corrections" screens.
+A page can name the current type itself with the message key in the request attribute "billTypeKey".
 TODO: Localize Strings
 --%>
 <%
@@ -65,7 +66,10 @@ TODO: Localize Strings
         <td nowrap="nowrap"><label for="billtype">Billing Type: </label>
         </td>
         <td>
-            <div id="billtype"><carlos:encode value='<%= StringUtils.noNull(statusTypeProps.getProperty(BillType)) %>' context="html"/>
+            <div id="billtype"><c:choose>
+                <c:when test="${not empty billTypeKey}"><fmt:message key="${billTypeKey}"/></c:when>
+                <c:otherwise><carlos:encode value='<%= StringUtils.noNull(statusTypeProps.getProperty(BillType)) %>' context="html"/></c:otherwise>
+            </c:choose>
             </div>
         </td>
     </tr>

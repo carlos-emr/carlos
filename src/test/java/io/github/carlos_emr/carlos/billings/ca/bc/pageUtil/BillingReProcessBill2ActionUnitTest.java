@@ -365,7 +365,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
-        assertThat(claim.getBillingstatus()).isEqualTo(status);
+        assertThat(claim.getBillingstatus()).isEqualTo("I".equals(status) ? "O" : status);
         assertThat(claim.getPaymentMethod()).isEqualTo(payment);
         assertThat(claim.getPayeeNo()).isEqualTo("BC55".equals(physician) ? "84444" : "81234");
         assertThat(invoice.getBillingtype()).isEqualTo(type);
@@ -468,7 +468,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"R,MSP,Settle Bill,S", "R,MSP,Revert to PWE,E", "R,MSP,Resubmit Bill,O",
-            "W,WCB,Resubmit Bill,W", "'',ICBC,Resubmit Bill,I", "O,MSP,Resubmit Bill,O"})
+            "W,WCB,Resubmit Bill,W", "'',ICBC,Resubmit Bill,O", "O,MSP,Resubmit Bill,O"})
     void shouldApplyTheSelectedOperation_whenReprocessingDifferentClaimTypes(
             String status, String type, String submit, String expected) throws Exception {
         var action = edit(status);
@@ -480,6 +480,88 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
         }
         assertThat(claim.getBillingstatus()).isEqualTo(expected);
+    }
+
+    /**
+     * The Teleplan file takes a waiting ICBC claim under the status of a waiting MSP claim (O). A claim that has
+     * the ICBC status of older versions (I) is in no file, so nothing may store it and only a user may end it.
+     */
+    @ParameterizedTest(name = "claim status [{0}], change type [{1}], button [{2}]")
+    @CsvSource({"R,'',Resubmit Bill,O,O,ICBC", "R,'',Reprocess and Resubmit Bill,O,O,ICBC",
+            "R,'',Reprocess Bill,R,B,ICBC", "O,'',Reprocess Bill,O,B,ICBC", "B,'',Reprocess Bill,B,B,ICBC",
+            "I,'',Reprocess Bill,I,B,ICBC", "I,'',Resubmit Bill,O,O,ICBC", "R,I,Reprocess Bill,O,O,ICBC",
+            "R,X,Resubmit Bill,O,O,ICBC", "R,X,Reprocess Bill,X,B,ICBC", "I,'',Settle Bill,S,B,ICBC",
+            // Only the type that the user picks makes it another insurer's claim.
+            "R,O,Resubmit Bill,O,O,MSP", "I,O,Reprocess Bill,O,O,MSP", "R,W,Resubmit Bill,W,W,WCB"})
+    void shouldKeepAnIcbcClaimInTheTeleplanFile_whenItIsCorrectedOrResubmitted(String stored, String changeType,
+            String button, String claimStatus, String invoiceStatus, String billingType) throws Exception {
+        var action = edit(changeType);
+        claim.setBillingstatus(stored);
+        invoice.setBillingtype("ICBC");
+        invoice.setStatus("B");
+        action.setIcbcClaim("LU005213");
+        action.setSubmit(button);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo(claimStatus);
+        assertThat(invoice.getStatus()).isEqualTo(invoiceStatus);
+        assertThat(invoice.getBillingtype()).isEqualTo(billingType);
+        assertThat(claim.getIcbcClaimNo()).isEqualTo("LU005213");
+    }
+
+    @ParameterizedTest(name = "claim status [{0}]")
+    @ValueSource(strings = {"R", "I"})
+    void shouldPutTheIcbcClaimInTheNextTeleplanFile_whenBillStatusResubmitsIt(String stored) throws Exception {
+        editFromBillStatus(stored);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED)).isEqualTo(Map.of());
+        assertThat(claim.getBillingstatus()).isEqualTo("O");
+        assertThat(claim.getPaymentMethod()).isEqualTo(6);
+        assertThat(invoice.getStatus()).isEqualTo("O");
+        assertThat(invoice.getBillingtype()).isEqualTo("ICBC");
+    }
+
+    @Test
+    void shouldCheckTheDayAndHealthNumber_whenBillStatusResubmitsAnIcbcClaim() throws Exception {
+        editFromBillStatus("R");
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            claim.setServiceDate("20260230");
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+            assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED))
+                    .isEqualTo(Map.of("7", "billing.billingCorrection.alert.validServiceDate"));
+
+            claim.setServiceDate("20261015");
+            patient.setHcType("AB");
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+            assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED))
+                    .isEqualTo(Map.of("7", "error.refusal.healthNumberMissing"));
+            history.constructed().forEach(archive -> verify(archive, never()).createBillingHistoryArchive("41"));
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        assertThat(invoice.getStatus()).isEqualTo("B");
+    }
+
+    /** An ICBC claim of invoice 7, ticked on Bill Status for Reprocess And Resubmit. */
+    private void editFromBillStatus(String stored) {
+        edit("");
+        claim.setBillingstatus(stored);
+        claim.setClarificationCode("00");
+        claim.setBillAmount("12.50");
+        claim.setServiceDate("20261015");
+        invoice.setBillingtype("ICBC");
+        invoice.setStatus("B");
+        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
+        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
+        request.removeParameter("billingmasterNo");
+        request.setParameter("billCheck", "7_41");
+        request.setParameter("submitOperation", BillingReProcessBill2Action.SUBMIT_REPROCESS_AND_RESUBMIT);
     }
 
     @ParameterizedTest
@@ -609,7 +691,16 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             "260105,O,Reprocess Bill,''", "'',R,Resubmit Bill,W", "00000000,S,Resubmit Bill,S"})
     void shouldRefuseTheClaim_whenItIsSentWithAnUnchangedUncertainDate(
             String stored, String status, String button, String changeType) throws Exception {
+        refuseTheUncertainDate("MSP", stored, status, button, changeType);
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        refuseTheUncertainDate("ICBC", stored, status, button, changeType);
+    }
+
+    private void refuseTheUncertainDate(String type, String stored, String status, String button, String changeType)
+            throws Exception {
         var action = edit(changeType);
+        invoice.setBillingtype(type);
         claim.setBillingstatus(status);
         claim.setServiceDate(stored);
         action.setServiceDate(stored);

@@ -6,14 +6,22 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBill2Action;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -31,6 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -39,6 +48,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Fictional H2 invoices through the production BC DAOs, writer and disk output.
@@ -56,6 +72,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     private static final int START = 9_999_997;
 
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO masters;
+    @Autowired private PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
 
     @Test
@@ -183,9 +200,126 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         assertThat(batch.getHtmlFile()).doesNotContain("P41P42");
     }
 
+    /**
+     * An ICBC claim that is resubmitted without a choice of another type, on either page. The action and the billing
+     * DAO use transactions of their own, so the bill is committed first and removed afterwards.
+     */
+    @ParameterizedTest(name = "from Bill Status {0}, claim status {1}")
+    @CsvSource({"true,R", "false,R", "true,I", "false,I"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSendTheIcbcClaimAgain_afterItWasResubmitted(boolean fromBillStatus, String stored) throws Exception {
+        TransactionTemplate committed = new TransactionTemplate(transactionManager);
+        Billingmaster claim = committed.execute(_ -> {
+            em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
+            Billingmaster line = line(invoice("91005", LocalDate.of(2026, 4, 1), "ICBC", "B"), 3, 1, 1234, stored);
+            line.setClarificationCode("00");
+            return line;
+        });
+        try {
+            assertThat(nextFile(committed).getNumClaims()).isZero();
+
+            resubmit(claim.getBillingNo(), claim.getBillingmasterNo(), fromBillStatus);
+
+            TeleplanSubmission batch = nextFile(committed);
+            assertThat(batch.getNumClaims()).isOne();
+            String record = batch.getMspFile().lines().filter(row -> row.startsWith("C02")).findFirst().orElseThrow();
+            assertThat(record).hasSize(424);
+            assertThat(record.substring(25, 41)).isEqualTo("9012372173A FA00");
+            // P30, P34, P54, then P60 and P62: the claim keeps what makes it an ICBC claim.
+            assertThat(record.substring(64, 72)).isEqualTo("20260401");
+            assertThat(record.substring(74, 75)).isEqualTo("0");
+            assertThat(record.substring(139, 146)).isEqualTo(digits(claim.getBillingmasterNo()));
+            assertThat(record.substring(167, 176)).isEqualTo("YLU005213");
+            // P100 to P112 describe a patient of another province. Teleplan has no insurer code for ICBC there.
+            assertThat(record.substring(264)).isBlank();
+            assertThat(batch.getHtmlFile()).doesNotContain("C02:");
+            assertThat(em.find(Billing.class, claim.getBillingNo()).getBillingtype()).isEqualTo("ICBC");
+        } finally {
+            committed.executeWithoutResult(_ -> {
+                for (String table : List.of("billing_history", "billingmaster")) {
+                    em.createNativeQuery("DELETE FROM " + table + " WHERE billingmaster_no = ?1")
+                            .setParameter(1, claim.getBillingmasterNo()).executeUpdate();
+                }
+                em.createNativeQuery("DELETE FROM billing WHERE billing_no = ?1")
+                        .setParameter(1, claim.getBillingNo()).executeUpdate();
+                em.createNativeQuery("DELETE FROM billingvisit WHERE visittype = 'E' AND visit_desc = 'TEST'").executeUpdate();
+            });
+        }
+    }
+
+    /** The claims that wait now, without keeping what the export writes. */
+    private TeleplanSubmission nextFile(TransactionTemplate transaction) {
+        return transaction.execute(status -> {
+            status.setRollbackOnly();
+            try {
+                return export("91005");
+            } catch (Exception failure) {
+                throw new IllegalStateException("The Teleplan file was not written", failure);
+            }
+        });
+    }
+
+    private void resubmit(int invoice, int folio, boolean fromBillStatus) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
+        LoggedInInfo login = new LoggedInInfo();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        request.getSession().setAttribute("user", "BCFIX");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        Demographic patient = new Demographic();
+        patient.setFirstName("ALPHA");
+        patient.setLastName("FAKE");
+        patient.setHin("9012372173");
+        patient.setHcType("BC");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("02");
+        patient.setDateOfBirth("29");
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String region = properties.getProperty("billregion");
+        properties.setProperty("billregion", "BC");
+        ActionContext previous = ActionContext.getContext();
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        try (var _ = mockConstruction(DemographicData.class,
+                (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
+            BillingReProcessBill2Action action = new BillingReProcessBill2Action();
+            SecurityInfoManager security = mock(SecurityInfoManager.class);
+            when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+            ReflectionTestUtils.setField(action, "securityInfoManager", security);
+            if (fromBillStatus) {
+                request.setParameter("billCheck", invoice + "_" + folio);
+                request.setParameter("submitOperation", "Reprocess and Resubmit Bill");
+                assertThat(action.execute()).as(response::getErrorMessage).isEqualTo("save");
+                assertThat(request.getAttribute("billsNotSaved")).isEqualTo(Map.of());
+                return;
+            }
+            request.setParameter("billingmasterNo", String.valueOf(folio));
+            action.setBillingmasterNo(String.valueOf(folio));
+            action.setSubmit("Resubmit Bill");
+            action.setStatus("");
+            action.setInsurerCode("");
+            action.setProviderNo("BCFIX");
+            action.setDependentNo("00");
+            action.setAfterHours("0");
+            action.setService_code("00103");
+            action.setBillingUnit("1");
+            action.setBillingAmount("12.34");
+            action.setDx1("010");
+            action.setSubmissionCode("0");
+            action.setServiceDate("20260401");
+            action.setServiceLocation("E");
+            action.setLocationVisit("00");
+            action.setCorrespondenceCode("0");
+            action.setMvaClaim("Y");
+            action.setIcbcClaim("LU005213");
+            assertThat(action.execute()).as(response::getErrorMessage).isEqualTo("success");
+        } finally {
+            if (previous == null) ActionContext.clear(); else previous.bind();
+            if (region == null) properties.remove("billregion"); else properties.setProperty("billregion", region);
+        }
+    }
+
     @Test
     // The large CI fixture flushes 16,000 lines in a single rollback transaction.
-    @org.springframework.transaction.annotation.Transactional(timeout = 300)
+    @Transactional(timeout = 300)
     void shouldExportOnlyEligibleClaims_whenMixedBillsAreStoredInH2(@TempDir Path temp) throws Exception {
         em.unwrap(org.hibernate.Session.class).doWork(connection ->
                 assertThat(connection.getMetaData().getDatabaseProductName()).isEqualTo("H2"));

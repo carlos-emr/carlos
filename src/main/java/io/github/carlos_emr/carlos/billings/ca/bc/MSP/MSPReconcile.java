@@ -101,6 +101,7 @@ public class MSPReconcile {
     public static final String BILLPATIENT = BcBillingConstants.BILLPATIENT;
     public static final String COLLECTION = BcBillingConstants.COLLECTION;
     public static final String PAIDPRIVATE = BcBillingConstants.PAIDPRIVATE;
+    public static final String ICBCUNSENT = BcBillingConstants.ICBCUNSENT;
 
     private static Properties negValues = new Properties();
     public static final String BILLTYPE_PRI = BcBillingConstants.BILLTYPE_PRI;
@@ -329,6 +330,8 @@ public class MSPReconcile {
             statusDesc = "COL";
         } else if (stat.equals(PAIDPRIVATE)) {
             statusDesc = "PRIV";
+        } else if (stat.equals(ICBCUNSENT)) {
+            statusDesc = "UNSENT";
         }
 
         return statusDesc;

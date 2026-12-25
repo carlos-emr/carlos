@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingStatusTypes;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
@@ -27,6 +28,8 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.Date;
+import java.util.List;
+import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +47,7 @@ class AdjustBillJspIntegrationTest {
     static Path directory;
     private static final DemographicDao PATIENTS = mock(DemographicDao.class);
     private static final Billingmaster CLAIM = new Billingmaster();
+    private static final Billing BILL = new Billing();
     private static JspRenderServer server;
 
     @BeforeAll
@@ -54,17 +58,17 @@ class AdjustBillJspIntegrationTest {
         CLAIM.setBillAmount("50.00");
         CLAIM.setBillingUnit("1");
         CLAIM.setServiceDate("20260301");
-        Billing bill = new Billing();
-        bill.setDemographicNo(101);
-        bill.setBillingtype("MSP");
-        bill.setCreator("999998");
-        bill.setProviderNo("999998");
-        bill.setBillingDate(new Date());
+        BILL.setDemographicNo(101);
+        BILL.setCreator("999998");
+        BILL.setProviderNo("999998");
+        BILL.setBillingDate(new Date());
         BillingmasterDAO claims = mock(BillingmasterDAO.class);
         when(claims.getBillingmaster(anyString())).thenReturn(CLAIM);
         when(claims.getBillingmaster(anyInt())).thenReturn(CLAIM);
         when(claims.getBillingMasterByBillingMasterNo("41")).thenReturn(CLAIM);
-        when(claims.getBilling(7)).thenReturn(bill);
+        when(claims.getBilling(7)).thenReturn(BILL);
+        BillingStatusTypesDao statuses = mock(BillingStatusTypesDao.class);
+        when(statuses.findAll()).thenReturn(List.of(status('O', "Bill MSP - Not Submitted"), status('R', "Rejected")));
         server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "w")
                 .file("/WEB-INF/jsp/billing/CA/BC/billTransactions.jsp", "")
                 .bean(BillingmasterDAO.class, claims)
@@ -76,7 +80,7 @@ class AdjustBillJspIntegrationTest {
                 .bean(BillRecipientsDao.class, mock(BillRecipientsDao.class))
                 .bean(BillingHistoryDao.class, mock(BillingHistoryDao.class))
                 .bean(BillingNoteDao.class, mock(BillingNoteDao.class))
-                .bean(BillingStatusTypesDao.class, mock(BillingStatusTypesDao.class))
+                .bean(BillingStatusTypesDao.class, statuses)
                 .bean(DiagnosticCodeDao.class, mock(DiagnosticCodeDao.class))
                 .bean(GstSettingsService.class, mock(GstSettingsService.class))
                 .bean(TeleplanC12Dao.class, mock(TeleplanC12Dao.class))
@@ -103,15 +107,42 @@ class AdjustBillJspIntegrationTest {
         patient.setHcType(cardType);
         patient.setHin(chartNumber);
         when(PATIENTS.getDemographic("101")).thenReturn(patient);
+        CLAIM.setBillingstatus("O");
+        BILL.setBillingtype("MSP");
         CLAIM.setPhn(phn);
         CLAIM.setOinInsurerCode(insurer);
         CLAIM.setOinRegistrationNo(registration);
 
-        String shown = server.request(PAGE).parameter("billingmaster_no", "41").render(request -> {
+        assertThat(adjustBill().select("td.bCellData:containsOwn(Health#)").text()).isEqualTo("Health# : " + expected);
+    }
+
+    @ParameterizedTest(name = "{0} claim with status [{1}]")
+    @CsvSource({"MSP,O,Bill MSP - Not Submitted", "ICBC,O,Bill ICBC - Not Submitted", "ICBC,R,Rejected",
+            "ICBC,I,Bill ICBC - Not Sent. Resubmit Bill puts it in the next Teleplan file."})
+    void shouldNameTheBillingType_forEveryWaitingClaim(String type, String status, String expected) throws Exception {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(101);
+        when(PATIENTS.getDemographic("101")).thenReturn(patient);
+        BILL.setBillingtype(type);
+        CLAIM.setBillingstatus(status);
+
+        Document page = adjustBill();
+
+        assertThat(page.select("#billtype").text()).isEqualTo(expected);
+        assertThat(page.select("input[name=xml_status]").val()).isEqualTo(status);
+    }
+
+    private static Document adjustBill() throws Exception {
+        return server.request(PAGE).parameter("billingmaster_no", "41").render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-        }).assertOk().document().select("td.bCellData:containsOwn(Health#)").text();
+        }).assertOk().document();
+    }
 
-        assertThat(shown).isEqualTo("Health# : " + expected);
+    private static BillingStatusTypes status(char code, String text) {
+        BillingStatusTypes type = new BillingStatusTypes();
+        type.setId(code);
+        type.setDisplayNameExt(text);
+        return type;
     }
 }

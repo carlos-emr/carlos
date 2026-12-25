@@ -322,6 +322,11 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
             params.put(String.valueOf(paramCounter++), MSPReconcile.PAIDWITHEXP);
             params.put(String.valueOf(paramCounter++), MSPReconcile.PAIDPRIVATE);
             params.put(String.valueOf(paramCounter++), MSPReconcile.SETTLED);
+        } else if (MSPReconcile.NOTSUBMITTED.equals(statusType)) {
+            // An ICBC claim that an older version set aside is not submitted either, and no other status lists it.
+            queryBuilder.append(" and bm.billingstatus in (?").append(paramCounter).append(", ?").append(paramCounter + 1).append(")");
+            params.put(String.valueOf(paramCounter++), MSPReconcile.NOTSUBMITTED);
+            params.put(String.valueOf(paramCounter++), MSPReconcile.ICBCUNSENT);
         } else if (statusType != null) {
             queryBuilder.append(" and bm.billingstatus like ?").append(paramCounter);
             params.put(String.valueOf(paramCounter++), statusType);

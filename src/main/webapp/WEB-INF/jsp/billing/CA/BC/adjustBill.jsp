@@ -139,7 +139,7 @@
     int curMonth = (now.get(Calendar.MONTH) + 1);
     int curDay = now.get(Calendar.DAY_OF_MONTH);
 
-    String codes[] = {"W", "O", "P", "N", "X", "T", "D", "I"};
+    String codes[] = {"W", "O", "P", "N", "X", "T", "D"};
     request.setAttribute("codes", codes);
     String serviceLocation = allFields.getProperty("serviceLocation");
 
@@ -537,8 +537,11 @@
     visittype = bill.getVisitType();
 
     BillType = allFields.getProperty("billingstatus");
-    if (BillType.equalsIgnoreCase("O") && bill.getBillingtype().equalsIgnoreCase("ICBC")) {
-        BillType = "I";
+    // The status list calls every waiting claim "Bill MSP" and has no text for the ICBC claims that are not sent.
+    if (MSPReconcile.ICBCUNSENT.equals(BillType)) {
+        request.setAttribute("billTypeKey", "billing.billingCorrection.msgIcbcUnsent");
+    } else if (MSPReconcile.NOTSUBMITTED.equals(BillType) && MSPReconcile.BILLTYPE_ICBC.equals(bill.getBillingtype())) {
+        request.setAttribute("billTypeKey", "billing.billingCorrection.msgIcbcNotSubmitted");
     }
     Demographic d = demographicDao.getDemographic(DemoNo);
     if (d != null) {

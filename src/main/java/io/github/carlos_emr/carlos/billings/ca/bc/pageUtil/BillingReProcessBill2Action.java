@@ -236,7 +236,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
             Billing invoice = stored.bill();
             LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
             Demographic patient = new DemographicData().getDemographic(user, stored.demographicNo());
-            LineStatus change = requestedStatus(form, invoice.getBillingtype());
+            LineStatus change = requestedStatus(form);
             boolean sent = isSentNext(change, claim);
             String serviceDate = serviceDate(form.getServiceDate(), claim.getServiceDate());
             if (serviceDate == null || (sent && BcBillingDates.compactOrNull(serviceDate) == null)) {
@@ -260,7 +260,15 @@ public class BillingReProcessBill2Action extends ActionSupport {
 
             // The legacy DAO updates commit independently. Keep all writes on the locked entities.
             if (!StringUtils.isNullOrEmpty(change.claim())) {
+                boolean staysIcbc = MSPReconcile.BILLTYPE_ICBC.equals(invoice.getBillingtype())
+                        && MSPReconcile.NOTSUBMITTED.equals(change.claim())
+                        && !MSPReconcile.NOTSUBMITTED.equals(form.getStatus());
                 msp.updateBillingStatus(invoice, change.claim(), claim);
+                if (staysIcbc) {
+                    // The status of a waiting MSP claim makes the invoice an MSP one. A waiting ICBC claim shares
+                    // that status, so only a user who picks "Bill MSP" changes the type.
+                    invoice.setBillingtype(MSPReconcile.BILLTYPE_ICBC);
+                }
             }
             archiveLine(form, claim);
             if (change.invoice() != null) {
@@ -311,18 +319,15 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return MSPReconcile.NOTSUBMITTED.equals(status) || MSPReconcile.WCB.equals(status);
     }
 
-    private static LineStatus requestedStatus(BillingReProcessBill2Form form, String type) {
+    private static LineStatus requestedStatus(BillingReProcessBill2Form form) {
         String status = form.getStatus();
-        if (StringUtils.isNullOrEmpty(status) && MSPReconcile.BILLTYPE_ICBC.equals(type)) {
-            status = "I";
-        }
         String button = form.getSubmit();
         if (SUBMIT_RESUBMIT.equals(button) || SUBMIT_REPROCESS_AND_RESUBMIT.equals(button)
-                || MSPReconcile.NOTSUBMITTED.equals(status)) {
-            if (!MSPReconcile.WCB.equals(status) && !"I".equals(status)) {
+                || MSPReconcile.NOTSUBMITTED.equals(status) || MSPReconcile.ICBCUNSENT.equals(status)) {
+            if (!MSPReconcile.WCB.equals(status)) {
                 status = MSPReconcile.NOTSUBMITTED;
             }
-            return new LineStatus(status, "I".equals(status) ? MSPReconcile.NOTSUBMITTED : status);
+            return new LineStatus(status, status);
         }
         if (SUBMIT_SETTLE.equals(button)) {
             return new LineStatus(MSPReconcile.SETTLED, null);
