@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
 import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -39,6 +40,7 @@ class TeleplanAmountPagesJspIntegrationTest {
     private static final String PAGES = "/WEB-INF/jsp/billing/CA/BC/";
     private static final String LIST = PAGES + "viewReconcileReports.jsp";
     private static final String SUMMARY = PAGES + "genTAS22.jsp";
+    private static final String DETAIL = PAGES + "genTAS00.jsp";
     private static final String BILLED = PAGES + "genTAS01.jsp";
     private static final String CLAIM = PAGES + "genTAS00ByOfficeNo.jsp";
     private static final String CORRUPT = "12<b>5";
@@ -89,12 +91,15 @@ class TeleplanAmountPagesJspIntegrationTest {
         line.setAja4("0000500");
         line.setAja5(" ");
         line.setAja6(CORRUPT);
+        line.setAja7("000124K");
+        line.setS00Type("S01");
         TeleplanS00Dao lines = mock(TeleplanS00Dao.class);
         when(lines.search_taprovider(any())).thenReturn(List.of());
         when(lines.search_taS01(anyInt(), anyString(), anyString())).thenReturn(List.of(line));
+        when(lines.search_taS00(anyInt(), anyString(), anyString())).thenReturn(List.of());
         when(lines.findByOfficeNumbers(anyList())).thenReturn(List.of(line));
 
-        server = JspRenderServer.builder(directory).jsp(LIST, SUMMARY, BILLED, CLAIM).grantRole("admin", "w")
+        server = JspRenderServer.builder(directory).jsp(LIST, SUMMARY, DETAIL, BILLED, CLAIM).grantRole("admin", "w")
                 .bean(TeleplanS21Dao.class, remittances)
                 .bean(TeleplanS22Dao.class, practitioners)
                 .bean(TeleplanS23Dao.class, adjustments)
@@ -139,7 +144,26 @@ class TeleplanAmountPagesJspIntegrationTest {
     @Test
     void shouldShowSignedDollars_onTheBilledReport() throws Exception {
         assertThat(rowUnder(open(BILLED), "Office No"))
-                .containsSubsequence("-12.00", "-12.37", "-12.38", "5.00", "0.00", CORRUPT_SHOWN, "-12.31");
+                .containsSubsequence("-12.00", "-12.37", "-12.38", "5.00", "0.00", CORRUPT_SHOWN, "-12.42", "-12.31");
+    }
+
+    @Test
+    void shouldLinkClaimsPaidAsBilled_besideDetail() throws Exception {
+        Elements links = open(LIST).select("a[href*=ViewGenTAS0]");
+        assertThat(links.eachText()).containsExactly("Detail", "Paid as billed");
+        assertThat(links.eachAttr("href")).allMatch(href -> href.endsWith("?rano=9&proNo="))
+                .last().asString().contains("/billing/CA/BC/ViewGenTAS01?");
+    }
+
+    @Test
+    void shouldNameTheClaims_eachRemittancePageLists() throws Exception {
+        Document detail = open(DETAIL);
+        assertThat(detail.title()).endsWith("Paid with explanation, refused, held or moved");
+        assertThat(detail.select("th[align=center]").first().text())
+                .endsWith("Paid with explanation, refused, held or moved");
+        Document billed = open(BILLED);
+        assertThat(billed.title()).endsWith("Paid as billed");
+        assertThat(billed.select("th[align=center]").first().text()).endsWith("Paid as billed");
     }
 
     @Test
