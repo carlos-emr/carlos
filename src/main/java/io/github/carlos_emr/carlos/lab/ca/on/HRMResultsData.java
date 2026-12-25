@@ -265,13 +265,15 @@ public class HRMResultsData {
         }
 
         List<LabResultData> finalResults = new ArrayList<>(grouped.size());
-        for (List<CandidateInboxEntry> groupEntries : grouped.values()) {
-            groupEntries.sort((a, b) -> HrmVersionOrdering.NEWEST_FIRST.compare(
-                    HrmVersionOrdering.VersionKey.of(a.docId(), a.report()),
-                    HrmVersionOrdering.VersionKey.of(b.docId(), b.report())));
+        for (List<CandidateInboxEntry> versionsOfReport : grouped.values()) {
+            List<CandidateInboxEntry> groupEntries = HrmVersionOrdering.newestFirst(versionsOfReport,
+                    entry -> HrmVersionOrdering.VersionKey.of(entry.docId(), entry.report()));
 
             CandidateInboxEntry winner = groupEntries.get(0);
             LabResultData winnerRow = winner.row();
+            if (versions.cancellationUndecided().contains(winner.docId())) {
+                winnerRow.label = HRMUtil.versionCancelledName(winnerRow.label, loggedInInfo.getLocale());
+            }
             winnerRow.getDuplicateLabIds().addAll(versions.earlierVersionsOf(winner.docId()));
             for (int i = 1; i < groupEntries.size(); i++) {
                 Integer earlierId = groupEntries.get(i).docId();

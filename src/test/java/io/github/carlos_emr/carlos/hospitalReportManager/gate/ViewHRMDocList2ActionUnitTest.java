@@ -123,6 +123,7 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         doc.put("category", "Radiology");
         doc.put("class_subclass", "DI / X-Ray");
         doc.put("duplicateLabIds", "71,72");
+        doc.put("versionCancelled", true);
         java.util.ArrayList<java.util.HashMap<String, ? extends Object>> docs = new java.util.ArrayList<>();
         docs.add(doc);
         java.util.HashMap<String, Object> unreadable = new java.util.HashMap<>();
@@ -145,6 +146,7 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(vm.orderAsc()).isTrue();
         assertThat(vm.documents()).hasSize(2);
         assertThat(request.getAttribute("hrmUnreadableIds")).isEqualTo(java.util.Set.of("78"));
+        assertThat(request.getAttribute("hrmVersionCancelledIds")).isEqualTo(java.util.Set.of("77"));
         assertThat(vm.documents().get(0).id()).isEqualTo("77");
         assertThat(vm.documents().get(0).description()).isEqualTo("FAKE Chest X-Ray");
         assertThat(vm.documents().get(0).duplicateLabIds()).isEqualTo("71,72");

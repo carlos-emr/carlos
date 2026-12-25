@@ -78,10 +78,14 @@ public class HrmVersionService {
     /**
      * The version choice behind one inbox view.
      *
-     * @param earlierByNewest document ID of the newest version to the IDs of the versions it replaces, newest first
+     * @param earlierByNewest       document ID of the newest version to the IDs of the versions it replaces, newest first
+     * @param cancellationUndecided the newest versions that replace a cancelled one although no date says so
      */
-    public record InboxVersions(Map<Integer, List<Integer>> earlierByNewest) {
-        public InboxVersions { earlierByNewest = Map.copyOf(earlierByNewest); }
+    public record InboxVersions(Map<Integer, List<Integer>> earlierByNewest, Set<Integer> cancellationUndecided) {
+        public InboxVersions {
+            earlierByNewest = Map.copyOf(earlierByNewest);
+            cancellationUndecided = Set.copyOf(cancellationUndecided);
+        }
 
         /** @return the reports the view must not offer, because it stands for them with a newer version */
         public Set<Integer> superseded() {
@@ -141,13 +145,16 @@ public class HrmVersionService {
             groups.computeIfAbsent(representative(sameReportAs, key.documentId()), ignored -> new ArrayList<>()).add(key);
         }
         Map<Integer, List<Integer>> earlierByNewest = new HashMap<>();
+        Set<Integer> cancellationUndecided = new HashSet<>();
         for (var group : groups.values()) {
             if (group.size() < 2) continue;
-            group.sort(HrmVersionOrdering.NEWEST_FIRST);
-            earlierByNewest.put(group.getFirst().documentId(),
-                    group.stream().skip(1).map(HrmVersionOrdering.VersionKey::documentId).toList());
+            var newestFirst = HrmVersionOrdering.newestFirst(group, key -> key);
+            Integer newest = newestFirst.getFirst().documentId();
+            earlierByNewest.put(newest,
+                    newestFirst.stream().skip(1).map(HrmVersionOrdering.VersionKey::documentId).toList());
+            if (HrmVersionOrdering.isCancellationUndecided(newestFirst)) cancellationUndecided.add(newest);
         }
-        return new InboxVersions(earlierByNewest);
+        return new InboxVersions(earlierByNewest, cancellationUndecided);
     }
 
     /**
@@ -159,15 +166,17 @@ public class HrmVersionService {
      * @return the same reports, newest version first
      */
     public List<HRMDocument> newestFirst(Collection<HRMDocument> reports) {
-        Map<Integer, HrmVersionOrdering.VersionKey> keys = new HashMap<>();
+        Map<HRMDocument, HrmVersionOrdering.VersionKey> keys = new LinkedHashMap<>();
+        List<HRMDocument> unreadable = new ArrayList<>();
         for (HRMDocument report : reports) {
             StoredVersion version = versions.get(
                     new StoredFile(report.getId(), report.getReportFile()), HrmVersionService::read);
-            keys.put(report.getId(), version == null ? null : version.key());
+            if (version == null) unreadable.add(report);
+            else keys.put(report, version.key());
         }
-        return reports.stream()
-                .sorted(Comparator.comparing(report -> keys.get(report.getId()), HrmVersionOrdering.NEWEST_FIRST))
-                .toList();
+        List<HRMDocument> ordered = new ArrayList<>(HrmVersionOrdering.newestFirst(keys.keySet(), keys::get));
+        ordered.addAll(unreadable);
+        return ordered;
     }
 
     private static int representative(Map<Integer, Integer> sameReportAs, Integer document) {

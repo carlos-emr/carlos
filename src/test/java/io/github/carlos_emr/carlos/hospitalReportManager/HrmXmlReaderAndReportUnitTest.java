@@ -327,39 +327,22 @@ class HrmXmlReaderAndReportUnitTest {
     }
 
     @Test
-    void shouldSatisfyStrictWeakOrderingTransitivity_acrossAllVersionKeyTriples() {
+    void shouldGiveOneOrder_forEveryOrderOfReading() {
+        // The dates of 1, 2 and 3 run in a circle: 1 is newer than 3 by the message date, 3 than 2 and 2 than 1
+        // by the process date.
         List<HrmVersionOrdering.VersionKey> keys = List.of(
-                new HrmVersionOrdering.VersionKey(1, OptionalLong.of(202501010100L), false),
-                new HrmVersionOrdering.VersionKey(2, OptionalLong.of(202501010100L), true),
-                new HrmVersionOrdering.VersionKey(3, OptionalLong.of(202501020100L), false),
-                new HrmVersionOrdering.VersionKey(4, OptionalLong.empty(), false),
-                new HrmVersionOrdering.VersionKey(5, OptionalLong.empty(), true),
-                new HrmVersionOrdering.VersionKey(6, OptionalLong.of(202501010100L), false));
+                new HrmVersionOrdering.VersionKey(1, OptionalLong.of(202501020100L), OptionalLong.of(1), false),
+                new HrmVersionOrdering.VersionKey(2, OptionalLong.empty(), OptionalLong.of(2), true),
+                new HrmVersionOrdering.VersionKey(3, OptionalLong.of(202501010100L), OptionalLong.of(3), false),
+                new HrmVersionOrdering.VersionKey(4, OptionalLong.of(202501010100L), OptionalLong.empty(), true),
+                new HrmVersionOrdering.VersionKey(5, OptionalLong.empty(), OptionalLong.empty(), false));
 
-        for (var a : keys) {
-            for (var b : keys) {
-                int ab = Integer.signum(HrmVersionOrdering.NEWEST_FIRST.compare(a, b));
-                int ba = Integer.signum(HrmVersionOrdering.NEWEST_FIRST.compare(b, a));
-                assertThat(ab).isEqualTo(-ba);
-                for (var c : keys) {
-                    int bc = Integer.signum(HrmVersionOrdering.NEWEST_FIRST.compare(b, c));
-                    int ac = Integer.signum(HrmVersionOrdering.NEWEST_FIRST.compare(a, c));
-                    if (ab > 0 && bc > 0) {
-                        assertThat(ac).isPositive();
-                    }
-                    if (ab < 0 && bc < 0) {
-                        assertThat(ac).isNegative();
-                    }
-                }
-            }
+        for (int seed = 0; seed < 50; seed++) {
+            List<HrmVersionOrdering.VersionKey> read = new ArrayList<>(keys);
+            java.util.Collections.shuffle(read, new java.util.Random(seed));
+            assertThat(HrmVersionOrdering.newestFirst(read, key -> key))
+                    .extracting(HrmVersionOrdering.VersionKey::documentId).containsExactly(5, 2, 1, 4, 3);
         }
-
-        List<HrmVersionOrdering.VersionKey> sorted = new ArrayList<>(keys);
-        sorted.sort(HrmVersionOrdering.NEWEST_FIRST);
-        assertThat(sorted.get(0).documentId()).isEqualTo(3);
-        assertThat(sorted.get(1).documentId()).isEqualTo(6);
-        assertThat(sorted.get(2).documentId()).isEqualTo(1);
-        assertThat(sorted.get(3).documentId()).isEqualTo(2);
     }
 
     private static CarlosProperties mockDocDir(Path docDir) {

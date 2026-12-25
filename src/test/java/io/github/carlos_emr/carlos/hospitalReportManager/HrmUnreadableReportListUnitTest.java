@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -45,10 +46,13 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** A hospital report whose file is damaged or gone stays visible in the lists, with what the database knows of it. */
+/**
+ * What the lists say when they cannot be sure of a hospital report: a report whose file is damaged or gone stays
+ * visible with what the database knows of it, and one that may have been cancelled says so.
+ */
 @Tag("unit")
 @Tag("hrm")
-@DisplayName("HRM reports that cannot be read")
+@DisplayName("Uncertain HRM reports in the lists")
 class HrmUnreadableReportListUnitTest {
 
     private static final int PATIENT = 4242;
@@ -140,6 +144,30 @@ class HrmUnreadableReportListUnitTest {
         // Packets print every listed report, and one that cannot be printed would stop the whole packet.
         assertThat(HRMUtil.listHRMDocuments(user, "report_date", false, String.valueOf(PATIENT), newestVersionsOnly))
                 .isEmpty();
+    }
+
+    /** The versions are given in the order they were stored: message date and status of each. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"' S, C', 22, 21, (Cancelled) FAKE Consult", "' C, S', 22, 21, (A version was cancelled) FAKE Consult",
+            "'2026120208 C,2026120209 S', 22, 21, FAKE Consult",
+            "'2026120209 C,2026120208 S', 21, 22, (Cancelled) FAKE Consult", "' S, S', 22, 21, FAKE Consult"})
+    void shouldNameACancelledVersion_whenNoDateTellsWhichIsNewer(String stored, int shown, String earlier, String name)
+            throws Exception {
+        int id = 20;
+        for (String version : stored.split(",")) {
+            String[] dateAndStatus = version.split(" ");
+            report(++id, null, PATIENT, false);
+            Files.writeString(documentDir.resolve("report-" + id + ".xml"),
+                    Files.readString(Path.of("src/test/resources/hrm/conformance/fake-hrm-version-initial.xml"))
+                            .replace("<SubClass>Discharge Summary<", "<SubClass>FAKE Consult<")
+                            .replace("<ResultStatus>P<", "<ResultStatus>" + dateAndStatus[1] + "<")
+                            .replace("FAKE-MSG-VER-8001-V1", "^FAKE^F007^MR^1^" + dateAndStatus[0] + "^P"));
+        }
+
+        assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                .extracting(row -> row.get("id"), row -> row.get("duplicateLabIds"), row -> row.get("name"),
+                        row -> row.get("versionCancelled"))
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(shown, earlier, name, name.startsWith("(A version")));
     }
 
     @Test

@@ -11,6 +11,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -182,6 +184,41 @@ class HrmVersionServiceUnitTest extends CarlosUnitTestBase {
             service.inboxVersions("7", 0);
             parser.verify(() -> HRMReportParser.parseReport(null, "11.xml"), times(1));
             parser.verify(() -> HRMReportParser.parseReport(null, "16.xml"), times(2));
+        }
+    }
+
+    /** The versions are given in the order they were stored: process date, message date and status of each. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            no dates, the cancellation arrived last        | - - S, - - C                                       | 2 1
+            no dates, sent again after the cancellation    | - - S, - - C, - - S                                | 3 2 1
+            same message date, the process date decides    | 20261203080000001 9 C, 20261203080000000 9 S       | 1 2
+            same message date, no process date             | - 9 S, - 9 C                                       | 2 1
+            the cancellation has no message date           | 20261202080000000 9 S, 20261203080000000 - C       | 2 1
+            the original has no message date               | 20261202080000000 - S, 20261203080000000 9 C       | 2 1
+            the original came later and has no date        | 20261203080000000 9 C, 20261202080000000 - S       | 1 2
+            the message date goes before the process date  | 20261202080000000 9 S, 20261203080000000 8 C       | 1 2
+            one without a date between two sent in reverse | 20261201080000000 9 S, 20261202080000000 - C, 20261203080000000 8 S | 2 1 3
+            """)
+    void shouldPutTheNewestVersionFirst_whenAMessageDateIsMissingOrShared(String name, String stored, String newestFirst) {
+        var reports = new ArrayList<HRMDocument>();
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            for (String version : stored.split(", ")) {
+                String[] parts = version.replace("-", "").split(" ", -1);
+                HRMDocument document = document(reports.size() + 1);
+                HRMReport report = mock(HRMReport.class);
+                when(report.getMessageUniqueId()).thenReturn(parts[0] + "^FAKE^FAKE^MR^1^" + parts[1] + "^P");
+                when(report.getResultStatus()).thenReturn(parts[2]);
+                parser.when(() -> HRMReportParser.parseReport(null, document.getReportFile())).thenReturn(report);
+                reports.add(document);
+            }
+            HRMDocument damaged = document(9);
+            reports.addFirst(damaged);
+            var service = new HrmVersionService(mock(HRMDocumentDao.class), mock(HRMDocumentToDemographicDao.class),
+                    mock(SecurityInfoManager.class));
+
+            assertThat(service.newestFirst(reports)).extracting(report -> String.valueOf(report.getId()))
+                    .as("the file of 9 cannot be read").containsExactly((newestFirst + " 9").split(" "));
         }
     }
 

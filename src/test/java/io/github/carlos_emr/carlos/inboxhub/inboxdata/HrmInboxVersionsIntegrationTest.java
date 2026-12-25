@@ -244,6 +244,40 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldListTheCancellation_whenTheHospitalSentNoMessageDate() throws Exception {
+        int original = report("FAKE-1", "", "S", 1);
+        int cancellation = report("FAKE-1", "", "C", 2);
+        route(original, PROVIDER, 0);
+        route(cancellation, PROVIDER, 0);
+
+        LabResultData row = page(PROVIDER, NEW, 1, 20).get(0);
+
+        assertThat(rows(PROVIDER, NEW)).containsExactly(cancellation);
+        assertThat(row.isReportCancelled()).isTrue();
+        assertThat(row.getLabel()).as("the row already says that it is cancelled").doesNotContain("(");
+        assertThat(row.getDuplicateLabIds()).containsExactly(original);
+    }
+
+    @Test
+    void shouldSayThatAVersionWasCancelled_whenNoDateTellsWhichIsNewer() throws Exception {
+        for (String messageDate : new String[] {"", "20261202080000"}) {
+            String number = "FAKE-1" + messageDate;
+            int cancellation = report(number, messageDate, "C", 1);
+            int reissued = report(number, messageDate, "S", 2);
+            route(cancellation, PROVIDER, 0);
+            route(reissued, PROVIDER, 0);
+        }
+        int cancelledEarlier = report("FAKE-2", "20261201080000", "C", 3);
+        int dated = report("FAKE-2", "20261202080000", "S", 4);
+        route(cancelledEarlier, PROVIDER, 0);
+        route(dated, PROVIDER, 0);
+
+        assertThat(page(PROVIDER, NEW, 1, 20)).extracting(row -> row.getLabel().startsWith("(A version was cancelled) "))
+                .as("the dates show that the last report was sent after the cancellation")
+                .containsExactly(false, true, true);
+    }
+
+    @Test
     void shouldCountAndDateTheReportsItLists_whenAReportArrivesLongAfterItsDate() throws Exception {
         int late = report("FAKE-1", "20261201080000", "S", 1);
         int prompt = report("FAKE-2", "20261209080000", "S", 9);
@@ -353,7 +387,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
                 .replace("D123456", recipient)
                 .replace("<ResultStatus>P<", "<ResultStatus>" + status + "<")
                 .replace("FAKE-MSG-VER-8001-V1", messageDate + "^^FAKE^^^" + messageDate);
-        String file = reportNumber + "-" + messageDate + ".xml";
+        String file = reportNumber + "-" + day + ".xml";
         Files.writeString(documentDirectory.resolve(file), xml);
         Date received = new Date(1_796_000_000_000L + day * 86_400_000L);
         HRMDocument document = new HRMDocument();

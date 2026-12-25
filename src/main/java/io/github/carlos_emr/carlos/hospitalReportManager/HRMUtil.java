@@ -141,7 +141,8 @@ public final class HRMUtil {
     /**
      * As {@link #listHRMDocuments} with the newest version of each report, and also every report whose file
      * is missing or damaged, so that the reader learns of it. Such a row carries {@code "unreadable"}
-     * {@code true}, a {@code "name"} that says so, and otherwise what the database holds.
+     * {@code true}, a {@code "name"} that says so, and otherwise what the database holds. A row that may
+     * stand in front of a cancellation does the same with {@code "versionCancelled"}.
      *
      * @param loggedInInfo  LoggedInInfo authenticated session context
      * @param sortBy        String sort column, as in {@link #listHRMDocuments}
@@ -162,8 +163,24 @@ public final class HRMUtil {
      * @return String the name after a short notice in the reader's language
      */
     public static String unreadableName(String name, Locale locale) {
+        return nameWithNotice("hrm.unreadable", name, locale);
+    }
+
+    /**
+     * Marks a report's name for a list when another version of it is cancelled and no date tells which of
+     * the two is newer.
+     *
+     * @param name   String the report's name, may be blank
+     * @param locale Locale of the reader, {@code null} for English
+     * @return String the name after a short notice in the reader's language
+     */
+    public static String versionCancelledName(String name, Locale locale) {
+        return nameWithNotice("hrm.versionCancelled", name, locale);
+    }
+
+    private static String nameWithNotice(String noticeKey, String name, Locale locale) {
         String notice = ResourceBundle.getBundle("oscarResources", locale == null ? Locale.ENGLISH : locale)
-                .getString("hrm.unreadable");
+                .getString(noticeKey);
         return ("(" + notice + ") " + nonNull(name, "")).trim();
     }
 
@@ -255,10 +272,8 @@ public final class HRMUtil {
             for (LoadedEntry entry : loadedByDocId.values()) {
                 grouped.computeIfAbsent(entry.group(), ignored -> new ArrayList<>()).add(entry);
             }
-            for (List<LoadedEntry> groupEntries : grouped.values()) {
-                groupEntries.sort((a, b) -> HrmVersionOrdering.NEWEST_FIRST.compare(
-                        HrmVersionOrdering.VersionKey.of(a.docId(), a.report()),
-                        HrmVersionOrdering.VersionKey.of(b.docId(), b.report())));
+            for (List<LoadedEntry> versionsOfReport : grouped.values()) {
+                List<LoadedEntry> groupEntries = HrmVersionOrdering.newestFirst(versionsOfReport, LoadedEntry::version);
 
                 LoadedEntry winner = groupEntries.get(0);
                 List<HRMDocument> earlierGroupDocs = groupEntries.stream()
@@ -278,6 +293,12 @@ public final class HRMUtil {
                 HashMap<String, Object> row = buildDocumentRow(winner.document(), winner.report(), categoryDao, locale);
                 row.put("versions", versions);
                 row.put("duplicateLabIds", earlierVersionIds);
+                boolean versionCancelled = HrmVersionOrdering.isCancellationUndecided(
+                        groupEntries.stream().map(LoadedEntry::version).toList());
+                row.put("versionCancelled", versionCancelled);
+                if (versionCancelled) {
+                    row.put("name", versionCancelledName((String) row.get("name"), locale));
+                }
                 results.add(row);
             }
         } else {
@@ -325,6 +346,10 @@ public final class HRMUtil {
             HRMDocument document,
             HRMReport report,
             HrmVersionService.ReportGroup group) {
+
+        HrmVersionOrdering.VersionKey version() {
+            return HrmVersionOrdering.VersionKey.of(docId, report);
+        }
     }
 
     private static HRMDocument findDocumentById(HRMDocumentDao documentDao, Integer docId) {
