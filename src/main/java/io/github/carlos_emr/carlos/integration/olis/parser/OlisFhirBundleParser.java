@@ -141,6 +141,9 @@ public class OlisFhirBundleParser {
     private static final String CONTENT_NOT_DISPLAYED_NOTICE = "CONTENT NOT DISPLAYED: OLIS sent no value for this "
             + "result, or one that CARLOS cannot show. Check the result in OLIS or with the laboratory.";
 
+    private static final String RESULT_MISSING_NOTICE = "RESULT MISSING: OLIS lists a result here that it did not "
+            + "send, or that CARLOS cannot read. Check the report in OLIS or with the laboratory.";
+
     private final FhirContext fhirContext;
     private final OlisFhirConsentDetector consentDetector;
     private final OlisNomenclatureLoaderService nomenclatureService;
@@ -489,9 +492,11 @@ public class OlisFhirBundleParser {
         Map<String, Observation> observationsBySubId = new HashMap<>();
         Set<String> sensitiveResults = new HashSet<>();
         int obsSeq = 0;
+        boolean resultMissing = false;
         for (Reference obsRef : report.getResult()) {
             Observation obs = resolve(obsRef, Observation.class, localIndex);
             if (obs == null) {
+                resultMissing = true;
                 continue;
             }
             obsSeq++;
@@ -511,6 +516,23 @@ public class OlisFhirBundleParser {
             if (performingLab == null && !rec.performingLabName().isEmpty()) {
                 performingLab = new OrganizationInfo("", rec.performingLabName(), "PERFORMING");
             }
+        }
+
+        // The conclusion and the document of the whole report can repeat a result that OLIS masked.
+        List<ObservationRecord> documents = new ArrayList<>();
+        List<String> notesOnReport = new ArrayList<>();
+        if (!anyBlocked || overrideApplied) {
+            for (Attachment form : report.getPresentedForm()) {
+                Observation document = new Observation().setCode(report.getCode());
+                document.addExtension(VALUE_ATTACHMENT_EXTENSIONS.get(0), form);
+                obsSeq++;
+                documents.add(parseObservation(document, localIndex, String.valueOf(obsSeq), new HashSet<>(), 0,
+                        false, overrideApplied, subIds));
+            }
+            notesOnReport.addAll(OlisNormalizedReport.conclusion(report.getConclusion()));
+        }
+        if (resultMissing) {
+            notesOnReport.add(RESULT_MISSING_NOTICE);
         }
 
         // Build TestRequestRecords from ServiceRequests (or synthesize one from DiagnosticReport.code)
@@ -650,11 +672,13 @@ public class OlisFhirBundleParser {
             testRequests = OlisLaboratoryOrder.arrange(testRequests,
                     serviceRequests.stream().map(OlisFhirBundleParser::extractSortKey).toList());
         }
-        if (serviceRequests.isEmpty() || !unassignedObservations.isEmpty()) {
+        if (serviceRequests.isEmpty() || !unassignedObservations.isEmpty() || !documents.isEmpty()) {
             String reqCode = extractCodingCode(report.getCode());
             String reqSystem = extractCodingSystem(report.getCode());
             String reqName = enrichRequestName(reqCode, extractConceptDisplay(report.getCode()));
-            List<ObservationRecord> obsList = arrangeResults(unassignedObservations, observationsBySubId, localIndex);
+            List<ObservationRecord> obsList = new ArrayList<>(
+                    arrangeResults(unassignedObservations, observationsBySubId, localIndex));
+            obsList.addAll(documents);
             testRequests.add(new TestRequestRecord(
                     reqCode,
                     reqName,
@@ -674,6 +698,12 @@ public class OlisFhirBundleParser {
                     collectorComments(primarySpecimen),
                     patientBlockWarning || containsAny(obsList, sensitiveResults),
                     null));
+        }
+        if (!notesOnReport.isEmpty()) {
+            // Below the mark of a sensitive request if there is one, because a conclusion can repeat its result.
+            TestRequestRecord noted = testRequests.stream()
+                    .filter(TestRequestRecord::sensitivityMarked).findFirst().orElse(testRequests.get(0));
+            testRequests.set(testRequests.indexOf(noted), noted.withReportNotes(notesOnReport));
         }
 
         if (accessionNumber.isEmpty()) {
@@ -972,13 +1002,15 @@ public class OlisFhirBundleParser {
             readable = EmbeddedLabDocumentLoader.isPdf(attachment.getData());
         }
 
-        List<ObservationRecord> children = new ArrayList<>();
-        Map<String, Observation> childrenBySubId = new HashMap<>();
-        if (depth < MAX_HAS_MEMBER_DEPTH && obs.hasHasMember()) {
-            int childIdx = 0;
+        List<ObservationRecord> members = new ArrayList<>();
+        Map<String, Observation> membersBySubId = new HashMap<>();
+        boolean memberMissing = depth >= MAX_HAS_MEMBER_DEPTH && obs.hasHasMember();
+        int childIdx = 0;
+        if (depth < MAX_HAS_MEMBER_DEPTH) {
             for (Reference memberRef : obs.getHasMember()) {
                 Observation child = resolve(memberRef, Observation.class, localIndex);
                 if (child == null) {
+                    memberMissing = true;
                     continue;
                 }
                 String childKey = child.hasId() ? child.getId() : "obj@" + System.identityHashCode(child);
@@ -987,15 +1019,24 @@ public class OlisFhirBundleParser {
                 }
                 childIdx++;
                 String childSubId = subId + "." + childIdx;
-                children.add(parseObservation(
+                members.add(parseObservation(
                         child, localIndex, childSubId, visited, depth + 1, blocked, overrideApplied, subIds));
-                childrenBySubId.put(childSubId, child);
+                membersBySubId.put(childSubId, child);
             }
+        }
+        List<ObservationRecord> children = new ArrayList<>(arrangeResults(members, membersBySubId, localIndex));
+        for (Observation.ObservationComponentComponent component : obs.getComponent()) {
+            childIdx++;
+            children.add(parseObservation(toObservation(component, obs), localIndex, subId + "." + childIdx,
+                    visited, depth + 1, blocked, overrideApplied, subIds));
         }
 
         boolean resultExpected = !"X".equals(status) && !"W".equals(status) && !"I".equals(status);
         if (!redacted && !readable && children.isEmpty() && resultExpected) {
             notes.add(CONTENT_NOT_DISPLAYED_NOTICE);
+        }
+        if (!redacted && memberMissing) {
+            notes.add(RESULT_MISSING_NOTICE);
         }
 
         return new ObservationRecord(
@@ -1013,8 +1054,20 @@ public class OlisFhirBundleParser {
                 perfLab,
                 blocked,
                 blocked && overrideApplied,
-                arrangeResults(children, childrenBySubId, localIndex),
+                children,
                 notes);
+    }
+
+    /** A component, such as the systolic part of a blood pressure, is read like a result of its own. */
+    private static Observation toObservation(Observation.ObservationComponentComponent component, Observation whole) {
+        return new Observation()
+                .setStatus(whole.getStatus())
+                .setCode(component.getCode())
+                .setEffective(whole.getEffective())
+                .setValue(component.getValue())
+                .setDataAbsentReason(component.getDataAbsentReason())
+                .setInterpretation(component.getInterpretation())
+                .setReferenceRange(component.getReferenceRange());
     }
 
     private static Attachment extractValueAttachment(Observation obs) {
@@ -1387,11 +1440,25 @@ public class OlisFhirBundleParser {
         return new OrganizationInfo(id, name, role);
     }
 
+    /** Several ranges are alternatives, for example one for each sex, so each is given with what it applies to. */
     private static String extractReferenceRange(Observation obs) {
-        if (!obs.hasReferenceRange()) {
-            return "";
+        if (obs.getReferenceRange().size() == 1) {
+            return formatReferenceRange(obs.getReferenceRangeFirstRep());
         }
-        Observation.ObservationReferenceRangeComponent rr = obs.getReferenceRangeFirstRep();
+        List<String> ranges = new ArrayList<>();
+        for (Observation.ObservationReferenceRangeComponent rr : obs.getReferenceRange()) {
+            String range = formatReferenceRange(rr);
+            List<String> labels = new ArrayList<>(List.of(extractConceptDisplay(rr.getType())));
+            rr.getAppliesTo().forEach(group -> labels.add(extractConceptDisplay(group)));
+            labels.removeIf(String::isBlank);
+            if (!range.isEmpty()) {
+                ranges.add(labels.isEmpty() ? range : String.join(", ", labels) + ": " + range);
+            }
+        }
+        return String.join("; ", ranges);
+    }
+
+    private static String formatReferenceRange(Observation.ObservationReferenceRangeComponent rr) {
         if (rr.hasText()) {
             return rr.getText().trim();
         }

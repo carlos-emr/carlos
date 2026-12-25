@@ -33,6 +33,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
@@ -1189,6 +1190,123 @@ class OlisFhirAndHl7ParserUnitTest {
                 assertThat(results.get(i).observationNotes()).isEmpty();
             }
         }
+    }
+
+    /** Ontario Health uses the conclusion to say whether a COVID-19 result is positive or negative. */
+    @Test
+    void shouldShowTheConclusionOfTheReport_inTheChartAndThePrintedReport() throws Exception {
+        OlisNormalizedReport report = reportWith("\"conclusion\": \"Positive\"",
+                "\"status\": \"final\", \"valueString\": \"FAKE-VALUE\"");
+
+        assertThat(report.testRequests().get(0).requestNotes())
+                .containsExactly("Conclusion of the report: Positive", "Reason for test: Z99.9 FAKE reason");
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        assertThat(chart.getOBRComment(0, 0)).isEqualTo("Conclusion of the report: Positive");
+        assertThat(printed(report)).contains("Conclusion of the report: Positive");
+        assertThat(report.contentFingerprint()).isNotEqualTo(reportWith("\"conclusion\": \"Negative\"",
+                "\"status\": \"final\", \"valueString\": \"FAKE-VALUE\"").contentFingerprint());
+    }
+
+    @Test
+    void shouldShowTheDocumentOfTheWholeReport_inTheChart() throws Exception {
+        byte[] attached = fakePdf("FAKE WHOLE REPORT");
+        OlisNormalizedReport report = reportWith("\"presentedForm\": [{\"contentType\": \"application/pdf\", \"data\": \""
+                        + Base64.getEncoder().encodeToString(attached) + "\"}, {\"contentType\": \"text/html\"}]",
+                "\"status\": \"final\", \"valueString\": \"FAKE-VALUE\"");
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+
+        assertThat(chart.getHeaders()).containsExactly("FAKE Pathology", "Laboratory Report");
+        assertThat(chart.getOBXResult(0, 0)).isEqualTo("FAKE-VALUE");
+        assertThat(EmbeddedLabDocumentLoader.load(chart, 1, 0, 0).bytes()).isEqualTo(attached);
+        assertThat(chart.getOBXComment(1, 1, 0)).startsWith("CONTENT NOT DISPLAYED");
+    }
+
+    /** The conclusion and the document of a report can repeat a result that OLIS masked. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWithholdConclusionAndDocument_untilTheMaskedResultIsReleased(boolean released) {
+        String json = withReportPart("\"conclusion\": \"FAKE-POSITIVE\", \"presentedForm\": [{\"title\": \"FAKE-FORM\"}]",
+                attachmentReport("\"status\": \"final\", \"valueString\": \"FAKE-VALUE\", "
+                        + "\"dataAbsentReason\": {\"coding\": [{\"code\": \"masked\"}]}"));
+
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(json, released).reports().get(0);
+
+        assertThat(report.testRequests().get(0).requestNotes().contains("Conclusion of the report: FAKE-POSITIVE"))
+                .isEqualTo(released);
+        assertThat(report.testRequests()).hasSize(released ? 2 : 1);
+    }
+
+    @Test
+    void shouldSayThatAResultIsMissing_whenOlisNamesItWithoutSendingIt() throws Exception {
+        String json = attachmentReport(
+                "\"status\": \"final\", \"hasMember\": [{\"reference\": \"#result-1\"}, {\"reference\": \"#not-sent\"}]",
+                "\"status\": \"final\", \"valueString\": \"FAKE-VALUE\"")
+                .replace("{\"reference\": \"#result-1\"}]\n", "{\"reference\": \"#not-sent-either\"}]\n");
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(json).reports().get(0);
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+
+        assertThat(chart.getOBRComment(0, 0)).startsWith("RESULT MISSING");
+        assertThat(chart.getOBXComment(0, 0, 0)).startsWith("RESULT MISSING");
+        assertThat(chart.getOBXResult(0, 1)).isEqualTo("FAKE-VALUE");
+        assertThat(chart.getOBXCommentCount(0, 1)).isZero();
+        assertThat(printed(report).split("RESULT MISSING", -1)).hasSize(3);
+    }
+
+    @Test
+    void shouldShowEveryPart_whenAResultIsGivenInComponents() throws Exception {
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(attachmentReport("""
+                "status": "final", "effectiveDateTime": "2026-12-18T07:00:13-05:00", "component": [
+                  {"code": {"coding": [{"code": "90010-1", "display": "FAKE Systolic"}]},
+                   "valueQuantity": {"value": 181, "unit": "mmHg"},
+                   "interpretation": [{"coding": [{"code": "H"}]}], "referenceRange": [{"high": {"value": 140}}]},
+                  {"code": {"coding": [{"code": "90011-1", "display": "FAKE Diastolic"}]},
+                   "valueQuantity": {"value": 111, "unit": "mmHg"}}]""")).reports().get(0);
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+
+        String observed = OlisObservationTime.storedText("2026-12-18T07:00:13-05:00");
+        assertThat(IntStream.range(0, chart.getOBXCount(0)).mapToObj(i -> String.join("|", chart.getOBXName(0, i),
+                chart.getOBXResult(0, i), chart.getOBXUnits(0, i), chart.getOBXReferenceRange(0, i),
+                chart.getOBXAbnormalFlag(0, i), chart.getOBXResultStatus(0, i), chart.getTimeStamp(0, i))))
+                .containsExactly("FAKE Result 0|||||F|" + observed, "FAKE Systolic|181|mmHg|<=140|H|F|" + observed,
+                        "FAKE Diastolic|111|mmHg|||F|" + observed);
+        assertThat(chart.getOBXCommentCount(0, 0)).isZero();
+        assertThat(printed(report)).contains("FAKE Systolic", "181", "FAKE Diastolic", "111");
+    }
+
+    @Test
+    void shouldShowEveryReferenceRange_withTheGroupItAppliesTo() {
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(attachmentReport("""
+                "status": "final", "valueQuantity": {"value": 4.1}, "referenceRange": [
+                  {"low": {"value": 3.5}, "high": {"value": 5.0},
+                   "appliesTo": [{"coding": [{"code": "F", "display": "Female"}]}]},
+                  {"text": "4.5 - 6.0", "appliesTo": [{"text": "Male"}]},
+                  {"type": {"text": "Critical"}, "high": {"value": 9}},
+                  {"appliesTo": [{"text": "Child"}]}]""",
+                "\"status\": \"final\", \"valueQuantity\": {\"value\": 4.1}, \"referenceRange\": "
+                        + "[{\"low\": {\"value\": 3.5}, \"appliesTo\": [{\"text\": \"Female\"}]}]")).reports().get(0);
+
+        assertThat(report.testRequests().get(0).observations()).extracting(ObservationRecord::referenceRange)
+                .containsExactly("Female: 3.5-5; Male: 4.5 - 6.0; Critical: <=9", ">=3.5");
+    }
+
+    private static OlisNormalizedReport reportWith(String reportPart, String... observations) {
+        return new OlisFhirBundleParser().parseJson(withReportPart(reportPart, attachmentReport(observations)))
+                .reports().get(0);
+    }
+
+    private static String withReportPart(String reportPart, String json) {
+        return json.replace("\"id\": \"fake-attachment\",", "\"id\": \"fake-attachment\", " + reportPart + ",");
+    }
+
+    private static String printed(OlisNormalizedReport report) throws Exception {
+        return readablePdfText(new OlisLabPdfComposer().compose(report, Instant.parse("2026-12-20T15:30:00Z")));
     }
 
     @Test

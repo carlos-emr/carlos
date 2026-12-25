@@ -566,6 +566,17 @@ public record OlisNormalizedReport(
         return labelled("Method: ", method);
     }
 
+    /**
+     * Labels the conclusion of a whole report (FHIR {@code DiagnosticReport.conclusion}) for the comments of a
+     * test request. OLIS uses it to say whether a COVID-19 result is positive or negative.
+     *
+     * @param text String conclusion text (nullable)
+     * @return List the labelled conclusion, empty when there is none
+     */
+    static List<String> conclusion(String text) {
+        return labelled("Conclusion of the report: ", text);
+    }
+
     private static List<String> labelled(String label, String text) {
         return text == null || text.isBlank() ? List.of() : List.of(label + text.trim());
     }
@@ -717,6 +728,21 @@ public record OlisNormalizedReport(
                     placerOrderNumber, specimenCollectedAt, specimenReceivedAt, specimenType,
                     specimenSourceSite, resultStatus, priority, testRequestBlocked, performingLabName,
                     collectingLabName, observations, requestNotes, sensitivityMarked, parent);
+        }
+
+        /**
+         * Returns this request with notes about the whole report before its own.
+         *
+         * @param reportNotes List&lt;String&gt; the notes to put first
+         * @return TestRequestRecord a copy of this request
+         */
+        TestRequestRecord withReportNotes(List<String> reportNotes) {
+            List<String> notes = new ArrayList<>(reportNotes);
+            notes.addAll(requestNotes);
+            return new TestRequestRecord(requestCode, requestName, codingSystem, fillerOrderNumber,
+                    placerOrderNumber, specimenCollectedAt, specimenReceivedAt, specimenType,
+                    specimenSourceSite, resultStatus, priority, testRequestBlocked, performingLabName,
+                    collectingLabName, observations, notes, sensitivityMarked, parentResult);
         }
 
         /**
