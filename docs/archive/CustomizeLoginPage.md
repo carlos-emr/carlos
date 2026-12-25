@@ -113,10 +113,6 @@ Enable the AUA with the show_aua key in the carlos.properties file.
 /var/lib/CarlosDocument/login/AcceptableUseAgreement.txt
 ```
 
-## Login Page Diagram
-
-![alt text](login_page.png)
-
 ## Example .env File
 
 ```
