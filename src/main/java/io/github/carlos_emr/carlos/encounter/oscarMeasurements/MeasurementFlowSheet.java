@@ -37,6 +37,8 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Hashtable;
@@ -341,6 +343,14 @@ public class MeasurementFlowSheet {
      */
     public String[] getDxTriggers() {
         return dxTriggers;
+    }
+
+    /**
+     * @param dxCodes a patient's diagnosis codes, in {@code "codingSystem:code"} format
+     * @return whether one of them triggers this flowsheet
+     */
+    public boolean isTriggeredBy(Collection<?> dxCodes) {
+        return dxTriggers != null && Arrays.stream(dxTriggers).anyMatch(dxCodes::contains);
     }
 
     /**

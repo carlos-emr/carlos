@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -301,14 +302,16 @@ public class EctMeasurements2Action extends ActionSupport {
         if (template != null) {
             var custom = SpringUtils.getBean(FlowSheetCustomizationDao.class)
                     .getFlowSheetCustomizations(template, provider, Integer.parseInt(patient));
-            sheet = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(template, custom);
+            sheet = MeasurementTemplateFlowSheetConfig.getInstance()
+                    .getFlowSheet(template, provider, Integer.valueOf(patient), custom);
         }
         StringBuilder text = new StringBuilder();
         for (Reading row : readings) {
             if (sheet == null) {
                 text.append(row.type()).append("    ").append(row.value()).append(' ').append(row.instruction());
             } else {
-                text.append(sheet.getFlowSheetItem(row.type()).getDisplayName()).append("    ").append(row.value());
+                FlowSheetItem item = sheet.getFlowSheetItem(row.type());
+                text.append(item == null ? row.type() : item.getDisplayName()).append("    ").append(row.value());
             }
             text.append(' ').append(row.comment()).append('\n');
         }

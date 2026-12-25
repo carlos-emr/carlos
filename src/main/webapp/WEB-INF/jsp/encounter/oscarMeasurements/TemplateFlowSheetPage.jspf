@@ -141,7 +141,8 @@
     MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
 
     List<FlowSheetCustomization> custList = flowSheetCustomizationDao.getFlowSheetCustomizations(temp, loggedInInfo.getLoggedInProviderNo(), Integer.parseInt(demographic_no));
-    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp,custList);
+    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(
+            temp, loggedInInfo.getLoggedInProviderNo(), Integer.valueOf(demographic_no), custList);
 
     if (mFlowsheet == null) {
         request.setAttribute("errorMessage", temp + "Flowsheet not found");
@@ -360,7 +361,7 @@ div.headPrevention p {
     	<%
     		if(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                         securityInfoManager, loggedInInfo,
-                        "_flowsheet", "_flowsheet." + mFlowsheet.getName(), SecurityInfoManager.WRITE, demographic_no)) {
+                        "_flowsheet", "_flowsheet." + temp, SecurityInfoManager.WRITE, demographic_no)) {
     	%>
 
 	var measurementPopup = popup(width,height,url,windowName);

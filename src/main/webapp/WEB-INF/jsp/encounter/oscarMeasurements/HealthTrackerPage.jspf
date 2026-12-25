@@ -94,6 +94,7 @@
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="java.util.*" %>
+<%@ page import="java.util.function.Predicate" %>
 <%@ page import="com.fasterxml.jackson.databind.ObjectMapper" %>
 
 
@@ -200,7 +201,7 @@
     MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
     List<FlowSheetCustomization> custList =
             flowSheetCustomizationDao.getFlowSheetCustomizations(temp, providerNo, demographicNoInt);
-    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp, custList);
+    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp, providerNo, demographicNoInt, custList);
 
     if (mFlowsheet == null) {
         request.setAttribute("errorMessage", "Flowsheet not found: " + temp);
@@ -357,28 +358,44 @@
     Hashtable<String, String> systemFlowsheets =
             MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetDisplayNames();
 
-    for (String name : systemFlowsheets.keySet()) {
-        MeasurementFlowSheet candidate = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(name);
-        if (candidate == null || candidate.isUniversal()) {
-            continue;
+    Predicate<MeasurementFlowSheet> isSwitcherEntry = candidate -> {
+        // "tracker" is this page's own home button, not a switcher entry.
+        if (candidate == null || candidate.isUniversal() || "tracker".equals(candidate.getName())) {
+            return false;
         }
         Flowsheet settings = MeasurementTemplateFlowSheetConfig.getInstance()
                 .getFlowsheetSettings().get(candidate.getName());
         if (settings != null && !settings.isEnabled()) {
-            continue;
-        }
-        // "tracker" is this page's own home button, not a switcher entry.
-        if ("tracker".equals(candidate.getName())) {
-            continue;
+            return false;
         }
         // Same per-flowsheet privilege the gate above applies to ?template=: a
         // flowsheet the role cannot read is not offered as a link to it.
-        if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+        return OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + candidate.getName(),
-                SecurityInfoManager.READ, canonicalDemoNo)) {
-            continue;
-        }
+                SecurityInfoManager.READ, canonicalDemoNo);
+    };
 
+    Map<String, MeasurementFlowSheet> switcherFlowsheets = new LinkedHashMap<String, MeasurementFlowSheet>();
+    for (String name : systemFlowsheets.keySet()) {
+        MeasurementFlowSheet candidate = templateConfig.getFlowSheet(name);
+        if (isSwitcherEntry.test(candidate)) {
+            switcherFlowsheets.put(name, candidate);
+        }
+    }
+    // Flowsheets made for this patient or this provider are not among the clinic's own. One that
+    // opens under an entry offered here needs none of its own.
+    Set<String> offered = new HashSet<String>(switcherFlowsheets.keySet());
+    offered.add("tracker");
+    for (MeasurementFlowSheet scoped : templateConfig.getScopedFlowsheets(providerNo, demographicNoInt, offered)) {
+        if (isSwitcherEntry.test(scoped)) {
+            switcherFlowsheets.put(scoped.getName(), scoped);
+            if (scoped.isTriggeredBy(dxCodes)) {
+                dxTriggered.add(scoped.getName());
+            }
+        }
+    }
+
+    for (MeasurementFlowSheet candidate : switcherFlowsheets.values()) {
         if (dxTriggered.contains(candidate.getName())) {
             diagnosed.add(candidate.getName());
         } else {
@@ -408,7 +425,7 @@
         </a>
 
         <% for (String name : diagnosed) {
-            MeasurementFlowSheet fsMeta = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(name); %>
+            MeasurementFlowSheet fsMeta = switcherFlowsheets.get(name); %>
         <a href="<%= trackerRoute %>?demographic_no=<%= safeDemoNoUri %>&template=<carlos:encode value='<%= name %>' context="uriComponent"/>"
            class="btn btn-sm <%= name.equals(temp) ? "btn-primary active" : "btn-outline-secondary" %>"
            title="Diagnosed">
@@ -428,7 +445,7 @@
             <ul class="dropdown-menu">
                 <li><h6 class="dropdown-header">Undiagnosed</h6></li>
                 <% for (String name : undiagnosedNames) {
-                    MeasurementFlowSheet fsMeta = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(name); %>
+                    MeasurementFlowSheet fsMeta = switcherFlowsheets.get(name); %>
                 <li>
                     <a class="dropdown-item <%= name.equals(temp) ? "active" : "" %>"
                        href="<%= trackerRoute %>?demographic_no=<%= safeDemoNoUri %>&template=<carlos:encode value='<%= name %>' context="uriComponent"/>">

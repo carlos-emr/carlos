@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
@@ -703,6 +704,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         when(customizations.getFlowSheetCustomizations("issue4433", "999998", 1))
                 .thenReturn(List.of(change(FlowSheetCustomization.DELETE, "BP")));
         registerMock(FlowSheetCustomizationDao.class, customizations);
+        registerMock(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class));
         MeasurementTemplateFlowSheetConfig previousInstance = MeasurementTemplateFlowSheetConfig.measurementTemplateFlowSheetConfig;
         MeasurementTemplateFlowSheetConfig.measurementTemplateFlowSheetConfig = spied;
 
@@ -863,6 +865,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     }
 
     private MeasurementFlowSheet parseStored(String xml) {
+        createAndRegisterMock(FlowsheetDao.class); // no record: the flowsheet is switched on
         var dao = createAndRegisterMock(FlowSheetUserCreatedDao.class);
         var stored = mock(FlowSheetUserCreated.class);
         when(stored.getId()).thenReturn(42);

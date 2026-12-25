@@ -332,7 +332,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
         }
 
         MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
-        MeasurementFlowSheet mFlowsheet = flowsheet == null ? null : templateConfig.getFlowSheet(flowsheet);
+        MeasurementFlowSheet mFlowsheet = resolveFlowsheet(flowsheet, demographicNo, loggedInInfo);
         if (mFlowsheet == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Flowsheet template not found.");
             return NONE;
@@ -426,6 +426,21 @@ public class FlowSheetCustom2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    /**
+     * Finds the flowsheet the editor page showed: one made for a single patient or provider is known
+     * only through that patient or provider.
+     *
+     * @return the flowsheet, or {@code null} when there is none of that name for them
+     */
+    private static MeasurementFlowSheet resolveFlowsheet(String flowsheet, String demographicNo, LoggedInInfo loggedInInfo) {
+        if (flowsheet == null) {
+            return null;
+        }
+        String patient = patientDemographicNoOrNull(demographicNo);
+        return MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(flowsheet,
+                loggedInInfo.getLoggedInProviderNo(), patient == null ? null : Integer.valueOf(patient));
+    }
+
     public String update() {
         MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
 
@@ -435,7 +450,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
         LoggedInInfo loggedInInfo = validateCustomizationPermissions(scope, demographicNo);
 
-        if (flowsheet == null || templateConfig.getFlowSheet(flowsheet) == null) {
+        if (resolveFlowsheet(flowsheet, demographicNo, loggedInInfo) == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
@@ -573,7 +588,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
         ScopeContext ctx = parseScopeContext();
         LoggedInInfo loggedInInfo = validateCustomizationPermissions(ctx.scope, ctx.demographicNo);
 
-        if (ctx.flowsheet == null || MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(ctx.flowsheet) == null) {
+        if (resolveFlowsheet(ctx.flowsheet, ctx.demographicNo, loggedInInfo) == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }

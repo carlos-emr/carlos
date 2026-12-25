@@ -109,7 +109,9 @@ if(scope != null && "clinic".equals(scope)) {
     }
 }
 
-    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheet, custList);
+    Integer flowsheetPatient = demographic == null || demographic.isEmpty() ? null : Integer.valueOf(demographic);
+    String flowsheetProvider = (String) session.getAttribute("user");
+    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheet, flowsheetProvider, flowsheetPatient, custList);
     long end = System.currentTimeMillis();
     long diff = end - start;
 

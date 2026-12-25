@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
@@ -48,6 +49,7 @@ import org.mockito.MockedConstruction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -111,7 +113,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameters(Map.of("method", "save", "flowsheet", "synthetic", "measurement", measurement,
                 "display_name", "", "guideline", "", "graphable", "yes", "value_name", ""));
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("synthetic")).thenReturn(new MeasurementFlowSheet());
+        when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
         when(config.getItemFromObject(any())).thenCallRealMethod();
 
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
@@ -122,6 +124,35 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         assertThat(mockRequest.getAttribute("errorMessage"))
                 .isEqualTo("Choose a measurement from the list to add it to the flowsheet.");
         verify(mockFlowSheetCustomizationDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldAddMeasurement_toFlowsheetKnownOnlyToThePatientsChart() throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_demographic", "w");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), any()))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        addRequestParameters(Map.of("method", "save", "flowsheet", "fpat", "measurement", "WT", "count", "1",
+                "display_name", "Weight", "guideline", "", "graphable", "yes", "value_name", "", "demographic", "42"));
+        var sheet = new MeasurementFlowSheet();
+        for (String type : new String[]{"BP", "HR"}) {
+            sheet.addListItem(new FlowSheetItem(new Hashtable<>(Map.of("measurement_type", type, "display_name", type))));
+        }
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowSheet("fpat", "999998", 42)).thenReturn(sheet);
+        when(config.getItemFromObject(any())).thenCallRealMethod();
+
+        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
+        verify(mockFlowSheetCustomizationDao).persist(saved.capture());
+        assertThat(saved.getValue().getMeasurement()).as("the row it goes after").isEqualTo("HR");
+        assertThat(saved.getValue().getDemographicNo()).isEqualTo("42");
     }
 
     @Test
@@ -167,7 +198,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         }
 
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("synthetic")).thenReturn(new MeasurementFlowSheet());
+        when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
             assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
@@ -191,7 +222,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
                 "col1", "HIGH", "targettype1c1", "isMale", "targetvalue1c1", "",
                 "col2", "LOW", "targettype2c1", "isFemale"));
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("synthetic")).thenReturn(new MeasurementFlowSheet());
+        when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
         when(config.getItemFromObject(any())).thenCallRealMethod();
         when(config.getItemFromString(anyString())).thenCallRealMethod();
 
@@ -231,7 +262,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
                 "display_name", "Weight", "guideline", "", "graphable", "yes", "value_name", "Weight",
                 "monthrange1", "3 - 6", "strength1", "warning", "text1", "Review weight"));
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("synthetic")).thenReturn(new MeasurementFlowSheet());
+        when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
         when(config.getItemFromObject(any())).thenCallRealMethod();
         when(config.getItemFromString(anyString())).thenCallRealMethod();
 
@@ -361,7 +392,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameter("measurement", "DRPW");
 
         var config = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("hyptension"))
+        when(config.getFlowSheet(eq("hyptension"), any(), any()))
                 .thenReturn(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class));
         try (var templates = org.mockito.Mockito.mockStatic(
                 io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class)) {
@@ -397,7 +428,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
 
         MeasurementTemplateFlowSheetConfig config = mock(MeasurementTemplateFlowSheetConfig.class);
         MeasurementFlowSheet flowSheet = mock(MeasurementFlowSheet.class);
-        when(config.getFlowSheet("hyptension")).thenReturn(flowSheet);
+        when(config.getFlowSheet(eq("hyptension"), any(), any())).thenReturn(flowSheet);
         try (var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
 

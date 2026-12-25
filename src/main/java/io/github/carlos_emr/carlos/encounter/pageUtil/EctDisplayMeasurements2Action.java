@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
@@ -54,7 +55,11 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Vector;
 
 public class EctDisplayMeasurements2Action extends EctDisplayAction {
@@ -228,7 +233,21 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             for (Admission admission : admissions) {
                 programs.add(String.valueOf(admission.getProgramId()));
             }
+            Set<String> offered = new HashSet<>(MeasurementTemplateFlowSheetConfig.getInstance().getUniveralFlowsheets());
+            offered.addAll(flowsheets);
             flowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetsFromPrograms(programs);
+            offered.addAll(flowsheets);
+            offered.removeIf(name -> !canReadFlowsheet(loggedInInfo, name, patient) || isSwitchedOff(name));
+
+            //with them the flowsheets made for this patient or this provider only
+            Map<String, String> scopedTitles = new HashMap<>();
+            for (MeasurementFlowSheet scoped : MeasurementTemplateFlowSheetConfig.getInstance().getScopedFlowsheets(
+                    loggedInInfo.getLoggedInProviderNo(), Integer.valueOf(bean.demographicNo), offered)) {
+                if (scoped.isTriggeredBy(dxCodes)) {
+                    scopedTitles.put(scoped.getName(), scoped.getDisplayName());
+                    flowsheets.add(scoped.getName());
+                }
+            }
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
@@ -239,7 +258,8 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                             continue;
                         }
                     }
-                    String dispname = MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheetName);
+                    String dispname = scopedTitles.containsKey(flowsheetName) ? scopedTitles.get(flowsheetName)
+                            : MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheetName);
 
                     winName = flowsheetName + bean.demographicNo;
                     hash = Math.abs(winName.hashCode());
@@ -356,6 +376,11 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
         } else tmp = str;
 
         return tmp;
+    }
+
+    private boolean isSwitchedOff(String flowsheetName) {
+        Flowsheet settings = flowsheetDao.findByName(flowsheetName);
+        return settings != null && !settings.isEnabled();
     }
 
     private boolean canReadFlowsheet(LoggedInInfo loggedInInfo, String flowsheetName, String patient) {

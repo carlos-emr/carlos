@@ -101,7 +101,7 @@ class FlowSheetCustomTemplateUnitTest extends CarlosUnitTestBase {
         if (!"absent".equals(count)) request.setParameter("count", count);
         var response = new MockHttpServletResponse();
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("Synthetic template")).thenReturn(exists ? mock(MeasurementFlowSheet.class) : null);
+        when(config.getFlowSheet(eq("Synthetic template"), any(), any())).thenReturn(exists ? mock(MeasurementFlowSheet.class) : null);
         when(config.getItemFromObject(any())).thenReturn(new XmlElement("measurement"));
         try (var servlet = mockStatic(ServletActionContext.class);
              var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class);

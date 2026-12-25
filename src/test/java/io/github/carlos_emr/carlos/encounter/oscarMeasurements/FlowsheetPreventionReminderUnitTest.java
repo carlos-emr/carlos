@@ -207,7 +207,7 @@ class FlowsheetPreventionReminderUnitTest extends CarlosUnitTestBase {
         registerMock(FlowSheetCustomizationDao.class, customizations);
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
         when(config.getFlowsheetsFromDxCodes(any())).thenReturn(new ArrayList<>(List.of("fake")));
-        when(config.getFlowSheet("fake", List.of())).thenReturn(sheet);
+        when(config.getFlowSheet("fake", "999998", 1, List.of())).thenReturn(sheet);
 
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class);
                 var _ = mockConstruction(dxResearchBeanHandler.class)) {

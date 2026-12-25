@@ -43,6 +43,7 @@ class FlowSheetEditorJspRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp");
     private static final Path PRINT_FLOWSHEET_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp");
+    private static final Path UPDATE_FLOWSHEET_JSP = EDIT_FLOWSHEET_JSP.resolveSibling("UpdateFlowsheet.jsp");
     private static final Path CHART_FLOWSHEET_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("TemplateFlowSheetPage.jspf");
     private static final Path HEALTH_TRACKER_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("HealthTrackerPage.jspf");
     private static final Path PACKAGED_FAVICON =
@@ -84,6 +85,17 @@ class FlowSheetEditorJspRegressionTest {
         for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP, HEALTH_TRACKER_PAGE}) {
             assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
                     .containsSubsequence("mi.getMeasurements(", "mi.getPreventions(", "mFlowsheet.getMessages(mi);");
+        }
+    }
+
+    @Test
+    void shouldOpenTheFlowsheetOfThisChart_onEveryPageForAPatient() throws IOException {
+        // A flowsheet made for one patient or provider is not registered under its name alone.
+        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP, HEALTH_TRACKER_PAGE,
+                EDIT_FLOWSHEET_JSP, UPDATE_FLOWSHEET_JSP}) {
+            assertThat(Files.readString(page, StandardCharsets.UTF_8).replaceAll("\\s+", "")).as(page.toString())
+                    .containsPattern("mFlowsheet=templateConfig\\.getFlowSheet\\(\\w+,\\w+(\\.getLoggedInProviderNo\\(\\))?,"
+                            + "\\w+(\\.\\w+\\(\\w+\\))?,\\w+\\);");
         }
     }
 
