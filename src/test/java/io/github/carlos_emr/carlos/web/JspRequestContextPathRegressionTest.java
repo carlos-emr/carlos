@@ -54,9 +54,10 @@ class JspRequestContextPathRegressionTest {
     private static final Path JSP_ROOT = WEBAPP_ROOT.resolve("WEB-INF/jsp");
     // An EL expression that reads the nonexistent "request" object, e.g. ${request.contextPath}.
     private static final Pattern REQUEST_EL = Pattern.compile("\\$\\{\\s*request\\.");
-    // A stylesheet link made from the context path, capturing the path after it.
+    // A stylesheet link made from the context path, by EL or by a page expression, capturing the path after it.
     private static final Pattern CONTEXT_STYLESHEET = Pattern.compile(
-            "\\$\\{pageContext\\.request\\.contextPath\\}(/[\\w./-]+\\.css)");
+            "(?:\\$\\{pageContext\\.request\\.contextPath\\}|<%=\\s*request\\.getContextPath\\(\\)\\s*%>)"
+                    + "(/[\\w./-]+\\.css)");
     @Test
     @DisplayName("should not read the request EL object in any JSP")
     void shouldNotReadRequestElObject_inAnyJsp() throws IOException {
