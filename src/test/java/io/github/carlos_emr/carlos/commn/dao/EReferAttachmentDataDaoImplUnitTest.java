@@ -146,9 +146,8 @@ class EReferAttachmentDataDaoImplUnitTest {
         ArgumentCaptor<String> queries = ArgumentCaptor.forClass(String.class);
         verify(entityManager, org.mockito.Mockito.times(2)).createQuery(queries.capture());
         assertThat(queries.getAllValues().get(0)).contains("DELETE FROM EReferAttachmentData");
-        assertThat(queries.getAllValues().get(1))
-                .contains("DELETE FROM EReferAttachment")
-                .contains("NOT EXISTS");
+        assertDeletesOnlyEmptyBatches(queries.getAllValues().get(1));
+        verify(deleteParent).setParameter("queueIds", List.of(77));
     }
 
     @Test
@@ -167,7 +166,7 @@ class EReferAttachmentDataDaoImplUnitTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void shouldLockAscendingDetachAndDeleteOnlyChildRows_whenRemoveRecentMatchesParents() {
+    void shouldLockAscendingDetachAndDeleteItemsBeforeEmptyBatches_whenRemoveRecentMatchesParents() {
         TypedQuery<EReferAttachment> lockQuery = mock(TypedQuery.class);
         EReferAttachment parent1 = mock(EReferAttachment.class);
         EReferAttachment parent2 = mock(EReferAttachment.class);
@@ -181,8 +180,10 @@ class EReferAttachmentDataDaoImplUnitTest {
         when(lockQuery.getResultList()).thenReturn(List.of(parent1, parent2));
 
         Query deleteChildren = mock(Query.class);
-        when(entityManager.createQuery(anyString())).thenReturn(deleteChildren);
+        Query deleteEmpty = mock(Query.class);
+        when(entityManager.createQuery(anyString())).thenReturn(deleteChildren, deleteEmpty);
         when(deleteChildren.executeUpdate()).thenReturn(2);
+        when(deleteEmpty.executeUpdate()).thenReturn(1);
 
         Date expiry = new Date(1_700_000_000_000L);
         int deleted = dao.removeRecentByDocumentId(12, "H", 99, expiry);
@@ -197,19 +198,29 @@ class EReferAttachmentDataDaoImplUnitTest {
                 .contains("a.created > :expiry");
         verify(lockQuery).setLockMode(LockModeType.PESSIMISTIC_WRITE);
 
-        InOrder order = inOrder(entityManager, deleteChildren);
+        InOrder order = inOrder(entityManager, deleteChildren, deleteEmpty);
         order.verify(entityManager).flush();
         order.verify(entityManager).detach(matchingChild);
         order.verify(entityManager).detach(parent1);
         order.verify(entityManager).detach(parent2);
         order.verify(deleteChildren).executeUpdate();
+        order.verify(deleteEmpty).executeUpdate();
 
         ArgumentCaptor<String> deleteJpql = ArgumentCaptor.forClass(String.class);
-        verify(entityManager).createQuery(deleteJpql.capture());
-        assertThat(deleteJpql.getValue())
-                .contains("DELETE FROM EReferAttachmentData")
-                .doesNotContain("DELETE FROM EReferAttachment a");
+        verify(entityManager, org.mockito.Mockito.times(2)).createQuery(deleteJpql.capture());
+        assertThat(deleteJpql.getAllValues().get(0)).contains("DELETE FROM EReferAttachmentData");
+        assertDeletesOnlyEmptyBatches(deleteJpql.getAllValues().get(1));
         verify(deleteChildren).setParameter("queueIds", List.of(10, 20));
+        verify(deleteEmpty).setParameter("queueIds", List.of(10, 20));
+    }
+
+    /**
+     * The sub-query may not use the alias of the outer delete: the packaged dialect wraps it in a
+     * derived table, where MariaDB does not know that alias (error 1054).
+     */
+    private static void assertDeletesOnlyEmptyBatches(String jpql) {
+        assertThat(jpql).startsWith("DELETE FROM EReferAttachment a").contains("NOT IN (SELECT");
+        assertThat(jpql.substring(jpql.indexOf("(SELECT"))).contains(":queueIds").doesNotContain("a.");
     }
 
     @Test

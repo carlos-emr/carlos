@@ -28,7 +28,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mockingDetails;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -256,18 +255,8 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
         registerMock(EReferAttachmentDataDaoImpl.class, dataDao);
         registerMock(EReferAttachmentDao.class, attachmentDao);
 
-        EReferAttachmentData existingRow = new EReferAttachmentData();
-        when(dataDao.getRecentByDocumentId(eq(555), eq("D"), eq(123), any(Date.class)))
-                .thenReturn(existingRow);
         OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D");
-        verify(dataDao).getRecentByDocumentId(eq(555), eq("D"), eq(123), any(Date.class));
-        verify(dataDao).removeFromPendingQueue(existingRow);
-
-        when(dataDao.getRecentByDocumentId(eq(556), eq("D"), eq(123), any(Date.class)))
-                .thenReturn(null);
-        OceanEReferralAttachmentUtil.detachOceanEReferralConsult("556", 123, "D");
-        verify(dataDao).getRecentByDocumentId(eq(556), eq("D"), eq(123), any(Date.class));
-        verify(dataDao, never()).removeFromPendingQueue(isNull());
+        verify(dataDao).removeRecentByDocumentId(eq(555), eq("D"), eq(123), any(Date.class));
 
         OceanEReferralAttachmentUtil.attachOceanEReferralConsult("555", 123, "D");
         assertThat(mockingDetails(attachmentDao).getInvocations()).isNotEmpty();
