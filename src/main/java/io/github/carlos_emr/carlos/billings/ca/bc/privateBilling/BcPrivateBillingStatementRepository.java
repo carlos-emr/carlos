@@ -48,11 +48,27 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
 
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
+    /** True for a recipient row that names somebody: a row whose fields were all saved empty does not. */
+    private static final String SQL_RECIPIENT_NOT_BLANK =
+            "TRIM(CONCAT(COALESCE(br.name, ''), COALESCE(br.address, ''), COALESCE(br.city, ''), "
+                    + "COALESCE(br.province, ''), COALESCE(br.postal, ''))) <> '' ";
+
+    /**
+     * Joins at most one recipient to each bill, so that a bill whose recipient is stored twice is
+     * still counted once. The table has no unique key on the bill; the newest row counts, which is
+     * also the one the receipt shows ({@code BillRecipientsDao.findByBillingNo}). An all-blank row
+     * is not joined: such a bill has no recipient and is addressed to the patient.
+     */
+    private static final String SQL_JOIN_RECIPIENT =
+            "LEFT JOIN (SELECT billingNo, MAX(id) AS id FROM bill_recipients GROUP BY billingNo) latest "
+                    + "ON latest.billingNo = b.billing_no "
+                    + "LEFT JOIN bill_recipients br ON br.id = latest.id AND " + SQL_RECIPIENT_NOT_BLANK;
+
     private static final String SQL_UNPAID_SUMMARIES_ALL =
             "SELECT b.demographic_no, "
                     + "MAX(b.demographic_name) AS demographic_name, "
                     + "MAX(b.provider_no) AS provider_no, "
-                    + "COALESCE(CAST(MAX(br.id) AS CHAR), '') AS recipient_id, "
+                    + "MAX(br.id) AS recipient_id, "
                     + "COALESCE(MAX(br.name), '') AS recipient_name, "
                     + "MAX(b.status) AS billing_status, "
                     + "COUNT(bm.billingmaster_no) AS item_count, "
@@ -61,7 +77,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "MAX(b.billing_date) AS latest_billing_date "
                     + "FROM billing b "
                     + "INNER JOIN billingmaster bm ON bm.billing_no = b.billing_no "
-                    + "LEFT JOIN bill_recipients br ON br.billingNo = b.billing_no "
+                    + SQL_JOIN_RECIPIENT
                     + "LEFT JOIN ("
                     + "    SELECT billingmaster_no, "
                     + "           SUM(COALESCE(CAST(NULLIF(TRIM(amount_received), '') AS DECIMAL(12, 2)), 0)) "
@@ -84,7 +100,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
             "SELECT b.demographic_no, "
                     + "MAX(b.demographic_name) AS demographic_name, "
                     + "MAX(b.provider_no) AS provider_no, "
-                    + "COALESCE(CAST(MAX(br.id) AS CHAR), '') AS recipient_id, "
+                    + "MAX(br.id) AS recipient_id, "
                     + "COALESCE(MAX(br.name), '') AS recipient_name, "
                     + "MAX(b.status) AS billing_status, "
                     + "COUNT(bm.billingmaster_no) AS item_count, "
@@ -93,7 +109,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "MAX(b.billing_date) AS latest_billing_date "
                     + "FROM billing b "
                     + "INNER JOIN billingmaster bm ON bm.billing_no = b.billing_no "
-                    + "LEFT JOIN bill_recipients br ON br.billingNo = b.billing_no "
+                    + SQL_JOIN_RECIPIENT
                     + "LEFT JOIN ("
                     + "    SELECT billingmaster_no, "
                     + "           SUM(COALESCE(CAST(NULLIF(TRIM(amount_received), '') AS DECIMAL(12, 2)), 0)) "
@@ -124,7 +140,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "COALESCE(bh.total_received, 0) AS line_received "
                     + "FROM billing b "
                     + "INNER JOIN billingmaster bm ON bm.billing_no = b.billing_no "
-                    + "LEFT JOIN bill_recipients br ON br.billingNo = b.billing_no "
+                    + SQL_JOIN_RECIPIENT
                     + "LEFT JOIN ("
                     + "    SELECT service_code, MAX(description) AS description "
                     + "    FROM billingservice "
@@ -155,7 +171,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "COALESCE(bh.total_received, 0) AS line_received "
                     + "FROM billing b "
                     + "INNER JOIN billingmaster bm ON bm.billing_no = b.billing_no "
-                    + "INNER JOIN bill_recipients br ON br.billingNo = b.billing_no "
+                    + SQL_JOIN_RECIPIENT
                     + "INNER JOIN bill_recipients br2 ON br2.id = :recipientId "
                     + "INNER JOIN billing b2 ON b2.billing_no = br2.billingNo AND b2.demographic_no = :demographicNo "
                     + "LEFT JOIN ("
@@ -186,7 +202,8 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "FROM bill_recipients br "
                     + "INNER JOIN billing b ON b.billing_no = br.billingNo "
                     + "WHERE br.id = :recipientId "
-                    + "  AND b.demographic_no = :demographicNo";
+                    + "  AND b.demographic_no = :demographicNo "
+                    + "  AND " + SQL_RECIPIENT_NOT_BLANK;
 
     /**
      * Finds unpaid private billing statement summaries grouped by patient and recipient.
@@ -230,7 +247,8 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
      * Finds unpaid private billing line items for a single patient and optional recipient.
      *
      * @param demographicNo patient demographic number
-     * @param recipientId optional recipient ID; null or blank matches rows without a third-party recipient
+     * @param recipientId optional recipient ID; null, blank or the ID of an all-blank recipient matches
+     *                    bills without a third-party recipient
      * @return immutable list of {@link BcPrivateBillingLineItem} entries ordered by billing date and invoice number descending
      */
     @SuppressWarnings("unchecked")
@@ -272,7 +290,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
      *
      * @param recipientId recipient primary key
      * @param demographicNo owning patient demographic number
-     * @return matching {@link BcPrivateBillingRecipient}, or empty if absent or owned by another patient
+     * @return matching {@link BcPrivateBillingRecipient}, or empty if absent, all blank or owned by another patient
      */
     @SuppressWarnings("unchecked")
     public Optional<BcPrivateBillingRecipient> findRecipientById(int recipientId, int demographicNo) {

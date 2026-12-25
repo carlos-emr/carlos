@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.privateBilling;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -60,6 +61,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     private static final String OTHER_PATIENTS_RECIPIENT = "8";
 
     private Connection keeper;
+    private JdbcTemplate jdbc;
     private NativeDaoTestDatabase nativeDatabase;
     private BcPrivateBillingStatementRepository repository;
     private MockedStatic<ServletActionContext> servletContext;
@@ -73,8 +75,9 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
                 + ";MODE=MySQL;DATABASE_TO_UPPER=false", "sa", "");
         // Closing the last connection destroys this test's database, including on failure.
         keeper = source.getConnection();
-        createSchema(new JdbcTemplate(source));
-        insertFakeBills(new JdbcTemplate(source));
+        jdbc = new JdbcTemplate(source);
+        createSchema(jdbc);
+        insertFakeBills(jdbc);
         nativeDatabase = new NativeDaoTestDatabase(source);
         repository = nativeDatabase.dao(BcPrivateBillingStatementRepository.class);
 
@@ -178,6 +181,86 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         @SuppressWarnings("unchecked")
         List<BcPrivateBillingSummary> listed = (List<BcPrivateBillingSummary>) request.getAttribute("bills");
         assertThat(listed).extracting(BcPrivateBillingSummary::demographicNo).containsOnly(PATIENT);
+    }
+
+    @Test
+    void shouldPrintEveryListedBill_whenSomeBillsHaveNoRecipientRowAndOneIsBlank() throws Exception {
+        insertBill(jdbc, 5004, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-04", 6004, "42.00");
+        insertBill(jdbc, 5005, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-05", 6005, "20.00");
+        insertBill(jdbc, 5006, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-06", 6006, "63.00");
+        insertBlankRecipient(10, 5006);
+
+        BcPrivateBillingSummary withoutRecipient = listedRow(PATIENT, "");
+        assertThat(withoutRecipient.itemCount()).isEqualTo(3);
+        assertThat(withoutRecipient.balance()).isEqualByComparingTo("125.00");
+
+        BcPrivateBillingPreview statement = preview(PATIENT, withoutRecipient.recipientId());
+
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo)
+                .containsExactly(5006, 5005, 5004);
+        assertThat(statement.totals().balance()).isEqualByComparingTo("125.00");
+        assertThat(statement.recipient().name()).isEqualTo("FAKE-Pat FAKE-Patient");
+        assertThat(statement.recipient().address()).isEqualTo("100 Test St");
+    }
+
+    @Test
+    void shouldAddressStatementToPatient_whenRequestedRecipientIsBlank() throws Exception {
+        insertBill(jdbc, 5004, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-04", 6004, "42.00");
+        insertBill(jdbc, 5006, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-06", 6006, "63.00");
+        insertBlankRecipient(10, 5006);
+
+        // A list that was opened before the clerk cleared the Bill To fields still sends this id.
+        BcPrivateBillingPreview statement = preview(PATIENT, "10");
+
+        assertThat(statement.recipient().name()).isEqualTo("FAKE-Pat FAKE-Patient");
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5006, 5004);
+    }
+
+    @Test
+    void shouldCountBillOnce_whenItsRecipientIsStoredTwice() throws Exception {
+        insertBill(jdbc, 5007, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-07", 6007, "88.00");
+        insertRecipient(jdbc, 11, "FAKE Insurer C", "600 Fir St", "Kelowna", "V1Y1A1", 5007);
+        insertRecipient(jdbc, 12, "FAKE Insurer C", "600 Fir St", "Kelowna", "V1Y1A1", 5007);
+
+        BcPrivateBillingSummary listed = listedRow(PATIENT, "FAKE Insurer C");
+        assertThat(listed.itemCount()).isEqualTo(1);
+        assertThat(listed.balance()).isEqualByComparingTo("88.00");
+
+        BcPrivateBillingPreview statement = preview(PATIENT, listed.recipientId());
+
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5007);
+        assertThat(statement.totals().balance()).isEqualByComparingTo("88.00");
+    }
+
+    @Test
+    void shouldUseNewestRecipient_whenBillHasTwoDifferentOnes() throws Exception {
+        insertBill(jdbc, 5007, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-07", 6007, "88.00");
+        insertRecipient(jdbc, 11, "FAKE Insurer A", "200 Oak St", "Vancouver", "V6B2B2", 5007);
+        insertRecipient(jdbc, 12, "FAKE Insurer C", "600 Fir St", "Kelowna", "V1Y1A1", 5007);
+
+        assertThat(repository.findUnpaidSummaries("999998"))
+                .filteredOn(row -> row.demographicNo() == PATIENT)
+                .extracting(BcPrivateBillingSummary::recipientName, BcPrivateBillingSummary::itemCount)
+                .containsExactlyInAnyOrder(
+                        tuple("FAKE Insurer A", 1), tuple("FAKE Insurer B", 1), tuple("FAKE Insurer C", 1));
+
+        assertThat(preview(PATIENT, OWN_RECIPIENT).items())
+                .extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5001);
+        assertThat(preview(PATIENT, "12").items())
+                .extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5007);
+    }
+
+    private BcPrivateBillingSummary listedRow(int patient, String recipientName) {
+        List<BcPrivateBillingSummary> rows = repository.findUnpaidSummaries("%").stream()
+                .filter(row -> row.demographicNo() == patient && recipientName.equals(row.recipientName()))
+                .toList();
+        assertThat(rows).hasSize(1);
+        return rows.get(0);
+    }
+
+    private void insertBlankRecipient(int id, int billingNo) {
+        jdbc.update("INSERT INTO bill_recipients (id, name, address, city, province, postal, billingNo) "
+                + "VALUES (?, '', ' ', NULL, '', '', ?)", id, billingNo);
     }
 
     private BcPrivateBillingPreview preview(int patient, String recipientId) throws Exception {
