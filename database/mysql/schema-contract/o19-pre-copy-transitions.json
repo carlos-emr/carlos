@@ -3,24 +3,24 @@
     "province": "on",
     "from_contract_sha256": "c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2",
     "from_migrations_sha256": "ba49a0e2626cf0269fc5580d459b9e8c006fa07982ca445b24d3b587beb7333a",
-    "to_contract_sha256": "b98fb312b5105cc012ed687288e8db488c940f4a3e1798ab124c9508708d05a9"
+    "to_contract_sha256": "55db02b5e846223093c4d7c7f501148c04b9a01d43cd771be10a0cc23add6be0"
   },
   {
     "province": "bc",
     "from_contract_sha256": "a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087",
     "from_migrations_sha256": "0968ccc83d52bd44949c70eb6dad02b110ad8b655945834e590963f100a69147",
-    "to_contract_sha256": "091f49fdd3ef2c1319a58dcebe4fc5c2cac6cdf6e67191624fc3d832e766f750"
+    "to_contract_sha256": "d4babc03fafb091fc55c1e6af68b60f93fdc4df55fa4097a6e01bcd289136b3a"
   },
   {
     "province": "on",
     "from_contract_sha256": "9b7ba27106b7512b529858014672a38fa81eb9e73781bb3713274e7cae2f139c",
     "from_migrations_sha256": "e36cc24fcb991c671b5e9ee0a2518f9c7c959028a7a6fb067d697e144655e20c",
-    "to_contract_sha256": "b98fb312b5105cc012ed687288e8db488c940f4a3e1798ab124c9508708d05a9"
+    "to_contract_sha256": "55db02b5e846223093c4d7c7f501148c04b9a01d43cd771be10a0cc23add6be0"
   },
   {
     "province": "bc",
     "from_contract_sha256": "1f2a2aae557bd2f31cfba7e10e1b11e934a26e658c5e02efe013bf93f7f6657d",
     "from_migrations_sha256": "d11c3bb609d8591ccbae16a9cc55b76b4f7d86970edd8ada71113b94f05db583",
-    "to_contract_sha256": "091f49fdd3ef2c1319a58dcebe4fc5c2cac6cdf6e67191624fc3d832e766f750"
+    "to_contract_sha256": "d4babc03fafb091fc55c1e6af68b60f93fdc4df55fa4097a6e01bcd289136b3a"
   }
 ]
