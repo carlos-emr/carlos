@@ -53,7 +53,7 @@
  *   LAB_UPLOAD_DOCUMENT_STORE  the server's DOCUMENT_DIR, mounted or local.
  *   LAB_UPLOAD_JOURNAL_UNIT    optional: the systemd unit whose journal holds the server log
  *                              (`carlos-emr` on a package install). With it, or LAB_UPLOAD_SERVER_LOG,
- *                              the failure step also asserts the log names the database's own error
+ *                              the failure step also asserts the log names the database's refusal
  *                              at ERROR and shows no Hibernate HHH000099 (#4436). See lib/server-log.js.
  *   LAB_UPLOAD_SERVER_LOG      optional: a console log file, such as the devcontainer's catalina.out.
  */
@@ -252,7 +252,7 @@ async function workflow(session) {
       expectCopies(0, 'after the failed upload');
       proof.update({rollbackRows: 0, decryptedCopiesAfterFailure: 0});
       // After the rollback, which matters more, so a log failure cannot mask it. #4436: the rejected
-      // insert must surface as the database's own error, not as Hibernate's HHH000099.
+      // insert must surface as the database's refusal, named by type, not as Hibernate's HHH000099.
       await verifyStorageFailureLog({ reader: serverLog, mark: logMark,
         databaseMessage: 'Synthetic signed upload failure probe', assert: h.assert });
     } finally {

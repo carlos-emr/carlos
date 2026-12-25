@@ -1163,7 +1163,7 @@ export EDOC_NAV_DOCUMENT_STORE=/var/lib/carlos-emr/CarlosDocument/carlos/documen
 # privileges in the test DB; lab-upload-signed-feed finds its decrypted copies here by content.
 export LAB_UPLOAD_DOCUMENT_STORE=/var/lib/carlos-emr/CarlosDocument/carlos/document
 # With the journal unit named, those two checks also read the server log for their injected failure and
-# assert it shows the database's own error at ERROR and no Hibernate HHH000099 (#4436). Unset,
+# assert it names the database's refusal at ERROR, by type only, and no Hibernate HHH000099 (#4436). Unset,
 # both fault checks require server-log proof. Needs a user who can read the
 # journal (root in the VM).
 export LAB_UPLOAD_JOURNAL_UNIT=carlos-emr

@@ -247,7 +247,7 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
                 httpCode = HttpServletResponse.SC_NOT_ACCEPTABLE;
             }
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            logger.error("Error: {}", LogSafe.exceptionTrace(e));
             outcome = OUTCOME_EXCEPTION;
             httpCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
         } finally {

@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -63,6 +64,8 @@ import java.util.stream.Stream;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
@@ -447,6 +450,28 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(encryptedStreams).isEmpty();
         assertThat(saveCalls).isZero();
         verifyNoInteractions(uploadDao, handler);
+    }
+
+    /** A parser quotes the text it cannot read, and a database the value it refuses. */
+    @Test
+    void shouldLogTheFailureWithoutItsText_whenTheReportCannotBeStored() throws Exception {
+        currentCase = Case.PARSE_THROW;
+        when(handler.parse(any(), anyString(), anyString(), anyInt(), any())).thenThrow(new IllegalStateException(
+                "FAKE^RESULT", new java.sql.SQLException("Incorrect string value: 'FAKE^RESULT'")));
+        runRealMethods = true;
+        try (LogCapture log = LogCapture.forLogger("io.github.carlos_emr.carlos")) {
+            LabUpload2Action action = new LabUpload2Action();
+            action.setImportFile(uploadedFile);
+
+            action.execute();
+
+            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            List<LogEvent> errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
+            assertThat(errors).hasSize(1);
+            assertThat(errors.getFirst().getThrown()).isNull();
+            assertThat(errors.getFirst().getMessage().getFormattedMessage()).doesNotContain("FAKE")
+                    .contains(IllegalStateException.class.getName(), "Caused by: java.sql.SQLException");
+        }
     }
 
     @Test
