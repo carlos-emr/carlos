@@ -108,6 +108,16 @@ public class CaseManagementTmpSaveDaoImpl extends AbstractDaoImpl<CaseManagement
     }
 
     @Override
+    public List<CaseManagementTmpSave> findClinicDrafts(String providerNo, Integer demographicNo) {
+        return entityManager.createQuery("""
+                select draft from CaseManagementTmpSave draft
+                where draft.providerNo = :provider and draft.demographicNo = :patient
+                order by case when draft.programId = 0 then 0 else 1 end, draft.updateDate desc, draft.id desc
+                """, CaseManagementTmpSave.class)
+                .setParameter("provider", providerNo).setParameter("patient", demographicNo).getResultList();
+    }
+
+    @Override
     public boolean noteHasContent(Integer id) {
         Query query = entityManager.createNativeQuery("SELECT * FROM casemgmt_tmpsave x WHERE x.id = ?1 and x.note  NOT REGEXP ?2 order by x.update_date DESC", CaseManagementTmpSave.class);
 

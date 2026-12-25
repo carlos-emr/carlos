@@ -31,22 +31,26 @@ function chart(params, editorNoteId) {
 }
 
 test('shouldReloadTheSelectedNote_whenAnotherNoteWasSelectedAfterTheRxFlow', () => {
-  const params = chart({demographicNo: '2', noteId: '55', forceNote: 'true'}, '56');
+  const params = chart({demographicNo: '2', noteId: '55', openingNote: 'true'}, '56');
   assert.deepEqual(params.getAll('noteId'), ['56']);
+  // Exactly that note: openingNote would let the server put another version or a draft in its place.
   assert.deepEqual(params.getAll('forceNote'), ['true']);
+  assert.equal(params.has('openingNote'), false);
   assert.equal(params.get('demographicNo'), '2');
   assert.equal(params.get('method'), 'edit');
 });
 
 test('shouldReopenTheOpeningNote_whenTheEditorStillHoldsIt', () => {
-  const params = chart({demographicNo: '2', noteId: '55', forceNote: 'true'}, '55');
+  const params = chart({demographicNo: '2', noteId: '55', openingNote: 'true'}, '55');
   assert.deepEqual(params.getAll('noteId'), ['55']);
-  assert.deepEqual(params.getAll('forceNote'), ['true']);
+  assert.deepEqual(params.getAll('openingNote'), ['true']);
+  assert.equal(params.has('forceNote'), false);
 });
 
 test('shouldAskForNoParticularNote_whenANewNoteIsInTheEditor', () => {
-  const params = chart({demographicNo: '2', noteId: '55', forceNote: 'true'}, '0');
+  const params = chart({demographicNo: '2', noteId: '55', openingNote: 'true'}, '0');
   assert.equal(params.has('noteId'), false);
+  assert.equal(params.has('openingNote'), false);
   assert.equal(params.has('forceNote'), false);
   assert.equal(params.get('demographicNo'), '2');
 });
@@ -58,6 +62,6 @@ test('shouldSendTheOpeningParameters_whenTheChartWasNotOpenedOnANote', () => {
 });
 
 test('shouldKeepTheOpeningNote_withoutAnEditorForm', () => {
-  const params = chart({demographicNo: '2', noteId: '55', forceNote: 'true'});
+  const params = chart({demographicNo: '2', noteId: '55', openingNote: 'true'});
   assert.deepEqual(params.getAll('noteId'), ['55']);
 });

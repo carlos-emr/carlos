@@ -1274,6 +1274,29 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
+    public CaseManagementTmpSave getTmpSaveOfNote(String providerNo, String demographicNo, String programId, long noteId) {
+        if (noteId <= 0 || !StringUtils.isNumeric(demographicNo) || !StringUtils.isNumeric(programId)) return null;
+        Integer patient = Integer.valueOf(demographicNo);
+        Date since = draftCutoff();
+        boolean skipEmpty = CarlosProperties.getInstance().isPropertyActive("encounter.remove_empty_tmp_notes");
+        List<CaseManagementTmpSave> latestFirst = usesClinicDraft(programId)
+                ? caseManagementTmpSaveDao.findClinicDrafts(providerNo, patient)
+                : caseManagementTmpSaveDao.findInProgram(providerNo, patient, Integer.valueOf(programId)).reversed();
+        List<CaseManagementTmpSave> restorable = latestFirst.stream()
+                .filter(draft -> since == null || draft.getUpdateDate() != null && !draft.getUpdateDate().before(since))
+                .filter(draft -> !skipEmpty || caseManagementTmpSaveDao.noteHasContent(draft.getId()))
+                .toList();
+        return restorable.stream().filter(draft -> draft.getNoteId() != null && draft.getNoteId() == noteId).findFirst()
+                .or(() -> restorable.stream().filter(draft -> isEarlierVersionOf(noteId, draft)).findFirst())
+                .orElse(null);
+    }
+
+    private boolean isEarlierVersionOf(long noteId, CaseManagementTmpSave draft) {
+        CaseManagementNote newest = getNewerRevision(draft);
+        return newest != null && newest.getId() == noteId;
+    }
+
+    @Override
     public CaseManagementNote getNewerRevision(CaseManagementTmpSave draft) {
         if (draft == null || draft.getNoteId() == null || draft.getNoteId() <= 0) return null;
         CaseManagementNote original = caseManagementNoteDAO.getNote(draft.getNoteId().longValue());

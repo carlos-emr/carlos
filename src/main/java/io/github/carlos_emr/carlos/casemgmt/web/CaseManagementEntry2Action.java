@@ -672,10 +672,24 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
         String forceNote = request.getParameter("forceNote");
         if (forceNote == null) forceNote = "false";
+        int openedOnNoteId = 0;
+        // A chart opened on a note (forward.jsp) names that note at every reload. A request for a
+        // note chosen in the open chart says forceNote=true instead and gets exactly that version.
+        if (requestedNoteId > 0 && !forceNote.equals("true") && "true".equals(request.getParameter("openingNote"))) {
+            CaseManagementNote named = caseManagementMgr.getNote(nId);
+            if (named == null) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            if (!authorizeEditorNoteReference(loggedInInfo, demono, programIdString, named)) return NONE;
+            requestedNoteId = editableRevisionOf(loggedInInfo, demono, programIdString, named);
+            nId = String.valueOf(requestedNoteId);
+            openedOnNoteId = requestedNoteId;
+        }
 
         logger.debug("NoteId {}", LogSafe.sanitize(nId));
 
-        CaseManagementTmpSave tmpsavenote = draftWorthKeeping(loggedInInfo, demono, programIdString);
+        CaseManagementTmpSave tmpsavenote = draftWorthKeeping(loggedInInfo, demono, programIdString, openedOnNoteId);
         current = System.currentTimeMillis();
         logger.debug("Get tmp note " + String.valueOf(current - start));
         start = current;
@@ -985,23 +999,44 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     /**
+     * The version of a note to open in its place: the newest one, because no save is accepted on a
+     * version that has been replaced. 0, for no particular note, when the newest may not be opened.
+     */
+    private int editableRevisionOf(LoggedInInfo login, String patient, String program, CaseManagementNote note) {
+        // A legacy note without a uuid has no revisions, and a blank uuid would match unrelated notes.
+        CaseManagementNote newest = StringUtils.isBlank(note.getUuid()) ? null
+                : caseManagementMgr.getMostRecentNote(note.getUuid());
+        if (newest == null || Objects.equals(newest.getId(), note.getId())) return Math.toIntExact(note.getId());
+        return mayOpenNewestRevision(login, patient, program, newest) ? Math.toIntExact(newest.getId()) : 0;
+    }
+
+    /**
      * The provider's draft the chart opens with. A draft of an older revision that holds no unsaved
      * text is removed first. The chart has nothing to show for it, so the provider could not discard
      * it, and it would choose the note at every visit and hide the drafts ranked after it.
+     *
+     * @param openedOnNoteId the note the chart is opened on, whose own draft comes first; 0 for none
      */
-    private CaseManagementTmpSave draftWorthKeeping(LoggedInInfo login, String patient, String program) {
+    private CaseManagementTmpSave draftWorthKeeping(LoggedInInfo login, String patient, String program, int openedOnNoteId) {
         String provider = login.getLoggedInProviderNo();
-        CaseManagementTmpSave draft = caseManagementMgr.getTmpSave(provider, patient, program);
+        CaseManagementTmpSave draft = firstDraft(provider, patient, program, openedOnNoteId);
         while (draft != null && draft.getId() != null) {
             CaseManagementNote newest = caseManagementMgr.getNewerRevision(draft);
             if (newest == null || !mayReadChartNotes(login, patient)
                     || hasUnsavedText(login, patient, program, draft, newest)) return draft;
             caseManagementMgr.discardTmpSave(provider, patient, program, draft.getId());
-            CaseManagementTmpSave next = caseManagementMgr.getTmpSave(provider, patient, program);
+            CaseManagementTmpSave next = firstDraft(provider, patient, program, openedOnNoteId);
             if (next != null && draft.getId().equals(next.getId())) return null;
             draft = next;
         }
         return draft;
+    }
+
+    // Another chart window of this provider can have stored a draft of its own note later.
+    private CaseManagementTmpSave firstDraft(String provider, String patient, String program, int openedOnNoteId) {
+        CaseManagementTmpSave own = openedOnNoteId <= 0 ? null
+                : caseManagementMgr.getTmpSaveOfNote(provider, patient, program, openedOnNoteId);
+        return own != null ? own : caseManagementMgr.getTmpSave(provider, patient, program);
     }
 
     /** A blank draft holds nothing. Nor does one that repeats a newest revision the provider may read. */

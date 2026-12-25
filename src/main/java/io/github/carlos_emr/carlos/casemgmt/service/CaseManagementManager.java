@@ -329,6 +329,17 @@ public interface CaseManagementManager {
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId);
 
     /**
+     * The provider's latest draft of one note, also when {@link #getTmpSave} restores a draft of
+     * another note because that one was stored later. Every chart window stores drafts of its own.
+     *
+     * @param noteId the newest version of the note
+     * @return a draft of that version, or else one of an earlier version ({@link #getNewerRevision});
+     *         null when there is none
+     * @since 2026-12-25
+     */
+    CaseManagementTmpSave getTmpSaveOfNote(String providerNo, String demographicNo, String programId, long noteId);
+
+    /**
      * The newest revision of the note a draft was typed for, when the note was revised after the
      * draft's own version. A draft on such an older version can no longer be saved there: every
      * save is refused with {@link StaleNoteRevisionException}.
