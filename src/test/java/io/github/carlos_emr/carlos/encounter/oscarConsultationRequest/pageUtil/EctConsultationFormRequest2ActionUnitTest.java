@@ -83,6 +83,7 @@ import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.struts2.ActionSupport;
@@ -1667,6 +1668,115 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(consultationRequestDao).persist(org.mockito.ArgumentMatchers.any(ConsultationRequest.class));
         return persisted;
+    }
+
+    /** Enter pressed twice on Submit: both posts end on the confirmation page and one referral is stored. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreOneConsultation_whenTheSameFormIsSubmittedTwice(boolean signatureFailed) throws Exception {
+        capturePersistedConsultationRequest();
+        renderNewConsultationForm();
+        when(consultationSignatureService.saveConsultationStamp(loggedInInfo, "999998", 1))
+                .thenReturn(new ConsultationStampOutcome(signatureFailed ? ConsultationStampOutcome.Status.STAMP_FILE_MISSING
+                        : ConsultationStampOutcome.Status.SIGNATURES_DISABLED, null));
+
+        String first = submitNewConsultation("Submit Consultation Request");
+        String firstPage = response.getRedirectedUrl();
+        String second = submitNewConsultation("Submit Consultation Request");
+
+        assertThat(List.of(first, second)).containsOnly(ActionSupport.NONE);
+        assertThat(firstPage).contains("ViewConfirmConsultationRequest?de=1&transType=2");
+        assertThat(firstPage.contains("signatureNotApplied=1")).isEqualTo(signatureFailed);
+        assertThat(response.getRedirectedUrl()).isEqualTo(firstPage);
+        verify(consultationRequestDao, org.mockito.Mockito.times(1)).persist(any());
+        verify(consultationSignatureService, org.mockito.Mockito.times(1)).saveConsultationStamp(any(), any(), any());
+    }
+
+    /** The cover page is rendered straight from the POST, so reloading it sends the form again. */
+    @Test
+    void shouldShowTheCoverPageOfTheStoredConsultation_whenItIsReloadedAfterSubmitAndFax() throws Exception {
+        ConsultationRequest[] persisted = capturePersistedConsultationRequest();
+        when(consultationRequestDao.find(7)).thenAnswer(call -> persisted[0]);
+        renderNewConsultationForm();
+        registerMock(AttachmentOwnershipService.class, new AttachmentOwnershipService(mock(CtlDocumentDao.class),
+                mock(PatientLabRoutingDao.class), mock(EFormDataDao.class), mock(HRMDocumentToDemographicDao.class), consultationRequestDao));
+        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.isConsultationFaxEnabled()).thenReturn(true);
+
+        try (MockedStatic<CarlosProperties> propertiesMock = mockStatic(CarlosProperties.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class);
+             MockedConstruction<CommonLabResultData> labConstruction = mockConstruction(CommonLabResultData.class,
+                     (labData, context) -> when(labData.populateLabResultsData(any(), any(), any(), anyBoolean()))
+                             .thenReturn(new ArrayList<>()))) {
+            propertiesMock.when(CarlosProperties::getInstance).thenReturn(properties);
+            eDocUtilMock.when(() -> EDocUtil.listDocs(any(), any(), any(), anyBoolean())).thenReturn(new ArrayList<>());
+
+            assertThat(submitNewConsultation("Submit And Fax")).isEqualTo("fax");
+            Object recipient = request.getAttribute("professionalSpecialistName");
+            for (String shown : List.of("reqId", "professionalSpecialistName", "documents")) request.removeAttribute(shown);
+            assertThat(submitNewConsultation("Submit And Fax")).isEqualTo("fax");
+
+            assertThat(request.getAttribute("reqId")).isEqualTo("7");
+            assertThat(request.getAttribute("professionalSpecialistName")).isNotNull().isEqualTo(recipient);
+            assertThat(request.getAttribute("documents")).isEqualTo(List.of());
+        }
+        verify(consultationRequestDao, org.mockito.Mockito.times(1)).persist(any());
+    }
+
+    /** Back, a changed reason, Submit again: neither a second referral nor "saved" for a change that was not. */
+    @Test
+    void shouldRefuseAChangedReferral_whenItsFormWasAlreadySaved() throws Exception {
+        capturePersistedConsultationRequest();
+        renderNewConsultationForm();
+        request.setParameter("reasonForConsultation", "FAKE first reason");
+        submitNewConsultation("Submit Consultation Request");
+        request.setParameter("reasonForConsultation", "FAKE second reason");
+
+        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.unconfirmed");
+        verify(consultationRequestDao, org.mockito.Mockito.times(1)).persist(any());
+    }
+
+    @Test
+    void shouldAcceptTheFormAgain_whenItsFirstSubmissionWasRefused() throws Exception {
+        ConsultationRequest[] persisted = capturePersistedConsultationRequest();
+        renderNewConsultationForm();
+        org.mockito.Mockito.doThrow(new SecurityException("not this patient's")).doNothing()
+                .when(documentAttachmentManager).verifyConsultAttachments(any(), any(), any(), any());
+
+        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(ActionSupport.INPUT);
+        assertThat(persisted[0]).isNull();
+        assertThat(submitNewConsultation("Submit Consultation Request")).isEqualTo(ActionSupport.NONE);
+        assertThat(persisted[0]).isNotNull();
+    }
+
+    private void renderNewConsultationForm() {
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(
+                request.getSession(), FormSubmissionGuard.Scope.CONSULTATION_CREATE, "1"));
+        when(consultationSignatureService.saveConsultationStamp(loggedInInfo, "999998", 1))
+                .thenReturn(new ConsultationStampOutcome(ConsultationStampOutcome.Status.SIGNATURES_DISABLED, null));
+    }
+
+    /** One POST of the rendered form, with an action and a response of its own. */
+    private String submitNewConsultation(String submission) throws Exception {
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        for (String attribute : List.of("signatureNotApplied", "transType")) request.removeAttribute(attribute);
+        EctConsultationFormRequest2Action create = new EctConsultationFormRequest2Action();
+        create.setSubmission(submission);
+        create.setDemographicNo("1");
+        create.setProviderNo("999998");
+        create.setAppointmentHour("");
+        create.setAppointmentPm("");
+        create.setSignatureImg("");
+        create.setService("1");
+        create.setSpecialist("7");
+        return create.execute();
     }
 
     private ConsultationRequest consultationRequest(Integer demographicId, String signatureImg) {

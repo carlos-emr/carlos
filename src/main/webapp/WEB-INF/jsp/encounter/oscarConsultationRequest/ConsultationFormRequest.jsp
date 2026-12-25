@@ -111,6 +111,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.ConsultationSignatureService" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHealthCareTeamViewModel" %>
 
@@ -2617,6 +2618,9 @@ if (userAgent != null) {
         <input type="hidden" name="demographicNo" id="demographicNo" value="<carlos:encode value='<%= demo %>' context="htmlAttribute"/>">
         <% if (requestId != null) { %>
         <input type="hidden" name="consultationVersion" value="<carlos:encode value='<%= request.getAttribute("consultationSubmittedValues") == null ? consultUtil.editVersion : request.getParameter("consultationVersion") %>' context="htmlAttribute"/>">
+        <% } else { %>
+        <%-- One save per rendering, and a new token for a refused form shown again. --%>
+        <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_CREATE, demo) %>' context="htmlAttribute"/>">
         <% } %>
         <input type="hidden" name="requestId" id="requestId" value="<carlos:encode value='<%= requestId %>' context="htmlAttribute"/>">
         <input type="hidden" name="ext_appNo" value="<carlos:encode value='<%= appNo %>' context="htmlAttribute"/>">

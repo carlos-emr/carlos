@@ -9738,7 +9738,7 @@
       "timeoutSec": 360,
       "env": [],
       "fixtures": "Owns the synthetic patient; deletes its marker consultationRequests rows and the CONSULTATION DigitalSignature rows the form files, asserts none remain. Save-only button: nothing is faxed or e-mailed.",
-      "notes": "Passes on 2026.08 (one RequestConsultation POST is ever sent; ConsultationFormRequest.jsp checkForm shows a spinner)."
+      "notes": "A repeated click sends one RequestConsultation POST, because checkForm in ConsultationFormRequest.jsp covers the page. Enter twice on the focused Submit button sends two; the submission token of the form stores one request."
     },
     {
       "name": "double-submit-rx",

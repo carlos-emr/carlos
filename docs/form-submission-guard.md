@@ -58,6 +58,21 @@ confirmation would report a message as sent that never was, so the compose page 
 with HTTP 409, what was submitted and `messenger.CreateMessage.msgChangedAfterSend`; that
 rendering has a new token, and sending from it delivers the changed message once.
 
+The form of a new consultation request uses `CONSULTATION_CREATE`, bound to the patient, for Submit,
+Submit And Print Preview and Submit And Fax. The spinner that covers the page stops a second mouse
+click, but not a second Enter, and the print preview and the fax cover page are rendered straight
+from the POST, so a reload sends the form again. `ConsultationFormRequest.jsp` issues a token at
+each rendering of a new request, a refused one shown again included.
+`EctConsultationFormRequest2Action` claims it after the privilege checks and before it validates
+anything, because the first save has used up a drawn signature and the signature check would ask a
+repeat to sign again. What it records (`ConsultationCreateSubmission`) is the request's id, a
+SHA-256 of the posted fields, and whether the save warned that the signature was left out. A
+repeat with the same digest ends as the first save did, for the stored request: the confirmation
+page with the same warning, the print preview, or the fax cover page. A submission with another
+digest comes from a user who went back and changed the referral that is already saved. It is
+refused as `UNCONFIRMED` (HTTP 409), whose text sends the user to the record. Updates carry
+`consultationVersion` instead of a token.
+
 The Group Appointment page (`appointment/appointmentgrouprecords`) uses `APPOINTMENT_GROUP` for
 its four group actions: Add Group Appointment, Group Update, Group Cancel and Group Delete. Group
 Update needs it most: its first click removes the appointments it names and books them again, so

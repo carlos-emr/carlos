@@ -123,6 +123,11 @@ public final class FormSubmissionGuard {
         DEMOGRAPHIC_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
         CONSULTATION_SERVICE_ADD,
+        /**
+         * {@code encounter/RequestConsultation} from the form of a new consultation request (Submit,
+         * Submit And Print Preview, Submit And Fax), bound to the patient.
+         */
+        CONSULTATION_CREATE,
         /** {@code Pregnancy} from the patient-bound Add pregnancy form. */
         RX_FAVORITE_GROUP,
         PREGNANCY_CREATE,

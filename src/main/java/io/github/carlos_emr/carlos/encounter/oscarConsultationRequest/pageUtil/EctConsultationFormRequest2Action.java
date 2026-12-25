@@ -178,17 +178,21 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
     private ConsultationConsultantSelection resolveConsultant(LoggedInInfo loggedInInfo, int demographicId,
             Integer consultationRequestId, ProfessionalSpecialistDao specialists) {
-        boolean healthCareTeam = CarlosProperties.getInstance()
-                .getBooleanProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
-        ConsultationConsultantSelection selection = ConsultationConsultantSelection.resolve(specialists,
-                healthCareTeam ? SpringUtils.getBean(DemographicContactDao.class) : null,
-                healthCareTeam ? SpringUtils.getBean(ContactDao.class) : null,
-                demographicId, getSpecialist(), healthCareTeam);
+        ConsultationConsultantSelection selection = selectedConsultant(demographicId, specialists);
         if (selection == null) {
             rejectForm(demographicId, consultationRequestId,
                     "Please select an active consultant from the consultant directory before saving.");
         }
         return selection;
+    }
+
+    private ConsultationConsultantSelection selectedConsultant(int demographicId, ProfessionalSpecialistDao specialists) {
+        boolean healthCareTeam = CarlosProperties.getInstance()
+                .getBooleanProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
+        return ConsultationConsultantSelection.resolve(specialists,
+                healthCareTeam ? SpringUtils.getBean(DemographicContactDao.class) : null,
+                healthCareTeam ? SpringUtils.getBean(ContactDao.class) : null,
+                demographicId, getSpecialist(), healthCareTeam);
     }
 
     private boolean missingSubmittedSignature(LoggedInInfo actor, boolean manual, String submitted, String token,
@@ -677,20 +681,40 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
         if (submission.startsWith("Submit")) {
 
+            int demographicId;
             try {
-                int demographicId;
-                try {
-                    demographicId = Integer.parseInt(demographicNo);
-                } catch (NumberFormatException e) {
-                    MiscUtils.getLogger().error("Invalid demographic number for new consultation: {}", LogSafe.sanitize(demographicNo));
-                    rejectInput(INVALID_DEMOGRAPHIC_NUMBER);
-                    return INPUT;
-                }
-                demographicNo = String.valueOf(demographicId);
-                requireConsultWritePrivilege(loggedInInfo, demographicNo);
-                requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, getDocNo(),
-                        getLabNo(), getFormNo(), geteFormNo(), getHrmNo());
+                demographicId = Integer.parseInt(demographicNo);
+            } catch (NumberFormatException e) {
+                MiscUtils.getLogger().error("Invalid demographic number for new consultation: {}", LogSafe.sanitize(demographicNo));
+                rejectInput(INVALID_DEMOGRAPHIC_NUMBER);
+                return INPUT;
+            }
+            demographicNo = String.valueOf(demographicId);
+            requireConsultWritePrivilege(loggedInInfo, demographicNo);
+            requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, getDocNo(),
+                    getLabNo(), getFormNo(), geteFormNo(), getHrmNo());
 
+            // Before the validation: a repeat's drawn signature has already been stored with the first
+            // save, so the signature check would ask for a new one and lead to a second consultation.
+            String submissionDigest = ConsultationCreateSubmission.digest(request.getParameterMap());
+            FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                    request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.CONSULTATION_CREATE,
+                    demographicNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+            if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
+                ConsultationCreateSubmission saved = ConsultationCreateSubmission.parse(attempt.result());
+                if (!saved.digest().equals(submissionDigest)) {
+                    // The user went back and changed the referral that is already saved. Ending as the
+                    // first save did would report the changes as saved.
+                    return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
+                }
+                requestId = saved.requestId();
+                if (saved.signatureNotApplied()) request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
+                ConsultationConsultantSelection consultant = selectedConsultant(demographicId, professionalSpecialistDao);
+                if (consultant != null) request.setAttribute("professionalSpecialistName", consultant.displayName());
+            } else if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED
+                    && attempt.verdict() != FormSubmissionGuard.Verdict.ABSENT) {
+                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            } else try (FormSubmissionGuard.Claim claim = attempt.claim()) {
                 // Before the signature, the consultation and any attachment are written (#3867).
                 if (!consultAttachmentsVerified(loggedInInfo, null, demographicId, getDocNo(),
                         getLabNo(), getFormNo(), geteFormNo(), getHrmNo())) {
@@ -804,6 +828,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 var transaction = new org.springframework.transaction.support.TransactionTemplate(
                         SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
                 int consultationRequestId = transaction.execute(status -> {
+                    if (claim != null) claim.storageStarted();
                     if (!lockConsultationPatient(demographicId)) {
                         throw new IllegalArgumentException("Missing consultation patient");
                     }
@@ -811,6 +836,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 });
                 requestId = String.valueOf(consultationRequestId);
                 consultTargetWriteVerified = true;
+                if (claim != null) {
+                    claim.saved(new ConsultationCreateSubmission(requestId, submissionDigest,
+                            Boolean.TRUE.equals(request.getAttribute(ATTR_SIGNATURE_NOT_APPLIED))).result());
+                }
             } catch (ParseException | IllegalArgumentException e) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid consultation date or attachment selection");
                 return NONE;

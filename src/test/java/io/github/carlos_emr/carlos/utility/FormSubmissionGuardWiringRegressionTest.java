@@ -73,6 +73,17 @@ class FormSubmissionGuardWiringRegressionTest {
         assertThat(page).contains("FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope." + scope);
     }
 
+    /** Only a new request carries the token: an update is guarded by its record version instead. */
+    @Test
+    void shouldRenderTheSubmissionToken_inTheFormOfANewConsultation() throws IOException {
+        String page = read(JSP.resolve(Path.of("encounter", "oscarConsultationRequest", "ConsultationFormRequest.jsp")));
+        String form = page.substring(page.indexOf("<form id=\"EctConsultationFormRequest2Form\""));
+
+        assertThat(form.substring(0, form.indexOf("</form>"))).containsSubsequence("<% if (requestId != null) { %>",
+                "name=\"consultationVersion\"", "<% } else { %>", "name=\"" + FormSubmissionGuard.PARAMETER + "\" value=\"<carlos:encode",
+                "FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_CREATE, demo)", "<% } %>");
+    }
+
     @Test
     void shouldRenderTheActionIssuedToken_inTheOntarioBillReview() throws IOException {
         String review = read(JSP.resolve(Path.of("billing", "CA", "ON", "billingONReview.jsp")));
@@ -91,6 +102,7 @@ class FormSubmissionGuardWiringRegressionTest {
             "struts-billing.xml, billing/CA/ON/Add3rdPartyPayment",
             "struts-demographic.xml, demographic/DemographicAddRecord",
             "struts-encounter.xml, encounter/AddService",
+            "struts-encounter.xml, encounter/RequestConsultation",
             "struts-clinical.xml, Pregnancy"
     })
     void shouldMapTheRefusalPage_forEachGuardedAction(String strutsFile, String action) throws IOException {
