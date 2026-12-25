@@ -152,6 +152,7 @@ class OriginalBcFormPagesJspIntegrationTest {
     @CsvSource({
             BCAR_2003 + ",             formBCAR,     pg1_disVBAC",
             BCAR_2007 + ",             formBCAR2007, pg1_eddByUsPerf",
+            BCAR_2007 + ",             formBCAR2007, pg1_heroin",
             BCAR_2007_VISITS + ",      formBCAR2007, ar2_topVBAC",
             BCAR_2007_VISITS + ",      formBCAR2007, pg2_FM1",
             BCAR_2007_VISITS + ",      formBCAR2007, pg2_FM16",
