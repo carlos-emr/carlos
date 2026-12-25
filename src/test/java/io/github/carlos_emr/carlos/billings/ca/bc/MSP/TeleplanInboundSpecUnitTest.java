@@ -1004,6 +1004,20 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("WCB form PHN conflicts");
     }
 
+    /** The correction page once joined the number with a missing version as "null", cut to the column's twelve characters. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "AB"})
+    void shouldSendTheWaitingWorkSafeClaim_whenItsFormEndsWithTheWordNull(String chartVersion) throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        fixture.worker().setVer(chartVersion);
+        fixture.form().setW_phn("9012372173nu");
+        assertThat(compensation(fixture, false).getMspFile()).contains("WC901237217300");
+        assertThat(compensation(fixture, true).getNumClaims()).isEqualTo(1);
+        fixture.form().setW_phn("9000000000nu");
+        assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("WCB form PHN conflicts");
+    }
+
     @Test
     void shouldNeverDropTheEndOfAClinicalReport_whenTheTwoNotesAreFull() throws Exception {
         var fixture = workSafeClaim("19937", "1", 123, "12.34");

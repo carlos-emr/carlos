@@ -198,12 +198,17 @@ public final class TeleplanClaimFields {
         return CANADIAN_POSTAL_CODE.matcher(code).matches() ? code : " ".repeat(6);
     }
 
-    /**
-     * The claim's registration without the text "null" some bills carry after the number: a chart
-     * without a version code was joined as "null", and the column kept the first twelve characters.
-     */
+    /** The claim's registration without the text "null" some bills carry after the number. */
     private static String storedRegistration(Billingmaster bill) {
-        return NULL_VERSION.matcher(bill.getOinRegistrationNo()).replaceFirst("$1");
+        return withoutNullVersion(bill.getOinRegistrationNo());
+    }
+
+    /**
+     * A chart without a version code was joined to the health number as "null", and the columns of the bill
+     * and of the WCB form kept the first twelve characters.
+     */
+    private static String withoutNullVersion(String stored) {
+        return NULL_VERSION.matcher(stored).replaceFirst("$1");
     }
 
     /** Show the same P102 on the report for BC registrations, including the newborn suffix. */
@@ -236,7 +241,7 @@ public final class TeleplanClaimFields {
             throw new IllegalArgumentException("Teleplan P102 requires a valid ten-digit BC PHN");
         }
         String registration = bcRegistration(bill, "WC", phn);
-        String formPhn = StringUtils.trimToEmpty(form.getW_phn());
+        String formPhn = withoutNullVersion(StringUtils.trimToEmpty(form.getW_phn()));
         // The correction page stores HIN + chart version. That version never replaces the WC suffix.
         if (!formPhn.isEmpty() && !formPhn.equals(phn)
                 && !formPhn.equals(phn + StringUtils.trimToEmpty(worker.getVer()))) {
