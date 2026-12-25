@@ -1986,7 +1986,33 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
-        @DisplayName("searchPatients should rewrite anchored literal prefixes to LIKE while keeping regex fallbacks")
+        @DisplayName("searchPatients should preserve accent-sensitive regex matching for both name prefixes")
+        void shouldDistinguishAccents_whenFilteringAndCountingNamePrefixes() {
+            String family = "Emery" + uniquePrefix;
+            String given = "Emile" + uniquePrefix;
+            Demographic plain = createDemographic(given, family, "ON", uniquePrefix + "4", "AC");
+            Demographic accented = createDemographic("É" + given.substring(1), "É" + family.substring(1),
+                    "ON", uniquePrefix + "5", "AC");
+
+            var request = new DemographicSearchRequest();
+            request.setMode(DemographicSearchRequest.SEARCHMODE.Name);
+            request.setActive(true);
+            request.setOutOfDomain(true);
+            for (String keyword : List.of("^" + family, ",^" + given, "^" + family + ",.+", "^" + family + ",^" + given)) {
+                request.setKeyword(keyword);
+                assertThat(demographicDao.searchPatientCount(null, request)).as(keyword).isEqualTo(1);
+                assertThat(demographicDao.searchPatients(null, request, 0, 10))
+                        .as(keyword).extracting(DemographicSearchResult::getDemographicNo)
+                        .containsExactly(plain.getDemographicNo());
+            }
+            request.setKeyword("^" + accented.getLastName() + ",^" + accented.getFirstName());
+            assertThat(demographicDao.searchPatients(null, request, 0, 10))
+                    .extracting(DemographicSearchResult::getDemographicNo)
+                    .containsExactly(accented.getDemographicNo());
+        }
+
+        @Test
+        @DisplayName("searchPatients should filter anchored literal prefixes with LIKE while keeping regex fallbacks")
         void shouldRewriteAnchoredLiteralPrefixesAndKeepRegexFallback_whenSearchingPatients() {
             String family = "Sarg" + uniquePrefix;
             String given = "Given" + uniquePrefix;

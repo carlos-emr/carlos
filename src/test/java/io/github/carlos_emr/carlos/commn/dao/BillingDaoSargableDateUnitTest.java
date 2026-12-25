@@ -37,9 +37,6 @@ import java.util.Collections;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -53,35 +50,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 @Tag("dao")
 @Tag("billing")
 class BillingDaoSargableDateUnitTest {
-
-    @Test
-    void shouldNormalizeIsoAndCompactDates_whenValidAndInMariaDbRange() {
-        assertThat(BillingDaoImpl.toYyyyMmDdOrNull(" 2026-03-04 ")).isEqualTo("20260304");
-        assertThat(BillingDaoImpl.toYyyyMmDdOrNull("2024-02-29")).isEqualTo("20240229");
-        assertThat(BillingDaoImpl.toYyyyMmDdOrNull("0001-01-01")).isEqualTo("00010101");
-        assertThat(BillingDaoImpl.toYyyyMmDdOrNull(" 20260304 ")).isEqualTo("20260304");
-    }
-
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {
-        "   ",
-        "2026-3-4",
-        "2026/03/04",
-        "2026-03/04",
-        "2026030",
-        "202603045",
-        "2026030a",
-        "2026030/",
-        "\u0662\u0660\u0662\u0666\u0660\u0663\u0660\u0664",
-        "0000-01-01",
-        "00000101",
-        "2026-02-30",
-        "20260230"
-    })
-    void shouldReturnNull_whenDateIsMalformedYearZeroOrNonAscii(String raw) {
-        assertThat(BillingDaoImpl.toYyyyMmDdOrNull(raw)).isNull();
-    }
 
     @Test
     void shouldGenerateSargableServiceDatePredicates_whenDatesAreStandardFormat() {
@@ -98,9 +66,9 @@ class BillingDaoSargableDateUnitTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(em).createNativeQuery(sqlCaptor.capture());
         assertThat(sqlCaptor.getValue())
+                .contains("and to_days(bm.service_date) is not null")
                 .contains("and bm.service_date >= ?1")
-                .contains("and bm.service_date >= '00010101' and bm.service_date <= ?2")
-                .doesNotContain("to_days(");
+                .contains("and bm.service_date <= ?2");
         verify(query).setParameter(1, "20260301");
         verify(query).setParameter(2, "20260331");
     }

@@ -349,6 +349,16 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.getBillingMasterByVariousFields("S", providerNo, null, null)).isEmpty();
         assertThat(dao.getBillingMasterByVariousFields(status, providerNo, "2026-03-04", null)).isEmpty();
         assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, "2026-03-04")).isEmpty();
+
+        Billingmaster invalid = new Billingmaster();
+        invalid.setBillingNo(billing.getId());
+        invalid.setBillingstatus(status);
+        invalid.setServiceDate("20260230");
+        committed(invalid);
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, null)).hasSize(2);
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, "2026-02-01", null))
+                .extracting(row -> ((Number) row[18]).intValue()).containsExactly(fixtureMasterId);
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, "20260304")).isEmpty();
     }
 
     @Test

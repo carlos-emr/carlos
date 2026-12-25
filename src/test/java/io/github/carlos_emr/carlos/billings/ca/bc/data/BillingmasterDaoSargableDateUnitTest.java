@@ -49,19 +49,19 @@ class BillingmasterDaoSargableDateUnitTest {
 
     @Test
     void shouldParseValidIsoAndCompactDates_whenWithinMariaDbToDaysRange() {
-        assertThat(BillingmasterDAO.parseLocalDateOrNull(" 2026-03-04 "))
+        assertThat(BcBillingDates.parseOrNull(" 2026-03-04 "))
                 .isEqualTo(LocalDate.of(2026, 3, 4));
-        assertThat(BillingmasterDAO.parseLocalDateOrNull("2024-02-29"))
+        assertThat(BcBillingDates.parseOrNull("2024-02-29"))
                 .isEqualTo(LocalDate.of(2024, 2, 29));
-        assertThat(BillingmasterDAO.parseLocalDateOrNull("0001-01-01"))
+        assertThat(BcBillingDates.parseOrNull("0001-01-01"))
                 .isEqualTo(LocalDate.of(1, 1, 1));
-        assertThat(BillingmasterDAO.parseLocalDateOrNull("9999-12-31"))
+        assertThat(BcBillingDates.parseOrNull("9999-12-31"))
                 .isEqualTo(LocalDate.of(9999, 12, 31));
-        assertThat(BillingmasterDAO.parseLocalDateOrNull(" 20260304 "))
+        assertThat(BcBillingDates.parseOrNull(" 20260304 "))
                 .isEqualTo(LocalDate.of(2026, 3, 4));
-        assertThat(BillingmasterDAO.toYyyyMmDdOrNull("2026-03-04")).isEqualTo("20260304");
-        assertThat(BillingmasterDAO.toYyyyMmDdOrNull("0001-01-01")).isEqualTo("00010101");
-        assertThat(BillingmasterDAO.formatYyyyMmDd(LocalDate.of(2026, 3, 4))).isEqualTo("20260304");
+        assertThat(BcBillingDates.compactOrNull("2026-03-04")).isEqualTo("20260304");
+        assertThat(BcBillingDates.compactOrNull("0001-01-01")).isEqualTo("00010101");
+        assertThat(BcBillingDates.compactOrNull(" 20240229 ")).isEqualTo("20240229");
     }
 
     @ParameterizedTest
@@ -83,8 +83,8 @@ class BillingmasterDaoSargableDateUnitTest {
         "2026-13-01"
     })
     void shouldReturnNull_whenDateIsMalformedYearZeroOrNonAscii(String raw) {
-        assertThat(BillingmasterDAO.parseLocalDateOrNull(raw)).isNull();
-        assertThat(BillingmasterDAO.toYyyyMmDdOrNull(raw)).isNull();
+        assertThat(BcBillingDates.parseOrNull(raw)).isNull();
+        assertThat(BcBillingDates.compactOrNull(raw)).isNull();
     }
 
     @Test
@@ -102,7 +102,7 @@ class BillingmasterDaoSargableDateUnitTest {
         assertThat(BillingmasterDAO.appendServiceDateBound(upperSargable, true, "20260304", false))
                 .isEqualTo("20260304");
         assertThat(upperSargable.toString())
-                .isEqualTo(" and bm.service_date >= '00010101' and bm.service_date < :endDate ");
+                .isEqualTo(" and bm.service_date < :endDate ");
 
         StringBuilder lowerFallback = new StringBuilder();
         assertThat(BillingmasterDAO.appendServiceDateBound(lowerFallback, true, " 2026/03/04 ", true))
@@ -124,8 +124,9 @@ class BillingmasterDaoSargableDateUnitTest {
                 "all", "all", "all", "2026-03-01", "9999-12-31",
                 false, false, false, false, "", "", serviceParams);
         assertThat(serviceSql)
+                .contains("and to_days(service_date) is not null")
                 .contains("and service_date >= ?")
-                .contains("and service_date >= '00010101' and service_date <= ?");
+                .contains("and service_date <= ?");
         assertThat(serviceParams).containsExactly("20260301", "99991231");
 
         List<Object> paymentParams = new ArrayList<>();
@@ -133,8 +134,9 @@ class BillingmasterDaoSargableDateUnitTest {
                 "all", "all", "all", "20260301", "20260331",
                 false, false, false, false, BcBillingConstants.REP_PAYREF, "", paymentParams);
         assertThat(paymentSql)
+                .contains("and to_days(t_payment) is not null")
                 .contains("and t_payment >= ?")
-                .contains("and t_payment >= '00010101' and t_payment <= ?");
+                .contains("and t_payment <= ?");
         assertThat(paymentParams).containsExactly("20260301", "20260331");
 
         List<Object> creationParams = new ArrayList<>();
@@ -142,8 +144,9 @@ class BillingmasterDaoSargableDateUnitTest {
                 "all", "all", "all", "2026-03-01", "2026-03-04",
                 false, false, false, false, "", "creation_date", creationParams);
         assertThat(creationSql)
+                .contains("and to_days(creation_date) is not null")
                 .contains("and creation_date >= ?")
-                .contains("and creation_date >= '0001-01-01 00:00:00' and creation_date < ?");
+                .contains("and creation_date < ?");
         assertThat(creationParams).containsExactly(
                 Timestamp.valueOf(LocalDate.of(2026, 3, 1).atStartOfDay()),
                 Timestamp.valueOf(LocalDate.of(2026, 3, 5).atStartOfDay()));

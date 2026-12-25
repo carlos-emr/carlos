@@ -31,6 +31,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import io.github.carlos_emr.carlos.util.UtilMisc;
 import java.util.ArrayList;
@@ -64,6 +66,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @SuppressWarnings("unchecked")
 @Transactional(propagation = Propagation.REQUIRES_NEW)
 public class BillingmasterDAO {
+    private static final LocalDate MAX_MYSQL_DATE = LocalDate.of(9999, 12, 31);
 
     public record PatientPhones(String phone, String phone2) {
         public PatientPhones {
@@ -463,6 +466,9 @@ public class BillingmasterDAO {
 
         String startParam = appendServiceDateBound(sb, hasStartDate, startDate, true);
         String endParam = appendServiceDateBound(sb, hasEndDate, endDate, false);
+        if (hasStartDate || hasEndDate) {
+            sb.append(BcBillingDates.VALID_SERVICE_DATE);
+        }
 
         Query query = entityManager.createNativeQuery(sb.toString());
 
@@ -489,11 +495,11 @@ public class BillingmasterDAO {
         if (!present) {
             return null;
         }
-        String ymd = toYyyyMmDdOrNull(rawDate);
+        String ymd = BcBillingDates.compactOrNull(rawDate);
         if (ymd != null) {
             sb.append(lowerBound
                     ? " and bm.service_date > :startDate "
-                    : " and bm.service_date >= '00010101' and bm.service_date < :endDate ");
+                    : " and bm.service_date < :endDate ");
             return ymd;
         }
         sb.append(lowerBound
@@ -805,33 +811,17 @@ public class BillingmasterDAO {
             criteriaQry += " and b.provider_no LIKE ?";
             criteriaParams.add(account);
         }
-        if (startDate != null && !startDate.trim().equalsIgnoreCase("")) {
-            java.time.LocalDate parsed = parseLocalDateOrNull(startDate);
-            if (parsed != null) {
-                criteriaQry += " and " + dateField + " >= ? ";
-                criteriaParams.add("creation_date".equals(dateField)
-                        ? java.sql.Timestamp.valueOf(parsed.atStartOfDay())
-                        : formatYyyyMmDd(parsed));
-            } else {
-                criteriaQry += " and ( to_days(" + dateField + ") >= to_days(?)) ";
-                criteriaParams.add(startDate);
-            }
+        boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
+        boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
+        if (hasStartDate || hasEndDate) {
+            // The range alone also matches impossible dates such as 20260230 and partial zero dates.
+            criteriaQry += " and to_days(" + dateField + ") is not null ";
         }
-
-        if (endDate != null && !endDate.trim().equalsIgnoreCase("")) {
-            java.time.LocalDate parsed = parseLocalDateOrNull(endDate);
-            if (parsed != null && (!"creation_date".equals(dateField) || parsed.isBefore(MAX_MYSQL_DATE))) {
-                if ("creation_date".equals(dateField)) {
-                    criteriaQry += " and " + dateField + " >= '0001-01-01 00:00:00' and " + dateField + " < ? ";
-                    criteriaParams.add(java.sql.Timestamp.valueOf(parsed.plusDays(1).atStartOfDay()));
-                } else {
-                    criteriaQry += " and " + dateField + " >= '00010101' and " + dateField + " <= ? ";
-                    criteriaParams.add(formatYyyyMmDd(parsed));
-                }
-            } else {
-                criteriaQry += " and ( to_days(" + dateField + ") <= to_days(?)) ";
-                criteriaParams.add(endDate);
-            }
+        if (hasStartDate) {
+            criteriaQry += reportDateBound(dateField, startDate, true, criteriaParams);
+        }
+        if (hasEndDate) {
+            criteriaQry += reportDateBound(dateField, endDate, false, criteriaParams);
         }
         //put this crap in a Map and use an 'in' clause instead
         if (excludeWCB) {
@@ -862,6 +852,23 @@ public class BillingmasterDAO {
         return criteriaQry;
     }
 
+    private static String reportDateBound(String field, String raw, boolean lowerBound, List<Object> params) {
+        LocalDate date = BcBillingDates.parseOrNull(raw);
+        boolean timestamp = "creation_date".equals(field);
+        String operator = lowerBound ? " >= " : " <= ";
+        if (date == null || (timestamp && !lowerBound && date.equals(MAX_MYSQL_DATE))) {
+            params.add(raw);
+            return " and to_days(" + field + ")" + operator + "to_days(?) ";
+        }
+        if (timestamp) {
+            // Include the whole final day, including payments with fractional seconds.
+            LocalDate midnight = lowerBound ? date : date.plusDays(1);
+            params.add(java.sql.Timestamp.valueOf(midnight.atStartOfDay()));
+            return " and creation_date" + (lowerBound ? " >= ? " : " < ? ");
+        }
+        params.add(date.format(DateTimeFormatter.BASIC_ISO_DATE));
+        return " and " + field + operator + "? ";
+    }
 
     /**
      * Reads the report fields from the first existing WCB mapping for an invoice.
@@ -963,52 +970,6 @@ public class BillingmasterDAO {
                 rs.getString("t_exp5"),
                 rs.getString("t_exp6"),
                 rs.getString("t_dataseq")));
-    }
-
-    private static final java.time.LocalDate MAX_MYSQL_DATE = java.time.LocalDate.of(9999, 12, 31);
-
-    static java.time.LocalDate parseLocalDateOrNull(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        try {
-            java.time.LocalDate parsed = null;
-            if (trimmed.length() == 10 && trimmed.charAt(4) == '-' && trimmed.charAt(7) == '-') {
-                parsed = java.time.LocalDate.parse(trimmed);
-            } else if (trimmed.length() == 8 && isAsciiDigits(trimmed)) {
-                parsed = java.time.LocalDate.of(
-                        Integer.parseInt(trimmed.substring(0, 4)),
-                        Integer.parseInt(trimmed.substring(4, 6)),
-                        Integer.parseInt(trimmed.substring(6, 8)));
-            }
-            if (parsed != null && parsed.getYear() >= 1) {
-                return parsed;
-            }
-        } catch (java.time.DateTimeException ignored) {
-            return null;
-        }
-        return null;
-    }
-
-    private static boolean isAsciiDigits(String value) {
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (c < '0' || c > '9') {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    static String formatYyyyMmDd(java.time.LocalDate date) {
-        return String.format(java.util.Locale.ROOT, "%04d%02d%02d",
-                date.getYear(), date.getMonthValue(), date.getDayOfMonth());
-    }
-
-    static String toYyyyMmDdOrNull(String raw) {
-        java.time.LocalDate parsed = parseLocalDateOrNull(raw);
-        return parsed == null ? null : formatYyyyMmDd(parsed);
     }
 
 }

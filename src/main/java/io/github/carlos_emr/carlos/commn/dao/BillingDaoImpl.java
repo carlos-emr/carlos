@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.DateRange;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
@@ -332,9 +333,13 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
             params.put(String.valueOf(paramCounter++), providerNo);
         }
 
-        // Start date clause
-        if (startDate != null && !startDate.trim().equalsIgnoreCase("")) {
-            String ymd = toYyyyMmDdOrNull(startDate);
+        boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
+        boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
+        if (hasStartDate || hasEndDate) {
+            queryBuilder.append(BcBillingDates.VALID_SERVICE_DATE);
+        }
+        if (hasStartDate) {
+            String ymd = BcBillingDates.compactOrNull(startDate);
             if (ymd != null) {
                 queryBuilder.append(" and bm.service_date >= ?").append(paramCounter);
                 params.put(String.valueOf(paramCounter++), ymd);
@@ -345,10 +350,10 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
         }
 
         // End date clause
-        if (endDate != null && !endDate.trim().equalsIgnoreCase("")) {
-            String ymd = toYyyyMmDdOrNull(endDate);
+        if (hasEndDate) {
+            String ymd = BcBillingDates.compactOrNull(endDate);
             if (ymd != null) {
-                queryBuilder.append(" and bm.service_date >= '00010101' and bm.service_date <= ?").append(paramCounter);
+                queryBuilder.append(" and bm.service_date <= ?").append(paramCounter);
                 params.put(String.valueOf(paramCounter++), ymd);
             } else {
                 queryBuilder.append(" and ( to_days(service_date) <= to_days(?").append(paramCounter).append("))");
@@ -659,41 +664,6 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
         query.setParameter(3, demoNo);
         return query.getResultList();
 
-    }
-
-    static String toYyyyMmDdOrNull(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        try {
-            java.time.LocalDate parsed = null;
-            if (trimmed.length() == 10 && trimmed.charAt(4) == '-' && trimmed.charAt(7) == '-') {
-                parsed = java.time.LocalDate.parse(trimmed);
-            } else if (trimmed.length() == 8 && isAsciiDigits(trimmed)) {
-                parsed = java.time.LocalDate.of(
-                        Integer.parseInt(trimmed.substring(0, 4)),
-                        Integer.parseInt(trimmed.substring(4, 6)),
-                        Integer.parseInt(trimmed.substring(6, 8)));
-            }
-            if (parsed != null && parsed.getYear() >= 1) {
-                return String.format(java.util.Locale.ROOT, "%04d%02d%02d",
-                        parsed.getYear(), parsed.getMonthValue(), parsed.getDayOfMonth());
-            }
-        } catch (java.time.DateTimeException ignored) {
-            return null;
-        }
-        return null;
-    }
-
-    private static boolean isAsciiDigits(String value) {
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (c < '0' || c > '9') {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static String value(Object value) {

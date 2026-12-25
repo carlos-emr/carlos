@@ -2956,6 +2956,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             fieldname = "d.hin";
         }
 
+        String lastNamePredicate = "";
         if (searchRequest.getMode() == SEARCHMODE.Name) {
             if (searchRequest.getKeyword().indexOf(",") == -1) {
                 fieldname = "d.last_name";
@@ -2967,24 +2968,11 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 fieldname = "d.first_name";
                 params.put(PARAM_KEYWORD, searchRequest.getKeyword().substring(1).trim());
             } else {
-                String lastKw = searchRequest.getKeyword().split(",")[0].trim();
-                String firstKw = searchRequest.getKeyword().split(",")[1].trim();
-                String lastOp = regularexp;
-                if ("regexp".equals(lastOp) && isAnchoredLiteralRegex(lastKw)) {
-                    lastOp = "like";
-                    lastKw = lastKw.substring(1) + "%";
-                }
-                params.put("extraKeyword", lastKw);
-                params.put(PARAM_KEYWORD, firstKw);
-                fieldname = "d.last_name " + lastOp + " :extraKeyword" + " and d.first_name ";
-            }
-        }
-
-        if ("regexp".equals(regularexp)) {
-            String kw = (String) params.get(PARAM_KEYWORD);
-            if (isAnchoredLiteralRegex(kw)) {
-                regularexp = "like";
-                params.put(PARAM_KEYWORD, kw.substring(1) + "%");
+                String[] names = searchRequest.getKeyword().split(",", 3);
+                params.put("extraKeyword", names[0].trim());
+                params.put(PARAM_KEYWORD, names[1].trim());
+                lastNamePredicate = keywordPredicate("d.last_name", regularexp, "extraKeyword", params) + " and ";
+                fieldname = "d.first_name";
             }
         }
 
@@ -3035,14 +3023,24 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         orderBy = "count(*)".equals(select) ? "" : " ORDER BY " + orderBy + ",d.demographic_no asc";
         return "select " + select
             + " from demographic d left join provider p on d.provider_no = p.provider_no left join demographic_merged dm on d.demographic_no = dm.demographic_no where "
-            + fieldname + " " + regularexp + " :keyword " + ptstatusexp + domainRestriction + orderBy;
+            + lastNamePredicate + keywordPredicate(fieldname, regularexp, PARAM_KEYWORD, params)
+            + ptstatusexp + domainRestriction + orderBy;
     }
 
     /**
-     * Returns true when {@code pattern} is an anchored literal prefix regex ({@code ^prefix}) with
-     * no regex or SQL LIKE metacharacters, so {@code LIKE 'prefix%'} is semantically equivalent and
-     * allows MariaDB to use B-tree indexes.
+     * Use LIKE for the index range only. MariaDB's accent-insensitive collations can
+     * match É for E in LIKE, so REGEXP must still decide which rows qualify.
      */
+    private static String keywordPredicate(String field, String operator, String parameter, Map<String, Object> params) {
+        String predicate = field + " " + operator + " :" + parameter;
+        if ("regexp".equals(operator) && params.get(parameter) instanceof String pattern && isAnchoredLiteralRegex(pattern)) {
+            String prefix = parameter + "Prefix";
+            params.put(prefix, pattern.substring(1) + "%");
+            return field + " like :" + prefix + " and " + predicate;
+        }
+        return predicate;
+    }
+
     static boolean isAnchoredLiteralRegex(String pattern) {
         if (pattern == null || pattern.length() < 2 || pattern.charAt(0) != '^') {
             return false;
