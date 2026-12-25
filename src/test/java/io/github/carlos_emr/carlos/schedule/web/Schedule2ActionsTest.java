@@ -26,6 +26,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockitoAnnotations;
 
@@ -138,6 +140,28 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             assertThat(executeAction(inject(new ScheduleEditTemplate2Action())))
                     .isEqualTo(ActionSupport.SUCCESS);
         }
+
+        /** Only opening the page and its Edit are reads; every other value may write, in whatever language. */
+        @ParameterizedTest
+        @CsvSource({"GET,Supprimer", "GET,Enregistrer", "GET,Borrar", "GET,Guardar", "GET,delete", "HEAD,Save"})
+        void shouldRefuseAnyOtherOperation_whenNotPosted(String method, String operation) throws Exception {
+            allowPrivilege("_admin.schedule", "w");
+            mockRequest.setMethod(method);
+            addRequestParameter("dboperation", operation);
+
+            assertThat(executeAction(inject(new ScheduleEditTemplate2Action()))).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+        }
+
+        @Test
+        void shouldOpenTheTemplate_whenEditIsReadByGet() throws Exception {
+            allowPrivilege("_admin.schedule", "w");
+            mockRequest.setMethod("GET");
+            addRequestParameter("dboperation", "Edit");
+            assertThat(executeAction(inject(new ScheduleEditTemplate2Action())))
+                    .isEqualTo(ActionSupport.SUCCESS);
+        }
     }
 
     @Nested
@@ -237,8 +261,8 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should NOT block unknown dboperation on GET (narrow mutation detection)")
-        void shouldAllowUnknownOperationOnGet() throws Exception {
+        @DisplayName("should allow the read-only Edit on GET")
+        void shouldAllowEditOperation_onGet() throws Exception {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Edit");
@@ -253,6 +277,19 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             addRequestParameter("dboperation", " Save ");
             assertThat(executeAction(inject(new ScheduleHolidaySetting2Action())))
                     .isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        /** Only opening the page and its Edit are reads; every other value may write, in whatever language. */
+        @ParameterizedTest
+        @CsvSource({"GET,Supprimer", "GET,Enregistrer", "GET,Borrar", "GET,Guardar", "GET,delete", "HEAD,Save"})
+        void shouldRefuseAnyOtherOperation_whenNotPosted(String method, String operation) throws Exception {
+            allowPrivilege("_admin.schedule", "w");
+            mockRequest.setMethod(method);
+            addRequestParameter("dboperation", operation);
+
+            assertThat(executeAction(inject(new ScheduleHolidaySetting2Action()))).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         }
     }
 

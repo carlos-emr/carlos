@@ -26,9 +26,11 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleHolidayDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.model.ScheduleHoliday;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
@@ -65,9 +67,11 @@ class FixedButtonValuesJspIntegrationTest {
     private static final String DEPARTMENTS = CONFIG + "EditDepartments.jsp";
     private static final String SCHEDULE_DATE = "/WEB-INF/jsp/schedule/scheduledatepopup.jsp";
     private static final String TEMPLATE = "/WEB-INF/jsp/schedule/scheduleedittemplate.jsp";
+    private static final String HOLIDAYS = "/WEB-INF/jsp/schedule/scheduleholidaysetting.jsp";
     private static final String PROVIDER_ROLE = "/WEB-INF/jsp/admin/providerRole.jsp";
 
     private static final ScheduleTemplateDao TEMPLATES = mock(ScheduleTemplateDao.class);
+    private static final ScheduleHolidayDao HOLIDAY_ROWS = mock(ScheduleHolidayDao.class);
     private static final UserAdminTargetValidator ROLES = mock(UserAdminTargetValidator.class);
     private static final WebApplicationContext SPRING = mock(WebApplicationContext.class);
 
@@ -90,13 +94,14 @@ class FixedButtonValuesJspIntegrationTest {
         when(ROLES.assignableRoleNames(any())).thenReturn(List.of("doctor", "nurse"));
         when(ROLES.changeStaffRole(any(), any(), any(), any(), any())).thenReturn("FAKE changed");
         server = JspRenderServer.builder(directory)
-                .jsp(SPECIALISTS, INSTITUTIONS, DEPARTMENTS, SCHEDULE_DATE, TEMPLATE, PROVIDER_ROLE)
+                .jsp(SPECIALISTS, INSTITUTIONS, DEPARTMENTS, SCHEDULE_DATE, TEMPLATE, HOLIDAYS, PROVIDER_ROLE)
                 .grantRole("admin", "x")
                 .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
                 .bean(InstitutionDao.class, mock(InstitutionDao.class))
                 .bean(DepartmentDao.class, mock(DepartmentDao.class))
                 .bean(ScheduleTemplateDao.class, TEMPLATES)
+                .bean(ScheduleHolidayDao.class, HOLIDAY_ROWS)
                 .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
                 .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
                 .bean(ProgramDao.class, mock(ProgramDao.class))
@@ -119,7 +124,7 @@ class FixedButtonValuesJspIntegrationTest {
 
     @BeforeEach
     void forgetEarlierPosts() {
-        clearInvocations(TEMPLATES, ROLES);
+        clearInvocations(TEMPLATES, HOLIDAY_ROWS, ROLES);
     }
 
     /** Polish holds some labels with an HTML code, French translates every label. */
@@ -187,6 +192,29 @@ class FixedButtonValuesJspIntegrationTest {
     private static JspRenderServer.Request template(String language) {
         return page(TEMPLATE, language).parameter("providerid", "990001").parameter("providername", "FAKE")
                 .parameter("name", "FAKE day");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pl", "fr", "en"})
+    void shouldSaveAndDeleteAHoliday_withTheWordsThePageWrites(String language) throws Exception {
+        Matcher written = Pattern.compile("dboperation\\.value = '([^']*)'")
+                .matcher(render(page(HOLIDAYS, language)).select("script").html());
+        List<String> words = written.results().map(match -> match.group(1)).toList();
+        assertThat(words).containsExactly("Delete", "Save");
+
+        render(holiday(language).parameter("dboperation", words.get(1)).parameter("holiday_name", "FAKE holiday").post());
+        verify(HOLIDAY_ROWS).persist(any(ScheduleHoliday.class));
+
+        ScheduleHoliday stored = new ScheduleHoliday();
+        when(HOLIDAY_ROWS.find(any(Object.class))).thenReturn(stored);
+        clearInvocations(HOLIDAY_ROWS);
+        render(holiday(language).parameter("dboperation", words.get(0)).parameter("holiday_name", " ").post());
+        verify(HOLIDAY_ROWS).remove(stored.getId());
+        verify(HOLIDAY_ROWS, never()).persist(any(ScheduleHoliday.class));
+    }
+
+    private static JspRenderServer.Request holiday(String language) {
+        return page(HOLIDAYS, language).parameter("sdate_2032-02-09", "2032-02-09");
     }
 
     @ParameterizedTest
