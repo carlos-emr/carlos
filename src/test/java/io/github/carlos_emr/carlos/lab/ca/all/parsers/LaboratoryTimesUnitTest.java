@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * A time with an offset or a fraction of a second is read like the same time without them, on the clock of the server.
@@ -34,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("lab")
 @DisplayName("Times with an offset or a fraction in laboratory reports")
 class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
+    /** A clinic's own LAB_TYPES file can still name it for IHA; the file that comes with CARLOS names the IHAPOI reader. */
+    private static final String OLDER_IHA_READER = "IHAHandler";
 
     @BeforeEach
     void storeNoEarlierReport() {
@@ -106,7 +109,8 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
 
     /** The patient search compares what a reader returns here; left blank, it would not compare the birth date at all. */
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"ALPHA", "CDL", "EPSILON", "HL7"})
+    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CML", "EPSILON", "GDML", "HL7", "IHA", "IHAPOI", "MDS", "MEDITECH",
+            "TRUENORTH", OLDER_IHA_READER})
     void shouldShowTheBirthDate_asFarAsItWasSent(String feed) {
         for (String whole : List.of("19800102", "1980010224", "19800102240000", "1980-01-02")) {
             MessageHandler report = report(feed, "20260310213000", whole);
@@ -143,13 +147,19 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
     }
 
     private static MessageHandler report(String feed, String time, String born) {
-        MessageHandler report = Factory.getHandler(feed, String.join("\r",
+        String message = String.join("\r",
                 "MSH|^~\\&|SYNTHETIC|QALAB|CARLOS|TEST|" + time + "||ORU^R01|TIMES-1-1|P|2.3|||ER|AL",
                 "PID|1|9999999999|9999999999||FAKE^RESULT||" + born + "|F",
                 "ORC|RE||TEST1||||||||||||" + time,
                 "OBR|1|TEST1|TEST1|CHEM^Synthetic panel||" + time + "|" + time + "|||||||" + time
                         + "||99999^FAKE-DOCTOR||||||" + time + "||LAB|F",
-                "OBX|1|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F|||" + time) + "\r");
+                "OBX|1|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F|||" + time) + "\r";
+        if (feed.equals(OLDER_IHA_READER)) {
+            IHAHandler older = new IHAHandler();
+            assertThatCode(() -> older.init(message)).doesNotThrowAnyException();
+            return older;
+        }
+        MessageHandler report = Factory.getHandler(feed, message);
         assertThat(report).as(feed).isNotNull();
         return report;
     }

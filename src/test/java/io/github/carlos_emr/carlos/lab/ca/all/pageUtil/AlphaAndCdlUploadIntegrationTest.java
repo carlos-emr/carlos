@@ -124,9 +124,10 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
 
     /** A CDL file in another HL7 version than 2.3 is read by the general reader, as are types without one of their own. */
     static Stream<Arguments> birthDatesOfTheOtherReaders() {
-        return Stream.of("CDL 2.2", "CDL 2.4", "CDL 2.5.1", "CDL 2.8", "ALPHA 2.2", "ALPHA 2.3", "ALPHA 2.4", "EPSILON 2.3")
+        return Stream.of("CDL 2.2", "CDL 2.4", "CDL 2.5.1", "CDL 2.8", "ALPHA 2.2", "ALPHA 2.3", "ALPHA 2.4", "EPSILON 2.3",
+                        "BIOTEST 2.3", "CML 2.3", "GDML 2.3", "IHA 2.3", "MDS 2.3", "MEDITECH 2.3", "TRUENORTH 2.3")
                 .flatMap(feed -> Stream.of("19800203,1980-02-03,true", "1980,1980,true", "198002,1980-02,true",
-                                "1980-02-03,1980-02-03,true", "1999,1999,false", "199904,1999-04,false",
+                                "1980-02-03,1980-02-03,true", ",,true", "1999,1999,false", "199904,1999-04,false",
                                 "1999-02-03,1999-02-03,false", "03/02/1999,03/02/1999,false")
                         .map(born -> Arguments.of((Object[]) (feed.replace(' ', ',') + "," + born).split(","))));
     }
@@ -144,11 +145,11 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
         String healthNumber = String.valueOf(1_000_000_000L + System.nanoTime() % 9_000_000_000L);
         Demographic patient = storedPatient(healthNumber);
         try {
-            // The general reader would take a PID-3 of ten characters for the health number.
-            String report = report(version, "OBR|1||FAKE1|CHEM^Synthetic panel^^CHEMISTRY|||20260309081500",
+            // Each reader takes the health number from a field of its own; MDS puts a letter in front of it.
+            String report = report(version, "OBR|1|FAKE1|FAKE1|CHEM^Synthetic panel^^CHEMISTRY|||20260309081500",
                     "OBX|1|NM|K^Potassium||6.8|mmol/L|3.5-5.0|H|||F")
-                    .replace("|9999999999|", "|FAKE77|")
-                    .replace("|19800102|F", "|" + born + "|F" + "|".repeat(11) + healthNumber);
+                    .replace("PID|1||9999999999||", "PID|1" + ("|" + healthNumber).repeat(3) + "|")
+                    .replace("|19800102|F", "|" + born + "|F" + "|".repeat(11) + ("MDS".equals(type) ? "X" : "") + healthNumber);
 
             assertThat(upload(type, report)).isEqualTo("COMPLETED");
 

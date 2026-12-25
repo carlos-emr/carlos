@@ -204,7 +204,7 @@ public class IHAHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(terser.get("/.PID-7-1"))).substring(0, 10));
+            return DefaultGenericHandler.birthDateAsSent(terser.get("/.PID-7-1"));
         } catch (Exception e) {
             return ("");
         }
@@ -214,6 +214,10 @@ public class IHAHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");

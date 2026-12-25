@@ -619,7 +619,7 @@ public class MEDITECHHandler implements MessageHandler {
     @Override
     public String getDOB() {
         try {
-            return (formatDateTimeToDate(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         } catch (Exception e) {
             return ("");
         }
@@ -629,6 +629,10 @@ public class MEDITECHHandler implements MessageHandler {
     public String getAge() {
         int age = 0;
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return "N/A";
+        }
         String service = getServiceDate();
 
         // get the document date if the service/observation date was not used.
@@ -1126,19 +1130,6 @@ public class MEDITECHHandler implements MessageHandler {
         }
 
         return datestring;
-    }
-
-    /**
-     * Filters out unwanted time zone and time strings from a date stamp
-     * Used mostly for filtering a Date of Birth Time Stamp.
-     * Assumed parameter is in the format yyyy-mm-dd
-     */
-    protected static String formatDateTimeToDate(String datestring) {
-        if (datestring == null || datestring.isEmpty()) {
-            return "";
-        }
-
-        return formatDateTime(datestring).substring(0, 10);
     }
 
     public static String getFullDocName(XCN docSeg) {
