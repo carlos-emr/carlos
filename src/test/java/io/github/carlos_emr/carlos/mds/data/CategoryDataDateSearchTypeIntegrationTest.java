@@ -77,7 +77,7 @@ class CategoryDataDateSearchTypeIntegrationTest {
             // the same calendar days as midnight timestamps. LegacyLabNativeMariaDbIntegrationTest
             // covers the physical DATE column.
             ddl.execute("CREATE TABLE document (document_no INT PRIMARY KEY, observationdate TIMESTAMP,"
-                    + " contentdatetime TIMESTAMP, abnormal INT)");
+                    + " contentdatetime TIMESTAMP, abnormal INT, status CHAR(1))");
             ddl.execute("CREATE TABLE HRMDocument (id INT PRIMARY KEY, reportDate TIMESTAMP, timeReceived TIMESTAMP)");
             ddl.execute("CREATE TABLE HRMDocumentToProvider (id INT AUTO_INCREMENT PRIMARY KEY, providerNo VARCHAR(20),"
                     + " hrmDocumentId INT, signedOff INT)");
@@ -126,10 +126,15 @@ class CategoryDataDateSearchTypeIntegrationTest {
     }
 
     private void document(int documentNo, int moduleId, String observed, String created) throws SQLException {
-        insert("INSERT INTO document VALUES (?, ?, ?, 0)", documentNo, observed, created);
+        document(documentNo, moduleId, observed, created, "A", "N");
+    }
+
+    private void document(int documentNo, int moduleId, String observed, String created, String status, String route)
+            throws SQLException {
+        insert("INSERT INTO document VALUES (?, ?, ?, 0, ?)", documentNo, observed, created, status);
         insert("INSERT INTO ctl_document VALUES ('demographic', ?, ?, 'A')", moduleId, documentNo);
-        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, 'N', 'DOC')",
-                PROVIDER, documentNo);
+        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, ?, 'DOC')",
+                PROVIDER, documentNo, route);
     }
 
     private void insert(String sql, Object... values) throws SQLException {
@@ -174,6 +179,32 @@ class CategoryDataDateSearchTypeIntegrationTest {
     private CategoryData januaryInbox() {
         return new CategoryData(dao, new InboxDateSearchTypeResolver(preferences), "", "", "", false, true, PROVIDER,
                 "N", "all", "2026-01-01", "2026-01-31");
+    }
+
+    private CategoryData inbox(String status, String start, String end) {
+        return new CategoryData(dao, new InboxDateSearchTypeResolver(preferences), "", "", "", false, true, PROVIDER,
+                status, "all", start, end);
+    }
+
+    /** The document list leaves the same rows out, so a count with them could never reach zero. */
+    @Test
+    void shouldLeaveOutDeletedAndUnroutedDocuments_likeTheList() throws SQLException {
+        document(54, PATIENT, "2026-01-10", "2026-01-10 09:00:00", "D", "N");
+        document(55, -1, "2026-01-10", "2026-01-10 09:00:00", "D", "N");
+        document(56, PATIENT, "2026-01-10", "2026-01-10 09:00:00", "A", "X");
+        document(57, -1, "2026-01-10", "2026-01-10 09:00:00", "A", "X");
+        document(58, PATIENT, "2026-01-10", "2026-01-10 09:00:00", null, "N");
+
+        // Without dates: 51, 52 and 58 belong to the patient, 53 to nobody.
+        for (String status : new String[] {"N", ""}) {
+            assertThat(inbox(status, "", "").getDocumentCountForPatientSearch()).as("status '%s'", status).isEqualTo(3);
+            assertThat(inbox(status, "", "").getDocumentCountForUnmatched()).as("status '%s'", status).isEqualTo(1);
+        }
+        assertThat(inbox("N", "2026-01-01", "2026-01-31").getDocumentCountForPatientSearch()).isEqualTo(2);
+        assertThat(inbox("N", "2026-01-01", "2026-01-31").getDocumentCountForUnmatched()).isZero();
+        // A user who asks for the removed links sees them in the list, and in the count.
+        assertThat(inbox("X", "", "").getDocumentCountForPatientSearch()).isEqualTo(1);
+        assertThat(inbox("X", "", "").getDocumentCountForUnmatched()).isEqualTo(1);
     }
 
     private void verifyPreferenceReads(int reads) {

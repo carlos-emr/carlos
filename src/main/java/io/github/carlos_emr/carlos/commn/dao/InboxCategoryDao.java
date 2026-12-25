@@ -218,6 +218,7 @@ public class InboxCategoryDao {
         private static final String SQL_LIKE_PARAM = " like ? ";
         private static final String SQL_IS_NOT_NULL = " IS NOT NULL ";
         private static final String SQL_IS_NOT_NULL_NO_PREFIX = "IS NOT NULL ";
+        private static final String DOCUMENT_JOIN = " LEFT JOIN document doc ON cd.document_no = doc.document_no";
 
         /** True when the bounds compare received/created dates rather than observation dates. */
         private final boolean receivedCreated;
@@ -241,7 +242,6 @@ public class InboxCategoryDao {
         private final boolean providerSearch;
         private String documentDateSql = "";
         private String documentAbnormalSql = "";
-        private String documentJoinSql = "";
         private String labDateSql = "";
         private String labAbnormalSql = "";
         private String hrmDateSql = "";
@@ -334,10 +334,6 @@ public class InboxCategoryDao {
                 }
             }
 
-            if (!documentDateSql.equals("") || !documentAbnormalSql.equals("")) {
-                documentJoinSql = " LEFT JOIN document doc ON cd.document_no = doc.document_no";
-            }
-
             if (providerSearch) {
                 if (searchProviderNo.equals("0")) {
                     hrmProviderSql += " AND hp.providerNo ='-1'";
@@ -375,6 +371,16 @@ public class InboxCategoryDao {
 
         private boolean bindsStatusParameter() {
             return !matchesAnyStatus();
+        }
+
+        /**
+         * The rows {@link InboxDocumentResultsDao} lists: no deleted document, and no removed link
+         * ('X') unless the caller asks for that status. A count with more rows than the list shows
+         * could never be brought to zero.
+         */
+        private String listedDocumentsSql() {
+            return " AND (doc.status IS NULL OR doc.status <> 'D') AND plr.status "
+                    + (matchesAnyStatus() ? "IS NOT NULL AND plr.status <> 'X' " : SQL_EQUALS_PARAM);
         }
 
         /** Counts distinct unmatched HL7 reports within this request's provider, status and date filters. */
@@ -445,9 +451,9 @@ public class InboxCategoryDao {
             String sql = selectClause
                     + " FROM ctl_document cd "
                     + "LEFT JOIN providerLabRouting plr ON plr.lab_no = cd.document_no"
-                    + documentJoinSql
+                    + DOCUMENT_JOIN
                     + " WHERE plr.lab_type = 'DOC' "
-                    + " AND plr.status " + (matchesAnyStatus() ? SQL_IS_NOT_NULL : SQL_EQUALS_PARAM)
+                    + listedDocumentsSql()
                     + (providerSearch ? " AND plr.provider_no = ? " : "")
                     + " AND cd.module_id = -1 "
                     + documentAbnormalSql
@@ -572,12 +578,12 @@ public class InboxCategoryDao {
                     + " FROM ctl_document cd "
                     + "LEFT JOIN demographic d  ON cd.module_id = d.demographic_no "
                     + "LEFT JOIN providerLabRouting plr ON cd.document_no = plr.lab_no "
-                    + documentJoinSql
+                    + DOCUMENT_JOIN
                     + " WHERE   d.last_name" + (StringUtils.isEmpty(patientLastName) ? SQL_IS_NOT_NULL : " like ?  ")
                     + hinFilter()
                     + " AND d.first_name" + (StringUtils.isEmpty(patientFirstName) ? SQL_IS_NOT_NULL : SQL_LIKE_PARAM)
                     + " AND plr.lab_type = 'DOC' "
-                    + " AND plr.status " + (matchesAnyStatus() ? SQL_IS_NOT_NULL : SQL_EQUALS_PARAM)
+                    + listedDocumentsSql()
                     + (providerSearch ? "AND plr.provider_no = ? " : "")
                     + documentAbnormalSql
                     + documentDateSql
