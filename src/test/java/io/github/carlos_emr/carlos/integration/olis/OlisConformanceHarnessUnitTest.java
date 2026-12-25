@@ -343,13 +343,16 @@ class OlisConformanceHarnessUnitTest {
         when(configDao.findSingletonForUpdate()).thenReturn(Optional.of(cfg));
 
         OlisProviderPollState target = new OlisProviderPollState();
+        target.setId(1L);
         target.setScopeType(OlisProviderPollState.SCOPE_PROVIDER_Z04);
         target.setProviderNo("999998");
         target.setLicenseType("MDL");
         target.setLicenseNumber("FAKE-LIC-101");
         target.setEnabled(true);
+        target.setLastPollTimestamp(FIXED_CLOCK.instant().minusSeconds(86_400));
         OlisProviderPollStateDao stateDao = mock(OlisProviderPollStateDao.class);
         when(stateDao.findEnabledTargets()).thenReturn(List.of(target));
+        when(stateDao.find(1L)).thenReturn(target);
 
         OlisPollLockDao lockDao = mock(OlisPollLockDao.class);
         when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);

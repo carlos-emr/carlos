@@ -84,7 +84,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -196,7 +195,7 @@ class OlisPostMergeReviewFixesUnitTest {
     }
 
     @Test
-    void shouldPreserveOriginalWindowEndAcrossContinuationResume_whenPollingCapsPages() {
+    void shouldAskForTheWholePeriodAgain_whenAPageFailedInTheRunBefore() {
         OlisFeatureAvailability onGuard = new OlisFeatureAvailability(() -> "ON");
         OlisConfigDao configDao = mock(OlisConfigDao.class);
         OlisProviderPollStateDao stateDao = mock(OlisProviderPollStateDao.class);
@@ -230,41 +229,40 @@ class OlisPostMergeReviewFixesUnitTest {
         when(lockDao.tryAcquireLease(any(), any(), any(), any(), any())).thenReturn(true);
         when(lockDao.renewLease(any(), any(), any(), any(), any())).thenReturn(true);
 
-        AtomicReference<OlisHl7QueryRequest> secondRunQuery = new AtomicReference<>();
+        List<OlisHl7QueryRequest> queries = new ArrayList<>();
+        OlisSoapResponse page = new OlisSoapResponse(true, 200, "FAKE-SRV", "MSH|FAKE", null, null, 10L);
         when(gateway.executeSystemPollQuery(any(OlisHl7QueryRequest.class), eq("SYSTEM")))
                 .thenAnswer(inv -> {
-                    OlisHl7QueryRequest req = inv.getArgument(0);
-                    if (req.getContinuationPointer() != null) {
-                        secondRunQuery.set(req);
+                    queries.add(inv.getArgument(0));
+                    if (queries.size() == 2) {
+                        throw new OlisTransportException("TIMEOUT", "SOAP_TIMEOUT", "FAKE timeout");
                     }
-                    return new OlisSoapResponse(true, 200, "FAKE-SRV", "MSH|FAKE", null, null, 10L);
+                    return page;
                 });
+        OlisPollIngestionCallback twoPages = (payload, target, actor) ->
+                queries.getLast().getContinuationPointer() == null
+                        ? new OlisPollIngestionCallback.IngestionPageSummary(1, 1, 0, "FAKE-DSC-P2", List.of(T1))
+                        : new OlisPollIngestionCallback.IngestionPageSummary(1, 1, 0, null, List.of(T0.plusSeconds(1)));
 
-        // Run 1 at T1 hits maxPagesPerTarget=1 while a DSC continuation pointer remains
-        OlisPollingOrchestrator run1Orch = new OlisPollingOrchestrator(
+        // The second page of run 1 fails, so its first page may not move the start.
+        OlisPollRun run1 = new OlisPollingOrchestrator(
                 onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
-                noOpTransactionManager(), Clock.fixed(T1, ZoneOffset.UTC),
-                "node-test", 1,
-                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(1, 1, 0, "FAKE-DSC-P2"));
-
-        OlisPollRun run1 = run1Orch.runScheduledPoll();
-        assertThat(run1.getStatus()).isEqualTo(OlisPollRun.RunStatus.SUCCESS.name());
+                noOpTransactionManager(), Clock.fixed(T1, ZoneOffset.UTC), "node-test", 5, twoPages)
+                .runScheduledPoll();
+        assertThat(run1.getStatus()).isEqualTo(OlisPollRun.RunStatus.FAILED.name());
         assertThat(state.getLastPollTimestamp()).isEqualTo(T0);
-        assertThat(state.getContinuationPointer()).contains("FAKE-DSC-P2");
-
-        // Run 2 at T2 finishes the continuation pages; watermark must advance strictly to T1, NOT T2!
-        OlisPollingOrchestrator run2Orch = new OlisPollingOrchestrator(
-                onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
-                noOpTransactionManager(), Clock.fixed(T2, ZoneOffset.UTC),
-                "node-test", 1,
-                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(1, 1, 0, null));
-
-        OlisPollRun run2 = run2Orch.runScheduledPoll();
-        assertThat(run2.getStatus()).isEqualTo(OlisPollRun.RunStatus.SUCCESS.name());
-        assertThat(secondRunQuery.get()).isNotNull();
-        assertThat(secondRunQuery.get().getContinuationPointer()).isEqualTo("FAKE-DSC-P2");
         assertThat(state.getContinuationPointer()).isNull();
-        assertThat(state.getLastPollTimestamp()).isEqualTo(T1);
+
+        // At run 2 the pointer has expired: the query is sent again from its first page.
+        OlisPollRun run2 = new OlisPollingOrchestrator(
+                onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
+                noOpTransactionManager(), Clock.fixed(T2, ZoneOffset.UTC), "node-test", 5, twoPages)
+                .runScheduledPoll();
+        assertThat(run2.getStatus()).isEqualTo(OlisPollRun.RunStatus.SUCCESS.name());
+        assertThat(queries).extracting(OlisHl7QueryRequest::getContinuationPointer)
+                .containsExactly(null, "FAKE-DSC-P2", null, "FAKE-DSC-P2");
+        assertThat(queries.get(2).getStartTimestamp()).isEqualTo(T0);
+        assertThat(state.getLastPollTimestamp()).as("the newest report of both pages").isEqualTo(T1);
     }
 
     @Test

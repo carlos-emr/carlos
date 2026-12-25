@@ -57,8 +57,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
@@ -69,6 +71,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
@@ -188,6 +191,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         int received = parsed.reports().size();
         int ingested = 0;
         int duplicates = 0;
+        List<Instant> changeTimes = new ArrayList<>();
         for (OlisNormalizedReport report : parsed.reports()) {
             OlisIngestionResult result = ingestNormalizedReportInternal(report, null, targetProviderNo, actor);
             if (result.status() == OlisIngestionResult.Status.INGESTED) {
@@ -195,8 +199,19 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             } else if (result.status() == OlisIngestionResult.Status.DUPLICATE_SKIPPED) {
                 duplicates++;
             }
+            changeTime(report).ifPresent(changeTimes::add);
         }
-        return new IngestionPageSummary(received, ingested, duplicates, parsed.continuationPointer());
+        return new IngestionPageSummary(received, ingested, duplicates, parsed.continuationPointer(), changeTimes);
+    }
+
+    /** {@code OBR-22}, which the parser gives in the clinic's time. In the repeated hour of autumn the earlier one. */
+    private static Optional<Instant> changeTime(OlisNormalizedReport report) {
+        try {
+            return Optional.of(LocalDateTime.parse(report.lastUpdatedTimestamp(), OBR_DATE_FORMAT)
+                    .atZone(ZoneId.systemDefault()).toInstant());
+        } catch (DateTimeParseException notAFullTime) {
+            return Optional.empty();
+        }
     }
 
     /**

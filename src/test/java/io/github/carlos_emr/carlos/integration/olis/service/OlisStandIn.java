@@ -31,8 +31,8 @@ final class OlisStandIn {
     private static final DateTimeFormatter HL7_TIME =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmssZ").withZone(ZoneId.of("America/Toronto"));
 
-    /** One stored report. {@code valueType} is the {@code OBX-2} the laboratory sent. */
-    record Report(String orderNumber, Instant changedAt, String valueType, int size) {
+    /** One order with a test for every change time. {@code valueType} is the {@code OBX-2} the laboratory sent. */
+    record Report(String orderNumber, List<Instant> changes, String valueType, int size) {
     }
 
     private record OpenResult(OlisHl7QueryRequest query, List<Report> rest, Instant issuedAt) {
@@ -47,24 +47,32 @@ final class OlisStandIn {
     String unknownPointerStatus = "AE";
     /** The largest answer that CARLOS takes, counted in {@link Report#size()}. */
     int largestAnswer = Integer.MAX_VALUE;
+    /** OLIS may put fewer reports on a page than it was asked for. */
+    int ownPageSize = Integer.MAX_VALUE;
     UnaryOperator<String> alteration = UnaryOperator.identity();
 
     private final Clock clock;
     private final Map<String, OpenResult> openResults = new HashMap<>();
     private final List<Trouble> troubles = new ArrayList<>();
     private int pointers;
+    private int forgetting;
 
     OlisStandIn(Clock clock) {
         this.clock = clock;
     }
 
-    void release(String orderNumber, Instant changedAt) {
-        reports.add(new Report(orderNumber, changedAt, "ST", 1));
+    void release(String orderNumber, Instant... changes) {
+        reports.add(new Report(orderNumber, List.of(changes), "ST", 1));
     }
 
     /** Answers the next query that matches in another way, once. */
     void onceWhen(Predicate<OlisHl7QueryRequest> when, Supplier<OlisSoapResponse> answer) {
         troubles.add(new Trouble(when, answer));
+    }
+
+    /** Drops the stored results just before the next pointer arrives. */
+    void forgetPointersOnce() {
+        forgetting++;
     }
 
     static OlisSoapResponse timeout() {
@@ -82,9 +90,14 @@ final class OlisStandIn {
         String pointer = query.getContinuationPointer();
         List<Report> found;
         if (pointer != null) {
+            if (forgetting > 0) {
+                forgetting--;
+                openResults.clear();
+            }
             OpenResult open = openResults.remove(pointer);
             if (open == null || !clock.instant().isBefore(open.issuedAt().plus(Duration.ofMinutes(10)))) {
-                return payload(acknowledged("NF".equals(unknownPointerStatus) ? "AA" : "AE", unknownPointerStatus));
+                return payload(acknowledged("NF".equals(unknownPointerStatus) ? "AA" : unknownPointerStatus,
+                        unknownPointerStatus));
             }
             if (!samePeriodAndSize(open.query(), query)) {
                 return payload(acknowledged("AE", "AE"));
@@ -99,14 +112,14 @@ final class OlisStandIn {
                 return payload(acknowledged("AR", "AR") + "ERR|^^^324&FAKE range too long&HL70357\r");
             }
             found = reports.stream()
-                    .filter(report -> !report.changedAt().isBefore(query.getStartTimestamp())
-                            && !report.changedAt().isAfter(query.getEndTimestamp()))
+                    .filter(report -> report.changes().stream().anyMatch(change ->
+                            !change.isBefore(query.getStartTimestamp()) && !change.isAfter(query.getEndTimestamp())))
                     .toList();
         }
         if (found.isEmpty()) {
             return payload(acknowledged("AA", "NF"));
         }
-        List<Report> page = found.subList(0, Math.min(query.getMaxQuantity(), found.size()));
+        List<Report> page = found.subList(0, Math.min(Math.min(query.getMaxQuantity(), ownPageSize), found.size()));
         if (page.stream().mapToInt(Report::size).sum() > largestAnswer) {
             throw new OlisTransportException("SOAP_RESPONSE_TOO_LARGE", "RESPONSE_TOO_LARGE", "FAKE size refusal");
         }
@@ -138,16 +151,21 @@ final class OlisStandIn {
     }
 
     private static String segments(Report report) {
-        String changed = HL7_TIME.format(report.changedAt());
-        return "PID|1||||FAKE-POLL^FAKE-ONE||19800102|F\r"
-                + "PV1|1|Z\r"
-                + "ORC||||" + report.orderNumber() + "^^2.16.840.1.113883.3.239.14:4001^ISO|||||" + changed + "\r"
-                + "OBR|1|" + report.orderNumber() + "-1^^2.16.840.1.113883.3.239.14:4001^ISO||"
-                + "TR10481-0^FAKE Test^HL79901|||" + changed + "||||||||||||" + "|||" + changed + "|||F\r"
-                + "ZBR||\r"
-                + "OBX|1|" + report.valueType() + "|718-7^FAKE Result^HL79902|1|FAKE value of " + report.orderNumber()
-                + "||||||F|||" + changed + "\r"
-                + "ZBX|" + changed + "|\r"
-                + "BLG|||SELF|\r";
+        StringBuilder order = new StringBuilder(
+                "PID|1||9999999903^^^^JHN^^^^ON&Ontario&HL70347||FAKE-POLL^FAKE-ONE||19800102|F\rPV1|1|Z\r");
+        int test = 0;
+        for (Instant change : report.changes()) {
+            String changed = HL7_TIME.format(change);
+            test++;
+            order.append("ORC||||" + report.orderNumber() + "^^2.16.840.1.113883.3.239.14:4001^ISO|||||" + changed + "\r"
+                    + "OBR|" + test + "|" + report.orderNumber() + "-" + test + "^^2.16.840.1.113883.3.239.14:4001^ISO||"
+                    + "TR10481-0^FAKE Test^HL79901|||" + changed + "|||||||||||||||" + changed + "|||F\r"
+                    + "ZBR||\r"
+                    + "OBX|1|" + report.valueType() + "|718-7^FAKE Result^HL79902|1|FAKE value of "
+                    + report.orderNumber() + "||||||F|||" + changed + "\r"
+                    + "ZBX|" + changed + "|\r"
+                    + "BLG|||SELF|\r");
+        }
+        return order.toString();
     }
 }

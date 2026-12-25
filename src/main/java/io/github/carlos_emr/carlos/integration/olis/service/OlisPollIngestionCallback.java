@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.integration.olis.service;
 
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
+import java.time.Instant;
+import java.util.List;
 
 /**
  * Ingestion callback seam invoked by {@link OlisPollingOrchestrator} for each HL7 response
@@ -43,15 +45,27 @@ public interface OlisPollIngestionCallback {
      * @param reportsIngested     int new reports ingested into the lab inbox
      * @param reportsDuplicate    int duplicate reports skipped idempotently
      * @param continuationPointer String HL7 {@code DSC-1} continuation pointer if more pages follow (nullable)
+     * @param changeTimes         List&lt;Instant&gt; when OLIS last changed each report ({@code OBR-22}), as far as known
      */
     record IngestionPageSummary(
             int reportsReceived,
             int reportsIngested,
             int reportsDuplicate,
-            String continuationPointer) {
+            String continuationPointer,
+            List<Instant> changeTimes) {
 
         /** Empty summary for zero-report responses. */
         public static final IngestionPageSummary EMPTY = new IngestionPageSummary(0, 0, 0, null);
+
+        public IngestionPageSummary {
+            changeTimes = List.copyOf(changeTimes);
+        }
+
+        /** A page whose reports do not say when they were changed. */
+        public IngestionPageSummary(
+                int reportsReceived, int reportsIngested, int reportsDuplicate, String continuationPointer) {
+            this(reportsReceived, reportsIngested, reportsDuplicate, continuationPointer, List.of());
+        }
     }
 
     /**

@@ -201,14 +201,15 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
                 onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
                 noOpTransactionManager(), Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
                 "node-test", 5,
-                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(2, 2, 0, null));
+                (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(2, 2, 0, null,
+                        List.of(FIXED_NOW.minusSeconds(60), FIXED_NOW.minusSeconds(90))));
 
         OlisPollRun run = orchestrator.runScheduledPoll();
 
         assertThat(run.getStatus()).isEqualTo(OlisPollRun.RunStatus.PARTIAL.name());
         assertThat(run.getTargetsPolled()).isEqualTo(1);
         assertThat(run.getReportsIngested()).isEqualTo(2);
-        assertThat(t1.getLastPollTimestamp()).isEqualTo(FIXED_NOW);
+        assertThat(t1.getLastPollTimestamp()).as("the newest report received").isEqualTo(FIXED_NOW.minusSeconds(60));
         verify(gateway, times(1)).executeSystemPollQuery(any(), eq("SYSTEM"));
         verify(lockDao, times(1)).releaseLease(any(), any(), any(), eq("SYSTEM"));
     }
@@ -569,6 +570,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         s.setLicenseType(licenseType);
         s.setLicenseNumber(licenseNum);
         s.setEnabled(true);
+        s.setLastPollTimestamp(FIXED_NOW.minusSeconds(3600));
         return s;
     }
 

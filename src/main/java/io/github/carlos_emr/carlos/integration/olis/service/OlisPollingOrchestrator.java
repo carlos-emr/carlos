@@ -44,9 +44,12 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -67,9 +70,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       and releases the lease in {@code finally}.</li>
  *   <li>Every run ends in {@code olis_poll_run}: one that an error stops becomes {@code FAILED} at once,
  *       one that a stopped server leaves behind when the next poll starts, and both are counted.</li>
- *   <li>Follows HL7 {@code DSC} continuation pointers bounded by {@code maxPagesPerTarget}.</li>
- *   <li>Advances {@code olis_provider_poll_state.last_poll_timestamp} strictly AFTER the
- *       transaction committing the ingested reports succeeds.</li>
+ *   <li>A query starts at the newest {@code OBR-22} that was received, that moment included, because OLIS stamps
+ *       reports with its own clock; when nothing is received the start stays. {@code last_poll_timestamp} holds it
+ *       and moves only after every page of a period was stored.</li>
+ *   <li>A practitioner's query covers at most a month at a time, because OLIS refuses more than 31 days.</li>
+ *   <li>A continuation pointer ({@code DSC-1}) is good for ten minutes, so it is never kept for the next run.
+ *       When OLIS no longer accepts one, the same query is sent again from its first page.</li>
  *   <li>Updates {@code olis_config.consecutive_failure_count} (resetting to {@code 0} on recovery)
  *       and emits {@link OlisAlertEvent} alerts ({@code POLL_OUTAGE}, {@code AUTH_FAILURE},
  *       {@code TLS_OR_SIGNATURE_ERROR}) when failures reach {@code outage_alert_threshold}.</li>
@@ -79,11 +85,21 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 public class OlisPollingOrchestrator {
 
-    /** Default lease TTL for a poll cycle. */
+    /**
+     * Default lease TTL for a poll cycle, renewed before every query. It must not exceed the ten minutes that OLIS
+     * keeps the rest of an answer: a run with a valid lease then never sends an older continuation pointer.
+     */
     public static final Duration DEFAULT_LEASE_DURATION = Duration.ofMinutes(10);
 
-    /** Default maximum HL7 {@code DSC} continuation pages per target per run. */
-    public static final int DEFAULT_MAX_PAGES_PER_TARGET = 20;
+    /** Pages of one answer after which a poll gives up: far more than any real answer has. */
+    public static final int DEFAULT_MAX_PAGES_PER_QUERY = 10_000;
+
+    /** A day less than the 31 that OLIS allows for a practitioner, so that a clock change cannot exceed them. */
+    private static final Duration LONGEST_PRACTITIONER_PERIOD = Duration.ofDays(30);
+
+    /** How OLIS may refuse a continuation pointer; its specification does not name the answer. */
+    private static final Set<String> POINTER_REFUSALS =
+            Set.of("HL7_APP_ERROR", "HL7_APP_REJECT", "HL7_NOT_ACKNOWLEDGED", "SOAP_FAULT");
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
@@ -98,7 +114,7 @@ public class OlisPollingOrchestrator {
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
     private final String nodeId;
-    private final int maxPagesPerTarget;
+    private final int maxPagesPerQuery;
     private final java.util.concurrent.atomic.AtomicReference<OlisPollIngestionCallback> ingestionCallbackRef =
             new java.util.concurrent.atomic.AtomicReference<>();
 
@@ -130,7 +146,7 @@ public class OlisPollingOrchestrator {
         this(featureAvailability, configDao, pollStateDao, pollLockDao, pollRunDao, queryGateway,
                 auditLogService, securityInfoManager, transactionManager, clock,
                 "node-" + UUID.randomUUID().toString().substring(0, 8),
-                DEFAULT_MAX_PAGES_PER_TARGET,
+                DEFAULT_MAX_PAGES_PER_QUERY,
                 (payload, target, actor) -> OlisPollIngestionCallback.IngestionPageSummary.EMPTY);
     }
 
@@ -148,7 +164,7 @@ public class OlisPollingOrchestrator {
      * @param transactionManager  PlatformTransactionManager Spring transaction manager
      * @param clock               Clock UTC clock
      * @param nodeId              String cluster node identifier prefix
-     * @param maxPagesPerTarget   int bounded DSC continuation pages per target
+     * @param maxPagesPerQuery    int pages of one answer after which the poll gives up
      * @param ingestionCallback   OlisPollIngestionCallback HL7 ingestion callback seam
      */
     public OlisPollingOrchestrator(
@@ -163,7 +179,7 @@ public class OlisPollingOrchestrator {
             PlatformTransactionManager transactionManager,
             Clock clock,
             String nodeId,
-            int maxPagesPerTarget,
+            int maxPagesPerQuery,
             OlisPollIngestionCallback ingestionCallback) {
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -178,7 +194,7 @@ public class OlisPollingOrchestrator {
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = Objects.requireNonNull(clock, "clock");
         this.nodeId = Objects.requireNonNull(nodeId, "nodeId");
-        this.maxPagesPerTarget = Math.max(1, Math.min(maxPagesPerTarget, 100));
+        this.maxPagesPerQuery = Math.max(1, maxPagesPerQuery);
         this.ingestionCallbackRef.set(Objects.requireNonNull(ingestionCallback, "ingestionCallback"));
     }
 
@@ -281,16 +297,12 @@ public class OlisPollingOrchestrator {
 
             totals.targetsPolled++;
             try {
-                TargetPollOutcome targetOutcome = pollSingleTarget(target, leaseOwner, actor);
-                totals.reportsReceived += targetOutcome.received();
-                totals.reportsIngested += targetOutcome.ingested();
-                totals.reportsDuplicate += targetOutcome.duplicate();
-                if (targetOutcome.leaseLost()) {
-                    totals.leaseLost = true;
-                    totals.lastErrorCategory = "LEASE_LOST";
-                    LOGGER.warn("OLIS polling lost lease ownership mid-continuation; halting remaining targets");
-                    return;
-                }
+                pollSingleTarget(target, totals, leaseOwner, actor);
+            } catch (LeaseLostException lost) {
+                totals.leaseLost = true;
+                totals.lastErrorCategory = "LEASE_LOST";
+                LOGGER.warn("OLIS polling lost lease ownership within a target; halting remaining targets");
+                return;
             } catch (RuntimeException ex) {
                 totals.targetsFailed++;
                 totals.lastErrorCategory = resolveErrorCategory(ex);
@@ -369,25 +381,101 @@ public class OlisPollingOrchestrator {
                         actor)));
     }
 
-    private static final String CONTINUATION_ENVELOPE_PREFIX = "CONT_V1:";
-    private static final int MAX_CONTINUATION_COLUMN_LEN = 1024;
+    private void requireLease(String leaseOwner, String actor) {
+        if (!renewPollLease(leaseOwner, actor)) {
+            throw new LeaseLostException();
+        }
+    }
 
-    private TargetPollOutcome pollSingleTarget(OlisProviderPollState target, String leaseOwner, String actor) {
-        Instant windowStart = target.getLastPollTimestamp();
-        DecodedContinuation initialContinuation = decodeContinuation(target.getContinuationPointer(), clock.instant());
-        Instant windowEnd = initialContinuation.windowEnd();
-        String continuation = initialContinuation.rawPointer();
-        int totalReceived = 0;
-        int totalIngested = 0;
-        int totalDuplicate = 0;
-        boolean leaseLost = false;
-
-        for (int page = 0; page < maxPagesPerTarget; page++) {
-            if (page > 0 && !renewPollLease(leaseOwner, actor)) {
-                leaseLost = true;
-                break;
+    /** Asks for everything since the start of a target, period by period, and moves the start with what came. */
+    private void pollSingleTarget(
+            OlisProviderPollState target, RunTotals totals, String leaseOwner, String actor) {
+        Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        Instant start = target.getLastPollTimestamp();
+        Instant periodStart = start;
+        while (true) {
+            Instant periodEnd = endOfPeriod(target, periodStart, now);
+            Instant newest = newest(readPeriod(target, periodStart, periodEnd, totals, leaseOwner, actor),
+                    start, periodEnd);
+            boolean finished = !periodEnd.isBefore(now);
+            if (!saveProgress(target.getId(), start, newest, finished, actor) || finished) {
+                return;
             }
-            OlisHl7QueryRequest request = buildTargetQuery(target, windowStart, windowEnd, continuation);
+            start = newest;
+            // OLIS includes both ends, so the next period begins where this one ended, also when it was empty.
+            periodStart = periodEnd;
+            requireLease(leaseOwner, actor);
+        }
+    }
+
+    private static Instant endOfPeriod(OlisProviderPollState target, Instant periodStart, Instant now) {
+        Instant end = now;
+        if (!isFacility(target) && periodStart.plus(LONGEST_PRACTITIONER_PERIOD).isBefore(now)) {
+            end = periodStart.plus(LONGEST_PRACTITIONER_PERIOD);
+        }
+        return end.isBefore(periodStart) ? periodStart : end;
+    }
+
+    /**
+     * The newest change up to the end of the period, but never earlier than the start. An order can bring along a
+     * later change of one of its tests; taking that would skip what the next periods still have to ask for.
+     */
+    private static Instant newest(List<Instant> changeTimes, Instant start, Instant periodEnd) {
+        Instant newest = start;
+        for (Instant changeTime : changeTimes) {
+            if (changeTime.isAfter(newest) && !changeTime.isAfter(periodEnd)) {
+                newest = changeTime;
+            }
+        }
+        return newest;
+    }
+
+    /** Stores all reports of one period and returns when each was changed; asks again once if a pointer is refused. */
+    private List<Instant> readPeriod(OlisProviderPollState target, Instant periodStart, Instant periodEnd,
+            RunTotals totals, String leaseOwner, String actor) {
+        boolean askedAgain = false;
+        while (true) {
+            try {
+                return readPages(target, periodStart, periodEnd, totals, leaseOwner, actor);
+            } catch (PointerRefusedException refused) {
+                if (askedAgain) {
+                    throw refused.answer();
+                }
+                askedAgain = true;
+                requireLease(leaseOwner, actor);
+            }
+        }
+    }
+
+    private List<Instant> readPages(OlisProviderPollState target, Instant periodStart, Instant periodEnd,
+            RunTotals totals, String leaseOwner, String actor) {
+        List<Instant> changeTimes = new ArrayList<>();
+        String pointer = null;
+        for (int page = 0; page < maxPagesPerQuery; page++) {
+            if (page > 0) {
+                requireLease(leaseOwner, actor);
+            }
+            OlisPollIngestionCallback.IngestionPageSummary summary =
+                    readPage(target, buildTargetQuery(target, periodStart, periodEnd, pointer), actor);
+            totals.reportsReceived += summary.reportsReceived();
+            totals.reportsIngested += summary.reportsIngested();
+            totals.reportsDuplicate += summary.reportsDuplicate();
+            changeTimes.addAll(summary.changeTimes());
+            pointer = summary.continuationPointer() == null || summary.continuationPointer().isBlank()
+                    ? null : summary.continuationPointer().trim();
+            if (pointer == null) {
+                return changeTimes;
+            }
+        }
+        throw new OlisTransportException("TOO_MANY_PAGES", "TOO_MANY_PAGES",
+                "The OLIS answer did not end within the allowed number of pages");
+    }
+
+    private OlisPollIngestionCallback.IngestionPageSummary readPage(
+            OlisProviderPollState target, OlisHl7QueryRequest request, String actor) {
+        boolean furtherPage = request.getContinuationPointer() != null;
+        OlisPollIngestionCallback.IngestionPageSummary summary;
+        try {
             OlisSoapResponse response = queryGateway.executeSystemPollQuery(request, actor);
             if (!response.success()) {
                 throw new OlisTransportException(
@@ -395,85 +483,54 @@ public class OlisPollingOrchestrator {
                         response.faultCode() != null ? response.faultCode() : "SOAP_FAULT",
                         "OLIS SOAP polling target returned a SOAP fault");
             }
-
-            // Execute report ingestion inside its own transaction and commit BEFORE advancing watermark.
-            OlisPollIngestionCallback.IngestionPageSummary rawSummary = requiresNewTx.execute(status -> {
-                OlisPollIngestionCallback.IngestionPageSummary s =
-                        ingestionCallbackRef.get().ingestResponsePage(response.hl7ResponsePayload(), target, actor);
-                return s != null ? s : OlisPollIngestionCallback.IngestionPageSummary.EMPTY;
-            });
-            OlisPollIngestionCallback.IngestionPageSummary pageSummary =
-                    rawSummary != null ? rawSummary : OlisPollIngestionCallback.IngestionPageSummary.EMPTY;
-
-            totalReceived += pageSummary.reportsReceived();
-            totalIngested += pageSummary.reportsIngested();
-            totalDuplicate += pageSummary.reportsDuplicate();
-            continuation = (pageSummary.continuationPointer() == null
-                    || pageSummary.continuationPointer().isBlank())
-                    ? null : pageSummary.continuationPointer().trim();
-
-            // Watermark and continuation pointer persist strictly AFTER ingestion transaction committed.
-            final String persistedPointer = encodeContinuation(continuation, windowEnd);
-            final boolean finishedTarget = (continuation == null);
-            requiresNewTx.executeWithoutResult(status -> {
-                OlisProviderPollState fresh = pollStateDao.find(target.getId());
-                if (fresh != null) {
-                    fresh.setContinuationPointer(persistedPointer);
-                    if (finishedTarget) {
-                        fresh.setLastPollTimestamp(windowEnd);
-                        fresh.setLastRunStatus("SUCCESS");
-                        fresh.setLastErrorCategory(null);
-                    } else {
-                        fresh.setLastRunStatus("IN_PROGRESS");
-                    }
-                    fresh.setLastUpdateUser(actor);
-                    fresh.setLastUpdateDate(clock.instant());
-                    pollStateDao.saveOrUpdate(fresh);
-                }
-            });
-
-            if (finishedTarget) {
-                break;
+            // The reports are committed before the start of the target moves.
+            summary = requiresNewTx.execute(status ->
+                    ingestionCallbackRef.get().ingestResponsePage(response.hl7ResponsePayload(), target, actor));
+        } catch (OlisTransportException refused) {
+            if (furtherPage && POINTER_REFUSALS.contains(refused.getErrorCategory())) {
+                throw new PointerRefusedException(refused);
             }
+            throw refused;
         }
-        return new TargetPollOutcome(totalReceived, totalIngested, totalDuplicate, leaseLost);
+        if (summary == null) {
+            return OlisPollIngestionCallback.IngestionPageSummary.EMPTY;
+        }
+        if (furtherPage && summary.reportsReceived() == 0) {
+            // OLIS gives a pointer only when there is more, so "nothing found" means that it lost the rest.
+            throw new PointerRefusedException(new OlisTransportException("CONTINUATION_LOST", "CONTINUATION_LOST",
+                    "OLIS announced a further page and then found nothing"));
+        }
+        return summary;
     }
 
-    private record DecodedContinuation(Instant windowEnd, String rawPointer) {
-    }
-
-    private static DecodedContinuation decodeContinuation(String stored, Instant fallbackWindowEnd) {
-        if (stored == null || stored.isBlank()) {
-            return new DecodedContinuation(fallbackWindowEnd, null);
-        }
-        String trimmed = stored.trim();
-        if (trimmed.startsWith(CONTINUATION_ENVELOPE_PREFIX)) {
-            int sep = trimmed.indexOf('|', CONTINUATION_ENVELOPE_PREFIX.length());
-            if (sep > CONTINUATION_ENVELOPE_PREFIX.length() && sep + 1 < trimmed.length()) {
-                try {
-                    long epochMs = Long.parseLong(
-                            trimmed.substring(CONTINUATION_ENVELOPE_PREFIX.length(), sep));
-                    String raw = trimmed.substring(sep + 1).trim();
-                    if (!raw.isEmpty()) {
-                        return new DecodedContinuation(Instant.ofEpochMilli(epochMs), raw);
-                    }
-                } catch (NumberFormatException ignored) {
-                    // Fall through to treat stored value as raw continuation pointer
-                }
+    /**
+     * Keeps how far a target was read.
+     *
+     * @return {@code false} if the target was removed or got another start meanwhile; that change is left alone
+     */
+    private boolean saveProgress(
+            Long targetId, Instant knownStart, Instant newStart, boolean finished, String actor) {
+        return Boolean.TRUE.equals(requiresNewTx.execute(status -> {
+            OlisProviderPollState fresh = pollStateDao.find(targetId);
+            if (fresh == null || !knownStart.equals(fresh.getLastPollTimestamp())) {
+                return false;
             }
-        }
-        return new DecodedContinuation(fallbackWindowEnd, trimmed);
+            fresh.setLastPollTimestamp(newStart);
+            fresh.setContinuationPointer(null);
+            fresh.setLastRunStatus(finished ? "SUCCESS" : "IN_PROGRESS");
+            if (finished) {
+                fresh.setLastErrorCategory(null);
+            }
+            fresh.setLastUpdateUser(actor);
+            fresh.setLastUpdateDate(clock.instant());
+            pollStateDao.saveOrUpdate(fresh);
+            return true;
+        }));
     }
 
-    private static String encodeContinuation(String rawPointer, Instant windowEnd) {
-        if (rawPointer == null || rawPointer.isBlank()) {
-            return null;
-        }
-        String encoded = CONTINUATION_ENVELOPE_PREFIX + windowEnd.toEpochMilli() + "|" + rawPointer.trim();
-        if (encoded.length() <= MAX_CONTINUATION_COLUMN_LEN) {
-            return encoded;
-        }
-        return rawPointer.trim();
+    private static boolean isFacility(OlisProviderPollState target) {
+        return target.getScopeType() != null
+                && OlisProviderPollState.SCOPE_FACILITY_Z06.equals(target.getScopeType().trim().toUpperCase(Locale.ROOT));
     }
 
     private OlisHl7QueryRequest buildTargetQuery(
@@ -481,10 +538,7 @@ public class OlisPollingOrchestrator {
             Instant windowStart,
             Instant windowEnd,
             String continuationPointer) {
-        String normalizedScope = target.getScopeType() == null
-                ? ""
-                : target.getScopeType().trim().toUpperCase(Locale.ROOT);
-        if (OlisProviderPollState.SCOPE_FACILITY_Z06.equals(normalizedScope)) {
+        if (isFacility(target)) {
             return OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z06)
                     .facilityId(target.getLicenseNumber())
                     .forProvider(target.getProviderNo())
@@ -719,7 +773,22 @@ public class OlisPollingOrchestrator {
         private String lastErrorCategory;
     }
 
-    private record TargetPollOutcome(int received, int ingested, int duplicate, boolean leaseLost) {
+    /** Another server has the lease now, so this run may not ask or store anything more. */
+    private static final class LeaseLostException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** OLIS does not give the rest of an answer any more. */
+    private static final class PointerRefusedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        PointerRefusedException(OlisTransportException answer) {
+            super(answer);
+        }
+
+        OlisTransportException answer() {
+            return (OlisTransportException) getCause();
+        }
     }
 
     private record AlertDecision(OlisAlertEvent.AlertType type, OlisAlertEvent.Severity severity, int consecutiveFailures) {

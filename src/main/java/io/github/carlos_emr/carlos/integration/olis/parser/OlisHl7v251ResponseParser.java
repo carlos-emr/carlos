@@ -1312,7 +1312,8 @@ public class OlisHl7v251ResponseParser {
                 if (groupFillerOrderNumber.isEmpty() && !tr.fillerOrderNumber().isEmpty()) {
                     groupFillerOrderNumber = tr.fillerOrderNumber();
                 }
-                if (!ob.lastUpdatedTimestamp.isEmpty()) {
+                // The tests come in any order, and polling goes on from the newest change of the report.
+                if (ob.lastUpdatedTimestamp.compareTo(groupLastUpdated) > 0) {
                     groupLastUpdated = ob.lastUpdatedTimestamp;
                 }
                 if (groupDiscipline.isEmpty() && !ob.discipline.isEmpty()) {

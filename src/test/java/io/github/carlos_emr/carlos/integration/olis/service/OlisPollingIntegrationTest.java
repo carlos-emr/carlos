@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollLockDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisTransactionLogDao;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
@@ -50,6 +51,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -174,6 +177,223 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         assertThat(failureCount()).as("the interrupted run and this one").isEqualTo(2);
     }
 
+    @Test
+    void shouldStartTheNextQueryAtTheNewestReport_afterReportsWereReceived() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minus(Duration.ofDays(2)));
+        olis.release("FAKE-2", START.minusSeconds(60));
+        olis.release("FAKE-1", START.minusSeconds(7200));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+        // The clock of OLIS is behind: this one was stamped before the last poll, but released after it.
+        olis.release("FAKE-3", START.minusSeconds(5));
+        clock.forward(Duration.ofMinutes(30));
+        poll();
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-2", "FAKE-3");
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(5));
+    }
+
+    @Test
+    void shouldStartTheNextQueryAtTheNewestChange_ofAnOrderWithSeveralTests() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(1800));
+        olis.release("FAKE-1", START.minusSeconds(3000), START.minusSeconds(60), START.minusSeconds(600));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+    }
+
+    @Test
+    void shouldKeepTheStart_whenNothingWasFound() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(1800));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+        clock.forward(Duration.ofMinutes(30));
+        poll();
+
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(1800));
+        assertThat(olis.queries).extracting(OlisHl7QueryRequest::getStartTimestamp)
+                .containsOnly(START.minusSeconds(1800));
+    }
+
+    @Test
+    void shouldAskInStepsOfAMonth_forAPractitioner() {
+        Instant start = START.minus(Duration.ofDays(100));
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, start);
+        olis.release("FAKE-EARLY", start);
+        olis.release("FAKE-LATE", START.minus(Duration.ofDays(20)));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-EARLY", "FAKE-LATE");
+        assertThat(startOf(target)).isEqualTo(START.minus(Duration.ofDays(20)));
+        assertThat(olis.queries).hasSize(4);
+    }
+
+    @Test
+    void shouldAskForTheWholePeriodAtOnce_forAFacility() {
+        Instant start = START.minus(Duration.ofDays(100));
+        target(OlisProviderPollState.SCOPE_FACILITY_Z06, start);
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(olis.queries).singleElement().satisfies(query -> {
+            assertThat(query.getStartTimestamp()).isEqualTo(start);
+            assertThat(query.getEndTimestamp()).isEqualTo(START);
+        });
+    }
+
+    @Test
+    void shouldReachToday_whenAPractitionerHadNoReportForMonths() {
+        Instant start = START.minus(Duration.ofDays(100));
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, start);
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+        assertThat(startOf(target)).as("nothing was received").isEqualTo(start);
+
+        olis.release("FAKE-NEW", START.plusSeconds(600));
+        clock.forward(Duration.ofMinutes(30));
+        poll();
+
+        assertThat(storedOrders()).containsExactly("FAKE-NEW");
+        assertThat(startOf(target)).isEqualTo(START.plusSeconds(600));
+    }
+
+    @Test
+    void shouldNotSkipAPeriod_whenAnOrderCarriesALaterChange() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minus(Duration.ofDays(40)));
+        olis.release("FAKE-TWO-TESTS", START.minus(Duration.ofDays(35)), START.minus(Duration.ofDays(1)));
+        olis.release("FAKE-BETWEEN", START.minus(Duration.ofDays(5)));
+        olis.onceWhen(query -> query.getEndTimestamp().equals(START), OlisStandIn::timeout);
+
+        assertThat(poll().getStatus()).isEqualTo("FAILED");
+        poll();
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-TWO-TESTS", "FAKE-BETWEEN");
+    }
+
+    @Test
+    void shouldReadTheWholeAnswer_whenItHasMoreThanTwentyPages() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.ownPageSize = 2;
+        for (int order = 0; order < 45; order++) {
+            olis.release("FAKE-" + order, START.minusSeconds(3600 - order));
+        }
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(storedOrders()).hasSize(45);
+        assertThat(olis.queries).hasSize(23);
+    }
+
+    @Test
+    void shouldAskAgainInFull_whenAPageFailedAtTheLastPoll() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.ownPageSize = 1;
+        olis.release("FAKE-1", START.minusSeconds(60));
+        olis.release("FAKE-2", START.minusSeconds(120));
+        olis.onceWhen(query -> query.getContinuationPointer() != null, OlisStandIn::timeout);
+
+        assertThat(poll().getStatus()).isEqualTo("FAILED");
+        assertThat(startOf(target)).as("the second page is missing").isEqualTo(START.minusSeconds(3600));
+
+        clock.forward(Duration.ofMinutes(30));
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-2");
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+    }
+
+    @ParameterizedTest(name = "refused with {0}")
+    @ValueSource(strings = {"AE", "AR", "NF"})
+    void shouldAskAgainInFull_whenOlisNoLongerKnowsThePointer(String refusal) {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.ownPageSize = 1;
+        olis.unknownPointerStatus = refusal;
+        olis.release("FAKE-1", START.minusSeconds(60));
+        olis.release("FAKE-2", START.minusSeconds(120));
+        olis.forgetPointersOnce();
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-2");
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+    }
+
+    @Test
+    void shouldDropThePointer_thatAnEarlierBuildStored() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        tx.executeWithoutResult(status -> {
+            OlisProviderPollState stored = states.find(target.getId());
+            stored.setContinuationPointer("CONT_V1:" + START.minusSeconds(1800).toEpochMilli() + "|FAKE-OLD");
+            states.saveOrUpdate(stored);
+        });
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(olis.queries).singleElement()
+                .satisfies(query -> assertThat(query.getContinuationPointer()).isNull());
+        assertThat(tx.execute(status -> states.find(target.getId())).getContinuationPointer()).isNull();
+    }
+
+    @Test
+    void shouldKeepTheStart_whenOlisRefusesEveryPointer() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.ownPageSize = 1;
+        olis.unknownPointerStatus = "NF";
+        olis.release("FAKE-1", START.minusSeconds(60));
+        olis.release("FAKE-2", START.minusSeconds(120));
+        olis.forgetPointersOnce();
+        olis.forgetPointersOnce();
+
+        assertThat(poll().getStatus()).isEqualTo("FAILED");
+
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(3600));
+        assertThat(olis.queries).as("the query and its pointer, twice").hasSize(4);
+    }
+
+    @Test
+    void shouldNotSendAPointer_whenItIsTenMinutesOld() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.ownPageSize = 1;
+        olis.release("FAKE-1", START.minusSeconds(60));
+        olis.release("FAKE-2", START.minusSeconds(120));
+        olis.alteration = answer -> {
+            if (olis.queries.size() == 1) {
+                clock.forward(Duration.ofMinutes(10));
+            }
+            return answer;
+        };
+
+        assertThat(poll().getErrorCategory()).isEqualTo("LEASE_LOST");
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(3600));
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-2");
+        assertThat(olis.queries).extracting(query -> query.getContinuationPointer() != null)
+                .containsExactly(false, false, true);
+    }
+
+    @Test
+    void shouldKeepAStartThatWasChanged_whileThePollWasRunning() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        Instant changed = START.minus(Duration.ofDays(5));
+        olis.release("FAKE-1", START.minusSeconds(60));
+        olis.alteration = answer -> {
+            tx.executeWithoutResult(status -> {
+                OlisProviderPollState edited = states.find(target.getId());
+                edited.setLastPollTimestamp(changed);
+                states.saveOrUpdate(edited);
+            });
+            return answer;
+        };
+
+        poll();
+
+        assertThat(startOf(target)).isEqualTo(changed);
+    }
+
     private OlisPollRun poll() {
         OlisQueryGateway gateway = mock(OlisQueryGateway.class);
         when(gateway.executeSystemPollQuery(any(), anyString())).thenAnswer(call -> olis.answer(call.getArgument(0)));
@@ -197,6 +417,16 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
             target.setLastUpdateDate(START);
             return states.saveOrUpdate(target);
         });
+    }
+
+    private Instant startOf(OlisProviderPollState target) {
+        return tx.execute(status -> states.find(target.getId())).getLastPollTimestamp();
+    }
+
+    /** The orders in the inbox, each as often as it was stored. */
+    private List<String> storedOrders() {
+        return tx.execute(status -> em.createQuery("select i.accessionNumber from Hl7TextInfo i", String.class)
+                .getResultList());
     }
 
     private List<OlisPollRun> storedRuns() {
