@@ -1088,6 +1088,22 @@ test('a partly loaded schedule names what is missing and offers to read it again
   assert.deepEqual(noticesShown(page), []);
 });
 
+test('prevention warnings hidden for lack of the right say so until closed, with nothing to try again', async () => {
+  const page = startCalendar({config: {labels: {'warning.preventionsHidden': 'FAKE not shown to you'}}});
+  const hidden = () => rangeAnswer({warnings: ['preventionsHidden', 'ticklers']});
+  const close = () => all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-close')
+    .forEach((button) => button.fire('click'));
+  await page.answer(hidden());
+  assert.deepEqual(noticesShown(page), ['warning.preventionsHidden', 'warning.ticklers']);
+  assert.match(page.byId('sw-notices').textContent, /FAKE not shown to you/);
+  assert.equal(all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-action').length, 1,
+    'reading again brings back the ticklers, and no right');
+  close();
+  page.controller.refresh();
+  await page.answer(hidden());
+  assert.deepEqual(noticesShown(page), ['warning.ticklers'], 'the right is not news again with every read');
+});
+
 test('each read brings the clinic messages', async () => {
   const messages = {messages: [{dismissKey: 'FAKE-key', text: 'FAKE message'}], failed: false};
   const page = startCalendar();

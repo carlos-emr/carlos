@@ -33,6 +33,9 @@
     timeline: 'resourceTimelineDay'
   };
 
+  /** The warning that names a right the login lacks, not a source that could not be read. */
+  var RIGHT_MISSING = 'preventionsHidden';
+
   /** Notices that clear themselves, after these milliseconds; the others stay until dismissed or replaced. */
   var TRANSIENT = {moved: 8000, notMoved: 8000, rangeLoading: 4000};
 
@@ -203,6 +206,8 @@
     // How the page is to be opened again (leaveFor), and the notice of a failed change to be read first.
     var leaving = null;
     var unread = null;
+    // Reading again does not give the login a right, so closing that notice settles it for this page.
+    var rightsNoticeClosed = false;
 
     // ---------------------------------------------------------------- notices
 
@@ -1848,10 +1853,19 @@
       });
       warnings.forEach(function (token) {
         var kind = 'warning.' + token;
-        if (!shownNotices[kind]) {
-          notice(kind, {level: 'warning', text: label(kind, label('warning.other', 'Some schedule details could not be loaded.')),
-            actions: [{label: label('retry', 'Retry'), run: load}]});
+        if (shownNotices[kind] || rightsNoticeClosed && token === RIGHT_MISSING) {
+          return;
         }
+        var options = {level: 'warning',
+          text: label(kind, label('warning.other', 'Some schedule details could not be loaded.'))};
+        if (token === RIGHT_MISSING) {
+          options.closed = function () {
+            rightsNoticeClosed = true;
+          };
+        } else {
+          options.actions = [{label: label('retry', 'Retry'), run: load}];
+        }
+        notice(kind, options);
       });
       renderToolbar();
     }

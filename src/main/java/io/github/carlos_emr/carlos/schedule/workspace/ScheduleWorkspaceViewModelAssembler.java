@@ -142,6 +142,9 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"warning.ticklers", "schedule.workspace.warning.ticklers", "Tickler notes could not be loaded."},
             {"warning.preventions", "schedule.workspace.warning.preventions",
                     "Prevention warnings could not be loaded."},
+            {"warning.preventionsHidden", "schedule.workspace.warning.preventionsHidden",
+                    "Prevention warnings are not shown for patients whose preventions you may not see. "
+                            + "An appointment without a warning can still have preventions due."},
             {"warning.doctorColours", "schedule.workspace.warning.doctorColours",
                     "Most responsible provider colours could not be loaded."},
             {"warning.other", "schedule.workspace.warning.other", "Some schedule details could not be loaded."},

@@ -145,8 +145,10 @@ and the page then follows it. In the week view it also lists the providers the w
 `slotMinutes` beside its count, because under `receptionist_alt_view=yes` every provider keeps the
 period of their own template (`ScheduleTemplateComposer.columnSlotMinutes`). A source that fails to
 load (ticklers, prevention warnings, alerts and notes, MRP colours) is left out and named in
-`warnings`; the page then shows a notice with **Retry**. Demographics are the schedule itself, so
-their failure fails the request.
+`warnings`; the page then shows a notice with **Retry**. `preventionsHidden` is the one token that is
+no failure: the caller may not read the preventions of some patient of the range. Its notice has no
+**Retry**, and once closed it stays closed until the page is opened again. Demographics are the schedule
+itself, so their failure fails the request.
 
 Times travel as the clinic's clock reads them, without a zone (`2026-12-21T09:00:00`). In the browser
 every `Date` of the workspace holds that clock in its UTC fields (`render.wallTime`, `parseDate` in

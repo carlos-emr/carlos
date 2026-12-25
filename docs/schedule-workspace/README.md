@@ -42,7 +42,8 @@ week and timeline views) or `_month` read (the month view), and not the `er_cler
 is the ER clerk page. In the Ontario and BC seed data only the
 `doctor` role has either; the other roles that book appointments, `receptionist` among them, have
 `_appointment` only and keep the legacy schedule, whatever the clinic default says. To let such a role
-use the workspace, give it `_day` read, and `_month` read for the month view.
+use the workspace, give it `_day` read, and `_month` read for the month view. Give it `_prevention` read
+too: without it the workspace shows no prevention warnings, and says so.
 
 To go back, set the same preference to **No**, or to **Clinic default** where the clinic has not
 turned the workspace on: the schedule window opens the legacy schedule as soon as the preferences
@@ -370,6 +371,7 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   anyone who sees the schedule. Here it takes the right to read that patient's preventions: a right
   given or refused for the patient decides, and where there is none, the role's general
   `_prevention` read does. Give the role that general right to show the warnings of its patients.
+  When warnings are left out for lack of the right, a notice says so until you close it.
 - **Patient data is loaded in batches.** The legacy page reads each patient once per appointment.
   The workspace reads each range's patients, alerts and ticklers in a few queries.
 - **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,

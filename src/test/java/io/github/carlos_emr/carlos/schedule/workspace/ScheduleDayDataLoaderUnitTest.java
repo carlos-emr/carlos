@@ -418,15 +418,24 @@ class ScheduleDayDataLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("without the prevention read right no prevention warning is read, and nothing is reported missing")
-    void shouldSkipPreventions_withoutAnyRight() {
+    @DisplayName("without the prevention read right no prevention warning is read, and the page is told they are hidden")
+    void shouldNameHiddenPreventions_withoutAnyRight() {
         refuse("_prevention");
 
         ScheduleDayData data = loadBoth(false);
 
         assertThat(data.preventions()).isEmpty();
-        assertThat(data.warnings()).isEmpty();
-        verifyNoInteractions(preventionManager);
+        assertThat(data.warnings()).containsExactly("preventionsHidden");
+        verify(preventionManager, never()).getWarnings(any());
+    }
+
+    @Test
+    @DisplayName("a clinic without preventions hides none, so a missing prevention right is not named")
+    void shouldNameNothing_whenPreventionsDisabled() {
+        refuse("_prevention");
+        when(preventionManager.isDisabled()).thenReturn(true);
+
+        assertThat(loadBoth(false).warnings()).isEmpty();
     }
 
     @Test
@@ -435,7 +444,10 @@ class ScheduleDayDataLoaderUnitTest {
         refuse("_prevention");
         when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), eq(String.valueOf(ANNA)))).thenReturn(true);
 
-        assertThat(loadBoth(false).preventions()).containsOnlyKeys(ANNA);
+        ScheduleDayData data = loadBoth(false);
+
+        assertThat(data.preventions()).containsOnlyKeys(ANNA);
+        assertThat(data.warnings()).containsExactly("preventionsHidden");
         verify(preventionManager, never()).getWarnings(patient(BOB));
     }
 
@@ -447,6 +459,7 @@ class ScheduleDayDataLoaderUnitTest {
         ScheduleDayData data = loadBoth(false);
 
         assertThat(data.preventions()).isEmpty();
+        assertThat(data.warnings()).containsExactly("preventionsHidden");
         verify(preventionManager, never()).getWarnings(patient(ANNA));
         verify(preventionManager).getWarnings(patient(BOB));
     }
