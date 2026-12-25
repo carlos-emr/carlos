@@ -39,7 +39,7 @@ class OlisClosedHl7JspIntegrationTest {
             "hl7SoapEnabled", "soapEndpointUrl", "sendingApplication", "sendingFacility", "hicId", "hicName",
             "pollIntervalMinutes", "maxResponseBytes", "outageAlertThreshold", "mtlsKeystoreBase64", "mtlsPassword",
             "wssKeystoreBase64", "wssPassword", "truststorePem", "pollTargetScopeType", "pollTargetProviderNo",
-            "pollTargetLicenseType", "pollTargetLicenseNumber", "pollTargetEnabled");
+            "pollTargetLicenseType", "pollTargetLicenseNumber", "pollTargetStart", "pollTargetEnabled");
     private static final List<String> FHIR_FIELDS = List.of(
             "enabled", "fhirEnabled", "fhirServiceCode", "fhirEndpointPath", "connectTimeoutSeconds",
             "readTimeoutSeconds", "pcoiToolbarKey", "fhirIssuerToolbarKey", "customClientSecret",

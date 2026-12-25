@@ -84,6 +84,12 @@
             <c:when test="${olisOutcome eq 'TARGET_PROVIDER_UNKNOWN'}">
                 <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetProviderUnknown"/></div>
             </c:when>
+            <c:when test="${olisOutcome eq 'TARGET_START_MISSING'}">
+                <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetStartMissing"/></div>
+            </c:when>
+            <c:when test="${olisOutcome eq 'TARGET_START_INVALID'}">
+                <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetStartInvalid"/></div>
+            </c:when>
             <c:when test="${olisOutcome eq 'POLLED'}">
                 <div class="alert alert-success" role="status"><fmt:message key="olis.settings.outcome.pollTriggered"/></div>
             </c:when>
@@ -327,44 +333,98 @@
                     <h2 id="olisPollTargetHeading" class="h6 mb-0"><fmt:message key="olis.settings.section.pollTarget"/></h2>
                 </div>
                 <div class="card-body row g-3">
-                    <div class="col-md-3">
+                    <c:if test="${not empty olisEditTarget}">
+                        <input type="hidden" name="pollTargetId" value="${carlos:forHtmlAttribute(olisEditTarget.id)}"/>
+                    </c:if>
+                    <div class="col-md-4">
                         <label for="pollTargetScopeType" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetScopeType"/></label>
-                        <select id="pollTargetScopeType" name="pollTargetScopeType" class="form-select form-select-sm">
-                            <option value=""><fmt:message key="olis.settings.scope.none"/></option>
-                            <option value="PROVIDER_Z04"><fmt:message key="olis.settings.scope.provider"/></option>
-                            <option value="FACILITY_Z06"><fmt:message key="olis.settings.scope.facility"/></option>
-                        </select>
+                        <c:choose>
+                            <c:when test="${not empty olisEditTarget}">
+                                <fmt:message var="editScope"
+                                             key="${olisEditTarget.scopeType eq 'FACILITY_Z06' ? 'olis.settings.scope.facility' : 'olis.settings.scope.provider'}"/>
+                                <input id="pollTargetScopeType" type="text" readonly class="form-control-plaintext form-control-sm"
+                                       value="${carlos:forHtmlAttribute(editScope)}"/>
+                            </c:when>
+                            <c:otherwise>
+                                <select id="pollTargetScopeType" name="pollTargetScopeType" class="form-select form-select-sm">
+                                    <option value=""><fmt:message key="olis.settings.scope.none"/></option>
+                                    <option value="PROVIDER_Z04"><fmt:message key="olis.settings.scope.provider"/></option>
+                                    <option value="FACILITY_Z06"><fmt:message key="olis.settings.scope.facility"/></option>
+                                </select>
+                            </c:otherwise>
+                        </c:choose>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-md-4">
+                        <label for="pollTargetLicenseType" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetLicenseType"/></label>
+                        <c:choose>
+                            <c:when test="${not empty olisEditTarget}">
+                                <input id="pollTargetLicenseType" type="text" readonly class="form-control-plaintext form-control-sm"
+                                       value="${carlos:forHtmlAttribute(olisEditTarget.licenseType)}"/>
+                            </c:when>
+                            <c:otherwise>
+                                <select id="pollTargetLicenseType" name="pollTargetLicenseType" class="form-select form-select-sm">
+                                    <option value=""><fmt:message key="olis.settings.notChosen"/></option>
+                                    <option value="MDL"><fmt:message key="olis.settings.licenseType.MDL"/></option>
+                                    <option value="NPL"><fmt:message key="olis.settings.licenseType.NPL"/></option>
+                                    <option value="ML"><fmt:message key="olis.settings.licenseType.ML"/></option>
+                                    <option value="DDSL"><fmt:message key="olis.settings.licenseType.DDSL"/></option>
+                                    <option value="NAT"><fmt:message key="olis.settings.licenseType.NAT"/></option>
+                                    <option value="PHARM"><fmt:message key="olis.settings.licenseType.PHARM"/></option>
+                                </select>
+                            </c:otherwise>
+                        </c:choose>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="pollTargetLicenseNumber" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetLicenseNumber"/></label>
+                        <c:choose>
+                            <c:when test="${not empty olisEditTarget}">
+                                <input id="pollTargetLicenseNumber" type="text" readonly class="form-control-plaintext form-control-sm"
+                                       value="${carlos:forHtmlAttribute(olisEditTarget.licenseNumber)}"/>
+                            </c:when>
+                            <c:otherwise>
+                                <input id="pollTargetLicenseNumber" name="pollTargetLicenseNumber" type="text" maxlength="64" class="form-control form-control-sm"/>
+                            </c:otherwise>
+                        </c:choose>
+                    </div>
+                    <div class="col-md-4">
                         <label for="pollTargetProviderNo" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetProviderNo"/></label>
                         <select id="pollTargetProviderNo" name="pollTargetProviderNo" class="form-select form-select-sm">
                             <option value=""><fmt:message key="olis.settings.notChosen"/></option>
+                            <c:set var="storedProviderListed" value="${empty olisEditTarget.providerNo}"/>
                             <c:forEach items="${olisActiveProviders}" var="provider">
-                                <option value="${carlos:forHtmlAttribute(provider.providerNo)}"><carlos:encode value="${provider.formattedName}"/> (<carlos:encode value="${provider.providerNo}"/>)</option>
+                                <c:set var="isStoredProvider" value="${provider.providerNo eq olisEditTarget.providerNo}"/>
+                                <c:if test="${isStoredProvider}"><c:set var="storedProviderListed" value="${true}"/></c:if>
+                                <option value="${carlos:forHtmlAttribute(provider.providerNo)}" ${isStoredProvider ? 'selected' : ''}><carlos:encode value="${provider.formattedName}"/> (<carlos:encode value="${provider.providerNo}"/>)</option>
                             </c:forEach>
+                            <c:if test="${not storedProviderListed}">
+                                <option value="${carlos:forHtmlAttribute(olisEditTarget.providerNo)}" selected><carlos:encode value="${olisEditTarget.providerNo}"/></option>
+                            </c:if>
                         </select>
                     </div>
-                    <div class="col-md-2">
-                        <label for="pollTargetLicenseType" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetLicenseType"/></label>
-                        <select id="pollTargetLicenseType" name="pollTargetLicenseType" class="form-select form-select-sm">
-                            <option value=""><fmt:message key="olis.settings.notChosen"/></option>
-                            <option value="MDL"><fmt:message key="olis.settings.licenseType.MDL"/></option>
-                            <option value="NPL"><fmt:message key="olis.settings.licenseType.NPL"/></option>
-                            <option value="ML"><fmt:message key="olis.settings.licenseType.ML"/></option>
-                            <option value="DDSL"><fmt:message key="olis.settings.licenseType.DDSL"/></option>
-                            <option value="NAT"><fmt:message key="olis.settings.licenseType.NAT"/></option>
-                            <option value="PHARM"><fmt:message key="olis.settings.licenseType.PHARM"/></option>
-                        </select>
+                    <div class="col-md-4">
+                        <label for="pollTargetStart" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetStart"/></label>
+                        <input id="pollTargetStart" name="pollTargetStart" type="datetime-local" class="form-control form-control-sm"
+                               aria-describedby="pollTargetStartHelp"/>
+                        <div id="pollTargetStartHelp" class="form-text">
+                            <c:choose>
+                                <c:when test="${not empty olisTargetStarts[olisEditTarget.id]}">
+                                    <fmt:message key="olis.settings.help.pollTargetStartStored">
+                                        <fmt:param value="${olisTargetStarts[olisEditTarget.id]}"/>
+                                    </fmt:message>
+                                </c:when>
+                                <c:otherwise><fmt:message key="olis.settings.help.pollTargetStart"/></c:otherwise>
+                            </c:choose>
+                        </div>
                     </div>
-                    <div class="col-md-3">
-                        <label for="pollTargetLicenseNumber" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetLicenseNumber"/></label>
-                        <input id="pollTargetLicenseNumber" name="pollTargetLicenseNumber" type="text" maxlength="64" class="form-control form-control-sm"/>
-                    </div>
-                    <div class="col-md-2 d-flex align-items-end">
-                        <div class="form-check">
-                            <input id="pollTargetEnabled" name="pollTargetEnabled" value="true" type="checkbox" checked class="form-check-input"/>
+                    <div class="col-md-4">
+                        <div class="form-check mt-md-4">
+                            <input id="pollTargetEnabled" name="pollTargetEnabled" value="true" type="checkbox"
+                                   ${empty olisEditTarget or olisEditTarget.enabled ? 'checked' : ''} class="form-check-input"/>
                             <label class="form-check-label small" for="pollTargetEnabled"><fmt:message key="olis.settings.label.pollTargetEnabled"/></label>
                         </div>
+                        <c:if test="${not empty olisEditTarget}">
+                            <a class="small" href="${carlos:forHtmlAttribute(ctx)}/admin/olis/settings"><fmt:message key="olis.settings.btn.newTarget"/></a>
+                        </c:if>
                     </div>
                 </div>
             </section>
@@ -460,6 +520,9 @@
                     <th scope="col"><fmt:message key="olis.settings.col.license"/></th>
                     <th scope="col"><fmt:message key="olis.settings.col.status"/></th>
                     <th scope="col"><fmt:message key="olis.settings.col.lastPoll"/></th>
+                    <c:if test="${olisCanWrite}">
+                        <th scope="col"><span class="visually-hidden"><fmt:message key="olis.settings.btn.editTarget"/></span></th>
+                    </c:if>
                 </tr>
                 </thead>
                 <tbody>
@@ -468,12 +531,24 @@
                         <td><carlos:encode value="${target.scopeType}"/></td>
                         <td class="font-monospace"><carlos:encode value="${target.providerNo}"/></td>
                         <td class="font-monospace"><carlos:encode value="${target.licenseType}"/>:<carlos:encode value="${target.licenseNumber}"/></td>
-                        <td><carlos:encode value="${target.lastRunStatus}"/></td>
-                        <td class="text-nowrap"><carlos:encode value="${target.lastPollTimestamp}"/></td>
+                        <td>
+                            <carlos:encode value="${target.lastRunStatus}"/>
+                            <c:if test="${not target.enabled}">
+                                <span class="badge text-bg-secondary"><fmt:message key="olis.settings.targetOff"/></span>
+                            </c:if>
+                        </td>
+                        <td class="text-nowrap"><carlos:encode value="${olisTargetStarts[target.id]}"/></td>
+                        <c:if test="${olisCanWrite}">
+                            <td class="text-end">
+                                <a id="olisEditTarget${carlos:forHtmlAttribute(target.id)}"
+                                   href="${carlos:forHtmlAttribute(ctx)}/admin/olis/settings?pollTarget=${carlos:forUriComponent(target.id)}#olisPollTargetHeading"
+                                   aria-label="<fmt:message key="olis.settings.btn.editTarget"/> ${carlos:forHtmlAttribute(target.licenseNumber)}"><fmt:message key="olis.settings.btn.editTarget"/></a>
+                            </td>
+                        </c:if>
                     </tr>
                 </c:forEach>
                 <c:if test="${empty olisPollTargets}">
-                    <tr><td colspan="5" class="text-body-secondary text-center py-2"><fmt:message key="olis.settings.emptyTargets"/></td></tr>
+                    <tr><td colspan="${olisCanWrite ? 6 : 5}" class="text-body-secondary text-center py-2"><fmt:message key="olis.settings.emptyTargets"/></td></tr>
                 </c:if>
                 </tbody>
             </table>

@@ -32,13 +32,19 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisRequestNomenclatureDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -60,10 +66,11 @@ public class ViewOlisSettings2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
     private static final int MAX_RECENT_RUNS = 20;
     private static final int MAX_ACTIVE_ALERTS = 25;
+    private static final DateTimeFormatter CLINIC_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Set<String> VALID_OUTCOMES = Set.of(
             "SAVED", "POLLED", "POLL_NOT_OFFERED", "NOMENCLATURE_UPLOADED", "NOMENCLATURE_ERROR", "INVALID", "ERROR",
             "TARGET_INCOMPLETE", "TARGET_LICENSE_TYPE", "TARGET_FACILITY_NUMBER", "TARGET_PROVIDER_REQUIRED",
-            "TARGET_PROVIDER_UNKNOWN");
+            "TARGET_PROVIDER_UNKNOWN", "TARGET_START_MISSING", "TARGET_START_INVALID");
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
@@ -148,7 +155,15 @@ public class ViewOlisSettings2Action extends ActionSupport {
         boolean hl7Offered = featureAvailability.isHl7TransportOffered();
         request.setAttribute("olisHl7Offered", hl7Offered);
         if (hl7Offered) {
-            request.setAttribute("olisPollTargets", pollStateDao.findAllTargets());
+            List<OlisProviderPollState> targets = pollStateDao.findAllTargets();
+            request.setAttribute("olisPollTargets", targets);
+            request.setAttribute("olisTargetStarts", clinicTimes(targets));
+            if (canWrite) {
+                Integer editId = OlisWebReplies.parsePositiveInt(request.getParameter("pollTarget"));
+                request.setAttribute("olisEditTarget", targets.stream()
+                        .filter(target -> editId != null && target.getId() == editId.longValue())
+                        .findFirst().orElse(null));
+            }
             request.setAttribute("olisActiveProviders", providerDao.getActiveProviders());
             request.setAttribute("olisRecentRuns", pollRunDao.findRecent(MAX_RECENT_RUNS));
             request.setAttribute("olisActiveAlerts", alertEventDao.findUnacknowledged(MAX_ACTIVE_ALERTS));
@@ -156,6 +171,13 @@ public class ViewOlisSettings2Action extends ActionSupport {
         request.setAttribute("olisRequestNomenclatureCount", requestNomenclatureDao.countAll());
         request.setAttribute("olisResultNomenclatureCount", resultNomenclatureDao.countAll());
         return SUCCESS;
+    }
+
+    /** The start of the next query of each target, in the time in which the page asks for it. */
+    private static Map<Long, String> clinicTimes(List<OlisProviderPollState> targets) {
+        return targets.stream().filter(target -> target.getLastPollTimestamp() != null).collect(Collectors.toMap(
+                OlisProviderPollState::getId,
+                target -> CLINIC_TIME.format(target.getLastPollTimestamp().atZone(ZoneId.systemDefault()))));
     }
 
     private static int countParameter(HttpServletRequest request, String name) {

@@ -31,6 +31,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -185,7 +187,7 @@ class OlisPollingSettingsIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"MDL", "NPL", "ML", "DDSL", "NAT", "PHARM"})
     void shouldSaveATarget_withEachPublishedLicenceType(String type) throws Exception {
-        assertThat(saveWith(target("PROVIDER_Z04", type, "900001", "101"))).isEqualTo("SAVED");
+        assertThat(saveWith(startingAt("2026-12-01T08:00", target("PROVIDER_Z04", type, "900001", "101")))).isEqualTo("SAVED");
 
         assertThat(targets.rows).singleElement()
                 .extracting(OlisProviderPollState::getLicenseType, OlisProviderPollState::getLicenseNumber)
@@ -195,7 +197,7 @@ class OlisPollingSettingsIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"NUR", "MID", "MDLX", "MD"})
     void shouldRefuseATarget_withALicenceTypeThatOlisDoesNotDefine(String type) throws Exception {
-        String outcome = saveWith(target("PROVIDER_Z04", type, "900001", "101"));
+        String outcome = saveWith(startingAt("2026-12-01T08:00", target("PROVIDER_Z04", type, "900001", "101")));
 
         assertThat(outcome).isEqualTo("TARGET_LICENSE_TYPE");
         assertThat(targets.rows).isEmpty();
@@ -207,7 +209,7 @@ class OlisPollingSettingsIntegrationTest {
     @ParameterizedTest
     @CsvSource({"''", "MDL"})
     void shouldSaveAFacility_withoutALicenceType(String type) throws Exception {
-        assertThat(saveWith(target("FACILITY_Z06", type, "2.16.840.1.113883.3.59.3:9999", "101"))).isEqualTo("SAVED");
+        assertThat(saveWith(startingAt("2026-12-01T08:00", target("FACILITY_Z06", type, "2.16.840.1.113883.3.59.3:9999", "101")))).isEqualTo("SAVED");
 
         assertThat(targets.rows).singleElement()
                 .extracting(OlisProviderPollState::getScopeType, OlisProviderPollState::getLicenseType)
@@ -250,7 +252,7 @@ class OlisPollingSettingsIntegrationTest {
     void shouldSaveATargetWithoutAProvider_whenAProviderRecordHasTheLicence() throws Exception {
         when(providers.getProviderByPractitionerNo("900001")).thenReturn(new Provider("101"));
 
-        assertThat(saveWith(target("PROVIDER_Z04", "MDL", "900001", ""))).isEqualTo("SAVED");
+        assertThat(saveWith(startingAt("2026-12-01T08:00", target("PROVIDER_Z04", "MDL", "900001", "")))).isEqualTo("SAVED");
 
         assertThat(targets.rows).singleElement().extracting(OlisProviderPollState::getProviderNo).isNull();
     }
@@ -272,9 +274,167 @@ class OlisPollingSettingsIntegrationTest {
         assertThat(identifier).hasSize(64);
         assertThat(open().getElementById("pollTargetLicenseNumber").attr("maxlength")).isEqualTo("64");
 
-        assertThat(saveWith(target("FACILITY_Z06", "", identifier, "101"))).isEqualTo("SAVED");
+        assertThat(saveWith(startingAt("2026-12-01T08:00", target("FACILITY_Z06", "", identifier, "101")))).isEqualTo("SAVED");
 
         assertThat(targets.rows).singleElement().extracting(OlisProviderPollState::getLicenseNumber).isEqualTo(identifier);
+    }
+
+    /** OLIS answers no automatic query without a start, so the first one has to come from the administrator. */
+    @Test
+    void shouldRefuseANewTarget_withoutAStart() throws Exception {
+        String outcome = saveWith(practitioner());
+
+        assertThat(outcome).isEqualTo("TARGET_START_MISSING");
+        assertThat(targets.rows).isEmpty();
+        verify(vault, never()).saveConfig(any(), any());
+        assertSaysInEveryLanguage(outcome, "olis.settings.outcome.targetStartMissing");
+    }
+
+    @Test
+    void shouldRefuseAStart_withoutATarget() throws Exception {
+        assertThat(saveWith(Map.of("pollTargetStart", "2026-12-01T08:00"))).isEqualTo("TARGET_INCOMPLETE");
+    }
+
+    @Test
+    void shouldTakeTheStart_inTheTimeOfTheClinic() throws Exception {
+        assertThat(open().getElementById("pollTargetStart").attr("type")).isEqualTo("datetime-local");
+
+        assertThat(saveWith(startingAt("2026-12-01T08:30", practitioner()))).isEqualTo("SAVED");
+
+        assertThat(targets.rows).singleElement()
+                .extracting(OlisProviderPollState::getLastPollTimestamp).isEqualTo(clinicTime("2026-12-01T08:30"));
+        assertThat(targetRow(open())).contains(" 2026-12-01 08:30:00 ");
+    }
+
+    /** NOW is 20 December 2026. OLIS published its first interface in 2005. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-12-21T20:00", "0202-12-01T08:00", "2004-12-31T23:59", "2026-02-30T08:00", "yesterday"})
+    void shouldRefuseAStart_thatCannotBeMeant(String start) throws Exception {
+        String outcome = saveWith(startingAt(start, practitioner()));
+
+        assertThat(outcome).isEqualTo("TARGET_START_INVALID");
+        assertThat(targets.rows).isEmpty();
+        verify(vault, never()).saveConfig(any(), any());
+        assertSaysInEveryLanguage(outcome, "olis.settings.outcome.targetStartInvalid");
+    }
+
+    @Test
+    void shouldChangeTheStartOfAStoredTarget_andDropItsPagePointer() throws Exception {
+        OlisProviderPollState row = stored("MDL", "101", NOW);
+
+        assertThat(edit(row, Map.of("pollTargetStart", "2026-11-01T00:00"))).isEqualTo("SAVED");
+
+        assertThat(targets.rows).containsExactly(row);
+        assertThat(row.getLastPollTimestamp()).isEqualTo(clinicTime("2026-11-01T00:00"));
+        assertThat(row.getContinuationPointer()).isNull();
+    }
+
+    @Test
+    void shouldKeepTheStartOfAStoredTarget_whenTheFieldStaysEmpty() throws Exception {
+        OlisProviderPollState row = stored("MDL", "101", NOW.minusSeconds(17));
+
+        assertThat(edit(row, Map.of("pollTargetProviderNo", "102"))).isEqualTo("SAVED");
+
+        assertThat(targets.rows).containsExactly(row);
+        assertThat(row.getProviderNo()).isEqualTo("102");
+        assertThat(row.isEnabled()).isTrue();
+        assertThat(row.getLastPollTimestamp()).isEqualTo(NOW.minusSeconds(17));
+        assertThat(row.getContinuationPointer()).isEqualTo("FAKE-POINTER");
+    }
+
+    @Test
+    void shouldUpdateTheStoredTarget_whenTheSameLicenceIsEnteredAgain() throws Exception {
+        OlisProviderPollState row = stored("MDL", "101", NOW);
+
+        assertThat(saveWith(target("PROVIDER_Z04", "MDL", "900001", "102"))).isEqualTo("SAVED");
+
+        assertThat(targets.rows).containsExactly(row);
+        assertThat(row.getProviderNo()).isEqualTo("102");
+        assertThat(row.getLastPollTimestamp()).isEqualTo(NOW);
+    }
+
+    @Test
+    void shouldShowTheStoredValues_whenATargetIsEdited() throws Exception {
+        OlisProviderPollState row = stored("MDL", "101", clinicTime("2026-12-01T08:30"));
+        row.setEnabled(false);
+
+        Document page = openForEdit(row);
+
+        Map<String, String> form = form(page);
+        assertThat(form).containsEntry("pollTargetId", "1").containsEntry("pollTargetProviderNo", "101")
+                .containsEntry("pollTargetStart", "")
+                .doesNotContainKeys("pollTargetEnabled", "pollTargetScopeType", "pollTargetLicenseNumber");
+        assertThat(page.getElementById("olisPollTargetHeading").closest("section").text()).contains("2026-12-01 08:30:00");
+        assertThat(page.getElementById("pollTargetLicenseNumber").val()).isEqualTo("900001");
+        assertThat(page.getElementById("pollTargetScopeType").val()).isEqualTo("Provider Scheduled Poll (Z04)");
+        assertThat(targetRow(page)).contains("Switched off");
+    }
+
+    /** Its provider left the clinic, and an earlier version accepted a licence type that OLIS does not define. */
+    @Test
+    void shouldSwitchOffAStoredTarget_thatCouldNotBeSavedToday() throws Exception {
+        OlisProviderPollState row = stored("NUR", "103", null);
+        assertThat(form(openForEdit(row))).containsEntry("pollTargetProviderNo", "103");
+
+        assertThat(edit(row, Map.of())).isEqualTo("TARGET_LICENSE_TYPE");
+        row.setLicenseType("MDL");
+        assertThat(edit(row, Map.of())).isEqualTo("TARGET_PROVIDER_UNKNOWN");
+        assertThat(edit(row, Map.of("pollTargetProviderNo", "101"))).isEqualTo("TARGET_START_MISSING");
+        assertThat(row.isEnabled()).isTrue();
+
+        row.setLicenseType("NUR");
+        Map<String, String> form = form(openForEdit(row));
+        form.remove("pollTargetEnabled");
+        assertThat(save(form)).isEqualTo("SAVED");
+
+        assertThat(row.isEnabled()).isFalse();
+        assertThat(row.getProviderNo()).isEqualTo("103");
+    }
+
+    @Test
+    void shouldNotTakeAnUnlistedProvider_forATargetThatIsSwitchedOff() throws Exception {
+        OlisProviderPollState row = stored("MDL", "101", NOW);
+        Map<String, String> form = form(openForEdit(row));
+        form.remove("pollTargetEnabled");
+        form.put("pollTargetProviderNo", "104");
+
+        assertThat(save(form)).isEqualTo("TARGET_PROVIDER_UNKNOWN");
+    }
+
+    @Test
+    void shouldRefuseTheForm_whenItsTargetDoesNotExist() throws Exception {
+        assertThat(saveWith(Map.of("pollTargetId", "7"))).isEqualTo("INVALID");
+        assertThat(saveWith(Map.of("pollTargetId", "x"))).isEqualTo("INVALID");
+
+        verify(vault, never()).saveConfig(any(), any());
+    }
+
+    @Test
+    void shouldNotOfferToEditATarget_withoutTheRightToWrite() throws Exception {
+        OlisProviderPollState row = stored("MDL", "101", NOW);
+        assertThat(open().select("#olisTargetsHeading").first().closest("section").select("a[href]").eachAttr("href"))
+                .containsExactly("/carlos/admin/olis/settings?pollTarget=1#olisPollTargetHeading");
+        when(rights.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(false);
+
+        Document page = openForEdit(row);
+
+        assertThat(page.select("a[href*=pollTarget]")).isEmpty();
+        assertThat(page.select("[name=pollTargetId]")).isEmpty();
+    }
+
+    private Document openForEdit(OlisProviderPollState row) throws Exception {
+        return open("en-CA", Map.of("pollTarget", String.valueOf(row.getId())));
+    }
+
+    /** Saves the page of this target after these fields were changed. */
+    private String edit(OlisProviderPollState row, Map<String, String> changed) throws Exception {
+        Map<String, String> form = form(openForEdit(row));
+        form.putAll(changed);
+        return save(form);
+    }
+
+    private static String targetRow(Document page) {
+        return page.getElementById("olisTargetsHeading").closest("section").select("tbody tr").text();
     }
 
     private static Map<String, String> target(String scope, String type, String number, String provider) {
@@ -284,6 +444,32 @@ class OlisPollingSettingsIntegrationTest {
         fields.put("pollTargetLicenseNumber", number);
         fields.put("pollTargetProviderNo", provider);
         return fields;
+    }
+
+    private static Map<String, String> startingAt(String start, Map<String, String> target) {
+        Map<String, String> fields = new LinkedHashMap<>(target);
+        fields.put("pollTargetStart", start);
+        return fields;
+    }
+
+    private static Map<String, String> practitioner() {
+        return target("PROVIDER_Z04", "MDL", "900001", "101");
+    }
+
+    private static Instant clinicTime(String local) {
+        return LocalDateTime.parse(local).atZone(ZoneId.systemDefault()).toInstant();
+    }
+
+    /** A target as an earlier version or an earlier poll left it. */
+    private OlisProviderPollState stored(String type, String provider, Instant start) {
+        OlisProviderPollState row = new OlisProviderPollState();
+        row.setScopeType(OlisProviderPollState.SCOPE_PROVIDER_Z04);
+        row.setLicenseType(type);
+        row.setLicenseNumber("900001");
+        row.setProviderNo(provider);
+        row.setLastPollTimestamp(start);
+        row.setContinuationPointer("FAKE-POINTER");
+        return targets.saveOrUpdate(row);
     }
 
     private void assertSaysInEveryLanguage(String outcome, String key) throws Exception {
@@ -359,6 +545,11 @@ class OlisPollingSettingsIntegrationTest {
         @Override
         public List<OlisProviderPollState> findAllTargets() {
             return List.copyOf(rows);
+        }
+
+        @Override
+        public OlisProviderPollState find(Object id) {
+            return rows.stream().filter(row -> row.getId().equals(id)).findFirst().orElse(null);
         }
 
         @Override

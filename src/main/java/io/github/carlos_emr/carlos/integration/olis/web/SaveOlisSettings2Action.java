@@ -40,6 +40,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
@@ -62,6 +66,8 @@ public class SaveOlisSettings2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = MiscUtils.getLogger();
+    /** The first version of the OLIS interface specification is of August 2005. */
+    private static final int FIRST_OLIS_YEAR = 2005;
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
@@ -123,8 +129,8 @@ public class SaveOlisSettings2Action extends ActionSupport {
 
         try {
             OlisConfigUpdateRequest update = bindUpdateRequest(request);
-            ValidatedPollTarget pollTarget = featureAvailability.isHl7TransportOffered()
-                    ? parseAndValidatePollTarget(request) : null;
+            OlisProviderPollState pollTarget = featureAvailability.isHl7TransportOffered()
+                    ? readPollTarget(request) : null;
             vaultService.saveConfig(loggedInInfo, update);
             if (pollTarget != null) {
                 persistPollTarget(pollTarget, loggedInInfo.getLoggedInProviderNo());
@@ -178,10 +184,6 @@ public class SaveOlisSettings2Action extends ActionSupport {
         return req;
     }
 
-    private record ValidatedPollTarget(
-            String scopeType, String licenseType, String licenseNumber, String providerNo, boolean enabled) {
-    }
-
     /** A polling target that cannot be saved; the page explains the outcome to the administrator. */
     private static final class RefusedPollTargetException extends OlisValidationException {
         private static final long serialVersionUID = 1L;
@@ -193,13 +195,61 @@ public class SaveOlisSettings2Action extends ActionSupport {
         }
     }
 
-    private ValidatedPollTarget parseAndValidatePollTarget(HttpServletRequest request) {
+    /**
+     * Reads the polling target of the form, a new one or one that is stored already, and checks that OLIS can be asked
+     * for its reports. A stored target can always be switched off, whatever an earlier version accepted for it.
+     *
+     * @return OlisProviderPollState the target to store, or {@code null} when the form has none
+     */
+    private OlisProviderPollState readPollTarget(HttpServletRequest request) {
+        String providerNo = trimToNull(request.getParameter("pollTargetProviderNo"));
+        String start = trimToNull(request.getParameter("pollTargetStart"));
+        boolean enabled = parseCheckbox(request.getParameter("pollTargetEnabled"));
+        String storedId = trimToNull(request.getParameter("pollTargetId"));
+        OlisProviderPollState target = storedId != null
+                ? storedTarget(storedId) : enteredTarget(request, providerNo == null && start == null);
+        if (target == null) {
+            return null;
+        }
+        boolean facility = OlisProviderPollState.SCOPE_FACILITY_Z06.equals(target.getScopeType());
+        boolean polled = enabled || target.getId() == null;
+        // OLIS refuses every query with a type that it does not define, so such a target would only raise alerts.
+        if (polled && !facility && OlisHl7RequestingHic.publishedLicenceType(target.getLicenseType()).isEmpty()) {
+            throw new RefusedPollTargetException("TARGET_LICENSE_TYPE");
+        }
+        if (polled && facility && !OlisHl7RequestingHic.isOrganizationIdentifier(target.getLicenseNumber())) {
+            throw new RefusedPollTargetException("TARGET_FACILITY_NUMBER");
+        }
+        if (polled || !Objects.equals(providerNo, target.getProviderNo())) {
+            requireProvider(providerNo, facility ? null : target.getLicenseNumber());
+        }
+        if (start != null) {
+            target.setLastPollTimestamp(parseStart(start));
+            // The pointer continues an answer to the query with the earlier start.
+            target.setContinuationPointer(null);
+        } else if (polled && target.getLastPollTimestamp() == null) {
+            throw new RefusedPollTargetException("TARGET_START_MISSING");
+        }
+        target.setProviderNo(providerNo);
+        target.setEnabled(enabled);
+        return target;
+    }
+
+    private OlisProviderPollState storedTarget(String rawId) {
+        Integer id = OlisWebReplies.parsePositiveInt(rawId);
+        OlisProviderPollState stored = id == null ? null : pollStateDao.find(Long.valueOf(id));
+        if (stored == null) {
+            throw new OlisValidationException("The polling target of the form does not exist");
+        }
+        return stored;
+    }
+
+    /** The target that scope, licence type and number describe; the scope alone does not describe one. */
+    private OlisProviderPollState enteredTarget(HttpServletRequest request, boolean nothingElseEntered) {
         String scopeType = trimToNull(request.getParameter("pollTargetScopeType"));
         String licenseType = trimToNull(request.getParameter("pollTargetLicenseType"));
         String licenseNumber = trimToNull(request.getParameter("pollTargetLicenseNumber"));
-        String providerNo = trimToNull(request.getParameter("pollTargetProviderNo"));
-        // The scope and the "enabled" box alone do not describe a target.
-        if (licenseType == null && licenseNumber == null && providerNo == null) {
+        if (licenseType == null && licenseNumber == null && nothingElseEntered) {
             return null;
         }
         boolean facility = OlisProviderPollState.SCOPE_FACILITY_Z06.equals(scopeType);
@@ -209,22 +259,32 @@ public class SaveOlisSettings2Action extends ActionSupport {
         if (!facility && !OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(scopeType)) {
             throw new OlisValidationException("Unsupported polling target scope type");
         }
-        // OLIS refuses every query with a type that it does not define, so such a target would only raise alerts.
-        licenseType = facility
-                ? OlisProviderPollState.LICENSE_TYPE_FACILITY : OlisHl7RequestingHic.publishedLicenceType(licenseType);
-        if (licenseType.isEmpty()) {
-            throw new RefusedPollTargetException("TARGET_LICENSE_TYPE");
-        }
         if (licenseNumber.length() > 64) {
             throw new OlisValidationException("Polling target identifier exceeds maximum column length");
         }
-        if (facility && !OlisHl7RequestingHic.isOrganizationIdentifier(licenseNumber)) {
-            throw new RefusedPollTargetException("TARGET_FACILITY_NUMBER");
+        String storedType = facility
+                ? OlisProviderPollState.LICENSE_TYPE_FACILITY : OlisHl7RequestingHic.publishedLicenceType(licenseType);
+        return pollStateDao.findByTargetKey(scopeType, storedType, licenseNumber).orElseGet(() -> {
+            OlisProviderPollState entered = new OlisProviderPollState();
+            entered.setScopeType(scopeType);
+            entered.setLicenseType(storedType);
+            entered.setLicenseNumber(licenseNumber);
+            return entered;
+        });
+    }
+
+    /** A mistyped year would make every poll ask for centuries, month by month. */
+    private Instant parseStart(String raw) {
+        try {
+            LocalDateTime clinicTime = LocalDateTime.parse(raw);
+            Instant start = clinicTime.atZone(ZoneId.systemDefault()).toInstant();
+            if (clinicTime.getYear() >= FIRST_OLIS_YEAR && !start.isAfter(clock.instant())) {
+                return start;
+            }
+        } catch (DateTimeParseException notADateAndTime) {
+            LOGGER.debug("The start of the polling target is not a date and time");
         }
-        requireProvider(providerNo, facility ? null : licenseNumber);
-        return new ValidatedPollTarget(
-                scopeType, licenseType, licenseNumber, providerNo,
-                parseCheckbox(request.getParameter("pollTargetEnabled")));
+        throw new RefusedPollTargetException("TARGET_START_INVALID");
     }
 
     /**
@@ -241,18 +301,10 @@ public class SaveOlisSettings2Action extends ActionSupport {
         }
     }
 
-    private void persistPollTarget(ValidatedPollTarget target, String actor) {
-        OlisProviderPollState state = pollStateDao
-                .findByTargetKey(target.scopeType(), target.licenseType(), target.licenseNumber())
-                .orElseGet(OlisProviderPollState::new);
-        state.setScopeType(target.scopeType());
-        state.setLicenseType(target.licenseType());
-        state.setLicenseNumber(target.licenseNumber());
-        state.setProviderNo(target.providerNo());
-        state.setEnabled(target.enabled());
-        state.setLastUpdateUser(actor == null ? "SYSTEM" : actor);
-        state.setLastUpdateDate(clock.instant());
-        pollStateDao.saveOrUpdate(state);
+    private void persistPollTarget(OlisProviderPollState target, String actor) {
+        target.setLastUpdateUser(actor == null ? "SYSTEM" : actor);
+        target.setLastUpdateDate(clock.instant());
+        pollStateDao.saveOrUpdate(target);
     }
 
     private static boolean parseCheckbox(String raw) {
