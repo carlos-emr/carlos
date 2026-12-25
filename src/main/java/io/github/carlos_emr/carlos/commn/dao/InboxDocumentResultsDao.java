@@ -260,8 +260,11 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
                 params.put("startDate", new Timestamp(startDate.getTime()));
             }
             if (endDate != null) {
-                sql.append(" AND ").append(activeDateCol).append(" <= :endDate");
-                params.put("endDate", new Timestamp(endDate.getTime()));
+                // Callers pass the last day as its midnight or as its last millisecond; both mean the whole day.
+                sql.append(" AND ").append(activeDateCol).append(" < :dayAfterEnd");
+                params.put("dayAfterEnd", Timestamp.valueOf(
+                        Instant.ofEpochMilli(endDate.getTime()).atZone(ZoneId.systemDefault()).toLocalDate()
+                                .plusDays(1).atStartOfDay()));
             }
             if (acknowledgedSince != null) {
                 sql.append(" AND plr.timestamp >= :acknowledgedSince");

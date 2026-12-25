@@ -47,6 +47,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -232,6 +234,38 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
                 .extracting(LabResultData::getSegmentID).containsExactly(String.valueOf(own.getDocumentNo()));
     }
 
+    /** The Inbox Hub passes the midnight that starts the last day, the classic inbox the end of that day. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-11-10 00:00:00", "2026-11-10 23:59:59.999"})
+    void shouldIncludeTheWholeLastDay_inBothDateModes(String end) {
+        String provider = "720004";
+        Document firstMinute = routedDoc(provider, "2026-11-10", "2026-11-10 00:00:00");
+        Document evening = routedDoc(provider, "2026-11-10", "2026-11-10 23:59:59");
+        Document nextDay = routedDoc(provider, "2026-11-11", "2026-11-11 00:00:00");
+        Document dayBefore = routedDoc(provider, "2026-11-09", "2026-11-09 23:59:59");
+        entityManager.flush();
+        entityManager.clear();
+        Date start = Timestamp.valueOf("2026-11-10 00:00:00");
+
+        assertThat(documentsBetween(provider, start, Timestamp.valueOf(end)))
+                .containsExactlyInAnyOrder(firstMinute.getDocumentNo(), evening.getDocumentNo());
+
+        searchByDateReceived();
+
+        assertThat(documentsBetween(provider, start, Timestamp.valueOf(end)))
+                .containsExactly(evening.getDocumentNo(), firstMinute.getDocumentNo());
+        assertThat(documentsBetween(provider, null, java.sql.Date.valueOf("2026-11-10")))
+                .containsExactly(evening.getDocumentNo(), firstMinute.getDocumentNo(), dayBefore.getDocumentNo());
+        assertThat(documentsBetween(provider, start, null))
+                .containsExactly(nextDay.getDocumentNo(), evening.getDocumentNo(), firstMinute.getDocumentNo());
+    }
+
+    private List<Integer> documentsBetween(String provider, Date start, Date end) {
+        return inboxResultsDao.readDocumentResults(provider, null, "", "", "", "N", false, 0, 20, false,
+                        null, start, end, null).items().stream()
+                .map(item -> Integer.valueOf(item.getSegmentID())).toList();
+    }
+
     private List<String> inbox(String provider, String patient, String firstName, String lastName, String hin) {
         return inboxResultsDao.readDocumentResults(provider, patient, firstName, lastName, hin, "N", false, 0, 20, false,
                         null, null, null, null).items().stream()
@@ -247,6 +281,14 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
         Document doc = persistDoc("FAKE report", "lab", 'A', false, java.sql.Date.valueOf(observed), receivedAt, receivedAt);
         entityManager.persist(new ProviderLabRoutingModel(provider, doc.getDocumentNo(), "N", "", receivedAt, "DOC"));
         return doc;
+    }
+
+    private void searchByDateReceived() {
+        entityManager.createQuery("DELETE FROM SystemPreferences p WHERE p.name = :name")
+                .setParameter("name", "inboxDateSearchType").executeUpdate();
+        entityManager.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
+        entityManager.flush();
+        entityManager.clear();
     }
 
     @Test

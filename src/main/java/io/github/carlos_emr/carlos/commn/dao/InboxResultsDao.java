@@ -51,7 +51,7 @@ public interface InboxResultsDao {
      * @param mixLabsAndDocs boolean retained for caller signature compatibility
      * @param isAbnormal Boolean abnormal flag filter ({@code null} for all)
      * @param startDate Date optional inclusive lower date bound
-     * @param endDate Date optional inclusive upper date bound
+     * @param endDate Date optional last day, listed up to its end whatever time the value carries
      * @param acknowledgedSince Date optional inclusive lower bound on routing {@code timestamp}
      * @return List&lt;LabResultData&gt; hydrated inbox document items
      */
@@ -87,7 +87,7 @@ public interface InboxResultsDao {
      * @param mixLabsAndDocs boolean retained for caller signature compatibility
      * @param isAbnormal Boolean abnormal flag filter ({@code null} for all)
      * @param startDate Date optional inclusive lower date bound
-     * @param endDate Date optional inclusive upper date bound
+     * @param endDate Date optional last day, listed up to its end whatever time the value carries
      * @param acknowledgedSince Date optional inclusive lower bound on routing {@code timestamp}
      * @return InboxDocumentResults hydrated items and omitted row count
      */
