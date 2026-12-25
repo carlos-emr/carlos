@@ -105,7 +105,7 @@ class SmartSigningKeyUnitTest {
         }
         SmartAuthorizationService authorization = mock(SmartAuthorizationService.class);
         when(authorization.loadEnabledSmartConfig()).thenReturn(Optional.of(new SmartPlatformConfig()));
-        when(authorization.resolveFhirBaseUrl(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(BASE);
+        when(authorization.resolveFhirBaseUrl(ArgumentMatchers.any())).thenReturn(BASE);
         MockHttpServletRequest request =
                 new MockHttpServletRequest("GET", "/carlos/fhir/r4/.well-known/smart-configuration");
         request.setContextPath("/carlos");

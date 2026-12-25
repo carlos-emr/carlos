@@ -377,8 +377,7 @@ class SmartAuthorizationServerUnitTest {
         var staged = authService.stageAuthorizeRequest(
                 CLIENT_ID, REDIRECT_URI, "code",
                 "openid fhirUser launch offline_access patient/ServiceRequest.rs",
-                "fake-state-123", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256",
-                BASE_FHIR_URL, "corr-1");
+                "fake-state-123", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", "corr-1");
 
         var consent = authService.decideConsent(staged.handle(), staff, true, "corr-1");
         assertThat(consent.authorizationCode()).isNotBlank();
@@ -386,7 +385,7 @@ class SmartAuthorizationServerUnitTest {
         String assertion1 = signClientAssertion("fake-jti-1");
         Map<String, Object> tokenResp = authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier, null,
-                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, assertion1, null, BASE_FHIR_URL), "corr-1");
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, assertion1, null), "corr-1");
 
         assertThat(tokenResp.get("token_type")).isEqualTo("Bearer");
         assertThat(tokenResp.get("patient")).isEqualTo("1001");
@@ -413,7 +412,7 @@ class SmartAuthorizationServerUnitTest {
         // Replaying the same jti MUST fail with invalid_client.
         assertThatThrownBy(() -> authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null, (String) tokenResp.get("refresh_token"),
-                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, assertion1, null, BASE_FHIR_URL), "corr-3"))
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, assertion1, null), "corr-3"))
                 .isInstanceOf(SmartProtocolException.class)
                 .hasMessageContaining("replay");
 
@@ -421,13 +420,13 @@ class SmartAuthorizationServerUnitTest {
         String refresh1 = (String) tokenResp.get("refresh_token");
         Map<String, Object> rotated = authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null, refresh1,
-                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-jti-2"), null, BASE_FHIR_URL), "corr-4");
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-jti-2"), null), "corr-4");
         String access2 = (String) rotated.get("access_token");
         assertThat(authService.authenticateBearerToken(access2, "corr-5").demographicNo()).isEqualTo(1001);
 
         assertThatThrownBy(() -> authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null, refresh1,
-                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-jti-3"), null, BASE_FHIR_URL), "corr-6"))
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-jti-3"), null), "corr-6"))
                 .isInstanceOf(SmartProtocolException.class);
         assertThatThrownBy(() -> authService.authenticateBearerToken(access2, "corr-7"))
                 .isInstanceOf(SmartProtocolException.class);
@@ -435,7 +434,7 @@ class SmartAuthorizationServerUnitTest {
         // Replaying consumed authorization code revokes grant immediately.
         assertThatThrownBy(() -> authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier, null,
-                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-jti-4"), null, BASE_FHIR_URL), "corr-8"))
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-jti-4"), null), "corr-8"))
                 .isInstanceOf(SmartProtocolException.class);
     }
 
@@ -452,18 +451,18 @@ class SmartAuthorizationServerUnitTest {
         // offline_access MUST be rejected on Direct ONE ID launches.
         assertThatThrownBy(() -> authService.stageAuthorizeRequest(
                 CLIENT_ID, REDIRECT_URI, "code", "openid fhirUser launch offline_access patient/Patient.rs",
-                "st-1", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", BASE_FHIR_URL, "corr-oid"))
+                "st-1", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", "corr-oid"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getErrorCode()).isEqualTo("invalid_scope"));
 
         // Valid scope without offline_access succeeds and caps expires_in to 180s (below configured 900s).
         var staged = authService.stageAuthorizeRequest(
                 CLIENT_ID, REDIRECT_URI, "code", "openid fhirUser launch patient/Patient.rs",
-                "st-2", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", BASE_FHIR_URL, "corr-oid");
+                "st-2", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", "corr-oid");
         var consent = authService.decideConsent(staged.handle(), staff, true, "corr-oid");
         Map<String, Object> tokenResp = authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier, null,
-                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-jti-oid"), null, BASE_FHIR_URL), "corr-oid");
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion("fake-jti-oid"), null), "corr-oid");
 
         assertThat((Long) tokenResp.get("expires_in")).isLessThanOrEqualTo(180L);
         assertThat(tokenResp).doesNotContainKey("refresh_token");
@@ -501,19 +500,43 @@ class SmartAuthorizationServerUnitTest {
         assertThatThrownBy(() -> authService.stageAuthorizeRequest(
                 "FAKE-basic-client", REDIRECT_URI, "code", "launch patient/Patient.rs",
                 "st-b", "https://evil.example.test/fhir/r4", issuedLaunch.launchToken(),
-                challenge, "S256", BASE_FHIR_URL, "corr-basic"))
+                challenge, "S256", "corr-basic"))
                 .isInstanceOf(SmartProtocolException.class);
 
         var staged = authService.stageAuthorizeRequest(
                 "FAKE-basic-client", REDIRECT_URI, "code", "launch patient/Patient.rs",
-                "st-b", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", BASE_FHIR_URL, "corr-basic");
+                "st-b", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", "corr-basic");
         var consent = authService.decideConsent(staged.handle(), staff, true, "corr-basic");
         String basicHeader = "Basic " + Base64.getEncoder().encodeToString(
                 "FAKE-basic-client:FAKE-super-secret-value-123456".getBytes(StandardCharsets.UTF_8));
         Map<String, Object> tokenResp = authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier, null,
-                null, null, null, basicHeader, BASE_FHIR_URL), "corr-basic");
+                null, null, null, basicHeader), "corr-basic");
         assertThat(tokenResp.get("access_token")).isNotNull();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "  "})
+    @DisplayName("should not take its own address from the request when none is configured")
+    void shouldAnswerUnavailable_withoutConfiguredBaseUrl(String configured) throws Exception {
+        String launch = launchService.createEhrLaunch(
+                fakeClinician(42, "999998"), 1001, null, null, null, "corr-host").launchToken();
+        SmartPlatformConfig config = configDao.findSingleton().orElseThrow();
+        config.setFhirBaseUrl(configured);
+
+        assertThatThrownBy(() -> stage(launch, "launch patient/Patient.rs")).satisfies(this::isUnavailable);
+        assertThatThrownBy(() -> authService.exchangeToken(codeRequest("FAKE-code", "fake-jti-host"), "corr-host"))
+                .as("a client assertion that was addressed to another server")
+                .satisfies(this::isUnavailable);
+        assertThat(usedJtis).isEmpty();
+    }
+
+    private void isUnavailable(Throwable refused) {
+        assertThat(refused).isInstanceOfSatisfying(SmartProtocolException.class, answer -> {
+            assertThat(answer.getHttpStatus()).isEqualTo(503);
+            assertThat(answer.getErrorCode()).isEqualTo("temporarily_unavailable");
+        });
     }
 
     @Test
@@ -549,7 +572,7 @@ class SmartAuthorizationServerUnitTest {
         SmartPkceValidator.validateChallenge(s256Challenge("FAKE-verifier-012345678901234567890123456789012345"), "S256");
         SmartAuthorizationService.TokenRequest req = new SmartAuthorizationService.TokenRequest(
                 "authorization_code", "FAKE-SECRET-CODE", REDIRECT_URI, "FAKE-VERIFIER", "FAKE-REFRESH",
-                CLIENT_ID, "jwt", "FAKE-ASSERTION", "Basic FAKE-CREDS", BASE_FHIR_URL);
+                CLIENT_ID, "jwt", "FAKE-ASSERTION", "Basic FAKE-CREDS");
         assertThat(req.toString())
                 .doesNotContain("FAKE-SECRET-CODE")
                 .doesNotContain("FAKE-VERIFIER")
@@ -586,14 +609,14 @@ class SmartAuthorizationServerUnitTest {
         String challenge = s256Challenge(verifier);
         var staged = svc.stageAuthorizeRequest(
                 CLIENT_ID, REDIRECT_URI, "code", "launch offline_access patient/Patient.rs",
-                "st-b1", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", BASE_FHIR_URL, "corr-b1");
+                "st-b1", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", "corr-b1");
         var consent = svc.decideConsent(staged.handle(), staff, true, "corr-b1");
 
         // Failed PKCE check throws SmartProtocolException, but jti MUST already be recorded via REQUIRES_NEW!
         String badPkceAssertion = signClientAssertion("fake-jti-b1-bad-pkce");
         assertThatThrownBy(() -> svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", consent.authorizationCode(), REDIRECT_URI, "WRONG-PKCE-VERIFIER-VALUE-12345678901234567890",
-                null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, badPkceAssertion, null, BASE_FHIR_URL), "corr-b1"))
+                null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, badPkceAssertion, null), "corr-b1"))
                 .isInstanceOf(SmartProtocolException.class);
         verify(replaySvc).recordJtiIfFresh(eq(CLIENT_ID), anyString(), any(), eq(NOW));
 
@@ -601,7 +624,7 @@ class SmartAuthorizationServerUnitTest {
         Map<String, Object> issued = svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier,
                 null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                signClientAssertion("fake-jti-b1-ok"), null, BASE_FHIR_URL), "corr-b1-ok");
+                signClientAssertion("fake-jti-b1-ok"), null), "corr-b1-ok");
         assertThat(issued.get("access_token")).isNotNull();
         verify(replaySvc).consumeCodeAtomically(any(), eq(NOW));
 
@@ -611,7 +634,7 @@ class SmartAuthorizationServerUnitTest {
         Map<String, Object> rotated = svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null, refreshToken,
                 CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                signClientAssertion("fake-jti-b1-rot"), null, BASE_FHIR_URL), "corr-b1-rot");
+                signClientAssertion("fake-jti-b1-rot"), null), "corr-b1-rot");
         assertThat(rotated.get("access_token")).isNotNull();
         var rotation = org.mockito.Mockito.inOrder(authorizationDao);
         rotation.verify(authorizationDao).consumeRefreshAtomically(any(), eq(NOW));
@@ -621,7 +644,7 @@ class SmartAuthorizationServerUnitTest {
         assertThatThrownBy(() -> svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier,
                 null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                signClientAssertion("fake-jti-b1-replay"), null, BASE_FHIR_URL), "corr-b1-replay"))
+                signClientAssertion("fake-jti-b1-replay"), null), "corr-b1-replay"))
                 .isInstanceOf(SmartProtocolException.class);
         verify(replaySvc).revokeGrantAndFamily(anyString(), any(), eq("AUTH_CODE_REPLAY"), eq(NOW));
 
@@ -632,14 +655,14 @@ class SmartAuthorizationServerUnitTest {
         var oidLaunch = launchService.createEhrLaunch(staff, 1001, null, null, 888L, "corr-b1-oid");
         var oidStaged = svc.stageAuthorizeRequest(
                 CLIENT_ID, REDIRECT_URI, "code", "launch patient/Patient.rs",
-                "st-b1-oid", BASE_FHIR_URL, oidLaunch.launchToken(), challenge, "S256", BASE_FHIR_URL, "corr-b1-oid");
+                "st-b1-oid", BASE_FHIR_URL, oidLaunch.launchToken(), challenge, "S256", "corr-b1-oid");
         var oidConsent = svc.decideConsent(oidStaged.handle(), staff, true, "corr-b1-oid");
         when(directOneIdVerifier.verify(888L)).thenReturn(
                 SmartDirectOneIdVerifier.VerificationResult.denied("GRANT_STATUS_REVOKED"));
         assertThatThrownBy(() -> svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", oidConsent.authorizationCode(), REDIRECT_URI, verifier,
                 null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                signClientAssertion("fake-jti-b1-oid-rev"), null, BASE_FHIR_URL), "corr-b1-oid-rev"))
+                signClientAssertion("fake-jti-b1-oid-rev"), null), "corr-b1-oid-rev"))
                 .isInstanceOf(SmartProtocolException.class);
         verify(replaySvc).revokeGrantAndFamily(anyString(), any(), eq("GRANT_STATUS_REVOKED"), eq(NOW));
         verify(replaySvc, never()).consumeCodeAtomically(any(), any());
@@ -686,7 +709,7 @@ class SmartAuthorizationServerUnitTest {
         assertThatThrownBy(() -> authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", "FAKE-code", REDIRECT_URI, "FAKE-verifier-12345678901234567890123456789012345",
                 null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                multiAudJwt.serialize(), null, BASE_FHIR_URL), "corr-m16a"))
+                multiAudJwt.serialize(), null), "corr-m16a"))
                 .isInstanceOf(SmartProtocolException.class)
                 .hasMessageContaining("aud");
 
@@ -696,7 +719,7 @@ class SmartAuthorizationServerUnitTest {
         assertThatThrownBy(() -> authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", "FAKE-code", REDIRECT_URI, "FAKE-verifier-12345678901234567890123456789012345",
                 null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                signClientAssertion("fake-jti-dual-auth"), basicHeader, BASE_FHIR_URL), "corr-m16b"))
+                signClientAssertion("fake-jti-dual-auth"), basicHeader), "corr-m16b"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> {
                     SmartProtocolException spe = (SmartProtocolException) ex;
@@ -737,7 +760,7 @@ class SmartAuthorizationServerUnitTest {
         String launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-key").launchToken();
         var staged = audited.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
                 "openid fhirUser launch offline_access patient/Patient.rs", "FAKE-state", BASE_FHIR_URL, launch,
-                s256Challenge(FAKE_VERIFIER), "S256", BASE_FHIR_URL, "corr-key");
+                s256Challenge(FAKE_VERIFIER), "S256", "corr-key");
         String code = audited.decideConsent(staged.handle(), staff, true, "corr-key").authorizationCode();
 
         when(signingKeyDao.findPrimaryActiveKey()).thenReturn(Optional.empty());
@@ -769,7 +792,7 @@ class SmartAuthorizationServerUnitTest {
         String launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-nonce").launchToken();
         var staged = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
                 "openid fhirUser launch offline_access patient/Patient.rs", "FAKE-state", BASE_FHIR_URL, launch,
-                s256Challenge(FAKE_VERIFIER), "S256", nonce, BASE_FHIR_URL, "corr-nonce");
+                s256Challenge(FAKE_VERIFIER), "S256", nonce, "corr-nonce");
         String code = authService.decideConsent(staged.handle(), staff, true, "corr-nonce").authorizationCode();
         SmartAuthorizationService restarted = new SmartAuthorizationService(
                 ontarioAvailability, configDao, clientDao, launchContextDao, authorizationDao,
@@ -810,7 +833,7 @@ class SmartAuthorizationServerUnitTest {
         String launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-nonce").launchToken();
         assertThatThrownBy(() -> authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
                 "openid fhirUser launch patient/Patient.rs", "FAKE-state", BASE_FHIR_URL, launch,
-                s256Challenge(FAKE_VERIFIER), "S256", "n".repeat(513), BASE_FHIR_URL, "corr-nonce"))
+                s256Challenge(FAKE_VERIFIER), "S256", "n".repeat(513), "corr-nonce"))
                 .isInstanceOfSatisfying(SmartProtocolException.class, refused -> {
                     assertThat(refused.getHttpStatus()).isEqualTo(400);
                     assertThat(refused.getErrorCode()).isEqualTo("invalid_request");
@@ -818,7 +841,7 @@ class SmartAuthorizationServerUnitTest {
 
         String handle = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
                 "openid fhirUser launch patient/Patient.rs", "FAKE-state", BASE_FHIR_URL, launch,
-                s256Challenge(FAKE_VERIFIER), "S256", "FAKE-nonce", BASE_FHIR_URL, "corr-nonce").handle();
+                s256Challenge(FAKE_VERIFIER), "S256", "FAKE-nonce", "corr-nonce").handle();
         String code = authService.decideConsent(handle, staff, true, "corr-nonce").authorizationCode();
         String changed = code.split("\\.")[0] + "."
                 + Base64.getUrlEncoder().withoutPadding().encodeToString("FAKE-other".getBytes(StandardCharsets.UTF_8));
@@ -907,8 +930,7 @@ class SmartAuthorizationServerUnitTest {
     private Map<String, Object> refresh(Map<String, Object> tokens, String scope, String jti) throws Exception {
         return authService.exchangeToken(new SmartAuthorizationService.TokenRequest("refresh_token", null, null, null,
                 (String) tokens.get("refresh_token"), CLIENT_ID,
-                SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion(jti), null,
-                BASE_FHIR_URL, scope), "corr-refresh");
+                SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion(jti), null, scope), "corr-refresh");
     }
 
     private String scopesOf(Map<String, Object> tokens) {
@@ -946,19 +968,17 @@ class SmartAuthorizationServerUnitTest {
 
     private SmartAuthorizationService.PendingConsent stage(String launchToken, String scope) {
         return authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code", scope, "FAKE-state", BASE_FHIR_URL,
-                launchToken, s256Challenge(FAKE_VERIFIER), "S256", BASE_FHIR_URL, "corr-stage");
+                launchToken, s256Challenge(FAKE_VERIFIER), "S256", "corr-stage");
     }
 
     private SmartAuthorizationService.TokenRequest codeRequest(String code, String jti) throws Exception {
         return new SmartAuthorizationService.TokenRequest("authorization_code", code, REDIRECT_URI, FAKE_VERIFIER, null,
-                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion(jti), null,
-                BASE_FHIR_URL);
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion(jti), null);
     }
 
     private SmartAuthorizationService.TokenRequest refreshRequest(String refreshToken, String jti) throws Exception {
         return new SmartAuthorizationService.TokenRequest("refresh_token", null, null, null, refreshToken,
-                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion(jti), null,
-                BASE_FHIR_URL);
+                CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion(jti), null);
     }
 
     private String signClientAssertion(String jti) throws Exception {

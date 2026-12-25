@@ -148,12 +148,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 if (abandoned == null) {
                     throw new SmartProtocolException(503, "temporarily_unavailable", "Maintenance active");
                 }
-                String maintenanceIssuer = (abandoned.fhirIssuer() != null && !abandoned.fhirIssuer().isBlank())
-                        ? abandoned.fhirIssuer()
-                        : deriveRequestFhirBaseUrl(request);
                 request.setAttribute("smartDeniedReason", "Paused");
                 emitErrorReturn(request, response, abandoned.redirectUri(), abandoned.state(),
-                        maintenanceIssuer, "temporarily_unavailable");
+                        abandoned.fhirIssuer(), "temporarily_unavailable");
                 if (request.getAttribute("smartDeniedReturn") != null) {
                     request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
                 }
@@ -168,8 +165,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 throw new SmartProtocolException(400, "invalid_request", "Missing or invalid consent handle");
             }
 
-            String fhirIssuer = authorizationService.resolveFhirBaseUrl(
-                    configOpt.get(), deriveRequestFhirBaseUrl(request));
+            String fhirIssuer = authorizationService.resolveFhirBaseUrl(configOpt.get());
 
             boolean isPost = "POST".equals(request.getMethod());
             if (!isPost) {
@@ -341,9 +337,5 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         boolean complete = Stream.of(patient.getYearOfBirth(), patient.getMonthOfBirth(), patient.getDateOfBirth())
                 .noneMatch(part -> part == null || part.isBlank());
         return complete ? patient.getBirthDayAsString() : "";
-    }
-
-    private static String deriveRequestFhirBaseUrl(HttpServletRequest request) {
-        return FhirSmartProtocolFilter.deriveValidatedRequestFhirBaseUrl(request);
     }
 }

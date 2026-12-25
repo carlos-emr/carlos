@@ -193,6 +193,9 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         // Form field to the text key of the reason it was refused.
         Map<String, String> refused = new HashMap<>();
         checkAddress("fhirBaseUrl", fhirBaseUrl, refused);
+        if (smartEnabled && trimToNull(fhirBaseUrl) == null) {
+            refused.put("fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
+        }
         checkAddress("otnhubLaunchUrl", otnhubLaunchUrl, refused);
         if (pccgEndpointUrl != null && pccgEndpointUrl.trim().startsWith("/")) {
             refused.put("pccgEndpointUrl", "ereferral.admin.error.gatewayPath");

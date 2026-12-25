@@ -167,7 +167,6 @@ public class SmartAuthorizationService {
             String clientAssertionType,
             String clientAssertion,
             String authorizationHeader,
-            String requestBaseUrl,
             String scope) {
 
         /** Backward-compatible constructor omitting the optional RFC 6749 §6 {@code scope} parameter. */
@@ -180,10 +179,9 @@ public class SmartAuthorizationService {
                 String clientIdParam,
                 String clientAssertionType,
                 String clientAssertion,
-                String authorizationHeader,
-                String requestBaseUrl) {
+                String authorizationHeader) {
             this(grantType, code, redirectUri, codeVerifier, refreshToken,
-                    clientIdParam, clientAssertionType, clientAssertion, authorizationHeader, requestBaseUrl, null);
+                    clientIdParam, clientAssertionType, clientAssertion, authorizationHeader, null);
         }
 
         @Override
@@ -337,18 +335,20 @@ public class SmartAuthorizationService {
     }
 
     /**
-     * Resolves the canonical FHIR R4 base URL ({@code <baseUrl>/fhir/r4}) from configuration or fallback.
+     * Resolves the canonical FHIR R4 base URL ({@code <baseUrl>/fhir/r4}) from the configuration. There is
+     * no fallback to the address of the request: whoever sends the request chooses that one, and the
+     * audience of a client assertion is compared with this URL.
      *
-     * @param config         SmartPlatformConfig active platform config
-     * @param requestBaseUrl String fallback base URL derived from incoming HTTPS request
+     * @param config SmartPlatformConfig active platform config
      * @return String canonical FHIR R4 base URL without trailing slash
+     * @throws SmartProtocolException 503 while no base URL is configured
      */
-    public String resolveFhirBaseUrl(SmartPlatformConfig config, String requestBaseUrl) {
+    public String resolveFhirBaseUrl(SmartPlatformConfig config) {
         String configured = config != null ? config.getFhirBaseUrl() : null;
-        String base = (configured != null && !configured.isBlank()) ? configured.trim() : requestBaseUrl;
-        if (base == null || base.isBlank()) {
+        if (configured == null || configured.isBlank()) {
             throw new SmartProtocolException(503, "temporarily_unavailable", "FHIR base URL not configured");
         }
+        String base = configured.trim();
         return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
 
@@ -381,10 +381,9 @@ public class SmartAuthorizationService {
     @Transactional(readOnly = true)
     public PendingConsent stageAuthorizeRequest(
             String clientId, String redirectUri, String responseType, String scope, String state, String aud,
-            String launchToken, String codeChallenge, String codeChallengeMethod,
-            String requestBaseUrl, String correlationId) {
+            String launchToken, String codeChallenge, String codeChallengeMethod, String correlationId) {
         return stageAuthorizeRequest(clientId, redirectUri, responseType, scope, state, aud, launchToken,
-                codeChallenge, codeChallengeMethod, null, requestBaseUrl, correlationId);
+                codeChallenge, codeChallengeMethod, null, correlationId);
     }
 
     /**
@@ -406,10 +405,9 @@ public class SmartAuthorizationService {
             String codeChallenge,
             String codeChallengeMethod,
             String nonce,
-            String requestBaseUrl,
             String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
-        String expectedAud = resolveFhirBaseUrl(config, requestBaseUrl);
+        String expectedAud = resolveFhirBaseUrl(config);
 
         if (!"code".equals(responseType)) {
             throw new SmartProtocolException(400, "unsupported_response_type", "Only response_type=code is supported");
@@ -646,7 +644,7 @@ public class SmartAuthorizationService {
      */
     public Map<String, Object> exchangeToken(TokenRequest request, String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
-        String fhirBaseUrl = resolveFhirBaseUrl(config, request.requestBaseUrl());
+        String fhirBaseUrl = resolveFhirBaseUrl(config);
         String tokenEndpoint = fhirBaseUrl + "/smart/token";
         SmartClient client = authenticateClient(request, tokenEndpoint);
         try {

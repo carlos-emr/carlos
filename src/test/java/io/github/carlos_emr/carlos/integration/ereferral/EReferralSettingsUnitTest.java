@@ -71,6 +71,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -92,6 +93,8 @@ class EReferralSettingsUnitTest {
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-24T07:05:00Z"), ZoneOffset.UTC);
     private final AtomicReference<SmartCredentialVaultEntry> vault = new AtomicReference<>();
+    private static final String BASE_URL = "https://clinic.example.test/carlos/fhir/r4";
+
     private final AtomicReference<SmartPlatformConfig> saved = new AtomicReference<>();
     private final SmartKeyEnvelopeService envelope =
             new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES"));
@@ -455,6 +458,7 @@ class EReferralSettingsUnitTest {
         save(action -> {
             action.setEnabled(true);
             action.setSmartEnabled(true);
+            action.setFhirBaseUrl(BASE_URL);
         });
 
         assertThat(response.getStatus()).isEqualTo(303);
@@ -469,6 +473,7 @@ class EReferralSettingsUnitTest {
         save(action -> {
             action.setEnabled(true);
             action.setSmartEnabled(true);
+            action.setFhirBaseUrl(BASE_URL);
         });
 
         verify(signingKeyDao, times(1)).persist(any());
@@ -483,7 +488,23 @@ class EReferralSettingsUnitTest {
         assertRefused(save(withoutKey, action -> {
             action.setEnabled(true);
             action.setSmartEnabled(true);
+            action.setFhirBaseUrl(BASE_URL);
         }), "smartEnabled", "ereferral.admin.error.signingKeyNotStored");
+
+        assertThat(saved.get()).isNull();
+        verify(signingKeyDao, never()).persist(any());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("should not switch SMART on without the address by which partners know this server")
+    void shouldRefuseSmart_withoutBaseUrl(String address) throws Exception {
+        assertRefused(save(action -> {
+            action.setEnabled(true);
+            action.setSmartEnabled(true);
+            action.setFhirBaseUrl(address);
+        }), "fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
 
         assertThat(saved.get()).isNull();
         verify(signingKeyDao, never()).persist(any());

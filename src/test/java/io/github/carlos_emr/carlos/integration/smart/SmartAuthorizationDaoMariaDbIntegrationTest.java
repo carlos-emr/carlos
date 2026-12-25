@@ -377,7 +377,7 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         Map<String, Object> token = service.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", code, REDIRECT_URI, VERIFIER, null, null,
                 SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, assertion.serialize(),
-                null, BASE_URL), "corr-keys");
+                null), "corr-keys");
 
         assertThat(token.get("access_token")).isNotNull();
         assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_ACTIVE);
@@ -415,13 +415,13 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     private Map<String, Object> exchange(String code) {
         return service.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "authorization_code", code, REDIRECT_URI, VERIFIER, null, null, null, null,
-                basicCredentials(), BASE_URL), "corr-exchange");
+                basicCredentials()), "corr-exchange");
     }
 
     private Map<String, Object> refresh(String refreshToken, String scope) {
         return service.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null, refreshToken, null, null, null,
-                basicCredentials(), BASE_URL, scope), "corr-refresh");
+                basicCredentials(), scope), "corr-refresh");
     }
 
     private static String basicCredentials() {

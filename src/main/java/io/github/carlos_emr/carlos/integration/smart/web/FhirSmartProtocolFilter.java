@@ -200,8 +200,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 throw new SmartProtocolException(404, "not_found", "SMART-on-FHIR endpoint is disabled");
             }
             SmartPlatformConfig config = enabledConfigOpt.get();
-            String requestBaseUrl = deriveValidatedRequestFhirBaseUrl(request);
-            String fhirBaseUrl = authorizationService.resolveFhirBaseUrl(config, requestBaseUrl);
+            String fhirBaseUrl = authorizationService.resolveFhirBaseUrl(config);
             request.setAttribute(RESOLVED_FHIR_BASE_URL_ATTR, fhirBaseUrl);
 
             if (DISCOVERY_PATH.equals(path)) {
@@ -217,7 +216,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 requireMethod(request, "GET");
                 JSON.writeValue(body, adminService.exportPublicJwks());
             } else if (AUTHORIZE_PATH.equals(path)) {
-                handleAuthorize(request, response, requestBaseUrl, correlationId);
+                handleAuthorize(request, response, correlationId);
                 return;
             } else if (TOKEN_PATH.equals(path)) {
                 requireMethod(request, "POST");
@@ -237,7 +236,6 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                         params.get("client_assertion_type"),
                         params.get("client_assertion"),
                         singleHeader(request, "Authorization"),
-                        requestBaseUrl,
                         params.get("scope"));
                 JSON.writeValue(body, authorizationService.exchangeToken(tokenReq, correlationId));
             } else if (path.startsWith(FHIR_R4_PREFIX + "/")) {
@@ -276,7 +274,6 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     private void handleAuthorize(
             HttpServletRequest request,
             HttpServletResponse response,
-            String requestBaseUrl,
             String correlationId) {
         String method = request.getMethod();
         if (!"GET".equals(method) && !"POST".equals(method)) {
@@ -340,7 +337,6 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 params.get("code_challenge"),
                 params.get("code_challenge_method"),
                 params.get("nonce"),
-                requestBaseUrl,
                 correlationId);
 
         if (!Objects.equals(sessionSecurity.getSecurityNo(), staged.securityNo())) {
@@ -504,14 +500,15 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Derives a syntax-validated fallback FHIR R4 base URL from the servlet request when
-     * {@code ereferral_config.fhir_base_url} is not explicitly configured.
+     * Derives a syntax-validated FHIR R4 base URL from the servlet request. Whoever sends the request
+     * chooses its host, so this address is only ever told back to that sender. The authorization server
+     * itself uses {@link SmartAuthorizationService#resolveFhirBaseUrl} and has no such fallback.
      *
      * @param request HttpServletRequest incoming servlet request
      * @return String validated {@code <scheme>://<host>[:<port>][<contextPath>]/fhir/r4} URL
      */
     @SuppressFBWarnings(value = "SERVLET_SERVER_NAME",
-            justification = "Fallback only when ereferral_config.fhir_base_url is unconfigured; host is strictly validated against RFC hostname/IPv6 syntax")
+            justification = "Told back to the sender only, never compared with a token or audience; host is strictly validated against RFC hostname/IPv6 syntax")
     public static String deriveValidatedRequestFhirBaseUrl(HttpServletRequest request) {
         String scheme = request.isSecure() ? "https" : "http";
         String host = request.getServerName();

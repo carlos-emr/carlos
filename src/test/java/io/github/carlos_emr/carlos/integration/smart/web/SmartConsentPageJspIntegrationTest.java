@@ -213,7 +213,7 @@ class SmartConsentPageJspIntegrationTest {
     /** Opens the consent page as the clinician the launch belongs to. */
     private MockHttpServletRequest prepare(String... scopes) throws Exception {
         when(authorization.loadEnabledSmartConfig()).thenReturn(Optional.of(config));
-        when(authorization.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authorization.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
         when(authorization.getPendingConsent(HANDLE)).thenReturn(Optional.of(
                 new SmartAuthorizationService.PendingConsent(HANDLE, "FAKE-client", "FAKE L'App",
                         "https://partner.example.test/cb", String.join(" ", scopes), List.of(scopes), "FAKE-state",

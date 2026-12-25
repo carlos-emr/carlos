@@ -241,6 +241,12 @@ which CARLOS signs the identity tokens it gives them.
 eConsult Settings. Until there is a key, the page shows a warning and an application that signs
 clinicians in cannot be opened.
 
+**The address of this clinic.** SMART-on-FHIR can be switched on only when **FHIR R4 Base URL (HTTPS)**
+on the settings page holds the address at which partners reach CARLOS, for example
+`https://emr.example.org/carlos/fhir/r4`. A clinic that switched it on earlier without that address
+has to enter it: until then every application is refused with `temporarily_unavailable`. CARLOS does
+not take the address from the request, because whoever sends a request can choose it.
+
 - New keys sign with RS256, the type that applications expect by default. A clinic whose key was
   made earlier, for ES384, keeps it until an administrator chooses RS256 and presses **Rotate OIDC
   Signing Key**.

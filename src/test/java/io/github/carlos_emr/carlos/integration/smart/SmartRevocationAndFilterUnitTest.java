@@ -88,7 +88,7 @@ class SmartRevocationAndFilterUnitTest {
         cfg.setSmartEnabled(true);
         cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
-        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
         when(authSvc.resolveRegisteredCorsOrigins()).thenReturn(Set.of("https://partner.example.test"));
         when(adminSvc.exportPublicJwks()).thenReturn(Map.of("keys", List.of()));
         when(adminSvc.idTokenSigningAlgorithm()).thenReturn("RS256");
@@ -137,7 +137,7 @@ class SmartRevocationAndFilterUnitTest {
         cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
-        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
 
         FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
         FilterChain chain = mock(FilterChain.class);
@@ -186,7 +186,7 @@ class SmartRevocationAndFilterUnitTest {
     void shouldHandOnNonce_ofAuthorizationRequest() throws Exception {
         SmartAuthorizationService authSvc = enabledAuthorizationService();
         when(authSvc.stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
+                any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
         MockHttpServletRequest request = authorizeRequest("GET");
         signIn(request);
         request.setParameter("client_id", "FAKE-client");
@@ -195,7 +195,7 @@ class SmartRevocationAndFilterUnitTest {
         authorizeFilter(authSvc).doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
 
         verify(authSvc).stageAuthorizeRequest(eq("FAKE-client"), any(), any(), any(), any(), any(), any(), any(), any(),
-                eq("FAKE nonce"), any(), any());
+                eq("FAKE nonce"), any());
 
         request.setParameter("nonce", "FAKE one", "FAKE two");
         MockHttpServletResponse repeated = new MockHttpServletResponse();
@@ -232,7 +232,7 @@ class SmartRevocationAndFilterUnitTest {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getSession(false)).as("a new session would replace the clinician's own").isNull();
         verify(authSvc, never()).stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any());
+                any(), any());
     }
 
     @Test
@@ -274,7 +274,7 @@ class SmartRevocationAndFilterUnitTest {
     void shouldStageRequest_whenFormPostHasSession() throws Exception {
         SmartAuthorizationService authSvc = enabledAuthorizationService();
         when(authSvc.stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
+                any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
         MockHttpServletRequest request = formPost();
         signIn(request);
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -297,7 +297,7 @@ class SmartRevocationAndFilterUnitTest {
         cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
-        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
         return authSvc;
     }
 
@@ -331,7 +331,7 @@ class SmartRevocationAndFilterUnitTest {
         cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
-        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
         var principal = new SmartAuthorizationService.SmartPrincipal(
                 "grant-1", "FAKE-client", "999998", 42, 1001, null, null, "patient/Patient.rs", null, "NATIVE_MFA");
         when(authSvc.authenticateBearerToken(eq("FAKE-bearer-token"), any())).thenReturn(principal);
