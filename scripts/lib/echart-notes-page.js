@@ -132,7 +132,8 @@ function chartPage(draftId) {
       issueSaveError = ${JSON.stringify(messages['encounter.issueSaveError.msg'])},
       noteLockLostError = ${JSON.stringify(messages['encounter.noteLockLostError.msg'])};
     'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').forEach((name, index) => { month[index] = name; });
-    ${/function assembleMainChartParams[\s\S]*?\n}/.exec(layoutScript)[0]}</script>
+    ${['assembleMainChartParams', 'selectedNoteInsteadOfOpening']
+      .map(name => new RegExp(`function ${name}[\\s\\S]*?\\n}`).exec(layoutScript)[0]).join('\n')}</script>
     <script src="/js/encounterControls.js"></script><script src="/js/chartNotes.js"></script></body></html>`;
 }
 
