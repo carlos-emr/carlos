@@ -41,10 +41,10 @@
  labArm2         : left, 118, 160, 0, BaseFont.HELVETICA, 8 , X
  labOxytocin2    : left, 156, 160, 0, BaseFont.HELVETICA, 8 , X
  labProstaglandin2 : left, 202, 160, 0, BaseFont.HELVETICA, 8 , X
- labNumInserted  : left, 306, 160, 0, BaseFont.HELVETICA, 8 , 
+ labNumInserted  : left, 306, 160, 0, BaseFont.HELVETICA, 8
  labOtherChk2    : left, 325, 161, 0, BaseFont.HELVETICA, 8 , X
  labOther2       : left, 355, 160, 0, BaseFont.HELVETICA, 8
- labIndication2  : left, 355, 160, 0, BaseFont.HELVETICA, 8
+ labIndication2  : left, 455, 160, 0, BaseFont.HELVETICA, 8
  labAmnFluClear  : left, 65, 191, 0, BaseFont.HELVETICA, 8 , X
  labAmnFluMeco   : left, 110, 191, 0, BaseFont.HELVETICA, 8 , X
  labAmnFluBloody : left, 172, 191, 0, BaseFont.HELVETICA, 8 , X
@@ -244,9 +244,9 @@ delEstBldBloodProducts : left, 432, 487, 0, BaseFont.HELVETICA, 8 , X
  birDelRN        : left, 427, 533, 0, BaseFont.HELVETICA, 8 , X
  birDelOther     : left, 451, 533, 0, BaseFont.HELVETICA, 8 , X
  birDelOtherSpec : left, 510, 533, 0, BaseFont.HELVETICA, 8
- birMDPres       : left, 385, 550, 0, BaseFont.HELVETICA, 8 ,
- birNurPres      : left, 385, 585, 0, BaseFont.HELVETICA, 8 , 
- birOtherPres    : left, 385, 622, 0, BaseFont.HELVETICA, 8 ,
+ birMDPres       : left, 385, 540, 0, BaseFont.HELVETICA, 8, _, 571, 571, 10
+ birNurPres      : left, 385, 576, 0, BaseFont.HELVETICA, 8, _, 571, 607, 10
+ birOtherPres    : left, 385, 612, 0, BaseFont.HELVETICA, 8, _, 571, 642, 10
 delStillbirthAntepartum : left, 386, 653, 0, BaseFont.HELVETICA, 8 , X
 delStillbirthIntrapartum : left, 443, 654, 0, BaseFont.HELVETICA, 8 , X
  consultTo       : left, 85, 729, 0, BaseFont.HELVETICA, 7 

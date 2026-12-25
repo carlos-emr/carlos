@@ -62,9 +62,6 @@ public class FrmLabReqRecord extends FrmRecord {
             ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo);
 
             if (rs.next()) {
-                java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), rs
-                        .getString("month_of_birth"), Misc.getString(rs, "date_of_birth"));
-
                 props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
                 props.setProperty("patientName", Misc.getString(rs, "patientName"));
                 props.setProperty("healthNumber", Misc.getString(rs, "hin"));
@@ -73,7 +70,7 @@ public class FrmLabReqRecord extends FrmRecord {
                         "yyyy/MM/dd"));
                 //props.setProperty("formEdited",
                 // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
+                props.setProperty("birthDate", LegacyLabOrder.birthDate(rs.getString("year_of_birth"), rs.getString("month_of_birth"), rs.getString("date_of_birth")));
                 props.setProperty("phoneNumber", patientPhone(rs, "phone"));
                 props.setProperty("patientAddress", Misc.getString(rs, "address"));
                 props.setProperty("patientCity", Misc.getString(rs, "city"));
@@ -99,7 +96,7 @@ public class FrmLabReqRecord extends FrmRecord {
 
         } else {
             String sql = "SELECT * FROM formLabReq WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
+            props = new FrmRecordHelp(java.util.Set.of("aci", "otherTest")).getFormRecord(sql, demographicNo, existingID);
         }
 
         return props;
@@ -207,7 +204,7 @@ public class FrmLabReqRecord extends FrmRecord {
 
     public Properties getPrintRecord(int demographicNo, int existingID) throws SQLException {
         String sql = "SELECT * FROM formLabReq WHERE demographic_no = ? AND ID = ?";
-        return ((new FrmRecordHelp()).getPrintRecord(sql, demographicNo, existingID));
+        return (new FrmRecordHelp(java.util.Set.of("aci", "otherTest")).getPrintRecord(sql, demographicNo, existingID));
     }
 
     public String findActionValue(String submit) throws SQLException {

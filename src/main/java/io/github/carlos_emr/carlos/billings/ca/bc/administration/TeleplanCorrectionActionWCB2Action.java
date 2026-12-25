@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 
+import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.io.IOException;
@@ -715,7 +716,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_ftreatment(String w_ftreatment) {
-        this.w_ftreatment = w_ftreatment;
+        this.w_ftreatment = Misc.stripLineBreaks(w_ftreatment);
     }
 
     public String getW_problem() {
@@ -724,7 +725,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_problem(String w_problem) {
-        this.w_problem = w_problem;
+        this.w_problem = Misc.stripLineBreaks(w_problem);
     }
 
     public String getW_servicedate() {
@@ -742,7 +743,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_diagnosis(String w_diagnosis) {
-        this.w_diagnosis = w_diagnosis;
+        this.w_diagnosis = Misc.stripLineBreaks(w_diagnosis);
     }
 
     public String getW_icd9() {
@@ -805,7 +806,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_clinicinfo(String w_clinicinfo) {
-        this.w_clinicinfo = w_clinicinfo;
+        this.w_clinicinfo = Misc.stripLineBreaks(w_clinicinfo);
     }
 
     public String getW_capability() {
@@ -823,7 +824,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_capreason(String w_capreason) {
-        this.w_capreason = w_capreason;
+        this.w_capreason = Misc.stripLineBreaks(w_capreason);
     }
 
     public String getW_estimate() {

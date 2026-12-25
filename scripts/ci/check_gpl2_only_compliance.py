@@ -96,11 +96,20 @@ HEADER_SCAN_EXTENSIONS: frozenset[str] = frozenset({
     ".sql", ".sh", ".py", ".xml", ".xsl", ".xslt", ".properties", ".txt", ".conf",
     ".rb", ".pl", ".vm", ".ftl", ".html", ".htm", ".cfg", ".ini", ".yml", ".yaml",
     ".tag", ".tagx", ".tld",
+    ".drl", ".jrxml", ".xsd", ".wsdl", ".toml", ".service", ".timer",
+    ".postinst", ".postrm", ".preinst", ".prerm", ".dockerfile",
 })
 
 # Extensionless executable/config files that carry license headers
 HEADER_SCAN_EXACT_NAMES: frozenset[str] = frozenset({
     "archive/release/config",
+    "debian/rules",
+    "debian/copyright",
+})
+
+HEADER_SCAN_BASENAMES: frozenset[str] = frozenset({
+    "Dockerfile",
+    "Makefile",
 })
 
 BINARY_EXTENSIONS: frozenset[str] = frozenset({
@@ -110,18 +119,104 @@ BINARY_EXTENSIONS: frozenset[str] = frozenset({
     ".bin", ".exe", ".dll", ".so", ".dylib", ".mp3", ".mp4", ".wav", ".tif", ".tiff",
 })
 
+# Extract SPDX-License-Identifier expressions from comments (`: <expr>`) or TOML (`= "<expr>"`)
+SPDX_IDENTIFIER_RE = re.compile(
+    r"spdx-license-identifier\s*(?::\s*([^\r\n]+)|=\s*[\"']([^\"'\r\n]+)[\"'])",
+    re.I,
+)
+_SPDX_TOKEN_RE = re.compile(r"\(|\)|[A-Za-z0-9.+_-]+")
+_SPDX_GPL2_ONLY_IDS: frozenset[str] = frozenset({"gpl-2.0", "gpl-2.0-only"})
+
+
+def _clean_spdx_expression(raw_expr: str) -> str:
+    expr = raw_expr.strip()
+    for delim in ("*/", "--!>", "-->", "--%>", "%>", "#"):
+        idx = expr.find(delim)
+        if idx != -1:
+            expr = expr[:idx]
+    expr = expr.strip().strip("\"'")
+    # Strip trailing prose/punctuation that is not part of SPDX expressions
+    expr = re.sub(r"[.,;]+$", "", expr).strip()
+    return expr
+
+
+def spdx_expression_requires_gpl2_only(raw_expr: str) -> bool:
+    """Parse an SPDX license expression and return True if compliance requires GPL-2.0 or GPL-2.0-only.
+
+    - Standalone `GPL-2.0` or `GPL-2.0-only` (with or without `WITH <exception>`) -> True.
+    - Conjunction `A AND B` -> True if either side requires GPL-2.0-only.
+    - Disjunction `A OR B` -> True only if BOTH sides require GPL-2.0-only (e.g. `MIT OR GPL-2.0-only` -> False).
+    - Malformed expression containing a `GPL-2.0` / `GPL-2.0-only` token -> fail closed (True).
+    """
+    cleaned = _clean_spdx_expression(raw_expr)
+    tokens = _SPDX_TOKEN_RE.findall(cleaned)
+    if not tokens:
+        return False
+
+    pos = 0
+    n = len(tokens)
+
+    def parse_or() -> bool:
+        nonlocal pos
+        val = parse_and()
+        while pos < n and tokens[pos].upper() == "OR":
+            pos += 1
+            rhs = parse_and()
+            val = val and rhs
+        return val
+
+    def parse_and() -> bool:
+        nonlocal pos
+        val = parse_atom()
+        while pos < n and tokens[pos].upper() == "AND":
+            pos += 1
+            rhs = parse_atom()
+            val = val or rhs
+        return val
+
+    def parse_atom() -> bool:
+        nonlocal pos
+        if pos >= n:
+            raise ValueError("unexpected end of SPDX expression")
+        tok = tokens[pos]
+        if tok == "(":
+            pos += 1
+            val = parse_or()
+            if pos >= n or tokens[pos] != ")":
+                raise ValueError("unclosed parenthesis in SPDX expression")
+            pos += 1
+            return val
+        if tok == ")" or tok.upper() in ("AND", "OR", "WITH"):
+            raise ValueError(f"unexpected SPDX token: {tok}")
+        pos += 1
+        requires = tok.lower() in _SPDX_GPL2_ONLY_IDS
+        if pos < n and tokens[pos].upper() == "WITH":
+            pos += 1
+            if pos >= n or tokens[pos] in ("(", ")") or tokens[pos].upper() in ("AND", "OR", "WITH"):
+                raise ValueError("missing SPDX exception after WITH")
+            pos += 1
+        return requires
+
+    try:
+        result = parse_or()
+        if pos != n:
+            raise ValueError(f"trailing SPDX tokens at {pos}")
+        return result
+    except ValueError:
+        return any(t.lower() in _SPDX_GPL2_ONLY_IDS for t in tokens)
+
+
 # Hard explicit GPL-2.0-only markers that MUST fail closed even if a GPL-2.0-or-later or other header was also pasted
 HARD_GPL2_ONLY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("spdx-gpl-2.0-only", re.compile(r"spdx-license-identifier\s*:\s*gpl-2\.0-only\b", re.I)),
     ("indivica-gplv2", re.compile(r"indivica\.ca/gplv2|general\s+public\s+license\s+version\s+2\s*,\s*1991", re.I)),
-    ("well-emr-gplv2", re.compile(r"well\s+emr\s+group.{0,400}general\s+public\s+license.{0,120}version\s+2\b", re.I)),
+    ("well-emr-gplv2", re.compile(r"well\s+emr\s+group.{0,400}general\s+public\s+license.{0,120}version\s+2\b", re.I | re.S)),
 )
 
 # Valid GPL-2.0-or-later markers (English + Spanish + French + Polish + Portuguese)
 GPL2_OR_LATER_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"spdx-license-identifier\s*:\s*gpl-2\.0-or-later\b", re.I),
+    re.compile(r"spdx-license-identifier\s*[:=]\s*[\"']?gpl-2\.0-or-later\b", re.I),
     re.compile(r"\bgpl-2\.0-or-later\b", re.I),
-    re.compile(r"\bgpl\s*v?2(?:\.0)?\s*\+", re.I),
+    re.compile(r"\bgpl\s*[- ]?v?2(?:\.0)?\s*\+", re.I),
     re.compile(r"\bgpl\s*(?:v(?:ersion)?\s*)?2(?:\.0)?\s+or\s+(?:\(?at\s+your\s+option\)?\s+)?(?:any\s+)?later\b", re.I),
     re.compile(r"general\s+public\s+license[^.;\n]{0,80}(?:version\s+2|v2)(?:\.0)?[^.;\n]{0,80}or\s+(?:\(?at\s+your\s+option\)?\s+)?(?:any\s+)?later(?:\s+version)?\b", re.I),
     re.compile(r"version\s+2(?:\.0)?\s+of\s+the\s+license[^.;\n]{0,80}or\s*\(?at\s+your\s+option\)?\s*any\s+later\s+version", re.I),
@@ -152,7 +247,8 @@ OTHER_LICENSE_PATTERNS: tuple[re.Pattern[str], ...] = (
 # Soft GPL-2.0-only prose indicators (evaluated after GPL2_OR_LATER_PATTERNS and OTHER_LICENSE_PATTERNS)
 GPL2_ONLY_HEADER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("gpl-version-2-only", re.compile(r"(?:gnu\s+)?general\s+public\s+license[^.\n]{0,80}(?:version\s+2(?:\.0)?|v2(?:\.0)?)\b", re.I)),
-    ("released-under-gpl-v2", re.compile(r"released\s+under\s+(?:the\s+)?gpl\s*v?2(?:\.0)?\b", re.I)),
+    ("released-under-gpl-v2", re.compile(r"(?:released|licensed|published|distributed)\s+under\s+(?:the\s+)?gpl\s*[- ]?v?2(?:\.0)?\b(?!\s*\+|\s*-\s*or\s*-\s*later)", re.I)),
+    ("explicit-gpl2-only-label", re.compile(r"\bgpl\s*[- ]?v?2(?:\.0)?\s*[- ]?only\b", re.I)),
 )
 
 # Runtime UI license notices inside .properties key=value lines (English + Spanish + French + Portuguese)
@@ -259,13 +355,21 @@ def classify_file(rel_path: str, raw: bytes) -> str | None:
     if rel_path.startswith("docs/") or rel_path.startswith("reports/") or suffix == ".md":
         return None
 
-    if suffix not in HEADER_SCAN_EXTENSIONS and rel_path not in HEADER_SCAN_EXACT_NAMES:
+    if (
+        suffix not in HEADER_SCAN_EXTENSIONS
+        and rel_path not in HEADER_SCAN_EXACT_NAMES
+        and Path(rel_path).name not in HEADER_SCAN_BASENAMES
+    ):
         return None
 
     is_props = suffix == ".properties"
     full_text = decode_text(raw, is_properties=is_props)
 
-    # 1. Unbounded full-body check for hard GPL-2.0-only markers and copied-method regression fingerprints
+    # 1. Unbounded full-body check for SPDX expressions, hard GPL-2.0-only markers, and copied-method fingerprints
+    for m in SPDX_IDENTIFIER_RE.finditer(full_text):
+        raw_expr = m.group(1) if m.group(1) is not None else m.group(2)
+        if spdx_expression_requires_gpl2_only(raw_expr):
+            return "spdx-gpl-2.0-only"
     for label, pattern in HARD_GPL2_ONLY_PATTERNS:
         if pattern.search(full_text):
             return label
@@ -298,8 +402,9 @@ def classify_file(rel_path: str, raw: bytes) -> str | None:
     if any(p.search(header) for p in OTHER_LICENSE_PATTERNS):
         return None
 
+    header_without_spdx = SPDX_IDENTIFIER_RE.sub("", header)
     for label, pattern in GPL2_ONLY_HEADER_PATTERNS:
-        if pattern.search(header):
+        if pattern.search(header_without_spdx):
             return label
 
     # 4. Unlicensed explicit Indivica / WELL copyright header without any license grant

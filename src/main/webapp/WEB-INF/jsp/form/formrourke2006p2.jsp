@@ -404,7 +404,7 @@
         <table cellpadding="0" cellspacing="0" width="100%" border="0">
             <tr valign="top">
                 <td align="center"><fmt:message key='encounter.formRourke2006_2.formRiskFactors'/><br>
-                    <textarea wrap="physical" id="c_riskFactors" name="c_riskFactors"
+                    <textarea id="c_riskFactors" name="c_riskFactors"
                               rows="3" cols="17"><carlos:encode value='<%= props.getProperty("c_riskFactors", "") %>' context="html"/></textarea>
                 </td>
                 <td nowrap align="center"><fmt:message key='encounter.formRourke2006_2.formFamHistory'/><br>
@@ -1550,7 +1550,7 @@
         </p>
 
     </form>
-    <form id="frmPopUp" method="get" action=""></form>
+    <form id="frmPopUp" method="get" action="" target="_blank"></form>
     <form id="graph" method="post" action=""></form>
     </body>
     <script type="text/javascript">

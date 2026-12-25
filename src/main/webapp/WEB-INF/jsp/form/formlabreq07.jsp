@@ -47,7 +47,6 @@
 %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page
         import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.CarlosProperties, java.util.Date, io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
@@ -58,7 +57,6 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -83,29 +81,27 @@
         int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
         int formId = Integer.parseInt(request.getParameter("formId"));
         String provNo = (String) session.getAttribute("user");
-        String fromSession = request.getParameter("fromSession");
+        boolean handoff = formId == 0 && "true".equals(request.getParameter("fromSession"));
         java.util.Properties props = null;
 
         FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-        if (fromSession != null && fromSession.equals("true")) {
+        if (handoff) {
             props = (java.util.Properties) request.getSession().getAttribute("labReq07" + demoNo);
         }
+        boolean draftFound = props != null;
         if (props == null) {
             props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
             props = ((FrmLabReq07Record) rec).getFormCustRecord(loggedInInfo, props, provNo);
         }
 
-        MiscUtils.getLogger().debug("properties : " + props);
-
         CarlosProperties oscarProps = CarlosProperties.getInstance();
 
-        if (request.getParameter("labType") != null) {
-            if (formId == 0) {
-                FrmLabReqPreSetDao preSetDao = (FrmLabReqPreSetDao) SpringUtils.getBean(FrmLabReqPreSetDao.class);
-                String labPreSet = request.getParameter("labType");
-                props = preSetDao.fillPropertiesByLabType(labPreSet, props);
-            }
-        }
+        LegacyLabOrder order = new LegacyLabOrder(formClass, formId, props, handoff, draftFound,
+                request.getParameter("labType"), SpringUtils.getBean(FrmLabReqPreSetDao.class));
+        props = order.values();
+        String clinicCode = oscarProps.getProperty("clinic_code");
+        String additionalInfo = props.getProperty("aci",
+                formId == 0 && clinicCode != null ? " \n" + clinicCode : "");
 
         if (request.getParameter("readOnly") != null) {
             readOnly = true;
@@ -114,7 +110,7 @@
         String patientName = props.getProperty("patientName", " , ");
         String[] patientNames = patientName.split(",");
 
-        String[] patientDOB = props.getProperty("birthDate", " / / ").split("/");
+        String[] patientDOB = LegacyLabOrder.birthDateParts(props.getProperty("birthDate"));
         request.removeAttribute("submit");
     %>
 
@@ -123,10 +119,19 @@
         var temp;
         temp = "";
 
+        function checkLabCoverage() {
+            var form = document.forms[0];
+            if (form.psa_insured && form.psa_uninsured && form.psa_insured.checked && form.psa_uninsured.checked) {
+                alert("Review PSA coverage. Choose only one payment option per test before saving or printing.");
+                form.psa_insured.focus();
+                return false;
+            }
+            return true;
+        }
 
         function onPrintPDF() {
 
-            var ret = checkAllDates();
+            var ret = checkAllDates() && checkLabCoverage();
             if (ret == true) {
 
                 //ret = confirm("Do you wish to save this form and view the print preview?");
@@ -150,7 +155,7 @@
             }
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "save";
-            var ret = checkAllDates();
+            var ret = checkAllDates() && checkLabCoverage();
             return ret;
         }
 
@@ -160,7 +165,7 @@
             }
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "exit";
-            var ret = checkAllDates();
+            var ret = checkAllDates() && checkLabCoverage();
             if (ret == true) {
                 ret = confirm("<fmt:message key='global.msgSaveExit'/>");
             }
@@ -316,6 +321,25 @@
     </script>
 
     <body style="page: doublepage; page-break-after: right">
+    <% if (!order.warnings().isEmpty()) { %>
+        <% if (order.hasCoverageConflict()) { %>
+        <div role="alert" class="alert alert-danger" data-lab-coverage-conflict="true">
+            <strong>Saving and printing are blocked until payment coverage is resolved.</strong>
+            <p>Uncheck one payment option per test before saving or printing, even when editing unrelated fields.</p>
+        <% } else { %>
+        <div role="alert" class="alert alert-warning">
+            <strong>Review the requested tests before signing.</strong>
+        <% } %>
+            <ul>
+                <% for (String warning : order.warnings()) { %>
+                    <li><carlos:encode value='<%= warning %>' context="html"/></li>
+                <% } %>
+            </ul>
+        </div>
+    <% } %>
+    <% if (patientDOB[0].isEmpty()) { %>
+        <div role="alert" class="alert alert-warning"><strong><fmt:message key="encounter.form.labreq.birthDateMissing"/></strong></div>
+    <% } %>
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
 
         <input type="hidden" name="demographic_no"
@@ -424,16 +448,7 @@
                                     class="subHeading">Additional Clinical Information <i
                                     style="font-size: -1;">(e.g. diagnosis)</i></font><br>
                                 <textarea name="aci" style="width: 100%; height: 59px;"
-                                          tabindex="1">
-					<%
-                        if (props.getProperty("aci") == null) {
-                            if (oscarProps.getProperty("clinic_code") != null)
-                                out.print(SafeEncode.forHtml(" \n" + StringUtils.noNull(oscarProps.getProperty("clinic_code"))));
-                        } else {
-                            out.print(SafeEncode.forHtml(props.getProperty("aci", "").trim()));
-                        }
-                    %>
-					</textarea></td>
+                                          tabindex="1"><carlos:encode value='<%= "\n" + additionalInfo %>' context="html"/></textarea></td>
                         </tr>
                         <tr>
                             <td style="height: 15px; vertical-align: top;"><font
@@ -457,7 +472,7 @@
                                     </tr>
                                     <tr>
                                         <td colspan="2"><textarea name="copyAddress"
-                                                                  style="width:100%;"><carlos:encode value='<%= props.getProperty("copyAddress", "") %>' context="html"/></textarea>
+                                                                  style="width:100%;"><carlos:encode value='<%= "\n" + props.getProperty("copyAddress", "") %>' context="html"/></textarea>
                                         </td>
                                     </tr>
                                 </table>

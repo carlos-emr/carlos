@@ -104,6 +104,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <title><fmt:message key="form.bcar.titlePage2"/></title>
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/form/<%=bView?"bcArStyleView.css" : "bcAr2007Style.css"%>">
@@ -1983,7 +1984,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct1", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm1" <%= props.getProperty("pg2_fm1", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM1" <%= props.getProperty("pg2_FM1", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2041,7 +2042,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct2", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm2" <%= props.getProperty("pg2_fm2", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM2" <%= props.getProperty("pg2_FM2", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2100,7 +2101,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct3", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm3" <%= props.getProperty("pg2_fm3", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM3" <%= props.getProperty("pg2_FM3", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2159,7 +2160,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct4", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm4" <%= props.getProperty("pg2_fm4", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM4" <%= props.getProperty("pg2_FM4", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2224,7 +2225,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct5", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm5" <%= props.getProperty("pg2_fm5", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM5" <%= props.getProperty("pg2_FM5", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2282,7 +2283,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct6", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm6" <%= props.getProperty("pg2_fm6", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM6" <%= props.getProperty("pg2_FM6", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2341,7 +2342,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct7", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm7" <%= props.getProperty("pg2_fm7", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM7" <%= props.getProperty("pg2_FM7", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2400,7 +2401,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct8", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm8" <%= props.getProperty("pg2_fm8", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM8" <%= props.getProperty("pg2_FM8", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2459,7 +2460,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct9", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm9" <%= props.getProperty("pg2_fm9", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM9" <%= props.getProperty("pg2_FM9", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2519,7 +2520,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct10", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm10" <%= props.getProperty("pg2_fm10", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM10" <%= props.getProperty("pg2_FM10", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2578,7 +2579,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct11", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm11" <%= props.getProperty("pg2_fm11", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM11" <%= props.getProperty("pg2_FM11", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2637,7 +2638,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct12", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm12" <%= props.getProperty("pg2_fm12", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM12" <%= props.getProperty("pg2_FM12", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2697,7 +2698,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct13", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm13" <%= props.getProperty("pg2_fm13", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM13" <%= props.getProperty("pg2_FM13", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2756,7 +2757,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct14", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm14" <%= props.getProperty("pg2_fm14", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM14" <%= props.getProperty("pg2_FM14", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2816,7 +2817,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct15", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm15" <%= props.getProperty("pg2_fm15", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM15" <%= props.getProperty("pg2_FM15", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2875,7 +2876,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg2_fhrAct16", "")) %>" @oscar.formDB/>
                 </td>
                 <td>
-                    <input type="checkbox" name="pg2_fm16" <%= props.getProperty("pg2_fm16", "")%> @oscar.formDB
+                    <input type="checkbox" name="pg2_FM16" <%= props.getProperty("pg2_FM16", "")%> @oscar.formDB
                            dbType="tinyint(1)"/>
                 </td>
                 <td>
@@ -2967,7 +2968,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                                 <span class="small9"><fmt:message key="form.bcar.birthPlan"/></span>
                             </td>
                             <td>
-                                <input type="checkbox" name="ar2_topVbac" <%= props.getProperty("ar2_topVbac", "")%>
+                                <input type="checkbox" name="ar2_topVBAC" <%= props.getProperty("ar2_topVBAC", "")%>
                                        @oscar.formDB dbType="tinyint(1)"/>
                             </td>
                             <td>

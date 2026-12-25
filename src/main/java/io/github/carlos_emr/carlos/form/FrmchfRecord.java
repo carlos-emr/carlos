@@ -35,6 +35,8 @@ import java.sql.SQLException;
 import java.util.Date;
 import java.util.Properties;
 
+import java.util.Locale;
+
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -43,38 +45,86 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmchfRecord extends FrmRecord {
+    /** Non-persisted property carrying the patient's current chart sex for eGFR verification. */
+    public static final String CHART_SEX_PROPERTY = "chartSex";
+
+    /**
+     * Normalizes a sex code to {@code "M"}, {@code "F"}, or {@code ""} when unrecognized.
+     *
+     * @param sex String raw demographic or form sex value
+     * @return String normalized code ({@code "M"}, {@code "F"}, or empty string)
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    public static String normalizeSex(String sex) {
+        if (sex == null) {
+            return "";
+        }
+        return switch (sex.strip().toUpperCase(Locale.ROOT)) {
+            case "M", "MALE" -> "M";
+            case "F", "FEMALE" -> "F";
+            default -> "";
+        };
+    }
+
+    /**
+     * Returns {@code true} when a reopened CHF record's stored sex disagrees with or lacks the
+     * patient's valid chart sex ({@code M} or {@code F}), such as legacy records corrupted by the
+     * historical {@code sex.value = "F"} assignment bug.
+     *
+     * @param recordSex String the sex stored on the CHF form row
+     * @param chartSex  String the current chart sex from {@code demographic.sex}
+     * @return boolean {@code true} if clinician verification is required before recalculating eGFR
+     */
+    public static boolean needsSexVerification(String recordSex, String chartSex) {
+        String normalizedChart = normalizeSex(chartSex);
+        if (normalizedChart.isEmpty()) {
+            return false;
+        }
+        return !normalizedChart.equals(normalizeSex(recordSex));
+    }
+
     public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) throws SQLException {
         Properties props = new Properties();
 
         if (existingID <= 0) {
-
-
             String sql = "SELECT demographic_no, CONCAT(last_name, ', ', first_name) AS pName, "
                     + "sex, year_of_birth, month_of_birth, date_of_birth "
                     + "FROM demographic WHERE demographic_no = ?";
-            ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo);
+            try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
+                if (rs.next()) {
+                    java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), rs
+                            .getString("month_of_birth"), Misc.getString(rs, "date_of_birth"));
+                    String chartSex = Misc.getString(rs, "sex");
 
-            if (rs.next()) {
-                java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), rs
-                        .getString("month_of_birth"), Misc.getString(rs, "date_of_birth"));
-
-                props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
-                props.setProperty("pName", Misc.getString(rs, "pName"));
-                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
-                        "yyyy/MM/dd"));
-                //props.setProperty("formEdited",
-                // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                props.setProperty("sex", Misc.getString(rs, "sex"));
-
+                    props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
+                    props.setProperty("pName", Misc.getString(rs, "pName"));
+                    props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
+                            "yyyy/MM/dd"));
+                    props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
+                    props.setProperty("sex", chartSex);
+                    props.setProperty(CHART_SEX_PROPERTY, chartSex);
+                }
             }
-            rs.close();
         } else {
             String sql = "SELECT * FROM formchf WHERE demographic_no = ? AND ID = ?";
             props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
+            if (!props.isEmpty()) {
+                props.setProperty(CHART_SEX_PROPERTY, loadChartSex(demographicNo));
+            }
         }
 
         return props;
+    }
+
+    private static String loadChartSex(int demographicNo) throws SQLException {
+        String sql = "SELECT sex FROM demographic WHERE demographic_no = ?";
+        try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
+            if (rs.next()) {
+                return Misc.getString(rs, "sex");
+            }
+        }
+        return "";
     }
 
     public int saveFormRecord(Properties props) throws SQLException {

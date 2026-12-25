@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * JAX-WS/JAXB binding code for the Ontario Ministry of Health Electronic
  * Business Services (EBS) web services.
@@ -10,7 +10,7 @@
  *
  * It reached CARLOS as compiled code in the OSCAR EMR distribution (the
  * org.oscarehr.integration.ebs stub jars of 2014) and is distributed with
- * CARLOS under the GNU General Public License, version 2 or (at your option)
+ * CARLOS under the GNU General Public License, version 3 or (at your option)
  * any later version, WITHOUT ANY WARRANTY.
  */
 @XmlSchema(namespace="http://edt.health.ontario.ca/")

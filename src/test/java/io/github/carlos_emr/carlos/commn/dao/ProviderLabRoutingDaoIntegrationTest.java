@@ -251,5 +251,27 @@ class ProviderLabRoutingDaoIntegrationTest extends CarlosTestBase {
         assertThat(providerLabRoutingDao.findMdsResultResultDataByDemoId("not-a-number")).isEmpty();
         assertThat(providerLabRoutingDao.findMdsResultResultDataByDemoId("0")).isEmpty();
         assertThat(providerLabRoutingDao.findMdsResultResultDataByDemoId("-5")).isEmpty();
+
+        // Sargable status and providerNo predicate branches (null, blank, '%', exact, '_', '\\', trailing space, multi-char)
+        assertThat(providerLabRoutingDao.findMdsResultResultDataByManyThings(null, null, "", "", ""))
+                .extracting(r -> ((Number) r[0]).intValue())
+                .contains(mdsLabWithMissingSegments, mdsLabWithSegments);
+        assertThat(providerLabRoutingDao.findMdsResultResultDataByManyThings("%", "   ", "", "", ""))
+                .extracting(r -> ((Number) r[0]).intValue())
+                .contains(mdsLabWithMissingSegments, mdsLabWithSegments);
+        assertThat(providerLabRoutingDao.findMdsResultResultDataByManyThings("A", "%", "", "", ""))
+                .extracting(r -> ((Number) r[0]).intValue())
+                .containsExactly(mdsLabWithSegments);
+        assertThat(providerLabRoutingDao.findMdsResultResultDataByManyThings("_", "710002", "", "", ""))
+                .extracting(r -> ((Number) r[0]).intValue())
+                .containsExactlyInAnyOrder(mdsLabWithMissingSegments, mdsLabWithSegments);
+        assertThat(providerLabRoutingDao.findMdsResultResultDataByManyThings(" ", "710%", "", "", ""))
+                .isEmpty();
+        assertThat(providerLabRoutingDao.findMdsResultResultDataByManyThings("\\", "710_02", "", "", ""))
+                .isEmpty();
+        assertThat(providerLabRoutingDao.findMdsResultResultDataByManyThings("AN", "710\\02", "", "", ""))
+                .isEmpty();
+        assertThat(providerLabRoutingDao.findMdsResultResultDataByManyThings("A", "710002 ", "", "", ""))
+                .isEmpty();
     }
 }
