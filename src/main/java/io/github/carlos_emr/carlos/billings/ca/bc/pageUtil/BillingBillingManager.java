@@ -36,6 +36,8 @@ import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
+import org.apache.commons.lang3.math.NumberUtils;
+
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -119,11 +121,13 @@ public class BillingBillingManager implements Serializable {
                 billingCode = m.getBillingCode();
                 billingUnit = m.getBillingUnit();
             }
-            BillingItem billingItem = new BillingItem(billingCode, billingUnit);
+            BillingItem billingItem = new BillingItem(billingCode, 0);
+            billingItem.units = NumberUtils.toDouble(billingUnit, 0);
             double gst = 0.0;
             // Not the list price: a saved bill is shown with its own amount, whatever the fee list holds by now.
             billingItem.describe(this.billTtype, gst / (m.getBillAmountAsDouble() - gst) * 100);
-            billingItem.lineTotal = m.getBillAmountAsDouble();
+            billingItem.savedAmount = m.getBillAmountAsDouble();
+            billingItem.lineTotal = billingItem.savedAmount;
             billingItem.gstFlag = false;
             if (billingItem.units != 0) {
                 billingItem.price = ((billingItem.lineTotal - gst) / billingItem.units);
@@ -282,6 +286,8 @@ public class BillingBillingManager implements Serializable {
         double percentage;
         double units;
         double lineTotal;
+        /** The amount of a saved line, or null while the bill is being made. */
+        Double savedAmount;
         boolean gstFlag = false;
         double gstTotal = 0;
         int lineNo;
@@ -427,6 +433,11 @@ public class BillingBillingManager implements Serializable {
         }
 
         public double getLineTotal() {
+            if (savedAmount != null) {
+                // Not price times quantity: older and imported lines can have an amount but no quantity.
+                this.lineTotal = savedAmount;
+                return lineTotal;
+            }
 
             this.lineTotal = price * units;
             if (percentage < 100 && this.gstFlag) {

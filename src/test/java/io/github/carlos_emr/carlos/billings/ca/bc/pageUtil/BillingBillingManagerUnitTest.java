@@ -40,6 +40,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -129,6 +130,23 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
                 .containsExactly(
                         tuple(9002, "00110", "FAKE CONSULTATION", 1.0, "55.00", "55.00"),
                         tuple(9003, "00120", "FAKE COUNSELLING", 2.0, "17.50", "35.00"));
+    }
+
+    /** The column may be empty, and it is 000 where nobody set it; the bill still charges the amount of the line. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "000")
+    void shouldKeepTheAmountOfALine_whenItHasNoQuantity(String unit) {
+        BillingmasterDAO billingmasterDao = registerBill("Pri");
+        when(billingmasterDao.getBillingmasterByBillingNo(202))
+                .thenReturn(List.of(line(9002, "00110", "1", "55.00"), line(9003, "00120", unit, "35.00")));
+        BillingBillingManager manager = new BillingBillingManager();
+
+        ArrayList<BillingBillingManager.BillingItem> items = manager.getBillView("202");
+
+        assertThat(manager.getGrandTotal(items)).isEqualTo("90.00");
+        assertThat(items).extracting("serviceCode", "unit", "lineTotal", "dispLineTotal")
+                .containsExactly(tuple("00110", 1.0, 55.0, "55.00"), tuple("00120", 0.0, 35.0, "35.00"));
     }
 
     /** A WorkSafeBC bill is billed under the fee item of its form, whatever the claim line says. */
