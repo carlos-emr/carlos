@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
 
 import java.util.List;
 

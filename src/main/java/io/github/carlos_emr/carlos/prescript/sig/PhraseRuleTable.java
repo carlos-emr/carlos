@@ -1,0 +1,110 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Structured, immutable rule table for {@link SigPhraseParser} that preserves exact grammar
+ * precedence while tagging each rule with its name, {@link Phase}, and applicable
+ * {@link SigToken.Kind} set.
+ *
+ * <p>Precomputes one ordered {@link Entry} array per {@link SigToken.Kind} at class load time so
+ * token dispatch avoids probing rules that cannot match the current token's kind while staying
+ * bit-for-bit identical to a full linear scan.
+ *
+ * @since 2026-12-25
+ */
+final class PhraseRuleTable {
+
+    /** One rule of the grammar. */
+    @FunctionalInterface
+    interface Rule {
+        /** Reads the text at a position and answers the position after it, or {@link SigPhraseScan#NOT_MINE}. */
+        int read(SigPhraseScan scan, int i);
+    }
+
+    /** Named grammar phase in strict priority order. */
+    enum Phase {
+        DIRECTION_BOUNDARIES_AND_REMARKS,
+        DIRECTION_DISAMBIGUATING_CLAUSES,
+        DIRECTION_MODIFIERS_AND_CONDITIONS,
+        DIRECTION_CORE_DOSING,
+        DIRECTION_LEFTOVERS,
+        NOTE_BOUNDARIES_AND_EMBEDDED,
+        NOTE_PHARMACY_AND_LIMITS,
+        NOTE_POST_RESUMPTION
+    }
+
+    /**
+     * One registered rule with its unique name, owning phase, trigger kinds, and implementation.
+     *
+     * @param name  String unique identifier ({@code Class.method})
+     * @param phase Phase precedence group
+     * @param kinds Set of SigToken.Kind token kinds that can trigger this rule
+     * @param rule  Rule handler
+     */
+    record Entry(String name, Phase phase, Set<SigToken.Kind> kinds, Rule rule) {
+    }
+
+    static final Set<SigToken.Kind> ALL_KINDS = Set.copyOf(EnumSet.allOf(SigToken.Kind.class));
+
+    private final List<Entry> entries;
+    private final Map<SigToken.Kind, Entry[]> byKind;
+
+    PhraseRuleTable(List<Entry> entries) {
+        this.entries = List.copyOf(entries);
+        EnumMap<SigToken.Kind, Entry[]> map = new EnumMap<>(SigToken.Kind.class);
+        for (SigToken.Kind kind : SigToken.Kind.values()) {
+            List<Entry> matching = new ArrayList<>();
+            for (Entry entry : this.entries) {
+                if (entry.kinds().contains(kind)) {
+                    matching.add(entry);
+                }
+            }
+            map.put(kind, matching.toArray(Entry[]::new));
+        }
+        this.byKind = map;
+    }
+
+    static Entry any(String name, Phase phase, Rule rule) {
+        return new Entry(name, phase, ALL_KINDS, rule);
+    }
+
+    static Entry on(String name, Phase phase, Rule rule, SigToken.Kind first, SigToken.Kind... rest) {
+        return new Entry(name, phase, Set.copyOf(EnumSet.of(first, rest)), rule);
+    }
+
+    List<Entry> allEntries() {
+        return entries;
+    }
+
+    Entry[] entriesFor(SigToken.Kind kind) {
+        return byKind.get(kind);
+    }
+}

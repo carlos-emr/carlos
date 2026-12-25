@@ -852,9 +852,9 @@ A class uses the classes of its own layer and of the layers above it in this tab
 | Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Timetable`, `Course`, `Site`, `Dose`, `Schedule`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
 | Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths`, `WrittenStrengths` |
-| Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
-| Rules | `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DoseRules`, `ScheduleRules`, `CourseRules`, `PlaceRules`, `EventRules`, `RepeatRules`, `ChangeRules`, `OccasionRules`, `NoteRules`, `BesideDoseRules`, `MixtureRules`, `LeftoverRules`, `PassedText`, `PhraseBorders`, `SigPhraseParser` |
-| Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `SigStepComposer` |
+| Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `HoldClauseDetector`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
+| Rules | `SigReaders`, `PhraseBuffer`, `ScanState`, `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DoseRules`, `ScheduleRules`, `CourseRules`, `PlaceRules`, `EventRules`, `RepeatRules`, `ChangeRules`, `OccasionRules`, `NoteRules`, `BesideDoseRules`, `MixtureRules`, `LeftoverRules`, `PassedText`, `PhraseBorders`, `PhraseRuleTable`, `SigPhraseParser` |
+| Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `ComposerCursor`, `ComposerState`, `DoseMerger`, `ScheduleMerger`, `CourseStepFinalizer`, `SigStepComposer` |
 | Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCountParser`, `SigParser` |
 
 ### Speed

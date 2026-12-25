@@ -79,6 +79,13 @@ final class SigVocabulary {
     static final Set<String> REPEATED_EVENTS = words("chemo chemotherapy treatment injection travel travelling"
             + " traveling trip departure");
 
+    /** Words of a visit, a call or a test after which a new prescription is written. */
+    static final Set<String> VISITS = words("visit appointment appt follow followup follow-up fu rtc rv return"
+            + " review reassess re-assess reevaluate re-evaluate recheck call book lab labs bloodwork bw");
+
+    /** Lab and perioperative words that indicate a one-day event hold rather than a chronic dose omission. */
+    static final Set<String> EVENT_HOLD_TARGETS = words("lab labs bloodwork blood bw op preop postop");
+
     /** Words that remark on a dose and never change its amount. */
     static final Set<String> REMARKS = words("well slowly gently evenly thinly generously sparingly liberally topically"
             + " externally thin layer film affected area areas skin scalp face water directly again regularly"

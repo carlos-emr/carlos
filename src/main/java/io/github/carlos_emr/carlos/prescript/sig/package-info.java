@@ -43,11 +43,12 @@
  *       {@code 2 (two)}, {@code 250/50}). {@code ProductNames} takes the product's own name out,
  *       {@code CombinedStrengths} makes one strength of {@code 875 mg/125 mg}, and {@code MisspeltWords} reads dosing
  *       words that are one slip away from the right spelling.</li>
- *   <li><b>Phrases.</b> {@code SigPhraseParser} goes through the tokens once, from left to right. At each position the
- *       first rule that knows the text reads a {@code SigPhrase} from it: a dose, a schedule, a place, a length, a
- *       limit, a count for the pharmacy, a remark, or a doubt. The order of the rules in its two lists is part of the
- *       grammar. Rules are grouped by subject in the {@code *Rules} classes and share the readers ({@code *Parser})
- *       through {@code SigPhraseScan}, which also knows whether the text is a direction or a note.</li>
+ *   <li><b>Phrases.</b> {@code SigPhraseParser} goes through the tokens once, from left to right. At each position
+ *       {@code PhraseRuleTable} dispatches the first rule that knows the text into a {@code SigPhrase}: a dose, a
+ *       schedule, a place, a length, a limit, a count for the pharmacy, a remark, or a doubt. The order of the rules in
+ *       its two tables is part of the grammar. Rules are grouped by subject in the {@code *Rules} classes and share
+ *       the readers ({@code SigReaders}), phrase ledger ({@code PhraseBuffer}), and scanner state ({@code ScanState})
+ *       through the {@code SigPhraseScan} facade.</li>
  *   <li><b>Steps.</b> {@code SigStepComposer} coordinates putting phrases together as a {@code SigReading} through
  *       {@code ComposerCursor}, {@code ComposerState}, {@code DoseMerger}, {@code ScheduleMerger}, and
  *       {@code CourseStepFinalizer}: the steps of a taper, what a later step takes over from an earlier one

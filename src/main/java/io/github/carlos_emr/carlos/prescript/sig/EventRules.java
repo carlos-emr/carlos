@@ -24,7 +24,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
 
 /**
  * Rules for doses that belong to an event: {@code 1 tab the night before surgery}, {@code the day after methotrexate}.

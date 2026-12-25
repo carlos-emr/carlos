@@ -232,4 +232,106 @@ class SigPhraseParserUnitTest {
         assertThat(SigPhraseText.of("1 tab daily. Check BP twice weekly.", "TABLET"))
                 .isEqualTo("1 tablet; OD; stop");
     }
+
+    @Test
+    void shouldAssignUniqueNamesAndOrderPreservingKindBuckets_inRuleTables() {
+        for (PhraseRuleTable table : java.util.List.of(SigPhraseParser.directionTable(), SigPhraseParser.noteTable())) {
+            var all = table.allEntries();
+            assertThat(all).isNotEmpty();
+            assertThat(all).extracting(PhraseRuleTable.Entry::name).doesNotHaveDuplicates();
+            assertThat(all).allSatisfy(entry -> {
+                assertThat(entry.name()).isNotBlank();
+                assertThat(entry.phase()).isNotNull();
+                assertThat(entry.kinds()).isNotEmpty();
+            });
+            for (SigToken.Kind kind : SigToken.Kind.values()) {
+                PhraseRuleTable.Entry[] bucket = table.entriesFor(kind);
+                int prevIdx = -1;
+                for (PhraseRuleTable.Entry entry : bucket) {
+                    int idx = all.indexOf(entry);
+                    assertThat(idx).isGreaterThan(prevIdx);
+                    assertThat(entry.kinds()).contains(kind);
+                    prevIdx = idx;
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldMatchLinearRuleDispatchBitForBit_acrossRepresentativeDirections() {
+        String[] samples = {
+            "Take 1-2 tabs PO q4-6h PRN pain max 6 tabs/day x 7 days. Mitte 42.",
+            "1 tab BID (2 tabs total) x 10 days. Check BP twice weekly.",
+            "Take 2 tabs daily x 3 days then 1 tab daily x 4 days then stop",
+            "1 drop OD BID, do not use in left eye, x 30 days",
+            "Hold the morning dose before surgery. Take 1 tab PO daily x 30 days.",
+            "1 comprim\u00e9 3 fois par jour pendant 10 jours",
+            "1 tab BID ((with food) and water) x 7 days",
+            "Take 1 tab 9 BID x 7 days, 1,5 tabs, /day, = 100 mg/day"
+        };
+        ProductForm form = ProductForm.of("TABLET");
+        for (String sample : samples) {
+            SigTokens tokens = SigLexer.tokenize(SigText.of(sample).text());
+            SigPhraseParser.Result indexed = SigPhraseParser.parseWithSkipped(tokens, form);
+            SigPhraseParser.Result linear = SigPhraseParser.parseLinearForVerification(tokens, form);
+            assertThat(indexed).as(sample).isEqualTo(linear);
+        }
+    }
+
+    @Test
+    void shouldRestoreOuterClauseState_acrossNestedBrackets() {
+        ScanState state = new ScanState();
+        state.openNote(true, true);
+        assertThat(state.mode()).isEqualTo(ScanState.Mode.NOTE);
+        assertThat(state.isConditional()).isTrue();
+        assertThat(state.isNegated()).isTrue();
+        assertThat(state.isInBracket()).isFalse();
+
+        // Outer bracket interrupts NOTE(conditional=true, negated=true)
+        state.openBracket(true);
+        state.enter(ScanState.Mode.CONTINUING);
+        assertThat(state.isInBracket()).isTrue();
+        assertThat(state.isRestating()).isTrue();
+
+        // Inner bracket interrupts CONTINUING
+        state.openBracket(false);
+        state.enter(ScanState.Mode.DOSING);
+        assertThat(state.isInBracket()).isTrue();
+        assertThat(state.isRestating()).isFalse();
+
+        // Closing inner bracket restores outer bracket context and stays inside outer bracket
+        state.closeBracket();
+        assertThat(state.isInBracket()).isTrue();
+        assertThat(state.isRestating()).isTrue();
+
+        // Closing outer bracket restores NOTE(conditional=true, negated=true)
+        state.closeBracket();
+        assertThat(state.isInBracket()).isFalse();
+        assertThat(state.mode()).isEqualTo(ScanState.Mode.NOTE);
+        assertThat(state.isConditional()).isTrue();
+        assertThat(state.isNegated()).isTrue();
+
+        // Unmatched closing bracket fails safely to DOSING without throwing
+        state.closeBracket();
+        assertThat(state.isInBracket()).isFalse();
+        assertThat(state.mode()).isEqualTo(ScanState.Mode.DOSING);
+        assertThat(state.isConditional()).isFalse();
+        assertThat(state.isNegated()).isFalse();
+    }
+
+    @Test
+    void shouldDetectEventHoldsInLinearTime_withoutQuadraticRescan() {
+        SigTokens positive = SigLexer.tokenize(SigText.of("Hold the morning dose before surgery").text());
+        assertThat(HoldClauseDetector.isOneDayEventHold(positive, 0)).isTrue();
+        assertThat(HoldClauseDetector.isEventHoldSentence(positive, 0, positive.size())).isTrue();
+
+        SigTokens visitOnly = SigLexer.tokenize(SigText.of("Hold the morning dose before appointment").text());
+        assertThat(HoldClauseDetector.isOneDayEventHold(visitOnly, 0)).isTrue();
+
+        // Adversarial repeated "before" tokens with no event target must finish linearly without quadratic blowup.
+        String repeatedCues = "Hold " + "before ".repeat(800) + "bedtime";
+        SigTokens adversarial = SigLexer.tokenize(SigText.of(repeatedCues).text());
+        assertThat(HoldClauseDetector.isOneDayEventHold(adversarial, 0)).isFalse();
+        assertThat(HoldClauseDetector.isEventHoldSentence(adversarial, 0, adversarial.size())).isFalse();
+    }
 }

@@ -36,11 +36,6 @@ import java.util.Set;
  */
 final class ConditionParser {
 
-    /** Words of a visit, a call or a test after which a new prescription is written. */
-    private static final String[] VISITS = {"visit", "appointment", "appt", "follow", "followup", "follow-up", "fu",
-            "rtc", "rv", "return", "review", "reassess", "re-assess", "reevaluate", "re-evaluate", "recheck", "call",
-            "book", "lab", "labs", "bloodwork", "bw"};
-
     /** Who writes it. */
     private static final String[] PRESCRIBERS = {"i", "we", "clinic", "office", "doctor", "dr", "md", "np", "gp",
             "physician", "prescriber", "specialist", "nurse", "pharmacist"};
@@ -344,13 +339,13 @@ final class ConditionParser {
      */
     boolean isLeftToThePrescriber(int i) {
         int start = tokens.clauseStart(i);
-        boolean purpose = tokens.is(i - 1, "to") && (tokens.is(start, VISITS)
+        boolean purpose = tokens.is(i - 1, "to") && (tokens.in(start, SigVocabulary.VISITS)
                 || tokens.is(start, "see") && tokens.is(start + 1, "me", "us", "doctor", "dr", "md"));
         boolean byThem = tokens.is(i - 1, "to", "will", "may", "can", "should") && tokens.is(i - 2, PRESCRIBERS)
                 || tokens.is(i + 1, "by", "per") && tokens.is(tokens.skip(i + 2, "the", "your", "inr"), PRESCRIBERS);
         int at = tokens.skip(i + 1, "the", "your", "dose", "dosage");
         int visit = tokens.is(at, "at", "on") ? tokens.skip(at + 1, "the", "your", "next") : at;
-        return purpose || byThem || visit > at && tokens.is(visit, VISITS);
+        return purpose || byThem || visit > at && tokens.in(visit, SigVocabulary.VISITS);
     }
 
     /** {@code adjust as needed}, {@code adjust up or down}, {@code change dose as needed}, but {@code change patch}. */
@@ -490,17 +485,7 @@ final class ConditionParser {
     }
 
     private boolean isOneDayEventHold(int i) {
-        for (int at = i + 1; !tokens.isEnd(at) && !tokens.endsSentence(at) && !tokens.is(at, ")"); at++) {
-            if (tokens.is(at, "before", "prior", "until") || tokens.is(at, "on") && tokens.is(at + 1, "day", "the")) {
-                for (int next = at + 1; !tokens.isEnd(next) && !tokens.endsSentence(next) && !tokens.is(next, ")"); next++) {
-                    if (tokens.in(next, SigVocabulary.EVENTS) || tokens.in(next, SigVocabulary.MEASUREMENTS)
-                            || tokens.is(next, VISITS) || tokens.is(next, "blood", "op", "preop", "postop")) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+        return HoldClauseDetector.isOneDayEventHold(tokens, i);
     }
 
     private boolean isAfterMissedDoseSentence(int i) {

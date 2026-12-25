@@ -74,12 +74,13 @@ class SigArchitectureUnitTest {
             "UnitCount ProductForm ProductStrength ProductNames CombinedStrengths WrittenStrengths",
             // readers
             "AmountParser DoseParser DoseSumParser DayTimeParser CourseParser EventLengthParser EventDoseParser "
-                    + "CycleParser ScheduleParser SiteParser SupplyParser ConditionParser NoteParser "
+                    + "CycleParser ScheduleParser SiteParser SupplyParser HoldClauseDetector ConditionParser NoteParser "
                     + "NumberedWeekParser AlternatingDoseParser",
             // rules
-            "SigPhraseScan SeparatorRules PharmacyRules RemarkRules DoseRules ScheduleRules CourseRules PlaceRules "
-                    + "EventRules RepeatRules ChangeRules OccasionRules NoteRules BesideDoseRules MixtureRules "
-                    + "LeftoverRules PassedText PhraseBorders SigPhraseParser",
+            "SigReaders PhraseBuffer ScanState SigPhraseScan SeparatorRules PharmacyRules RemarkRules DoseRules "
+                    + "ScheduleRules CourseRules PlaceRules EventRules RepeatRules ChangeRules OccasionRules "
+                    + "NoteRules BesideDoseRules MixtureRules LeftoverRules PassedText PhraseBorders "
+                    + "PhraseRuleTable SigPhraseParser",
             // reading
             "SigReading StepDraft ImpliedPartResolver RepeatedDoseResolver ComposerCursor ComposerState "
                     + "DoseMerger ScheduleMerger CourseStepFinalizer SigStepComposer",
