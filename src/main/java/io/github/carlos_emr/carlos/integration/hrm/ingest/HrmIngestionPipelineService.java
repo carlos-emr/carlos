@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.util.Calendar;
 import java.util.Date;
@@ -540,20 +541,20 @@ public class HrmIngestionPipelineService {
                     report.getSendingFacilityId(),
                     report.getSendingFacilityReportNo());
             if (sameNumber.stream().anyMatch(stored -> stored.isIndependent()
-                    && matchesCandidatePatient(stored, report, matchedDemo, true))) {
+                    && matchesCandidatePatient(stored, report, matchedDemo))) {
                 // The hospital uses this number for two reports of the patient. Only the report date can tell which
                 // one the message amends. Without that it stays by itself: linked to the wrong one, it would hide it.
                 List<Integer> originals = sameDate.stream()
-                        .filter(stored -> matchesCandidatePatient(stored, report, matchedDemo, true))
+                        .filter(stored -> matchesCandidatePatient(stored, report, matchedDemo))
                         .map(HrmIngestionPipelineService::rootIdOf)
                         .distinct()
                         .toList();
                 return originals.size() == 1 ? versionOf(originals.getFirst()) : new VersionLink(null, true);
             }
-            Integer exactDateParent = selectPatientScopedParent(sameDate, report, matchedDemo, false);
+            Integer exactDateParent = selectPatientScopedParent(sameDate, report, matchedDemo);
             return versionOf(exactDateParent != null
                     ? exactDateParent
-                    : selectPatientScopedParent(sameNumber, report, matchedDemo, true));
+                    : selectPatientScopedParent(sameNumber, report, matchedDemo));
         }
         return versionOf(null);
     }
@@ -564,13 +565,13 @@ public class HrmIngestionPipelineService {
     }
 
     private Integer selectPatientScopedParent(
-            List<HRMDocument> candidates, HRMReport report, Demographic matchedDemo, boolean requirePatientEvidence) {
+            List<HRMDocument> candidates, HRMReport report, Demographic matchedDemo) {
         if (candidates == null || candidates.isEmpty()) {
             return null;
         }
         HRMDocument firstMatched = null;
         for (HRMDocument candidate : candidates) {
-            if (!matchesCandidatePatient(candidate, report, matchedDemo, requirePatientEvidence)) {
+            if (!matchesCandidatePatient(candidate, report, matchedDemo)) {
                 continue;
             }
             if (candidate.getParentReport() == null || candidate.getParentReport().intValue() <= 0) {
@@ -583,8 +584,11 @@ public class HrmIngestionPipelineService {
         return firstMatched == null ? null : rootIdOf(firstMatched);
     }
 
-    private boolean matchesCandidatePatient(
-            HRMDocument candidate, HRMReport report, Demographic matchedDemo, boolean requirePatientEvidence) {
+    /**
+     * Whether a stored report with the same report number is about the patient of the new one. Something must show
+     * it: a hospital can use a number for two patients, and a report linked to the wrong one hides it in the lists.
+     */
+    private boolean matchesCandidatePatient(HRMDocument candidate, HRMReport report, Demographic matchedDemo) {
         if (candidate == null || candidate.getId() == null) {
             return false;
         }
@@ -600,27 +604,37 @@ public class HrmIngestionPipelineService {
                 return false;
             }
         }
-        String reportDob = normalizeToken(report.getDateOfBirthAsString());
-        String candDob = normalizeToken(candidate.getDob());
-        if (!reportDob.isEmpty() && !candDob.isEmpty() && !reportDob.equals(candDob)) {
+        // The stored values can be shortened, see buildDocumentEntity.
+        Agreement birthDate = compare(truncate(report.getDateOfBirthAsString(), 10), candidate.getDob());
+        Agreement name = compare(truncate(report.getLegalName(), 100), candidate.getFormattedName());
+        Agreement healthNumber = compare(truncate(report.getHCN(), 20), candidate.getHcn());
+        if (birthDate == Agreement.DIFFERENT || name == Agreement.DIFFERENT) {
             return false;
         }
-        String reportName = normalizeToken(report.getLegalName());
-        String candName = normalizeToken(candidate.getFormattedName());
-        if (!reportName.isEmpty() && !candName.isEmpty()) {
-            return reportName.equals(candName);
-        }
-        if (!reportDob.isEmpty() && !candDob.isEmpty()) {
-            return true;
-        }
-        return !requirePatientEvidence;
+        // Two patients can share a name, or a birth date, as newborns without a name do. Both together count, also
+        // for a corrected health number.
+        return healthNumber == Agreement.SAME || (birthDate == Agreement.SAME && name == Agreement.SAME);
     }
 
+    /** {@code UNKNOWN} when one of the two reports does not give the detail, or only a part of the birth date. */
+    private enum Agreement { SAME, DIFFERENT, UNKNOWN }
+
+    private static Agreement compare(String received, String stored) {
+        String first = normalizeToken(received);
+        String second = normalizeToken(stored);
+        if (first.isEmpty() || second.isEmpty()) {
+            return Agreement.UNKNOWN;
+        }
+        return first.equals(second) ? Agreement.SAME : Agreement.DIFFERENT;
+    }
+
+    /** Leaves out spaces and punctuation, and keeps the letters and digits of every script. */
     private static String normalizeToken(String raw) {
         if (raw == null) {
             return "";
         }
-        return raw.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+        return Normalizer.normalize(raw, Normalizer.Form.NFKC)
+                .replaceAll("[^\\p{L}\\p{M}\\p{N}]", "").toUpperCase(java.util.Locale.ROOT);
     }
 
     private static Integer rootIdOf(HRMDocument doc) {

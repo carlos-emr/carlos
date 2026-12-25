@@ -511,6 +511,7 @@ class HrmIngestionPipelineServiceUnitTest {
             HRMDocument report = new HRMDocument();
             report.setId(id);
             report.setFormattedName("FAKE-Sample, FAKE-Right");
+            report.setDob("1985-06-15");
             report.setParentReport(id == 66 ? 65 : null);
             report.setIndependent(id != 60);
             stored.put(String.valueOf(id), report);

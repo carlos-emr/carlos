@@ -117,6 +117,8 @@ class HrmPostMergeReviewFixesUnitTest {
         HRMDocument rootDoc = new HRMDocument();
         rootDoc.setId(42);
         rootDoc.setParentReport(null);
+        rootDoc.setFormattedName("FAKE-Patient, FAKE-Alice");
+        rootDoc.setDob("1980-04-15");
 
         HRMDocumentToProvider signedRootRoute = new HRMDocumentToProvider();
         signedRootRoute.setId(7);

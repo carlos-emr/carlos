@@ -76,6 +76,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -238,6 +240,52 @@ class HrmIngestionPipelineIntegrationTest {
         Files.createDirectory(documentDirectory);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(nullValues = "none", value = {
+            "no name and a year of birth,           ' ',   ' ',     1950,    none,       ' ',     ' ',     1960,    none",
+            "a name on one report only,             FAKE,  Adams,   1950,    none,       ' ',     ' ',     1950,    none",
+            "no name and a month of birth,          ' ',   ' ',     1950-01, none,       ' ',     ' ',     1950-02, none",
+            "names in Chinese characters,           伟,     王,      1950,    none,       芳,      李,      1950,    none",
+            "names in Arabic letters,               محمد,  خان,     1950,    none,       أحمد,    علي,     1950,    none",
+            "no name and two health numbers,        ' ',   ' ',     1950,    9999999999, ' ',     ' ',     1950,    8888888888",
+            "one name and two health numbers,       FAKE,  Smith,   1950,    9999999999, FAKE,    Smith,   1950,    8888888888",
+            "one birth date and two health numbers, ' ',   ' ',     1950-01-02, 9999999999, ' ',  ' ',     1950-01-02, 8888888888",
+            "one name and two years of birth,       FAKE,  Smith,   1950,    none,       FAKE,    Smith,   1980,    none",
+            "one name and two months of birth,      FAKE,  Smith,   1950-01, none,       FAKE,    Smith,   1950-02, none",
+            "one name and one full birth date,      FAKE,  Smith,   1950-01-02, none,    FAKE,    Smith,   1980,    none",
+            "one name and one health number,        FAKE,  Smith,   1950,    9999999999, FAKE,    Smith,   1980,    none",
+            "newborns of one day with one name,     Boy,   FAKE,    2026-12-01, none,    ' ',     ' ',     2026-12-01, none",
+            "newborns of one day without a name,    ' ',   ' ',     2026-12-01, none,    ' ',     ' ',     2026-12-01, none"})
+    @DisplayName("a report number used for two patients makes two reports")
+    void shouldKeepTwoReports_whenNothingShowsThatThePatientIsTheSame(String description, String firstName1,
+            String lastName1, String birth1, String number1, String firstName2, String lastName2, String birth2,
+            String number2) throws Exception {
+        receive(report("FAKE-1").of(firstName1, lastName1, birth1, number1).xml());
+        receive(report("FAKE-1").of(firstName2, lastName2, birth2, number2).withStatus("C").xml());
+
+        assertThat(all("SELECT d FROM HRMDocument d", HRMDocument.class)).hasSize(2)
+                .allSatisfy(stored -> assertThat(stored.getParentReport()).isNull());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(nullValues = "none", value = {
+            "the health number without a name,     ' ',  ' ',   1950,       9999999999, ' ',  ' ',   1950,       9999999999",
+            "one name missing beside the number,  FAKE, Adams, 1950,     9999999999, ' ',  ' ',   1950,       9999999999",
+            "the name in Chinese characters,      伟,    王,    1950-01-02, none,       伟,    王,    1950-01-02, none",
+            "the name in two forms of one letter, FAKE, Dub\u00e9, 1950-01-02, none,  FAKE, Dube\u0301, 1950-01-02, none",
+            "the name and a corrected number,     FAKE, Adams, 1950-01-02, 9999999999, FAKE, Adams, 1950-01-02, 8888888888"})
+    @DisplayName("a later version is linked by the health number, or by the name with the full birth date")
+    void shouldLinkTheVersions_whenThePatientIsTheSame(String description, String firstName1,
+            String lastName1, String birth1, String number1, String firstName2, String lastName2, String birth2,
+            String number2) throws Exception {
+        receive(report("FAKE-1").of(firstName1, lastName1, birth1, number1).xml());
+        receive(report("FAKE-1").of(firstName2, lastName2, birth2, number2).withStatus("C").xml());
+
+        List<HRMDocument> stored = all("SELECT d FROM HRMDocument d ORDER BY d.id", HRMDocument.class);
+        assertThat(stored).hasSize(2);
+        assertThat(stored.getLast().getParentReport()).isEqualTo(stored.getFirst().getId());
+    }
+
     /** Puts one report on the hospital server and receives it. */
     private HrmIngestionResult receive(String xml) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
@@ -284,6 +332,17 @@ class HrmIngestionPipelineIntegrationTest {
 
         Report to(String recipient) {
             return new Report(number, firstName, lastName, birthDate, healthNumber, recipient, eventDate, status);
+        }
+
+        Report withStatus(String newStatus) {
+            return new Report(number, firstName, lastName, birthDate, healthNumber, deliverTo, eventDate, newStatus);
+        }
+
+        /** The same report for another patient; {@code birth} is a year, a month or a day. */
+        Report of(String first, String last, String birth, String healthCardNumber) {
+            String precision = birth.length() == 4 ? "YearOnly" : birth.length() == 7 ? "YearMonth" : "FullDate";
+            return new Report(number, first, last, "<cdsd:" + precision + ">" + birth + "</cdsd:" + precision + ">",
+                    healthCardNumber, deliverTo, eventDate, status);
         }
 
         String xml() {
