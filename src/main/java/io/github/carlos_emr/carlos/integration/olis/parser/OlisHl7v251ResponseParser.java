@@ -437,7 +437,8 @@ public class OlisHl7v251ResponseParser {
                 String val = OlisHl7EscapeCodec.unescape(component(c, 0), false).trim();
                 String auth = OlisHl7EscapeCodec.unescape(component(c, 3), false).trim();
                 String idType = OlisHl7EscapeCodec.unescape(component(c, 4), false).trim().toUpperCase(Locale.ROOT);
-                String extraVer = OlisHl7EscapeCodec.unescape(component(c, 5), false).trim().toUpperCase(Locale.ROOT);
+                // OLIS sends the version code in PID-3.11. CARLOS writes it in PID-3.6, which OLIS never fills.
+                String extraVer = component(c, component(c, 10).isBlank() ? 5 : 10);
                 if (val.isEmpty()) {
                     continue;
                 }
@@ -497,9 +498,7 @@ public class OlisHl7v251ResponseParser {
             pb.hinVersion = compact.substring(10).toUpperCase(Locale.ROOT);
         } else {
             pb.hin = compact;
-            if (explicitVersion != null && !explicitVersion.isBlank()) {
-                pb.hinVersion = explicitVersion.trim().toUpperCase(Locale.ROOT);
-            }
+            pb.hinVersion = OlisHl7EscapeCodec.unescape(explicitVersion, false).trim().toUpperCase(Locale.ROOT);
         }
     }
 
