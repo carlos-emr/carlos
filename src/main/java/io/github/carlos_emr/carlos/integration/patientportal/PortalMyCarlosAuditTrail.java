@@ -31,10 +31,20 @@ final class PortalMyCarlosAuditTrail {
     static final String SENDING_STOPPED = "mycarlosSendingStopped";
     static final String SENDING_RESUMED = "mycarlosSendingResumed";
     static final String READINESS = "mycarlosReadiness";
+    static final String SEND_FILED = "mycarlosSendFiled";
     /** The provider recorded for an approval imported from the portal: no staff member acted in CARLOS. */
     static final String SYSTEM_PROVIDER = "-1";
 
     private PortalMyCarlosAuditTrail() {}
+
+    /**
+     * A document a patient sent through myCarlos, filed in their chart by the upload-sync job after its commit.
+     * The provider is the system: no staff member acted; the document waits in the requesting provider's inbox.
+     */
+    static void sendFiled(int demographicNo, int documentNo) {
+        LogAction.addLog(SYSTEM_PROVIDER, LogConst.ADD, SEND_FILED, Integer.toString(documentNo), null,
+                Integer.toString(demographicNo), null);
+    }
 
     /**
      * An approval or removal, written inside the transaction that makes it (the approval service's audit consumer, and the

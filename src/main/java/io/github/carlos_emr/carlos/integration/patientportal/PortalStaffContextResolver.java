@@ -83,6 +83,8 @@ public class PortalStaffContextResolver {
     public static final String OBJECT_BOOKING_PROMPT = "_portal.booking_prompt";
     /** Asking a patient to pay through the portal; the action also needs {@code _billing} write. */
     public static final String OBJECT_PAYMENT_REQUEST = "_portal.payment_request";
+    /** Asking a patient to send the clinic something (mycarlos-send/1). */
+    public static final String OBJECT_UPLOAD_REQUEST = "_portal.upload_request";
     /**
      * The myCarlos device approval object. Resolved like the others (on READ); the only caller, a staff device removal,
      * has already required WRITE on it for the patient before asking for the portal permission.
@@ -107,6 +109,8 @@ public class PortalStaffContextResolver {
                     PatientPortalStaffContext.PERMISSION_BOOKING_PROMPT_MANAGE,
                     OBJECT_PAYMENT_REQUEST,
                     PatientPortalStaffContext.PERMISSION_PAYMENT_MANAGE,
+                    OBJECT_UPLOAD_REQUEST,
+                    PatientPortalStaffContext.PERMISSION_UPLOAD_REQUEST_MANAGE,
                     OBJECT_MYCARLOS_DEVICE,
                     PatientPortalStaffContext.PERMISSION_MYCARLOS_DEVICE_MANAGE);
 

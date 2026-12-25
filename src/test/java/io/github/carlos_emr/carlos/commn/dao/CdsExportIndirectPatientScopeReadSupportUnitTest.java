@@ -164,6 +164,23 @@ class CdsExportIndirectPatientScopeReadSupportUnitTest {
         assertThat(unattributable(table)).isEqualTo(1);
     }
 
+    @Test
+    void shouldScopeASentFileToThePatientOfItsSend_andHoldOrphans() throws Exception {
+        execute("create table mycarlos_inbound_send(id bigint primary key,demographic_no int)");
+        execute("create table mycarlos_inbound_send_file(id bigint primary key,send_id bigint)");
+        execute("insert into mycarlos_inbound_send values(10,1)");
+        execute("insert into mycarlos_inbound_send_file values(20,10)");
+        assertThat(blocked("mycarlos_inbound_send_file", 1)).isTrue();
+        assertThat(blocked("mycarlos_inbound_send_file", 2)).isFalse();
+        assertThat(owned("mycarlos_inbound_send_file", 1)).isEqualTo(1);
+        assertThat(owned("mycarlos_inbound_send_file", 2)).isZero();
+        // A file whose send is gone names no patient, so it holds every chart.
+        execute("delete from mycarlos_inbound_send");
+        assertThat(blocked("mycarlos_inbound_send_file", 1)).isTrue();
+        assertThat(blocked("mycarlos_inbound_send_file", 2)).isTrue();
+        assertThat(unattributable("mycarlos_inbound_send_file")).isEqualTo(1);
+    }
+
     private String ownedPredicate(String table, int patient) {
         return CdsExportIndirectPatientScopeReadSupport.owned(table, profile)
                 .replace(":patient", Integer.toString(patient));

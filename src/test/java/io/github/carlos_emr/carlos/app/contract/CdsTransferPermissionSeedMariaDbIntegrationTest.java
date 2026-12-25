@@ -76,7 +76,9 @@ class CdsTransferPermissionSeedMariaDbIntegrationTest {
                     // 571 before V1.0.108, which adds 9 `_portal.payment_request` rows (one per role:
                     // admin, receptionist, doctor, locum, psychiatrist, nurse, Nurse Manager, RN,
                     // RPN). V1.0.92 (booking visit mode) adds none.
-                    .isEqualTo(580);
+                    // V1.0.110 (myCarlos send, was V1.0.99) adds 4: `_portal.upload_request` for admin,
+                    // doctor and nurse, and `_mycarlos_inbox` for admin.
+                    .isEqualTo(584);
         }
         for (String object : List.of("_cds_import", "_cds_export")) {
             var privileges = new Properties();

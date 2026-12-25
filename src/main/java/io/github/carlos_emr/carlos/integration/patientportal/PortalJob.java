@@ -52,7 +52,8 @@ public enum PortalJob {
             PortalJob.PERMISSION_WITHDRAW_OPERATION, PortalJob.PERMISSION_REQUEST_PAYMENT)),
 
     /** Publishes the clinic's complete document-signing public key inventory. */
-    KEY_PUBLISH("key-publish", Set.of(PortalJob.PERMISSION_CLINIC_KEYS_PUBLISH)),
+    KEY_PUBLISH("key-publish", Set.of(PortalJob.PERMISSION_CLINIC_KEYS_PUBLISH,
+            PortalJob.PERMISSION_INBOX_KEY_PUBLISH)),
 
     /** Collects device proofs and publishes locally authorized approval decisions. */
     DEVICE_APPROVAL_SYNC("device-approval-sync", Set.of(
@@ -63,7 +64,14 @@ public enum PortalJob {
 
     /** Uploads immutable sealed copies and collects terminal delivery evidence. */
     DELIVERY_SYNC("delivery-sync", Set.of(PortalJob.PERMISSION_DELIVERY_UPLOAD,
-            PortalJob.PERMISSION_DELIVERY_EVENTS_READ, PortalJob.PERMISSION_DELIVERY_EVENTS_ACK));
+            PortalJob.PERMISSION_DELIVERY_EVENTS_READ, PortalJob.PERMISSION_DELIVERY_EVENTS_ACK)),
+
+    /**
+     * Collects the files and messages patients send through myCarlos and reports each one's signed
+     * result (mycarlos-send/1, #282). Its key is its own: a leaked delivery or approval key cannot
+     * collect what patients sent.
+     */
+    UPLOAD_SYNC("upload-sync", Set.of(PortalJob.PERMISSION_UPLOAD_REQUEST_COLLECT));
 
     /**
      * List patients' picks of offered times and report whether they were booked. Only a job holds
@@ -73,6 +81,8 @@ public enum PortalJob {
 
     /** Publish public signing keys; staff callers never hold this job-only permission. */
     public static final String PERMISSION_CLINIC_KEYS_PUBLISH = "portal.mycarlos.clinic_keys.publish";
+    /** Publish the clinic's signed inbox key statement (mycarlos-send/1). */
+    public static final String PERMISSION_INBOX_KEY_PUBLISH = "portal.mycarlos.send.inbox_key.publish";
 
     public static final String PERMISSION_REPORT_PAID = "portal.payment.report_paid";
     /** Withdraw, by its operation, a request CARLOS created; job-only at the portal. */
@@ -91,6 +101,8 @@ public enum PortalJob {
     public static final String PERMISSION_DELIVERY_UPLOAD = "portal.mycarlos.delivery.upload";
     public static final String PERMISSION_DELIVERY_EVENTS_READ = "portal.mycarlos.delivery.events.read";
     public static final String PERMISSION_DELIVERY_EVENTS_ACK = "portal.mycarlos.delivery.events.ack";
+    /** Claim, fetch and report the sends patients make (the portal's upload-sync routes). */
+    public static final String PERMISSION_UPLOAD_REQUEST_COLLECT = "portal.upload_request.collect";
 
     private static final String PROPERTY_PREFIX = "patient_portal.job.";
 

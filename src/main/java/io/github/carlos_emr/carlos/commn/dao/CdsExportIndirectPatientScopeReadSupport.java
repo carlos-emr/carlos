@@ -457,6 +457,8 @@ final class CdsExportIndirectPatientScopeReadSupport {
         // Archive children hold only their owning chart. An orphan still holds every chart.
         for (String table : List.of("outboundEmailArchiveAttachment", "outboundEmailArchiveLegalHoldEvent"))
             add(result, table, "outboundEmailArchive", "archiveId", "id", "demographicNo");
+        // A file a patient sent holds only the chart of the send it came in. An orphan still holds every chart.
+        add(result, "mycarlos_inbound_send_file", "mycarlos_inbound_send", "send_id", "id", "demographic_no");
         add(
                 result,
                 "consultationRequestExt",

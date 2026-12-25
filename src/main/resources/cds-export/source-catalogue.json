@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "d6a3e87286bc84f7288adde0150dde8be669318a55100a814ae7ad5d7e2509f6"
+      "physicalContractSha256": "fe560b616d41b191d8e7ebcb1b71394570bde87fdc7d00caf8b92b72359cbb34"
     },
     "bc": {
-      "physicalContractSha256": "e673344cb42efa9a403bc7562ca14d4db9ac3f49d08ecf1b5bc0378051b05a5f"
+      "physicalContractSha256": "206ec603b0e5ea119a83dbe0ad31c7df8bca0c0d581ee49fc197c0c6ece61817"
     }
   },
   "tables": {
@@ -427,7 +427,13 @@
     "mycarlos_device_approval_challenge": "OPERATIONAL",
     "mycarlos_device_approval_code": "OPERATIONAL",
     "mycarlos_device_approval_outbox": "OPERATIONAL",
+    "mycarlos_inbound_send": "REQUIRE_EMPTY",
+    "mycarlos_inbound_send_file": "REQUIRE_EMPTY",
     "mycarlos_patient_binding": "OPERATIONAL",
+    "mycarlos_send_clinic_switch": "OPERATIONAL",
+    "mycarlos_send_patient_switch": "REQUIRE_EMPTY",
+    "mycarlos_upload_request": "REQUIRE_EMPTY",
+    "mycarlos_upload_request_closed_cursor": "OPERATIONAL",
     "mygroup": "REFERENCE",
     "o19_imported_signature_owner": "OPERATIONAL",
     "oneid_account_link": "OPERATIONAL",
@@ -1175,6 +1181,15 @@
     "mycarlos_delivery_outbox": [
       "demographic_no"
     ],
+    "mycarlos_inbound_send": [
+      "demographic_no"
+    ],
+    "mycarlos_send_patient_switch": [
+      "demographic_no"
+    ],
+    "mycarlos_upload_request": [
+      "demographic_no"
+    ],
     "outboundEmailArchive": [
       "demographicNo"
     ],
@@ -1516,6 +1531,12 @@
     "messengerMembershipLock": "Messenger membership serialization row or provider display/read preference, without message body or patient assignment. Messages, attachments and clinical correspondence remain separately gated. See docs/cds-export-source-rulings.md.",
     "msgDemoMap": "Exported as a CARLOS data-summary Report (message (data summary)): every column of each patient row is rendered with its exact value. The link that makes a message patient data.",
     "mycarlos_device_approval_code": "myCarlos clinic code challenges: a keyed hash of the emailed code (never the code), the wrong attempts, expiry and when it was sent. No patient column and no clinical content; it only gates a device approval.",
+    "mycarlos_inbound_send": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
+    "mycarlos_inbound_send_file": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
+    "mycarlos_send_clinic_switch": "myCarlos send: the clinic's two switches and its daily cap on any-time messages. Clinic configuration; no patient and no clinical content.",
+    "mycarlos_send_patient_switch": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
+    "mycarlos_upload_request": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
+    "mycarlos_upload_request_closed_cursor": "myCarlos send: the last closed-request sequence number the clinic applied from the portal. A counter per clinic; no patient and no clinical content.",
     "o19_imported_signature_owner": "OSCAR 19 import provenance: which imported DigitalSignature rows the migration bound to which patient and module (V1.0.59.35). It holds no clinical value of its own; each signature row is exported with its parent under the DigitalSignature ruling.",
     "other_id": "PATIENT-LINKED (conditionally): interface routing key (e.g. PHS/STAR TMR id), not chart content and meaningless to a receiving EMR.",
     "outboundEmailArchive": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",

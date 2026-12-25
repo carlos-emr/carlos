@@ -67,6 +67,8 @@ public record PatientPortalStaffContext(
     public static final String PERMISSION_BOOKING_PROMPT_MANAGE = "portal.booking_prompt.manage";
     /** Create, list, withdraw and mark paid a patient's payment requests. */
     public static final String PERMISSION_PAYMENT_MANAGE = "portal.payment.manage";
+    /** Ask a patient to send the clinic something, and list what was asked. */
+    public static final String PERMISSION_UPLOAD_REQUEST_MANAGE = "portal.upload_request.manage";
     /** List and remove a patient's myCarlos devices in the portal. */
     public static final String PERMISSION_MYCARLOS_DEVICE_MANAGE = "portal.mycarlos.device.manage";
 
@@ -80,6 +82,7 @@ public record PatientPortalStaffContext(
                     PERMISSION_EMAIL_AUDIT_READ,
                     PERMISSION_BOOKING_PROMPT_MANAGE,
                     PERMISSION_PAYMENT_MANAGE,
+                    PERMISSION_UPLOAD_REQUEST_MANAGE,
                     PERMISSION_MYCARLOS_DEVICE_MANAGE);
 
     /** Matches {@code MAX_PERMISSION_COUNT} in the portal's {@code staff_identity.py}. */
