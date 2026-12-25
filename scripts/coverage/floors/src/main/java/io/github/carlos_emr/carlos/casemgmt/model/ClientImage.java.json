@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/ClientImage.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 57,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "cd7be2bfc3c6f21281f2d7576d9c1fa0acbe4904"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "33a6fb1855816073e6de72844c1184dfcc1827d0"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "109a876c996282a44fcbe38dd5ca9677f00e63b34f2fffa1759e5c9cdf9f860d"
 }
