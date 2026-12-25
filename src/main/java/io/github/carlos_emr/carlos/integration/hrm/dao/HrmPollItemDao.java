@@ -78,8 +78,8 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
      * Returns files that were successfully committed ({@code INGESTED}, {@code DUPLICATE_EXACT}, or
      * {@code ROUTED_EXISTING}) and intentionally remained on the remote server
      * ({@code remoteDeleted = false}). Failed ingestion attempts ({@code STORAGE_FAILED},
-     * {@code PERSIST_FAILED}, etc.) and {@code COMMITTED_ACK_FAILED} items are explicitly excluded so
-     * retries remain intact.
+     * {@code PERSIST_FAILED}, etc.) and {@code COMMITTED_ACK_FAILED} items are explicitly excluded: the
+     * former are fetched again, and of the latter only the deletion is tried again.
      *
      * @return List of the last such item of every file name
      */
@@ -96,6 +96,19 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
                 HrmPollItem.Outcome.DUPLICATE_EXACT.name(),
                 HrmPollItem.Outcome.ROUTED_EXISTING.name()));
         return query.getResultList();
+    }
+
+    /**
+     * Returns the last result of every file that this result left on the server. A name whose last file was deleted
+     * is not listed: a file of that name is another report.
+     *
+     * @return List of the last item of every such file name
+     */
+    public List<HrmPollItem> findLastResultsOfFilesLeftOnServer() {
+        return entityManager.createQuery(
+                "SELECT f FROM HrmPollItem f WHERE f.remoteDeleted = false "
+                        + "AND f.id IN (SELECT MAX(i.id) FROM HrmPollItem i GROUP BY i.remoteFilenameSha256)",
+                HrmPollItem.class).getResultList();
     }
 
     /**

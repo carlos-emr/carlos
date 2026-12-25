@@ -59,6 +59,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,8 +84,11 @@ public class HrmSftpPollingOrchestrator {
     private static final String SYSTEM_AUDIT_USER = "SYSTEM";
     private static final Duration DEFAULT_LEASE_DURATION = Duration.ofMinutes(15);
     private static final int MAX_LEASE_TOKEN_LENGTH = 128;
+    /** Deletions that the server refused before and that one poll tries again. */
+    private static final int MAX_DELETE_RETRIES_PER_POLL = 50;
     private static final String LEASE_HELD = "LEASE_HELD";
     private static final String INTERRUPTED = "INTERRUPTED";
+    private static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
     private final HrmFeatureAvailability featureAvailability;
     private final HrmSftpConfigDao configDao;
@@ -397,15 +401,11 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
-            Map<String, HrmPollItem> filesToSkip = loadFilesToSkip(creds.isDeleteRemoteAfterCommit());
+            EarlierResults earlier = loadEarlierResults(creds.isDeleteRemoteAfterCommit());
             List<HrmRemoteFile> remoteFiles;
             try {
                 sftpClient.connect(spec);
-                remoteFiles = filesToSkip.isEmpty()
-                        ? sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll)
-                        : sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll,
-                                file -> isUnchanged(
-                                        filesToSkip.get(HrmRemoteFilenameValidator.sha256Hex(file.filename())), file));
+                remoteFiles = listFilesToFetch(sftpClient, creds.getRemoteDirectory(), earlier);
             } catch (HrmSftpException sftpEx) {
                 boolean hostKeyMismatch = sftpEx.getCategory() == Category.HOST_KEY_MISMATCH;
                 return recordPollConnectionFailure(
@@ -425,23 +425,34 @@ public class HrmSftpPollingOrchestrator {
             // Process every discovered file independently: renew the distributed lease across
             // long batches and stop immediately if ownership is lost to prevent overlap.
             for (HrmRemoteFile remoteFile : remoteFiles) {
-                boolean stillOwned = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
-                        pollLockDao.renewLease(
-                                HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, leaseDuration, auditUser))));
-                if (!stillOwned) {
+                if (!renewLease(leaseToken, auditUser)) {
                     leaseLost = true;
                     logger.warn("Lost HRM SFTP poll lease mid-batch for run={}; halting remaining files", run.getId());
                     break;
                 }
 
-                HrmIngestionResult itemResult = ingestionPipelineService.ingestRemoteFile(
-                        sftpClient,
-                        creds.getRemoteDirectory(),
-                        remoteFile,
-                        creds.getAesDecryptionKeyHex(),
-                        creds.getMaxFileSizeBytes(),
-                        creds.isDeleteRemoteAfterCommit(),
-                        run.getId());
+                HrmIngestionResult itemResult;
+                try {
+                    itemResult = ingestionPipelineService.ingestRemoteFile(
+                            sftpClient,
+                            creds.getRemoteDirectory(),
+                            remoteFile,
+                            creds.getAesDecryptionKeyHex(),
+                            creds.getMaxFileSizeBytes(),
+                            creds.isDeleteRemoteAfterCommit(),
+                            run.getId());
+                } catch (RuntimeException | Error unexpected) {
+                    // On record, so that the next poll takes the files behind this one first.
+                    try {
+                        recordPollItemAndAlerts(run.getId(), remoteFile, new HrmIngestionResult(
+                                Outcome.PERSIST_FAILED, null, null,
+                                HrmRemoteFilenameValidator.sha256Hex(remoteFile.filename()), null, false,
+                                UNEXPECTED_ERROR), auditUser);
+                    } catch (RuntimeException notRecorded) {
+                        unexpected.addSuppressed(notRecorded);
+                    }
+                    throw unexpected;
+                }
 
                 recordPollItemAndAlerts(run.getId(), remoteFile, itemResult, auditUser);
 
@@ -480,6 +491,10 @@ public class HrmSftpPollingOrchestrator {
             if (failed > 0) {
                 releaseFilesRefusedUnderFormerSettings(creds, auditUser);
             }
+            if (!leaseLost && creds.isDeleteRemoteAfterCommit() && earlier.hasUndeletedFiles()) {
+                ackFailureOccurred |= !deleteStoredFiles(
+                        sftpClient, creds.getRemoteDirectory(), earlier, run.getId(), leaseToken, auditUser);
+            }
             if (leaseLost) {
                 return finalizeCompletedRun(
                         run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
@@ -499,7 +514,7 @@ public class HrmSftpPollingOrchestrator {
                             run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
                             ackFailureOccurred, false, auditUser)
                     : recordPollConnectionFailure(
-                            run, "UNEXPECTED_ERROR", "HRM poll cycle encountered an unexpected internal error",
+                            run, UNEXPECTED_ERROR, "HRM poll cycle encountered an unexpected internal error",
                             false, auditUser);
             if (unexpected instanceof Error error) {
                 throw error;
@@ -570,20 +585,127 @@ public class HrmSftpPollingOrchestrator {
         return "FILE_TOO_LARGE".equals(errorCode) || "INVALID_FILENAME".equals(errorCode);
     }
 
-    /** The last result of every file that needs no further download, by the SHA-256 of its name. */
-    private Map<String, HrmPollItem> loadFilesToSkip(boolean deleteRemoteAfterCommit) {
-        List<HrmPollItem> items = inNewReadOnlyTransaction(() -> {
-            List<HrmPollItem> found = new ArrayList<>(pollItemDao.findQuarantinedFiles());
+    /** What earlier polls did with the files that are still on the server, each by the SHA-256 of its name. */
+    private record EarlierResults(Map<String, HrmPollItem> needNoDownload, Map<String, HrmPollItem> last) {
+
+        /** Whether the server lists the file as it was when an earlier poll dealt with it. */
+        boolean isKnown(HrmRemoteFile file) {
+            return isUnchanged(lastResultOf(file), file);
+        }
+
+        HrmPollItem lastResultOf(HrmRemoteFile file) {
+            return last.get(HrmRemoteFilenameValidator.sha256Hex(file.filename()));
+        }
+
+        boolean needsNoDownload(HrmRemoteFile file) {
+            return isUnchanged(needNoDownload.get(HrmRemoteFilenameValidator.sha256Hex(file.filename())), file)
+                    || isStoredButNotDeleted(file);
+        }
+
+        boolean hasUndeletedFiles() {
+            return last.values().stream().anyMatch(EarlierResults::isUndeleted);
+        }
+
+        /**
+         * The report in this very file is stored, so that the file may be deleted without reading it again. Size and
+         * time have to be on record: another report can arrive under the same name.
+         */
+        boolean isStoredButNotDeleted(HrmRemoteFile file) {
+            HrmPollItem result = lastResultOf(file);
+            return result != null && isUndeleted(result)
+                    && result.getRemoteSizeBytes() != null && result.getRemoteModifiedEpochSeconds() != null
+                    && isUnchanged(result, file);
+        }
+
+        private static boolean isUndeleted(HrmPollItem result) {
+            return Outcome.COMMITTED_ACK_FAILED.name().equals(result.getOutcome());
+        }
+    }
+
+    private EarlierResults loadEarlierResults(boolean deleteRemoteAfterCommit) {
+        return inNewReadOnlyTransaction(() -> {
+            List<HrmPollItem> needNoDownload = new ArrayList<>(pollItemDao.findQuarantinedFiles());
             if (!deleteRemoteAfterCommit) {
-                found.addAll(pollItemDao.findRetainedProcessedFiles());
+                needNoDownload.addAll(pollItemDao.findRetainedProcessedFiles());
             }
-            return found;
+            return new EarlierResults(
+                    lastByFile(needNoDownload), lastByFile(pollItemDao.findLastResultsOfFilesLeftOnServer()));
         });
+    }
+
+    private static Map<String, HrmPollItem> lastByFile(List<HrmPollItem> items) {
         Map<String, HrmPollItem> latest = new HashMap<>();
         for (HrmPollItem item : items) {
             latest.merge(item.getRemoteFilenameSha256(), item, (a, b) -> a.getId() > b.getId() ? a : b);
         }
         return latest;
+    }
+
+    /**
+     * New files come first: files that fail at every poll must not take the places of reports nobody has seen. The
+     * others follow in turn, those left alone for longest first, because a poll can end at one of them. A release
+     * counts as the failure it ends.
+     */
+    private List<HrmRemoteFile> listFilesToFetch(HrmSftpClient sftpClient, String directory, EarlierResults earlier)
+            throws HrmSftpException {
+        if (earlier.last().isEmpty() && earlier.needNoDownload().isEmpty()) {
+            return sftpClient.listFiles(directory, maxFilesPerPoll);
+        }
+        Comparator<HrmRemoteFile> byLastTry = Comparator.comparing(
+                file -> earlier.isKnown(file) ? earlier.lastResultOf(file) : null,
+                Comparator.nullsFirst(Comparator.comparing(HrmPollItem::getPollRunId)
+                        .thenComparing(HrmPollItem::getId)));
+        return sftpClient.listFiles(directory, Integer.MAX_VALUE, earlier::needsNoDownload).stream()
+                .sorted(byLastTry).limit(maxFilesPerPoll).toList();
+    }
+
+    /**
+     * Tries again to delete files whose report is stored, those left alone for longest first. The directory is
+     * listed anew, because fetching the other files takes a while in which a hospital may replace one.
+     *
+     * @return boolean whether the server deleted every file it was asked to
+     */
+    private boolean deleteStoredFiles(
+            HrmSftpClient sftpClient, String directory, EarlierResults earlier,
+            Long pollRunId, String leaseToken, String auditUser) {
+        List<HrmRemoteFile> files;
+        try {
+            files = sftpClient.listFiles(directory, Integer.MAX_VALUE, file -> !earlier.isStoredButNotDeleted(file));
+        } catch (HrmSftpException e) {
+            logger.warn("HRM poll run={} could not list the files left to delete, category={}",
+                    pollRunId, e.getCategory());
+            return false;
+        }
+        List<HrmRemoteFile> oldestTryFirst = files.stream()
+                .sorted(Comparator.comparing(file -> earlier.lastResultOf(file).getId()))
+                .limit(MAX_DELETE_RETRIES_PER_POLL).toList();
+        boolean allDeleted = true;
+        for (HrmRemoteFile file : oldestTryFirst) {
+            if (!renewLease(leaseToken, auditUser)) {
+                return false;
+            }
+            HrmPollItem stored = earlier.lastResultOf(file);
+            boolean deleted = false;
+            try {
+                sftpClient.deleteFile(directory, file.filename());
+                deleted = true;
+            } catch (HrmSftpException e) {
+                if (e.getCategory() != Category.DELETE_FAILED) {
+                    return false;
+                }
+                allDeleted = false;
+            }
+            recordPollItemAndAlerts(pollRunId, file, new HrmIngestionResult(
+                    deleted ? Outcome.DUPLICATE_EXACT : Outcome.COMMITTED_ACK_FAILED, null,
+                    stored.getHrmDocumentId(), stored.getRemoteFilenameSha256(), stored.getPayloadSha256(),
+                    deleted, deleted ? null : stored.getErrorCode()), auditUser);
+        }
+        return allDeleted;
+    }
+
+    private boolean renewLease(String leaseToken, String auditUser) {
+        return Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
+                pollLockDao.renewLease(HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, leaseDuration, auditUser))));
     }
 
     /** A hospital may replace a file under the same name. Older rows have only the name to go by. */
@@ -630,9 +752,15 @@ public class HrmSftpPollingOrchestrator {
                             auditUser, now);
                     break;
                 case COMMITTED_ACK_FAILED:
-                    persistAlert(AlertType.ACK_FAILURE, Severity.WARNING, pollRunId,
-                            "HRM report committed locally but remote SFTP deletion failed; idempotent dedup will handle retry",
-                            auditUser, now);
+                    // One notice for the refusal, and none for a file whose deletion is only tried again.
+                    if (itemResult.committedOutcome() != null
+                            && !alertEventDao.hasUnacknowledged(AlertType.ACK_FAILURE)) {
+                        persistAlert(AlertType.ACK_FAILURE, Severity.WARNING, pollRunId,
+                                "The HRM server did not let CARLOS delete a report that is stored. CARLOS tries again"
+                                        + " at later polls. Later refusals are not listed until this notice is"
+                                        + " acknowledged",
+                                auditUser, now);
+                    }
                     break;
                 default:
                     break;

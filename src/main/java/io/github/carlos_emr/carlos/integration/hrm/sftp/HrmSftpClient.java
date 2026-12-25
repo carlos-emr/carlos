@@ -67,7 +67,8 @@ public interface HrmSftpClient extends AutoCloseable {
      */
     default List<HrmRemoteFile> listFiles(
             String remoteDirectory, int maxFiles, Predicate<HrmRemoteFile> skipped) throws HrmSftpException {
-        return listFiles(remoteDirectory, maxFiles);
+        return listFiles(remoteDirectory, Integer.MAX_VALUE).stream()
+                .filter(skipped.negate()).limit(maxFiles).toList();
     }
 
     /**

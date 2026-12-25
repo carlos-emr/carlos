@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -40,6 +41,7 @@ import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidator;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -53,6 +55,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +69,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -87,8 +91,11 @@ class HrmSkippedReportRetryIntegrationTest {
     private static final String WRONG_KEY = "0123456789abcdef0123456789abcde0";
     private static final String RIGHT_KEY = "0123456789abcdef0123456789abcdef";
     private static final String UNREADABLE = "FAKE unreadable";
+    private static final int FILES_PER_POLL = 100;
     private static String sshPrivateKeyPem;
 
+    private static final String NOT_STORED = "FAKE database down";
+    private static final String TOO_MUCH_MEMORY = "FAKE too much memory";
     private static final String NOT_UTF8 = "FAKE windows-1252";
     private static final int MEGABYTE = 1024 * 1024;
 
@@ -111,6 +118,11 @@ class HrmSkippedReportRetryIntegrationTest {
     private Runnable duringNextFile = () -> { };
     private int maximumSize = 25 * MEGABYTE;
     private boolean deleteRemote = true;
+    /** What the server answers when CARLOS deletes a file. */
+    private boolean refusesToDelete;
+    private int refusedDeletes;
+    /** The contents fetched so far, in order. */
+    private final List<String> fetched = new ArrayList<>();
 
     @BeforeAll
     static void createKeys() throws Exception {
@@ -157,7 +169,7 @@ class HrmSkippedReportRetryIntegrationTest {
         orchestrator = new HrmSftpPollingOrchestrator(new HrmFeatureAvailability(() -> "ON"), configDao, lockDao,
                 runDao, itemDao, alertDao, vault,
                 readsOnlyWithTheRightKey(), this::connection, security, transactions, clock,
-                "test-node", Duration.ofMinutes(15), 100);
+                "test-node", Duration.ofMinutes(15), FILES_PER_POLL);
         saveKey(WRONG_KEY);
     }
 
@@ -422,6 +434,127 @@ class HrmSkippedReportRetryIntegrationTest {
         assertThat(openAlerts()).extracting(HrmAlertEvent::getAlertType).contains("SFTP_OUTAGE");
     }
 
+    @Test
+    void shouldFetchANewReport_behindFilesTheServerWillNotDelete() {
+        saveKey(RIGHT_KEY);
+        refusesToDelete = true;
+        for (int number = 0; number < FILES_PER_POLL; number++) {
+            server.put("a_%03d.enc".formatted(number), "FAKE report " + number);
+        }
+        assertThat(orchestrator.runScheduledPoll().getFilesIngested()).isEqualTo(FILES_PER_POLL);
+        server.put("b_new.enc", "FAKE new report");
+
+        for (int poll = 1; poll <= 3; poll++) {
+            HrmPollRun run = orchestrator.runScheduledPoll();
+            assertThat(run.getFilesIngested()).as("poll %d", poll).isEqualTo(poll == 1 ? 1 : 0);
+            assertThat(run.getStatus()).as("the refusal stays visible").isEqualTo(RunStatus.PARTIAL.name());
+        }
+
+        assertThat(fetched).as("every report is fetched once").hasSize(FILES_PER_POLL + 1).doesNotHaveDuplicates();
+        assertThat(refusedDeletes).as("few of them are tried again at each poll").isLessThan(3 * FILES_PER_POLL);
+        assertThat(openAlerts()).extracting(HrmAlertEvent::getAlertType).containsExactly("ACK_FAILURE");
+
+        refusesToDelete = false;
+        for (int poll = 1; poll <= 3; poll++) {
+            orchestrator.runScheduledPoll();
+        }
+        assertThat(server).as("deleted once the server allows it").isEmpty();
+        assertThat(fetched).hasSize(FILES_PER_POLL + 1);
+        assertThat(runDao.findRecent(1)).extracting(HrmPollRun::getStatus).containsExactly(RunStatus.SUCCESS.name());
+    }
+
+    @ParameterizedTest(name = "replaced during the next poll: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldFetchAnotherReport_sentUnderTheNameOfAnUndeletedOne(boolean duringThePoll) {
+        saveKey(RIGHT_KEY);
+        refusesToDelete = true;
+        list("report_1.enc", "FAKE report 1", 800, 1_700_000_000L);
+        orchestrator.runScheduledPoll();
+        refusesToDelete = false;
+        Runnable replacement = () -> list("report_1.enc", "FAKE report 2", 800, 1_700_003_600L);
+        if (duringThePoll) {
+            server.put("report_0.enc", "FAKE report 0");
+            duringNextFile = replacement;
+            orchestrator.runScheduledPoll();
+        } else {
+            replacement.run();
+        }
+
+        orchestrator.runScheduledPoll();
+
+        assertThat(fetched).as("not deleted unread").contains("FAKE report 2");
+        assertThat(server).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveAStoredReportAlone_onceDeletingIsSwitchedOff() {
+        saveKey(RIGHT_KEY);
+        refusesToDelete = true;
+        server.put("report_1.enc", "FAKE report 1");
+        orchestrator.runScheduledPoll();
+        deleteRemote = false;
+        saveKey(null);
+
+        assertThat(orchestrator.runScheduledPoll().getStatus()).isEqualTo(RunStatus.SUCCESS.name());
+
+        assertThat(fetched).hasSize(1);
+        assertThat(refusedDeletes).isEqualTo(1);
+    }
+
+    @Test
+    void shouldFetchAFailedReportAgain_whenAnotherOneBreaksOffEveryPoll() {
+        saveKey(RIGHT_KEY);
+        server.put("a_breaks.enc", TOO_MUCH_MEMORY);
+        server.put("b_not_stored.enc", NOT_STORED);
+        server.put("c_unreadable.enc", UNREADABLE);
+        for (int poll = 1; poll <= 3; poll++) {
+            assertThatThrownBy(orchestrator::runScheduledPoll).isInstanceOf(OutOfMemoryError.class);
+        }
+        server.put("b_not_stored.enc", "FAKE report 1");
+        server.put("c_unreadable.enc", "FAKE report 2");
+
+        assertThatThrownBy(this::retrySkippedFiles).isInstanceOf(OutOfMemoryError.class);
+
+        assertThat(server).containsOnlyKeys("a_breaks.enc");
+    }
+
+    @Test
+    void shouldFetchAFailedReportAgain_whenMoreFailThanOnePollTakes() {
+        saveKey(RIGHT_KEY);
+        for (int number = 0; number < FILES_PER_POLL; number++) {
+            server.put("a_%03d.enc".formatted(number), NOT_STORED);
+        }
+        orchestrator.runScheduledPoll();
+        server.put("b_1.enc", NOT_STORED);
+        orchestrator.runScheduledPoll();
+        server.put("b_1.enc", "FAKE report 1");
+
+        assertThat(orchestrator.runScheduledPoll().getFilesDiscovered()).isEqualTo(FILES_PER_POLL);
+
+        assertThat(server).doesNotContainKey("b_1.enc");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {NOT_STORED, TOO_MUCH_MEMORY})
+    void shouldTakeReportsNotSeenBeforeFirst_whenOthersKeepFailing(String failing) {
+        saveKey(RIGHT_KEY);
+        for (int number = 0; number < FILES_PER_POLL; number++) {
+            server.put("a_%03d.enc".formatted(number), failing);
+        }
+        server.put("b_new.enc", "FAKE new report");
+
+        for (int poll = 1; poll <= 2; poll++) {
+            try {
+                assertThat(orchestrator.runScheduledPoll().getFilesDiscovered()).isEqualTo(FILES_PER_POLL);
+            } catch (OutOfMemoryError expected) {
+                assertThat(failing).isEqualTo(TOO_MUCH_MEMORY);
+                server.keySet().retainAll(List.of("a_000.enc", "b_new.enc"));
+            }
+        }
+
+        assertThat(server).doesNotContainKey("b_new.enc");
+    }
+
     /** What a server leaves behind that stops in the middle of a poll. */
     private void unfinishedRun(Instant started) {
         transaction.executeWithoutResult(ignored -> {
@@ -487,18 +620,35 @@ class HrmSkippedReportRetryIntegrationTest {
     private HrmSftpClient connection() {
         HrmSftpClient client = mock(HrmSftpClient.class);
         try {
-            when(client.listFiles(anyString(), anyInt())).thenAnswer(call -> listing(file -> false));
-            when(client.listFiles(anyString(), anyInt(), any())).thenAnswer(call -> listing(call.getArgument(2)));
+            when(client.listFiles(anyString(), anyInt()))
+                    .thenAnswer(call -> listing(call.getArgument(1), file -> false));
+            when(client.listFiles(anyString(), anyInt(), any()))
+                    .thenAnswer(call -> listing(call.getArgument(1), call.getArgument(2)));
+            doAnswer(call -> {
+                if (!deleted(call.getArgument(1))) {
+                    throw new HrmSftpException(HrmSftpException.Category.DELETE_FAILED, "FAKE permission denied");
+                }
+                return null;
+            }).when(client).deleteFile(anyString(), anyString());
         } catch (Exception impossible) {
             throw new IllegalStateException(impossible);
         }
         return client;
     }
 
-    private List<HrmRemoteFile> listing(Predicate<HrmRemoteFile> skipped) {
+    private boolean deleted(String name) {
+        if (refusesToDelete) {
+            refusedDeletes++;
+            return false;
+        }
+        server.remove(name);
+        return true;
+    }
+
+    private List<HrmRemoteFile> listing(int limit, Predicate<HrmRemoteFile> skipped) {
         return server.keySet().stream()
                 .map(name -> listed.getOrDefault(name, new HrmRemoteFile(name, 64, 1_700_000_000L)))
-                .filter(skipped.negate()).toList();
+                .filter(skipped.negate()).limit(limit).toList();
     }
 
     /**
@@ -514,6 +664,8 @@ class HrmSkippedReportRetryIntegrationTest {
                     meanwhile.run();
                     HrmRemoteFile file = call.getArgument(2);
                     String nameHash = HrmRemoteFilenameValidator.sha256Hex(file.filename());
+                    String content = server.get(file.filename());
+                    fetched.add(content);
                     if (file.filename().contains("*")) {
                         return new HrmIngestionResult(
                                 Outcome.STORAGE_FAILED, null, null, nameHash, null, false, "INVALID_FILENAME");
@@ -530,13 +682,20 @@ class HrmSkippedReportRetryIntegrationTest {
                         return new HrmIngestionResult(
                                 Outcome.SCHEMA_INVALID, null, null, nameHash, null, false, "SCHEMA_INVALID");
                     }
-                    String formerEncoding = NOT_UTF8.equals(server.get(file.filename())) ? "windows-1252" : null;
-                    boolean delete = call.getArgument(5);
-                    if (delete) {
-                        server.remove(file.filename());
+                    if (NOT_STORED.equals(content)) {
+                        return new HrmIngestionResult(
+                                Outcome.PERSIST_FAILED, null, null, nameHash, null, false, "PERSISTENCE_FAILED");
                     }
+                    if (TOO_MUCH_MEMORY.equals(content)) {
+                        throw new OutOfMemoryError("FAKE");
+                    }
+                    String formerEncoding = NOT_UTF8.equals(content) ? "windows-1252" : null;
+                    boolean delete = call.getArgument(5);
+                    boolean deleted = delete && deleted(file.filename());
                     return new HrmIngestionResult(
-                            Outcome.INGESTED, Outcome.INGESTED, 1, nameHash, "a".repeat(64), delete, null, formerEncoding);
+                            delete && !deleted ? Outcome.COMMITTED_ACK_FAILED : Outcome.INGESTED, Outcome.INGESTED, 1,
+                            nameHash, "a".repeat(64), deleted, delete && !deleted ? "REMOTE_RM_FAILED" : null,
+                            formerEncoding);
                 });
         return pipeline;
     }
