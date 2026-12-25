@@ -49,8 +49,13 @@ class FormEngineArchitectureUnitTest {
     private static final Path STYLES = Path.of("src/main/webapp/css/native-form");
     private static final Path SPECIFICATION = Path.of("src/main/resources/native-forms/spec");
     private static final Path SAMPLES = Path.of("src/test/resources/native-forms/samples/authoring");
-    private static final Path OLD_CATALOG = Path.of("src/main/resources/native-forms/catalog.json");
     private static final Path MIGRATIONS = Path.of("database/mysql/migration");
+
+    /** Legacy pilot form identifiers formerly seeded in the retired format-2 bootstrap catalog. */
+    private static final Set<String> RETIRED_PILOT_NAMES = Set.of(
+            "2minwalk", "form2minwalk", "2MinWalk", "form2MinWalk",
+            "internet-access", "formInternetAccess", "InternetAccess",
+            "treatment-preference", "formtreatmentpref", "TreatmentPref", "formTreatmentPref");
 
     /** Names of forms that are also words of the engine. A new entry needs a reason: "annual" is the planner of the yearly examination, a page of CARLOS. */
     private static final Set<String> WORDS = Set.of("annual");
@@ -115,13 +120,9 @@ class FormEngineArchitectureUnitTest {
         assertThat(findings(Pattern.compile("\\beval\\s*\\(|new\\s+Function\\b|\\bimport\\s*\\(|document\\.write|(?:inner|outer)HTML|insertAdjacentHTML|srcdoc"), SCRIPTS)).isEmpty();
     }
 
-    /** Lower-case names from the seeds of the form list, the catalogue of the earlier engine and the test packages. */
+    /** Lower-case names from the seeds of the form list, the retired pilot catalog identifiers, and the test packages. */
     private static Set<String> names() throws IOException {
-        var result = new TreeSet<String>();
-        for (var release : json(OLD_CATALOG).get("releases")) {
-            add(result, release, "id", "formClass", "table");
-            release.path("views").forEach(view -> result.add(view.textValue()));
-        }
+        var result = new TreeSet<>(RETIRED_PILOT_NAMES);
         try (var files = Files.walk(MIGRATIONS)) {
             for (var file : files.filter(path -> path.toString().endsWith(".sql")).toList()) {
                 String text = Files.readString(file);

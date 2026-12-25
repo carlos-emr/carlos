@@ -1,7 +1,7 @@
 # Configurable native forms in CARLOS
 
 **Next implementation — [form-independent engine handoff](engine-handoff.md).** Follow the [acceptance protocol](engine-acceptance.md) and [61-workflow worklist](engine-workflows.md). The current host still requires compiled form bindings. JSON-only installation, generic storage and eChart notices for inaccessible history are planned work.
-**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 60 candidate workflows. The [Rourke 2009 Ontario and BC pilot](../../scripts/native-forms-pilot/README.md) runs in a separate copy of CARLOS. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
+**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 60 candidate workflows. The earlier Rourke 2009 Ontario and BC pilot (now retired in favour of the generic engine) ran in a separate copy of CARLOS. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
 
 See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and six alternate presentations. None is cleared for retirement.
 
@@ -40,7 +40,7 @@ Use the existing session and the [CARLOS MVC standard](../architecture/mvc.md), 
 3. Verify the full package inventory, strict schemas, translation keys, bounded layout options and field interactions. The first rule profile uses strict typed JSON Logic expressions for conditional completion. Explicit scoring and approved clinical operations are separate reusable components. A data file cannot install JavaScript, select a Java class or construct a query.
 4. The service loads a new-record prefill or the exact historical version. Its assembler creates an immutable page model. The JSP uses shared Bootstrap and Font Awesome, escaped data attributes and integrity-pinned same-origin JavaScript. Keep shared chrome outside the legacy sheet. Implement exact original keyboard order, spacing, colour, print geometry and accessible labels for each form. No migration badge, licence prompt, extra button or alternate menu path should appear.
 5. Check every operation, patient, source and editable field again when saving. Pin the reviewed release and opening fingerprint across multiple windows and live package replacement. For sparse inputs distinguish a missing edit from an explicit false flag or cleared text. Preserve untouched source values, including SQL NULL and absent flags.
-6. The durable ledger appends the clinical revision, children, extension notes and receipt within a single transaction. An exact replay recovers the saved result. A modified replay or stale editor fails with a conflict. A verified import can add provenance without rewriting the original record. The [v2 store](v2/README.md) is currently a proposal. Implementing generic storage for new forms is part of the next phase.
+6. The durable ledger appends the clinical revision, children, extension notes and receipt within a single transaction. An exact replay recovers the saved result. A modified replay or stale editor fails with a conflict. A verified import can add provenance without rewriting the original record. Generic storage for new forms is provided by `common/V1.0.59.104__native_form_store.sql` and `form/engine/store/GenericStore`.
 
 ## Execution order
 
@@ -72,7 +72,7 @@ The [Rourke 2017 and BC-AR 2020 history trial](import-validation.md) checked ten
 4. Add verified resumable copy checkpoints with count and keyed value checks at every boundary. Stop on missing or extra rows and non-preserving coercions. Simulate interruption between a parent and its related data. Retry from a consistent snapshot and verify unchanged prior versions, no duplicates, correct next IDs and no orphan flags. Compare decoded values as well as bytes where encoding differs.
 5. Run a complete P0–P7 clinic rehearsal on synthetic copies. Verify both chart and report access post-import, then append one changed field and compare all untouched data. Restore backup to a clean system and repeat. Check intended package inventory, exact releases and history readability during upgrade and health checks. There is no licence activation command. Use the matching CLI and application packages for these three form families.
 
-The [five-profile storage test](storage/README.md) exercises cloned MariaDB tables and common columns. See [results](storage/results.json) for exclusions. It cannot establish CARLOS importer success. [Form v2](v2/README.md) is a separately tested design for new instances. Keep existing instances in legacy mode permanently unless a later, explicit and reversible migration is approved.
+The [five-profile storage test](storage/README.md) exercises cloned MariaDB tables and common columns. See [results](storage/results.json) for exclusions. It cannot establish CARLOS importer success. Keep existing instances in legacy mode permanently unless a later, explicit and reversible migration is approved.
 
 ## Verification and retirement gate
 
@@ -92,11 +92,8 @@ done
 ids=$(sed -nE 's@^\| \[.*\]\(https://github.com/carlos-emr/[^/]+/tree/[a-f0-9]+/([^/)]+)\).*@\1@p' docs/native-forms/matrix.md)
 test "$(printf '%s\n' "$ids" | wc -l)" -eq 61
 lib=$(echo target/carlos-*/WEB-INF/lib)
-java -cp "target/classes:$lib/*" scripts/VerifyNativeForms.java "$STAGE" $ids
-node --test scripts/native-form-integrity.test.js scripts/native-form-rules.test.js
-npm run test:structured-forms-playwright
-node scripts/native-form-packages-playwright-checks.cjs "$FORMS" "$ROURKE"
-bash scripts/native-rourke-roundtrip.sh "$ROURKE"
+java -cp "target/classes:$lib/*" io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check "$STAGE"/*
+node --test scripts/native-form-integrity.test.js scripts/native-form-model.test.js scripts/native-form-runtime.test.js
 ```
 
 For the installed candidate, stage only the approved entries following the [reproduction steps](implementation.md#reproduce-the-qualification-stage). Use independent stock and candidate databases with synthetic records. Do not upload those databases or session artifacts to the package repositories.

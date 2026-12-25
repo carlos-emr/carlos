@@ -37,14 +37,10 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        docs/native-forms/bc-wcb.md
        docs/native-forms/fhir/native-questionnaire.json
        docs/native-forms/review/*
-       docs/native-forms/schema/*.schema.json
        docs/native-forms/storage/contracts.py
        docs/native-forms/storage/mariadb_fixture.py
        docs/native-forms/storage/optional-invoice.sql
-       docs/native-forms/v2/proposal.sql
-       docs/native-forms/v2/test_proposal.py
        scripts/VerifyNativeFormProfiles.java
-       scripts/VerifyNativeForms.java
        scripts/bc-bill-saved-report.test.js
        scripts/deployment-xml.test.js
        scripts/fixtures/nginx-proxy-params-legacy.conf
@@ -58,17 +54,12 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        scripts/native-chf-egfr.test.js
        scripts/native-form-age.test.js
        scripts/native-form-browser/*
-       scripts/native-form-dependencies.py
        scripts/native-form-expression.test.js
-       scripts/native-form-fhir-example.py
        scripts/native-form-integrity.test.js
        scripts/native-form-model.test.js
        scripts/native-form-pixel-check.py
-       scripts/native-form-questionnaire.py
        scripts/native-form-runtime.test.js
-       scripts/native-form-specifications.py
        scripts/native-forms-acceptance.test.js
-       scripts/native-forms-acceptance/*.py
        scripts/native-forms-check/README.md
        scripts/native-forms-check/StoredForms.java
        scripts/native-forms-recovery/*
@@ -98,7 +89,6 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
        src/main/resources/db/o19/import-rourke-answers.sql
        src/main/resources/native-forms/*
-       src/main/resources/native-forms/pre-profile-manifests.sha256
        src/main/webapp/WEB-INF/jsp/form/engine/*
        src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag
        src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag

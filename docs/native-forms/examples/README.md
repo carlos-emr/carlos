@@ -31,14 +31,9 @@ The ordinary `list` presentation remains meaningful if another renderer ignores 
 
 ## Reproduce and check the example
 
-Run these commands at the CARLOS repository root with Python 3. The first checks the stored fixture offline. The second regenerates it after an intentional source change.
+The fixtures in this directory are static teaching examples. The earlier helper script (`scripts/native-form-fhir-example.py`) was retired alongside `form/structured`; active package validation uses `scripts/native-forms/pack.py` and `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain`.
 
-```sh
-python3 scripts/native-form-fhir-example.py
-python3 scripts/native-form-fhir-example.py --write
-```
-
-The script encodes the source as compact JSON, checks an exact byte round trip for that encoding, verifies the four ordered references and rejects 12 invalid fixtures. These include incorrect media types, external URLs, malformed or oversized content, unsupported versions, unrecognized styles and missing or duplicated references.
+The stored example encodes the layout payload as compact JSON, preserves the four ordered references, and illustrates validation against incorrect media types, external URLs, malformed or oversized content, unsupported versions, unrecognized styles and missing or duplicated references.
 
 Other local checks performed for this example included the following.
 

@@ -2,7 +2,7 @@
 
 **Scope.** Retain the CARLOS chart, existing session, chart permissions, patient and appointment context, names, bookmarks, print destinations and history. The two public form repositories contain separately versioned data. No patient record goes in either repository. No package can install controller code, supply an executable expression or specify a SQL query. eForms are excluded.
 
-The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for 60 forms and 99 route names. The [Rourke 2009 Ontario pilot](../../scripts/native-forms-pilot/README.md) uses a separate application build and database. No removal has passed the full clinical acceptance process.
+The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for 60 forms and 99 route names. The earlier isolated Rourke 2009 Ontario pilot used a separate application build and database (its standalone scripts were retired when `form/engine` replaced the prototype). No removal has passed the full clinical acceptance process.
 
 ## Release 2026.08
 
@@ -71,7 +71,7 @@ Falls History and Risk Assessment share this rule in `assets/rules.json`.
 
 This determines when to check completeness. It cannot override record ownership, required field types, conflicts or chart permissions. Prompt thresholds live in the definition. The profile accepts boolean and string constants, action and single field references, strict same-type equality and inequality, boolean negation, conjunction, disjunction and three-argument boolean conditionals. Scope is limited to the action and declared controls. Missing flags evaluate as false, missing text as an empty string. Rendering never writes those defaults to the original row.
 
-Maximum depth is 12, total node count 128, arguments per conjunction or disjunction 32 and literal length 256 UTF-16 units. Reject duplicate JSON keys, unknown fields, unsupported operations, type coercion, indirection and invalid branches even when unreachable. The [shared fixture](../../src/test/resources/io/github/carlos_emr/carlos/form/structured/completion-rules.json) runs against both interpreters. The score component independently verifies group membership, weights, capacity and the configured result. Clinical arithmetic and unit conversions must specify rounding, allowed ranges and missing-value handling before a new operation is accepted.
+Maximum depth is 12, total node count 128, arguments per conjunction or disjunction 32 and literal length 256 UTF-16 units. Reject duplicate JSON keys, unknown fields, unsupported operations, type coercion, indirection and invalid branches even when unreachable. The [shared fixture](../../src/test/resources/native-forms/expressions.json) runs against both interpreters (superseding the earlier retired `completion-rules.json` fixture). The score component independently verifies group membership, weights, capacity and the configured result. Clinical arithmetic and unit conversions must specify rounding, allowed ranges and missing-value handling before a new operation is accepted.
 
 Use CARLOS JavaScript for shared components. For new behavior, inventory the source gesture, preconditions, values, focus and side effects. Describe the behavior in the form specification and add a component only if existing operations cannot express it. Add fixtures for success, invalid data, first load and historical reopen. Avoid per-form script includes, raw markup, inline event handlers, new global libraries and dynamic code execution. A native interaction with incomplete semantics stays on the previous handler until resolved.
 
@@ -94,7 +94,7 @@ A form declares a **date**, its historical spelling and whichever date affordanc
 
 Use the existing default day-first spelling for a field stored as day/month/year. A field can declare `doubleClick: "toggle-today"` to clear a populated date or fill a blank one. Use `doubleClick: "set-today"` where a double click always sets the clinic date, including when the field already contains a date. A text box locked against typing can still expose a configured calendar. A read-only chart, locked dependency or historical viewer cannot change it. The package can narrow storage bounds. A contradictory range fails when opening the form.
 
-[NativeCalendar](../../src/main/webapp/js/native-forms/calendar.js) owns calendar interaction, language selection, local-day handling, selection, cancellation, validation and cleanup. Both field editing and measurement observation dates use it. Only the CARLOS host loads [Flatpickr 4.6.13](../../src/main/webapp/library/flatpickr/flatpickr.min.js), the same local distribution as billing. The JSP pins script and stylesheet hashes. It loads the matching bundled locale for French, Portuguese, Polish or Spanish and otherwise uses the English calendar. This does not translate the clinical text. No remote resource, legacy calendar shim or package script is required.
+The [date picker module](../../src/main/webapp/js/native-form/date-picker.js) owns calendar interaction, language selection, local-day handling, selection, cancellation, validation and cleanup. Both field editing and measurement observation dates use it. Only the CARLOS host loads [Flatpickr 4.6.13](../../src/main/webapp/library/flatpickr/flatpickr.min.js), the same local distribution as billing. The JSP pins script and stylesheet hashes. It loads the matching bundled locale for French, Portuguese, Polish or Spanish and otherwise uses the English calendar. This does not translate the clinical text. No remote resource, legacy calendar shim or package script is required.
 
 The dialog keeps a temporary ISO day separate from the picker. An invalid typed day stays visible for correction. The picker cannot roll it into a different month on blur. Confirm converts the day through the original field convention. Cancel, Escape and an unavailable picker leave the previous value and the submission patch alone. The measurement endpoint independently rejects missing, repeated and impossible dates before saving. A date copied from an existing observation does not create another measurement by itself.
 
@@ -111,7 +111,7 @@ Use the same boundary for other features. A specification names a supported capa
 
 Use format 2 for new site catalogues. Require an `active` digest per route from that route’s `manifests`. Verify archive restore separately. An older manifest in the list is eligible only for its recorded historical release. External format 1 policies remain readable for v1 packages. To open a pre-profile archive, upgrade the policy to format 2 and pin a distinct active v1 release first.
 
-The [OSCAR 19 history trial](import-validation.md) covers format 8 with carlos-ctl 1.5.5 for Rourke 2017, BC-AR 2020 and Personal Invoice on both provincial profiles. A full automated import still needs evidence-driven provenance binding, exact historical inventory, site-specific conflict recovery and a clinic-scale rehearsal. The module does not override the existing importer when it refuses an unsafe source. The [v2 proposal](v2/README.md) remains a separate design for future records. Existing stores stay authoritative.
+The [OSCAR 19 history trial](import-validation.md) covers format 8 with carlos-ctl 1.5.5 for Rourke 2017, BC-AR 2020 and Personal Invoice on both provincial profiles. A full automated import still needs evidence-driven provenance binding, exact historical inventory, site-specific conflict recovery and a clinic-scale rehearsal. The module does not override the existing importer when it refuses an unsafe source. Any future v2 schema remains out of scope for 2026.08; existing stores stay authoritative.
 
 ### Select a historical layout
 
@@ -189,7 +189,7 @@ For historical forms, check an answer longer than its text box. Use the keyboard
 | Vascular Tracker | Test an empty billing history, an undated match and an unavailable lookup with active prescriptions. Cancel a submission, invalidate a control and retry after a submission error. | A failed lookup shows a warning and preserves medications. Empty history remains distinct from a failed lookup. An unsuccessful submit leaves changes editable and protected. Retry sends one copy of the latest patch. |
 | CHF | At each visit choose a conflicting dose option, review the warning and enter a verified dose manually. Print before and after the correction. | The menu applies neither disputed strength. The unresolved choice prompts review. Only recorded doses appear as clinical answers, and resolving a different visit leaves the first warning in place. |
 
-Use the [separate 2009 trial](../../scripts/native-forms-pilot/README.md) for its four historical links, growth chart shortcut and wrapped notes. Keep provincial source-only values and unresolved labels available to the reviewer. The detached trial does not grant clinical release approval.
+The historical 2009 trial (retired when `form/engine` replaced the initial prototype) exercised its four historical links, growth chart shortcut and wrapped notes. Keep provincial source-only values and unresolved labels available to the reviewer. A detached trial does not grant clinical release approval.
 
 ## Reproduce the qualification stage
 
@@ -208,13 +208,10 @@ for release in json.loads(policy.read_text())["releases"]:
     shutil.copytree(package, stage / name, symlinks=True)
 PY
 lib=$(echo target/carlos-*/WEB-INF/lib)
-java -cp "target/classes:$lib/*" scripts/VerifyNativeForms.java --catalog "$stage" "$policy"
-node --test scripts/native-form-integrity.test.js scripts/native-form-rules.test.js
-node scripts/native-form-screen-checks.cjs "$stage"/* "$ROURKE/rourke-2009"
-node scripts/native-form-packages-playwright-checks.cjs "$FORMS" "$ROURKE"
-python3 scripts/native-form-questionnaire.py --forms "$FORMS" --rourke "$ROURKE"
-python3 scripts/native-form-specifications.py --forms "$FORMS" --rourke "$ROURKE" --check
-python3 scripts/native-form-dependencies.py --forms "$FORMS" --rourke "$ROURKE" --check
+java -cp "target/classes:$lib/*" io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check "$stage"/*
+node --test scripts/native-form-integrity.test.js scripts/native-form-expression.test.js scripts/native-form-model.test.js scripts/native-form-runtime.test.js
+python3 -m unittest discover -s scripts/native-forms -p 'test_*.py'
+python3 scripts/native-forms/pack.py check "$stage"/*
 ```
 
 Preflight must reject a staged directory that is missing, unapproved, duplicated or extra. Keep all other forms on the existing routes. The 99 routes cover 60 workflows, including current and historical BC-AR editions. BPMH, Vascular Tracker, Rh Immune Globulin and BC WCB use dedicated adapters for chart operations. Their data packages still define the controls and presentation. See the [release trials](release-2026.08.md) before selecting data for a particular province.

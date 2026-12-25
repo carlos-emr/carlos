@@ -78,7 +78,7 @@ In layout format 1, `template.pages[].items[]` is an ordered tree of grids, rows
 
 ### Screen geometry and interaction
 
-The [geometry schema](schema/geometry.schema.json) defines the shared, declarative screen vocabulary. Forms with custom geometry embed `geometry` inside the required layout attachment. The corresponding `assets/geometry.json` is its readable authoring copy. The reader rejects any difference and projects the embedded copy into the view. When geometry is present it specifies the visible pages. The existing template remains the compatibility and binding contract. Older releases without geometry continue through the versioned renderer.
+The [v1 layout schema](../../src/main/resources/native-forms/spec/v1/layout.schema.json) defines the shared, declarative screen vocabulary (superseding the earlier retired `geometry.schema.json` draft). Forms with custom layout embed the layout definition inside the required layout attachment. The corresponding authoring JSON stays aligned with the compiled bundle, and the compiler rejects discrepancies before projecting the verified layout into the view.
 
 | Part | Host behaviour |
 |---|---|
@@ -89,30 +89,30 @@ The [geometry schema](schema/geometry.schema.json) defines the shared, declarati
 | `caption`, `icon`, `image`, `notice` | Reference links, measured values, calendar buttons, approved package images and read-only information. The renderer uses CARLOS calendar and dialog components. |
 | `bulk`, `multi`, `imports` | Positions for actions defined by the verified workflow. Missing, duplicate or misplaced actions fail validation. Data cannot register a new action. |
 
-[NativeGeometry](../../src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeGeometry.java) checks the layout at install time. The page assembler supplies the verified model. The shared [geometry renderer](../../src/main/webapp/js/native-forms/geometry.js) and [navigation component](../../src/main/webapp/js/native-forms/navigation.js) build the screen. Java controllers and services retain authority over validation, permissions, clinical updates and persistence.
+[DefaultPackageCompiler](../../src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/DefaultPackageCompiler.java) and [NodeCompiler](../../src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/NodeCompiler.java) check the layout at install time. [FormPageAssembler](../../src/main/java/io/github/carlos_emr/carlos/form/engine/web/FormPageAssembler.java) supplies the verified model. The shared [view renderer](../../src/main/webapp/js/native-form/view.js) and [page navigation module](../../src/main/webapp/js/native-form/pages.js) build the screen. Java controllers and services retain authority over validation, permissions, clinical updates and persistence.
 
 The Questionnaire transports the layout. The entire reviewed package is still needed for an installation, including referenced images, clinical PDFs, print coordinates, workflow, rights and checksums. A resource cannot choose a database table, grant permissions, trigger automatic imports or install host behavior. Package inventories are evidence for review. They never authorize SQL. No new service, session sharing, remote code or activation switch is required.
 
 ## Author, install and preserve history
 
-1. Author the readable schema 2 layout in `form.json` and its companion files. Review the labels, keyboard order, units, conditional behavior, accessible names, print placement, untouched fields and source-specific variants. Preserve the clinical titles, keys and inherited licences. Increment the release before generating the signed-off artifact.
-2. Run the [compiler](../../scripts/native-form-questionnaire.py) with `--write` on the two data worktrees. Review the changed Questionnaires. Rebuild every affected manifest and review its digest separately in the host catalogue. The compiler intentionally cannot approve a release.
-3. At installation the [reader](../../src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeQuestionnaire.java) reconstructs the display from the verified Questionnaire. It requires the compatibility projection, names, components and bindings to agree. It rejects unknown behavior, extra modifiers, missing projections and discrepancies before displaying the form. Old approved packages lacking both resources and a capability contract retain the original path.
+1. Author the readable layout in the package source files. Review the labels, keyboard order, units, conditional behavior, accessible names, print placement, untouched fields and source-specific variants. Preserve the clinical titles, keys and inherited licences. Increment the release before generating the signed-off artifact.
+2. Run the [package verification tool](../../scripts/native-forms/pack.py) and [schema checker](../../scripts/native-forms/schema_check.py) on the two data worktrees. Review any changed package artifacts and rebuild every affected manifest digest separately in the host catalogue. Tooling intentionally cannot approve a release.
+3. At installation [QuestionnaireReader](../../src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/QuestionnaireReader.java) and [DefaultPackageCompiler](../../src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/DefaultPackageCompiler.java) reconstruct and validate the form definition from the verified package. They require the compatibility projection, names, components and bindings to agree, and reject unknown behavior, extra modifiers, missing projections and discrepancies before displaying the form.
 4. Schema checks use [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12) for project files and HL7's separate draft-06 R4 schema for resources. Java enforces cross-file constraints, duplicate rejection, size limits and the host capability set. Screen tests, storage tests and live comparisons have separate purposes.
-5. Apply the [native ledger migration](../../database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql) through the standard CARLOS database migrations before opening a candidate. Verify both supplemental tables and transactional storage. Run the [staging checks](implementation.md#reproduce-the-qualification-stage) on a synthetic installation. In format 2 the active digest must match exactly. Preserve prior digests and archive trees for historical selection. The bundled format 2 catalogue pins current v1 packages on three optional routes. It permits approved prior releases only for exact historical lookups. Keep the archived files available beside the active root.
+5. Apply the [native ledger migration](../../database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql) through the standard CARLOS database migrations before opening a candidate. Verify both supplemental tables and transactional storage. Run the [staging checks](implementation.md#reproduce-the-qualification-stage) on a synthetic installation. In format 2 the active digest must match exactly. Preserve prior digests and archive trees for historical selection. Keep the archived files available beside the active root.
 6. Keep the existing clinical store. Loading the Questionnaire creates no answers, rewrites no records and converts no OSCAR rows. The source-specific Walk 5036 layout and unnumbered Rourke numeric page layout have separate resource identifiers. The directory name `rourke-2000` does not change the chart label **Rourke**.
 
 This work does not add a general FHIR endpoint or change the existing DSTU3 integration. A future exchange of answers can use [QuestionnaireResponse](https://hl7.org/fhir/R4/questionnaireresponse.html) with the versioned canonical and scoped mappings. Any such mapping must preserve source, patient, author, row, revision, blank versus absent answers and linked records. It requires separate clinical and interoperability testing.
 
 ## Reproduce the static checks
 
-Supply the two checked-out repositories as FORMS and ROURKE and the [HL7 R4 schema](https://hl7.org/fhir/R4/fhir.schema.json) as FHIR_SCHEMA. Use Python with jsonschema 4.26 and Node with Ajv 8. Run from CARLOS.
+Supply the two checked-out repositories as FORMS and ROURKE. Run from CARLOS after building `target/classes` (the earlier first-engine scripts `native-form-questionnaire.py`, `native-form-specifications.py`, `native-form-fhir-schema.cjs`, and `native-form-fhir-example.py` were retired along with `form/structured`).
 
 ```sh
-python3 scripts/native-form-questionnaire.py --forms "$FORMS" --rourke "$ROURKE"
-python3 scripts/native-form-specifications.py --forms "$FORMS" --rourke "$ROURKE" --check
-node scripts/native-form-fhir-schema.cjs "$FHIR_SCHEMA" "$FORMS" "$ROURKE"
-python3 scripts/native-form-fhir-example.py
+python3 -m unittest discover -s scripts/native-forms -p 'test_*.py'
+python3 scripts/native-forms/pack.py check "$PACKAGE_DIR"
+lib=$(echo target/carlos-*/WEB-INF/lib)
+java -cp "target/classes:$lib/*" io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check "$PACKAGE_DIR"
 ```
 
 The [release validation log](evidence/hl7-2026.08.json) covers each of the 67 Questionnaires against R4, SDC Advanced Rendering and the CARLOS v1 profile. Both StructureDefinitions were also checked against R4. Six additional presentations cover the original Walk instructions, unmarked Walk, HOME FAST, Risk Assessment and patient SF-36 records, and the alternate original Rourke layout. The host preserves approved pre-SDC archives. All new exports include the version algorithm.

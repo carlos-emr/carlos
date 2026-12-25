@@ -143,7 +143,7 @@ class CdsPathInventoryTest(unittest.TestCase):
         paths = [
             'src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java',
             'src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/FormCatalog.java',
-            'src/main/resources/native-forms/catalog.json',
+            'src/main/resources/native-forms/report.properties',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java',

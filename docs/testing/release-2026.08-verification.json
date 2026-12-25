@@ -27514,18 +27514,6 @@
         "T27"
       ]
     },
-    "src/main/resources/native-forms/catalog.json": {
-      "reason": "The three optional bundled routes must match the qualification policy\u2019s active pins, accepted releases and unmarked history rules. An unmarked Walk must retain the original answers without assuming how many chair stands were requested. Separate sites may opt into additional routes.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/engine/FormEngineArchitectureUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
     "src/main/webapp/share/javascript/forms/form-choice-history.js": {
       "reason": "Rourke choice-history tests distinguish absent answers from explicit clears and check that prior selections survive unrelated edits.",
       "tests": [
@@ -28142,18 +28130,6 @@
         "java-all"
       ],
       "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys. Keep saved identity, dates and notes on unmarked exports and avoid false-positive marks."
-    },
-    "src/main/resources/native-forms/pre-profile-manifests.sha256": {
-      "reason": "Require the exact v1 profile for every current presentation. Restrict pre-profile compatibility to an explicitly requested, previously issued archive.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/engine/FormEngineArchitectureUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java": {
       "reason": "On the original BC forms a tick that was taken away does not return from the last saved record, neither at a save nor on a print. A tick of another page, or of a page that does not name its shown boxes, stays, and the identity of the record can never be cleared.",

@@ -4,7 +4,7 @@ The [inventory](matrix.md) covers **61 workflows**. The packages declare **95 fe
 
 Each link opens the package requirements on the working branch. The feature list describes what the workflow needs, including operations that CARLOS may still need to implement. An empty findings list leaves the shared clinical, historical data, licensing and release checks in place.
 
-The [bootstrap catalog](../../src/main/resources/native-forms/catalog.json) allows specific releases for `2minwalk`, `internet-access`, `treatment-preference`. The [qualification catalog](qualification-catalog.json) pins a manifest for each candidate. A catalog entry alone establishes neither a deployed installation nor approval to retire the legacy workflow.
+The [qualification catalog](qualification-catalog.json) pins a historical candidate manifest for each workflow; the earlier three-route bundled bootstrap catalog has been retired. A catalog entry alone establishes neither a deployed installation nor approval to retire the legacy workflow.
 
 ## Candidate adapters (60)
 
@@ -79,10 +79,10 @@ The [bootstrap catalog](../../src/main/resources/native-forms/catalog.json) allo
 
 ## Reproduce this index
 
-Use Python 3.10 or later with [jsonschema 4.26.0](https://pypi.org/project/jsonschema/4.26.0/) and matching checkouts of both package repositories. From the CARLOS root, run the following command.
+Validate v1 packages against the [v1 CARLOS schemas](../../src/main/resources/native-forms/spec/v1/manifest.schema.json) using [`scripts/native-forms/pack.py`](../../scripts/native-forms/pack.py) and [`VerifyFormsMain`](../../src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/VerifyFormsMain.java) (the earlier first-engine `native-form-specifications.py` script and `docs/native-forms/schema/` definitions have been retired).
 
 ```sh
-python3 scripts/native-form-specifications.py --forms ../carlos-forms --rourke ../carlos-forms-rourke --check
+python3 scripts/native-forms/pack.py check ../carlos-forms/* ../carlos-forms-rourke/*
 ```
 
-Omit `--check` to regenerate this page. The script reads both repositories, verifies the package hashes, validates the [CARLOS schemas](schema/), checks scenario references and compares candidate digests with host policy. CARLOS checks adapter support and localization separately. Clinical acceptance still requires running the scenarios with appropriate test records and reviewing the results.
+Clinical acceptance still requires running the scenarios with appropriate test records and reviewing the results.

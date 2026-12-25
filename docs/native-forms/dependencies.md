@@ -123,8 +123,9 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 ## Reproduce
 
-The script reads baseline `d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c` from local Git without checking it out and verifies the two data repositories. From the CARLOS checkout, adjust the two sibling paths as needed. Omit `--check` to regenerate this document after reviewing package or source changes.
+This audit was generated against baseline `d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c` using the earlier `scripts/native-form-dependencies.py` generator (retired when `form/structured` was removed). To validate current package manifests and schemas across the two data repositories, run:
 
 ```sh
-python3 scripts/native-form-dependencies.py --forms ../carlos-forms --rourke ../carlos-forms-rourke --check
+python3 -m unittest discover -s scripts/native-forms -p 'test_*.py'
+python3 scripts/native-forms/pack.py check /path/to/package-dir
 ```

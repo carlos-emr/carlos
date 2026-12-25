@@ -6,17 +6,9 @@ These measurements concern the source application. See [the release trials](rele
 
 ## Verify the comparator builds
 
-Run the checks from the CARLOS root with Python 3.10 or newer. Use the unmodified application WARs and a normal CARLOS build with its bundled catalog. Keep the qualification catalog and pilot overlays separate.
+The preflight observations below were originally recorded against unmodified OSCAR 19.5036 and CARLOS WARs using the first-engine `scripts/native-forms-acceptance/check_sources.py` comparator script (retired along with `form/structured` and `src/main/resources/native-forms/catalog.json`). Current package and engine verification uses `scripts/native-forms/pack.py`, `scripts/native-forms/acceptance/`, and `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain`.
 
-```sh
-python3 -B -m unittest discover -s scripts/native-forms-acceptance
-python3 -B scripts/native-forms-acceptance/check_sources.py \
-  --oscar /path/to/oscar-19.5036.war \
-  --carlos /path/to/original-carlos.war \
-  --candidate /path/to/candidate-carlos.war
-```
-
-The preflight verifies archive integrity, application listeners, the three action-based entry points, the original JSPs, and the candidate controller, renderer and bundled catalog. It reconciles 100 named views across the 60 qualification workflows and the separate Rourke 2009 pilot. A view can delegate to other views or contain several pages. Browser captures and page counts therefore differ from the view count. The preflight checks files only. It cannot establish that a deployment starts or that a clinician can save a record.
+The historical preflight verified archive integrity, application listeners, the three action-based entry points, the original JSPs, and the candidate controller, renderer and bundled catalog. It reconciled 100 named views across the 60 qualification workflows and the separate Rourke 2009 pilot. A view can delegate to other views or contain several pages. Browser captures and page counts therefore differ from the view count. File preflight alone cannot establish that a deployment starts or that a clinician can save a record.
 
 The OSCAR comparator is pinned to the [19.5036 WAR](https://api.bitbucket.org/2.0/repositories/oscaremr/oscar/downloads/oscar-19.5036.war). The source receipt records the build and database script hashes. Compare the printed CARLOS digests with the intended build artifacts before relying on any run. The preflight ran with original CARLOS SHA-256 `f4d84411e84b42f79156d4e736f95b8d831c428a026926bf841c97ab43715328` and a candidate snapshot `adeef29db745a6d220621c7398fcf2d946c28a314a1c098bd32584aec8a1741a`. The ordinary catalog in this snapshot listed 2 Minute Walk, Internet Access and Treatment Preference. Repeat the check after rebuilding.
 
