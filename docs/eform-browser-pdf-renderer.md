@@ -317,7 +317,8 @@ every derivation. The base URL derived this way is logged once, origin only.
     `Fetch`), a visible picture that is broken on the finished page (also when the same file loaded
     under another address), visible elements excluded from print layout, pictures or embedded files
     that hardening removed from a Rich Text Letter, a stored signature that cannot be
-    represented, or an unavailable/failed timer compatibility shim. Rendering stops before returning
+    represented or that the print layout hides everywhere (form or letter; a copy for the screen only
+    is no loss while the same signature prints), or an unavailable/failed timer compatibility shim. Rendering stops before returning
     a PDF and raises a typed incompleteness report containing PHI-free categories and counts. The web
     layer informs the clinician, then issues a one-time, 2-minute approval capability bound to the
     session, provider, patient, requested form, operation, and exact issue digest. A retry proceeds

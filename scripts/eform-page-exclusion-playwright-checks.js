@@ -190,7 +190,7 @@ h.runCheck({name:'eform-page-exclusion',async run({cancellation}) {
     // A signature that did not load is a missing signature, wherever the form carries it: in the
     // signature area or as an image in the text of a letter. Another missing picture is not one.
     await page.route('https://renderer.invalid/**', (route) => (
-        route.request().url().endsWith('=7')
+        /=1?7$/.test(route.request().url())
             ? route.fulfill({ contentType: 'image/png', body: PNG })
             : route.fulfill({ status: 403, body: '' })));
     const padForm = (id) => `<body><div id="signatureDisplay"><img src="${SIGNATURE_URL}${id}"></div></body>`;
@@ -205,6 +205,28 @@ h.runCheck({name:'eform-page-exclusion',async run({cancellation}) {
     checkSignature('pad signature in a hidden area', (await run(sizedPadForm('', 'display:none'))).signatureBroken, true);
     checkSignature('hidden picture that is no signature', (await run('<body><div id="signatureDisplay">'
         + '<img src="https://renderer.invalid/carlos/logo=7" style="display:none"></div></body>')).signatureBroken, false);
+    checkSignature('pad signature that is invisible',
+        (await run(sizedPadForm('', 'visibility:hidden'))).signatureBroken, true);
+    checkSignature('pad signature that is transparent', (await run(sizedPadForm('', 'opacity:0'))).signatureBroken, true);
+    // The same rule for a signature in the text of a letter. A copy for the screen only is no loss
+    // when the same signature is printed elsewhere.
+    const signature = (id, style) => `<p style="${style}"><img src="${SIGNATURE_URL}${id}"></p>`;
+    checkSignature('letter signature in a hidden area',
+        (await run(`<body>${signature(7, 'display:none')}</body>`)).signatureBroken, true);
+    checkSignature('letter signature that is invisible',
+        (await run(`<body>${signature(7, 'visibility:hidden')}</body>`)).signatureBroken, true);
+    checkSignature('hidden copy of a printed letter signature',
+        (await run(`<body>${signature(7, 'display:none')}${signature(7, '')}</body>`)).signatureBroken, false);
+    checkSignature('hidden pad signature printed elsewhere', (await run(
+        `<body><div id="signatureDisplay" style="display:none"><img src="${SIGNATURE_URL}7"></div>${signature(7, '')}</body>`))
+        .signatureBroken, false);
+    checkSignature('hidden signature beside another one that prints',
+        (await run(`<body>${signature(17, 'display:none')}${signature(7, '')}</body>`)).signatureBroken, true);
+    await page.emulateMedia({ media: 'print' });
+    checkSignature('letter signature that only the print style hides', (await run(
+        `<head><style>@media print { .screen { display: none } }</style></head><body><div class="screen">${
+            signature(7, '')}</div></body>`)).signatureBroken, true);
+    await page.emulateMedia({ media: null });
     checkSignature('letter signature that loads',
         (await run(letterWithImages(`${SIGNATURE_URL}7`))).signatureBroken, false);
     checkSignature('letter signature that fails',
