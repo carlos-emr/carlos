@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -374,6 +375,56 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
             }
         }
 
+        @ParameterizedTest
+        @CsvSource(nullValues = "-", value = {
+                // demographic.default_province, hctype, billregion, province the lists start on
+                "-, -, BC, BC", "'', '', BC, BC", "-, AB, BC, AB", "CA-SK, AB, ON, CA-SK", "-, -, ON, ON", "-, -, -, ''"})
+        @DisplayName("should start the ISO province lists on the clinic's province")
+        void shouldSendTheClinicsProvince_toTheIsoProvinceLists(String setting, String hctype, String region,
+                                                               String expected) throws Exception {
+            UserProperty preference = new UserProperty();
+            preference.setValue("QC");
+            when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.HC_TYPE))).thenReturn(preference);
+            try (ClinicSettings settings = new ClinicSettings()) {
+                settings.set("demographic.default_province", setting);
+                settings.set("hctype", hctype);
+                settings.set("billregion", region);
+
+                executeAction(action);
+
+                assertThat(((MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts")).defaultProvince())
+                        .isEqualTo(expected);
+            }
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "-", value = {
+                // phoneprefix, billregion, start of the home phone
+                "-, ON, 905-", "-, BC, ''", "'', ON, ''", "604-, BC, 604-", "705-, ON, 705-"})
+        @DisplayName("should start the home phone on the clinic's prefix, and on 905- only in Ontario")
+        void shouldStartTheHomePhone_withTheClinicsPrefix(String setting, String region, String expected)
+                throws Exception {
+            try (ClinicSettings settings = new ClinicSettings()) {
+                settings.set("phoneprefix", setting);
+                settings.set("billregion", region);
+
+                executeAction(action);
+
+                assertThat(mockRequest.getAttribute("phonePrefix")).isEqualTo(expected);
+            }
+        }
+
+        @Test
+        @DisplayName("should ship no phone prefix, so that each province gets its own default")
+        void shouldLeaveThePhonePrefixUnset_inTheShippedSettings() throws Exception {
+            var shipped = new java.util.Properties();
+            try (var in = java.nio.file.Files.newInputStream(java.nio.file.Path.of("src/main/resources/carlos.properties"))) {
+                shipped.load(in);
+            }
+
+            assertThat(shipped).doesNotContainKeys("phoneprefix", "demographic.default_province", "hctype");
+        }
+
         @Test
         @DisplayName("should fallback to billregion when hctype property is not configured and UserProperty absent")
         void shouldFallbackToBillregion_whenHctypePropertyIsNotConfiguredAndUserPropertyAbsent() throws Exception {
@@ -405,6 +456,30 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
             when(mockPatientConsentManager.getConsentTypes()).thenReturn(null);
             executeAction(action);
             assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of());
+        }
+    }
+
+    /** Changes clinic settings for one test and puts the old ones back; null takes a setting away. */
+    private static final class ClinicSettings implements AutoCloseable {
+        private final CarlosProperties props = CarlosProperties.getInstance();
+        private final java.util.Map<String, Object> before = new java.util.HashMap<>();
+
+        void set(String name, String value) {
+            before.putIfAbsent(name, java.util.Optional.ofNullable(props.get(name)));
+            put(name, value);
+        }
+
+        private void put(String name, Object value) {
+            if (value == null) {
+                props.remove(name);
+            } else {
+                props.put(name, value);
+            }
+        }
+
+        @Override
+        public void close() {
+            before.forEach((name, value) -> put(name, ((java.util.Optional<?>) value).orElse(null)));
         }
     }
 }

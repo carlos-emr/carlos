@@ -211,7 +211,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
         String binding = request.getParameter("homePhoneBinding");
         boolean lab = "lab".equals(binding);
         String clinicDefault = claim != null && binding != null && binding.startsWith("clinic:")
-                ? binding.substring("clinic:".length()) : CarlosProperties.getInstance().getProperty("phoneprefix", "905-");
+                ? binding.substring("clinic:".length()) : DemographicPhoneForm.clinicPrefix(CarlosProperties.getInstance());
         PhoneFormResult phones = PhoneFormValidator.checkNewPatient(
                 DemographicPhoneForm.values(request, clinicDefault, null, Map.of()), DemographicPhoneForm.notesLabel(request),
                 lab ? NewPatientHomeSource.LAB_SUPPLIED : NewPatientHomeSource.CLINIC_DEFAULT);

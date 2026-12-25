@@ -144,7 +144,8 @@ public class DemographicAdd2Action extends ActionSupport {
         // --- Set request attributes ---
         request.setAttribute("curUser_no", curUser_no);
         request.setAttribute("oscarProps", oscarProps);
-        request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps, false));
+        request.setAttribute("recordScripts", MasterRecordScriptOptions.forRegistration(oscarProps));
+        request.setAttribute("phonePrefix", DemographicPhoneForm.clinicPrefix(oscarProps));
         request.setAttribute("prov", prov);
         request.setAttribute("curYear", curYear);
         request.setAttribute("curMonth", curMonth);

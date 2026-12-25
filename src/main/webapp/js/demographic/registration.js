@@ -461,19 +461,9 @@ if (registrationData.isoEnabled === 'true') {
                     jQuery('#country').append(jQuery('<option>').text(value.label).attr('value', value.value));
                 });
 
-                var defaultProvince = registrationData.defaultProvince;
-                var defaultCountry = '';
-
-                if (defaultProvince == '' && defaultCountry == '') {
-                    defaultProvince = 'CA-ON';
-                }
-                defaultCountry = defaultProvince.substring(0, defaultProvince.indexOf('-'));
-
-                defaultProvince = document.getElementById('province')?.dataset?.phonePostback ?? defaultProvince;
-                defaultCountry = document.getElementById('country')?.dataset?.phonePostback
-                    ?? defaultProvince.split('-')[0];
-                jQuery('#country').val(defaultCountry);
-                updateProvinces(defaultProvince);
+                var start = registrationStart('country', 'province');
+                jQuery('#country').val(start.country);
+                updateProvinces(start.province);
             }
         });
 
@@ -490,22 +480,21 @@ if (registrationData.isoEnabled === 'true') {
                     );
                 });
 
-                var defaultProvince = registrationData.defaultProvince;
-                var defaultCountry = '';
-
-                if (defaultProvince == '' && defaultCountry == '') {
-                    defaultProvince = 'CA-ON';
-                }
-                defaultCountry = defaultProvince.substring(0, defaultProvince.indexOf('-'));
-
-                defaultProvince = document.getElementById('residentialProvince')?.dataset?.phonePostback ?? defaultProvince;
-                defaultCountry = document.getElementById('residentialCountry')?.dataset?.phonePostback
-                    ?? defaultProvince.split('-')[0];
-                jQuery('#residentialCountry').val(defaultCountry);
-                updateResidentialProvinces(defaultProvince);
+                var start = registrationStart('residentialCountry', 'residentialProvince');
+                jQuery('#residentialCountry').val(start.country);
+                updateResidentialProvinces(start.province);
             }
         });
     });
+
+    // What was posted before a refused phone number, else the clinic's own province.
+    // A default that names no country (OT) leaves both lists blank.
+    function registrationStart(countryId, provinceId) {
+        const posted = document.getElementById(provinceId)?.dataset?.phonePostback;
+        const start = provinceListStart(posted ?? registrationData.defaultProvince, '');
+        const country = document.getElementById(countryId)?.dataset?.phonePostback ?? start.country;
+        return { country: country, province: country ? start.province : '' };
+    }
 
     function selectRegistrationProvince(selector, province) {
         // ISO divisions have no blank entry. Without one, a clear would omit the field on submit.

@@ -153,7 +153,9 @@
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
         <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-aF3G4u4qLe4iYA/GN1zQbsVb+mgAuiQuR9mhAJcXMHOAyDQ1RbXoN18VroVoShOm"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-kzz3zmFfFpLn8w0ZCzdb6p9QKud2OTbPZsu34VlEp+WnUoSnyHA2SJ+lrHmxHCUl"
+        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-PQodwyYMsk8Ck7O3mVqz++v9qmyuyyHg813enNnP3Wu7jg5udCzhV5Wl1fT0rUwO"
+                data-context-path="${pageContext.request.contextPath}"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-grZTtbHwWegIu0t8GzbEW3SF4aieyToTZH1dJ9brC+1K+SFAzPnexLMix24dm+MJ"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"
@@ -219,7 +221,7 @@
                          Add Record ends as the first registration did instead of adding the patient twice. --%>
                     <% String labPhone = request.getParameter("prefill_phone");
                        boolean fromLab = labPhone != null && !labPhone.isEmpty();
-                       String shownHome = fromLab ? labPhone : oscarProps.getProperty("phoneprefix", "905-");
+                       String shownHome = fromLab ? labPhone : (String) request.getAttribute("phonePrefix");
                        if (fromLab) {
                            PhoneReading reading = PhoneNumberParser.read(labPhone,
                                    PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.FORM));

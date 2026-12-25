@@ -740,7 +740,10 @@ common + their own province location and render billregion=ON / BC.
 implement billing for: it applies exactly the Ontario migrations and renders
 billregion=ON, so the deployment is an Ontario one in every respect. It is a
 separate answer only so the installer does not make such a clinic claim to be
-in Ontario; nothing downstream distinguishes the two.
+in Ontario; nothing downstream distinguishes the two. A new patient's address
+and home phone therefore start with Ontario and 905- as well. Set
+demographic.default_province (for example CA-SK) and phoneprefix in
+/etc/carlos-emr/carlos.properties to start them with the clinic's own.
 
 The province is fixed at FIRST INSTALL. `dpkg-reconfigure carlos-emr` still
 shows the question, but the answer is not written back — pointing Flyway at a
