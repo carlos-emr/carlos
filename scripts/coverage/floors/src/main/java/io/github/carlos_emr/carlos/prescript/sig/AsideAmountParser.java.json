@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/AsideAmountParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 116,
+    "lines": 100.0,
+    "instructions": 98.38006230529595,
+    "branches": 94.5945945945946,
+    "sourceBlob": "875231560509dd330eec435fe07d2a4b2ce080f9"
+  },
+  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigDispense.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 132,
+    "lines": 97.72727272727273,
+    "instructions": 98.05970149253731,
+    "branches": 81.03448275862068,
+    "sourceBlob": "e9c97b8f52a116d35ce01c5da14c53f4fa4d6d73"
+  },
+  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+}

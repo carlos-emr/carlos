@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/Schedule.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 284,
+    "executableLines": 153,
     "lines": 98.59154929577464,
-    "instructions": 98.53157121879589,
+    "instructions": 98.54111405835543,
     "branches": 92.17527386541471,
-    "sourceBlob": "d42f088ee3e16e4161393198cc75e22e471d1c59"
+    "sourceBlob": "b35ec9e7aeb193d8c20cb58b607cf5086ae66750"
   },
-  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
 }

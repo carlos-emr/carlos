@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleCodes.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.22222222222223,
+    "sourceBlob": "2cca7d664485bff3c0824891cc77ae3a29950fba"
+  },
+  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+}

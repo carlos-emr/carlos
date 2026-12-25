@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteTimingParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 165,
+    "lines": 96.36363636363636,
+    "instructions": 95.06130790190736,
+    "branches": 86.30952380952381,
+    "sourceBlob": "12b56ddfa9cbe45c74a044ed255eba44466f7f73"
+  },
+  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+}

@@ -3,34 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DayTimeParser.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 215,
     "lines": 100.0,
     "instructions": 99.6875,
     "branches": 95.06437768240343,
-    "missedLines": [],
-    "missedBranchLines": [
-      101,
-      114,
-      137,
-      178,
-      190,
-      212,
-      228,
-      255,
-      275,
-      294,
-      348,
-      375,
-      403,
-      414,
-      417,
-      431,
-      432,
-      433,
-      441,
-      442
-    ],
-    "executableLines": 215,
-    "sourceBlob": "f98f68bac9678e6151170c67ed2f3b18fe48f91a"
+    "sourceBlob": "dd1cbfe1c6d7630cef2ea2ca6fd144d3f4e47608"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
 }
