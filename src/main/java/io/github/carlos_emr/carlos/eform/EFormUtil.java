@@ -1839,7 +1839,9 @@ public class EFormUtil {
 
         SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
         SecRole doctorRole = secRoleDao.findByName("doctor");
-        cmNote.setReporter_caisi_role(doctorRole.getId().toString());
+        // A clinic can rename or remove the role. The note is still filed, without a role.
+        cmNote.setReporter_caisi_role(
+                doctorRole == null || doctorRole.getId() == null ? "0" : doctorRole.getId().toString());
 
         cmNote.setReporter_program_team("0");
         cmNote.setProgram_no(programNo);
