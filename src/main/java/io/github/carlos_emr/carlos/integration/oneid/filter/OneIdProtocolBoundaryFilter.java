@@ -286,9 +286,9 @@ public class OneIdProtocolBoundaryFilter implements Filter {
         if (contentType == null) {
             return false;
         }
-        String lower = contentType.toLowerCase(Locale.ROOT).trim();
-        return lower.equals("application/x-www-form-urlencoded")
-                || lower.startsWith("application/x-www-form-urlencoded;");
+        int parameters = contentType.indexOf(';');
+        String type = parameters < 0 ? contentType : contentType.substring(0, parameters);
+        return type.trim().toLowerCase(Locale.ROOT).equals("application/x-www-form-urlencoded");
     }
 
     private static byte[] readBoundedBytes(InputStream in, int maxBytes) throws IOException {

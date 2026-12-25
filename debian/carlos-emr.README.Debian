@@ -1179,14 +1179,15 @@ rate-limits /ws/services and /ws/oauth/authorize per client address
     (section 5).
   - nginx's access log for CARLOS (/var/log/nginx/carlos-emr-access.log) leaves
     the query string and the referring page out. But nginx's own error log
-    (/var/log/nginx/error.log) can hold whole addresses, query string included:
-    when CARLOS does not answer, for example while it restarts, nginx writes
-    the address of every request it could not pass on. It also does so when it
-    refuses a request that is too large or, except for ONE ID and connected
-    apps, too many. Treat this file like a patient record: do not send it to
-    anyone, and do not copy it to a log server that is not cleared for PHI.
-    Ubuntu's nginx package makes it readable only by the web server's account
-    and group adm, and keeps it for 14 days (/etc/logrotate.d/nginx).
+    (/var/log/nginx/error.log) can hold whole addresses, query string
+    included: when CARLOS does not answer, for example while it restarts,
+    nginx writes the address of every request it could not pass on. It also
+    does so when the rule set refuses a request, and when nginx itself refuses
+    one that is too large or, except for ONE ID and connected apps, one of too
+    many. Treat this file like a patient record: do not send it to anyone, and
+    do not copy it to a log server that is not cleared for PHI. Ubuntu's nginx
+    package makes it readable only by the web server's account and group adm,
+    and keeps it for 14 days (/etc/logrotate.d/nginx).
 
 Of the CARLOS logs, only the ModSecurity logs are handled by logrotate.
 Tomcat's access log, the JULI container log and the application's own Log4j2

@@ -238,6 +238,24 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).isEqualTo("{\"error\":\"invalid_request\"}");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"application/x-www-form-urlencoded ; charset=UTF-8", "Application/X-WWW-Form-Urlencoded"})
+    @DisplayName("should take every spelling of the form type that HTTP allows")
+    void shouldAcceptForm_whateverItsTypeIsSpelledLike(String contentType) throws Exception {
+        for (String path : new String[] {"callback", "backchannelLogout"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/" + path);
+            request.setContextPath("/carlos");
+            request.setContentType(contentType);
+            request.setContent("state=FAKE&logout_token=FAKE".getBytes(StandardCharsets.US_ASCII));
+            AtomicReference<HttpServletRequest> seen = new AtomicReference<>();
+
+            new OneIdProtocolBoundaryFilter().doFilter(request, new MockHttpServletResponse(),
+                    (req, resp) -> seen.set((HttpServletRequest) req));
+
+            assertThat(seen.get()).as(path).isNotNull();
+        }
+    }
+
     @Test
     @DisplayName("should hand on the largest logout token the logout service accepts, with the values around it")
     void shouldKeepLogoutToken_withinTheLimit() throws Exception {
