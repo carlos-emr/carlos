@@ -701,15 +701,14 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         return raw.replaceAll("[\\s-]+", "").trim().toUpperCase(Locale.ROOT);
     }
 
+    /** Only the queries about one patient: the other ones bring results of other people to the chart. */
     private static OlisHl7QueryProfile parseProfile(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return OlisHl7QueryProfile.Z01;
-        }
-        try {
-            return OlisHl7QueryProfile.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new OlisValidationException("Unsupported OLIS HL7 query profile");
-        }
+        return switch (StringUtils.trimToEmpty(raw).toUpperCase(Locale.ROOT)) {
+            case "", "Z01" -> OlisHl7QueryProfile.Z01;
+            case "Z02" -> OlisHl7QueryProfile.Z02;
+            case "Z50" -> OlisHl7QueryProfile.Z50;
+            default -> throw new OlisValidationException("Unsupported OLIS HL7 query profile");
+        };
     }
 
     private static List<String> splitCodes(String raw) {

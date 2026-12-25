@@ -403,6 +403,38 @@ class OlisHl7SearchUnitTest {
                 .satisfies(row -> assertThat(row.getPcoiOutcomeCode()).isEqualTo("HL7_NOT_SENT"));
     }
 
+    /**
+     * Those queries are about a practitioner, a laboratory or a facility. From a chart they would bring results of
+     * other people under the name of its patient.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Z04", "Z05", "Z06", "Z07", "Z08", " z04 ", "FAKE"})
+    void shouldRefuseAQuery_thatIsNotAboutThePatient(String profile) throws Exception {
+        request.setParameter("profile", profile);
+
+        JsonNode shown = search();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(shown.get("message").asText()).isEqualTo("Unsupported OLIS HL7 query profile");
+        override("PATIENT_EXPRESS", "FAKE reason");
+        assertThat(search().get("ok").asBoolean()).isFalse();
+        assertThat(olis.events).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Z01", "z01", "Z02", ""})
+    void shouldAskForThePatientOfTheChart_overThePatientQueries(String profile) throws Exception {
+        request.setParameter("profile", profile);
+        request.setParameter("placerGroupNumber", "FAKE-GROUP");
+        request.setParameter("placerGroupAuthority", "2.16.840.1.113883.3.59.1:4004");
+
+        assertThat(search().get("ok").asBoolean()).isTrue();
+
+        assertThat(segment(olis.sent.get(0), "SPR")).contains("@PID.3.1^0000000001~");
+        assertThat(olis.transactions).singleElement()
+                .satisfies(row -> assertThat(row.getDemographicNo()).isEqualTo(7));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
     void shouldExplainARefusedOverride_inEveryLanguage(String tag) throws Exception {
