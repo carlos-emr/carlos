@@ -922,15 +922,17 @@ public final class EDocUtil {
 
     /**
      * Derives the on-disk name used by the incoming-document refile queues.
+     * The document number comes first: two documents uploaded under the same name
+     * must not share one refile copy.
      * Stored document names normally begin with a fourteen-character timestamp;
      * legacy short names are preserved intact.
      */
-    private static String getRefiledDocumentFileName(String documentFileName) {
-        String destFileName = documentFileName;
-        if (destFileName.length() > 18) {
-            destFileName = destFileName.substring(14);
+    private static String getRefiledDocumentFileName(String documentNo, String documentFileName) {
+        String originalName = IncomingDocumentStorageName.displayName(documentFileName);
+        if (originalName.equals(documentFileName) && originalName.length() > 18) {
+            originalName = originalName.substring(14);
         }
-        return "R" + destFileName;
+        return "R" + documentNo + "_" + originalName;
     }
 
     private static String getStoredDocumentBaseName(String documentFileName) {
@@ -961,7 +963,7 @@ public final class EDocUtil {
         File sourceFile = PathValidationUtils.validateExistingPath(
                 new File(sourceBaseDir, d.getDocfilename()), sourceBaseDir);
 
-        File destFile = prepareRefileDestination(sourceFile, queueId);
+        File destFile = prepareRefileDestination(documentNo, sourceFile, queueId);
 
         try {
             copyRefiledDocument(sourceFile, destFile);
@@ -977,7 +979,7 @@ public final class EDocUtil {
      * The old FileUtils copy created parent directories implicitly; Files.copy does
      * not, so the first refile into a new queue otherwise fails.
      */
-    static File prepareRefileDestination(File sourceFile, String queueId) {
+    static File prepareRefileDestination(String documentNo, File sourceFile, String queueId) {
         int parsedQueueId = parsePositiveId(queueId, "queueId");
         if (SpringUtils.getBean(QueueDao.class).find(parsedQueueId) == null) {
             throw new IllegalArgumentException("Queue not found");
@@ -987,7 +989,7 @@ public final class EDocUtil {
         File destBaseDir = PathValidationUtils.validateConfiguredDirectory(
                 destPath, "incoming refile directory");
         return PathValidationUtils.validatePath(
-                getRefiledDocumentFileName(sourceFile.getName()), destBaseDir);
+                getRefiledDocumentFileName(documentNo, sourceFile.getName()), destBaseDir);
     }
 
     private static int parsePositiveId(String value, String label) {
@@ -1496,8 +1498,8 @@ public final class EDocUtil {
 	/**
 	 * Checks whether the given document has already been refiled into the specified queue.
 	 *
-	 * <p>Pass the document's stored filename ({@code docfilename}), not its description:
-	 * {@link #refileDocument(String, String)} derives the refiled name from the filename, so
+	 * <p>Pass the document's number and its stored filename ({@code docfilename}), not its description:
+	 * {@link #refileDocument(String, String)} derives the refiled name from these two, so
 	 * anything else compares two unrelated strings and reports every document as not refiled.</p>
 	 *
 	 * <p>This is a read-only predicate evaluated for every queue while document views render,
@@ -1505,12 +1507,13 @@ public final class EDocUtil {
 	 * yet or the name cannot be resolved. A real refile still validates and fails loudly.</p>
 	 *
 	 * @see #refileDocument(String, String)
+	 * @param documentNo The document's number.
 	 * @param documentFileName The document's stored filename.
 	 * @param queueId  The ID of the queue where the document might have been refiled.
 	 * @return {@code true} if a document with the refiled name exists in the queue's refile directory,
 	 * {@code false} otherwise, including when the queue has no refile directory yet.
 	 */
-	public static boolean isDocumentAlreadyRefiledInQueue(String documentFileName, int queueId) {
+	public static boolean isDocumentAlreadyRefiledInQueue(String documentNo, String documentFileName, int queueId) {
 		if (documentFileName == null || documentFileName.trim().isEmpty()) {
 			// HTML documents carry no filename, so there is nothing that could have been refiled.
 			return false;
@@ -1537,7 +1540,7 @@ public final class EDocUtil {
 			// (spaces to underscores, parentheses dropped) looked for a name that was never
 			// written, so documents refiled under such names were reported as not refiled.
 			File destFile = PathValidationUtils.validatePath(
-					getRefiledDocumentFileName(getStoredDocumentBaseName(documentFileName)), destDir);
+					getRefiledDocumentFileName(documentNo, getStoredDocumentBaseName(documentFileName)), destDir);
 			return destFile.exists();
 		} catch (FileValidationException e) {
 			// A stored name the validator rejects (a blocked final extension, say) is not a

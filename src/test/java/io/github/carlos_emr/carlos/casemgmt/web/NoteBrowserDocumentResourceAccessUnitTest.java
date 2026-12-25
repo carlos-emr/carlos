@@ -145,7 +145,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", store.toString());
         CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", incoming.toString());
         source = store.resolve(document.getDocfilename());
-        destination = incoming.resolve("7/Refile/Rowned.pdf");
+        destination = incoming.resolve("7/Refile/R42_owned.pdf");
         Files.write(source, originalBytes);
         request = new MockHttpServletRequest("POST", "/casemgmt/NoteBrowserDocumentDelete");
         request.setParameter("demographicNo", "1001");

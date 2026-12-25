@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { ownedPdfDocuments, seedOwnedPdfDocuments } = require('./lib/stored-pdf-documents');
+const { ownedPdfDocuments, refiledPdfName, seedOwnedPdfDocuments } = require('./lib/stored-pdf-documents');
 
 function fixture(body) {
   const store = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-pdf-claim-'));
@@ -51,6 +51,11 @@ test('the seeder claims the new inode before SQL and retains safe routing owners
   assert.equal(doc.id, '6001');
   assert.equal(doc.routingFloor, '6001');
   assert.deepEqual(doc.routingProviders, ['999998']);
+}));
+
+test('the refile copy is named after the seeded document number', () => fixture(({ doc }) => {
+  assert.throws(() => refiledPdfName(doc), /no name before its document is seeded/);
+  assert.equal(refiledPdfName({ ...doc, id: '6001' }), 'R6001_FAKE-PW0123456789abcdef-delete.pdf');
 }));
 
 test('a failed row insert still leaves a provably claimed file for cleanup', () => fixture(({ store, doc }) => {

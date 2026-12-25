@@ -522,7 +522,7 @@
                                                             for (Hashtable ht : queues) {
                                                                 int id = (Integer) ht.get("id");
 
-                                                                if (EDocUtil.isDocumentAlreadyRefiledInQueue(curdoc.getFileName(), id)) {
+                                                                if (EDocUtil.isDocumentAlreadyRefiledInQueue(docId, curdoc.getFileName(), id)) {
                                                                     docFiledQueues.add(id);
                                                                 }
                                                             }
