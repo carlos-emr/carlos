@@ -211,7 +211,12 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
             predicates.add(cb.equal(root.get("demographicNo"), wanted.demographicNo()));
         }
         if (wanted.status() != null) {
-            predicates.add(holds(cb, root.get("status"), wanted.status()));
+            predicates.add(cb.or(cb.isNotNull(root.get("pendingCorrectionAt")),
+                    holds(cb, root.get("status"), wanted.status())));
+        }
+        if (wanted.statusWhileChangeWaits() != null) {
+            predicates.add(cb.or(cb.isNull(root.get("pendingCorrectionAt")),
+                    holds(cb, root.get("status"), wanted.statusWhileChangeWaits())));
         }
         if (wanted.taskStatus() != null) {
             predicates.add(holds(cb, root.get("taskStatus"), wanted.taskStatus()));

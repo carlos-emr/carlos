@@ -193,7 +193,8 @@ public final class FhirR4RestResourceMapper {
         }
         ServiceRequest sr = FhirR4ServiceRequestComposer.compose(req);
         sr.setId(req.getFhirServiceRequestId());
-        sr.setStatus(FhirR4ReferralStatuses.ofServiceRequest(req.getStatus()));
+        sr.setStatus(FhirR4ReferralStatuses.ofServiceRequest(
+                req.getStatus(), req.getPendingCorrectionAt() != null));
         if (req.getPlacerIdentifier() != null && !req.getPlacerIdentifier().isBlank()) {
             sr.addIdentifier(new Identifier().setValue(req.getPlacerIdentifier()));
         }

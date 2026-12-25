@@ -95,8 +95,9 @@ for a clinician instead:
   patient only by a reference to a record that is not in it, or holds a form about somebody else
   whom CARLOS does not know.
 
-Until the decision the referral, its forms and the PDF packet keep the values they had. The details
-page shows the current and the proposed values next to each other. When the message also names
+Until the decision the change is neither in the referral and its forms nor in the PDF packet, which
+says that a change waits. The details page shows the current and the proposed values next to each
+other. When the message also names
 somebody else as a patient, or gives a second health card number, the first row says so. If a form
 in the message is about that person, accepting the change puts their answers into this referral and
 its PDF packet.
@@ -209,11 +210,13 @@ of that patient, also when the clinician still holds the other right of the row.
 has no clinician behind it; its permissions alone decide.
 
 - **Content of a referral.** Reason, service, urgency, dates, notes, requester and performer are
-  the ones in the partner's last message. The people and organizations are contained in the
+  the ones in the partner's last message that CARLOS applied. The people and organizations are contained in the
   resource. When CARLOS cannot read the message, the requester and the date are left out.
 - **Status.** The status of a `ServiceRequest` belongs to the one who asked, so a referral that a
-  specialist declined stays `active`. The refusal is the status of its `Task`. A search by status
-  finds a referral under the status it is returned with.
+  specialist declined stays `active`. The refusal is the status of its `Task`. While a change
+  from the partner waits for a decision, an active referral is returned as `on-hold`, because the
+  content CARLOS gives may no longer be right. A search by status finds a referral under the status
+  it is returned with.
 - **eReferral or eConsult.** `Task.code` says `process-request` or `process-request-consult`, from
   the code system `https://ehealthontario.ca/fhir/CodeSystem/task-code`.
 - **Health card number.** The identifier names the province that issued it. For a chart without a

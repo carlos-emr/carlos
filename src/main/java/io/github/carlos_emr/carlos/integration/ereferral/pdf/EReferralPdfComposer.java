@@ -192,6 +192,10 @@ public class EReferralPdfComposer {
             addRow(meta, "Workflow", safe(request.getWorkflowKind()), labelFont, bodyFont);
             addRow(meta, "Status / Task Status",
                     safe(request.getStatus()) + " / " + safe(request.getTaskStatus()), labelFont, bodyFont);
+            if (request.getPendingCorrectionAt() != null) {
+                addRow(meta, "Waiting Change",
+                        "A change from the partner waits for a decision. It is not in this packet.", labelFont, bodyFont);
+            }
             if (patientLabel != null && !patientLabel.isBlank()) {
                 addRow(meta, "Patient", patientLabel.trim(), labelFont, bodyFont);
             }

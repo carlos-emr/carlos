@@ -545,6 +545,20 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(stored().getStatus()).isEqualTo("on-hold");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"accept", "keep"})
+    void shouldTellApplications_whileCorrectionWaits(String decision) throws Exception {
+        receiveReferral();
+        assertThat(statusForApplications()).isEqualTo(ServiceRequest.ServiceRequestStatus.ACTIVE);
+
+        receiveCorrection();
+        assertThat(statusForApplications()).as("its content may no longer be right")
+                .isEqualTo(ServiceRequest.ServiceRequestStatus.ONHOLD);
+
+        decide(decision, stored().getPendingCorrectionAt());
+        assertThat(statusForApplications()).isEqualTo(ServiceRequest.ServiceRequestStatus.ACTIVE);
+    }
+
     @Test
     void shouldKeepPresentValues_whenClinicianDeclinesCorrection() throws Exception {
         receiveReferral();
@@ -1973,6 +1987,10 @@ class EReferralMessageExchangeIntegrationTest {
                 .filter(entry -> EReferralMessageLog.DIRECTION_OUTBOUND.equals(entry.getDirection()))
                 .filter(entry -> EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode().equals(entry.getEventCode()))
                 .toList();
+    }
+
+    private ServiceRequest.ServiceRequestStatus statusForApplications() {
+        return FhirR4RestResourceMapper.toFhirServiceRequest(stored()).getStatus();
     }
 
     private MockHttpServletResponse decide(String decision, LocalDateTime correctionReceived) throws Exception {

@@ -42,6 +42,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,10 +56,13 @@ import org.hl7.fhir.r4.model.StringType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openpdf.text.Document;
 import org.openpdf.text.Paragraph;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.PdfWriter;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 
 /**
  * Clean-room unit tests for Ontario eForms SDC v1.2.0 population/extraction/EN-FR XSS-safe
@@ -167,6 +171,23 @@ class SdcPdfAndCwmAnalyticsUnitTest {
         req.setRevoked(true);
         assertThatThrownBy(() -> pdfComposer.compose(req, "FAKE", "FAKE", List.of(), List.of()))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSayThatChangeWaits_onlyWhileOneDoes(boolean waits) throws Exception {
+        EReferralRequest req = new EReferralRequest();
+        req.setFhirServiceRequestId("fake-sr-pdf-2");
+        req.setStatus("active");
+        req.setPendingCorrectionAt(waits ? LocalDateTime.of(2026, 12, 1, 8, 0) : null);
+
+        byte[] packet = pdfComposer.compose(req, "FAKE-Patient", "FAKE reason", List.of(), List.of());
+
+        try (PdfReader reader = new PdfReader(packet)) {
+            String text = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertThat(text.contains("A change from the partner waits for a decision. It is not in this packet."))
+                    .as(text).isEqualTo(waits);
+        }
     }
 
     @Test

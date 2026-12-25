@@ -11,16 +11,19 @@ import java.util.Set;
 /**
  * What a search of the stored referrals asks for. A {@code null} asks nothing about that column.
  *
- * @param demographicNo Integer the patient
- * @param status        StoredWords the accepted words in {@code status}
- * @param taskStatus    StoredWords the accepted words in {@code task_status}
- * @param workflowKinds Set the accepted workflows, as stored
- * @param identifiers   Set of which one is the placer identifier or the FHIR id of the referral, letter by letter
+ * @param demographicNo          Integer the patient
+ * @param status                 StoredWords the accepted words in {@code status} of a referral without a waiting change
+ * @param statusWhileChangeWaits StoredWords the same while a change from the partner waits for a clinician
+ * @param taskStatus             StoredWords the accepted words in {@code task_status}
+ * @param workflowKinds          Set the accepted workflows, as stored
+ * @param identifiers            Set of which one is the placer identifier or the FHIR id of the referral, letter by
+ *                               letter
  * @since 2026-12-25
  */
 public record EReferralRequestCriteria(
         Integer demographicNo,
         StoredWords status,
+        StoredWords statusWhileChangeWaits,
         StoredWords taskStatus,
         Set<String> workflowKinds,
         Set<String> identifiers) {
@@ -45,14 +48,16 @@ public record EReferralRequestCriteria(
 
     /** @return EReferralRequestCriteria every referral that is not revoked, of one patient or of all with null */
     public static EReferralRequestCriteria ofPatient(Integer demographicNo) {
-        return new EReferralRequestCriteria(demographicNo, null, null, null, null);
+        return new EReferralRequestCriteria(demographicNo, null, null, null, null, null);
     }
 
     /** @return boolean whether the search of the database would find this referral too */
     public boolean matches(EReferralRequest referral) {
         return !referral.isRevoked()
                 && (demographicNo == null || demographicNo.equals(referral.getDemographicNo()))
-                && (status == null || status.matches(referral.getStatus()))
+                && (status == null || referral.getPendingCorrectionAt() != null || status.matches(referral.getStatus()))
+                && (statusWhileChangeWaits == null || referral.getPendingCorrectionAt() == null
+                        || statusWhileChangeWaits.matches(referral.getStatus()))
                 && (taskStatus == null || taskStatus.matches(referral.getTaskStatus()))
                 && (workflowKinds == null || workflowKinds.contains(referral.getWorkflowKind()))
                 && matchesIdentifier(referral);

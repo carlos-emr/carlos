@@ -991,7 +991,8 @@ public class FhirR4RestService {
         String identifiers = params.get(PARAM_IDENTIFIER);
         EReferralRequestCriteria wanted = new EReferralRequestCriteria(
                 targetDemo,
-                statuses == null ? null : FhirR4ReferralStatuses.storedForServiceRequest(statuses),
+                statuses == null ? null : FhirR4ReferralStatuses.storedForServiceRequest(statuses, false),
+                statuses == null ? null : FhirR4ReferralStatuses.storedForServiceRequest(statuses, true),
                 null,
                 null,
                 // The identifier of a referral has no system, so what a caller sends as one is not compared.
@@ -1019,6 +1020,7 @@ public class FhirR4RestService {
         Set<String> codes = codesOf(params, PARAM_CODE, EReferralEventCode.TASK_CODE_SYSTEM);
         EReferralRequestCriteria wanted = new EReferralRequestCriteria(
                 targetDemo,
+                null,
                 null,
                 statuses == null ? null : FhirR4ReferralStatuses.storedForTask(statuses),
                 codes == null ? null : storedWorkflows(codes),
