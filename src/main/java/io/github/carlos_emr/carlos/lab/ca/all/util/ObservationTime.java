@@ -71,16 +71,6 @@ public final class ObservationTime {
         return isQualifiedDate(hl7Time) ? display(hl7Time).replaceAll("\\D", "") : hl7Time;
     }
 
-    /**
-     * The date alone of an HL7 time that carries a fraction of a second or an offset. A birth date is a
-     * calendar day: converted to another time zone it could become the day before or after.
-     *
-     * @return the value as it was sent when it is digits alone, is less than a date or is not an HL7 time
-     */
-    public static String dateDigits(String hl7Time) {
-        return isQualifiedDate(hl7Time) ? hl7Time.trim().substring(0, 8) : hl7Time;
-    }
-
     private static boolean isQualifiedDate(String hl7Time) {
         return hl7Time != null && !hl7Time.matches("\\d*") && display(hl7Time).length() >= "yyyy-MM-dd".length();
     }

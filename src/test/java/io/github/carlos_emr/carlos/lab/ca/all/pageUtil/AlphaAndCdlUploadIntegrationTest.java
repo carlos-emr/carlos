@@ -125,7 +125,8 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
     /** A CDL file in another HL7 version than 2.3 is read by the general reader, as are types without one of their own. */
     static Stream<Arguments> birthDatesOfTheOtherReaders() {
         return Stream.of("CDL 2.2", "CDL 2.4", "CDL 2.5.1", "CDL 2.8", "ALPHA 2.2", "ALPHA 2.3", "ALPHA 2.4", "EPSILON 2.3",
-                        "BIOTEST 2.3", "CML 2.3", "GDML 2.3", "IHA 2.3", "MDS 2.3", "MEDITECH 2.3", "TRUENORTH 2.3")
+                        "BIOTEST 2.3", "CLS 2.3", "CML 2.3", "GDML 2.3", "IHA 2.3", "MDS 2.3", "MEDITECH 2.3", "Spire 2.3",
+                        "TRUENORTH 2.3")
                 .flatMap(feed -> Stream.of("19800203,1980-02-03,true", "1980,1980,true", "198002,1980-02,true",
                                 "1980-02-03,1980-02-03,true", ",,true", "1999,1999,false", "199904,1999-04,false",
                                 "1999-02-03,1999-02-03,false", "03/02/1999,03/02/1999,false")
@@ -137,6 +138,25 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldLinkTheReportOfAnotherReader_onlyWhenTheBirthDateSentAgreesWithTheChart(String type, String version,
             String born, String shown, boolean linked) throws Exception {
         assertLinkedToTheChart(type, version, born, shown, linked);
+    }
+
+    @ParameterizedTest(name = "born {0}: shown as {1}, linked {2}")
+    @CsvSource({"19800203,1980-02-03,true", "19800203000000-0500,1980-02-03,true", "1980,1980,true", "198002,1980-02,true",
+            "1980-02-03,1980-02-03,true", "'',UNKNOWN,true", "\"\",UNKNOWN,true", "1999,1999,false", "199904,1999-04,false",
+            "19990203,1999-02-03,false", "1999-02-03,1999-02-03,false", "03/02/1999,03/02/1999,false"})
+    void shouldLinkAnExcellerisOntarioReport_onlyWhenTheBirthDateSentAgreesWithTheChart(String born, String shown,
+            boolean linked) throws Exception {
+        assertLinkedToTheChart("ExcellerisON", "2.3.1", born, shown, linked);
+    }
+
+    /** This feed writes the month, the day and the year. A birth date in the form of HL7 is compared as well. */
+    @ParameterizedTest(name = "born {0}: shown as {1}, linked {2}")
+    @CsvSource({"02/03/1980,1980-02-03,true", "02/03/1999,1999-02-03,false", "19800203,1980-02-03,true", "1980,1980,true",
+            "198002,1980-02,true", "'','',true", "1999,1999,false", "199904,1999-04,false", "19990203,1999-02-03,false",
+            "1999-02-03,1999-02-03,false"})
+    void shouldLinkAnHhsemrReport_onlyWhenTheBirthDateSentAgreesWithTheChart(String born, String shown, boolean linked)
+            throws Exception {
+        assertLinkedToTheChart("HHSEMR", "2.3", born, shown, linked);
     }
 
     /** Uploads a report with the health number and the sex of a chart that was born on 3 February 1980. */
@@ -151,7 +171,10 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
                     .replace("PID|1||9999999999||", "PID|1" + ("|" + healthNumber).repeat(3) + "|")
                     .replace("|19800102|F", "|" + born + "|F" + "|".repeat(11) + ("MDS".equals(type) ? "X" : "") + healthNumber);
 
-            assertThat(upload(type, report)).isEqualTo("COMPLETED");
+            // Excelleris Ontario sends its reports in an XML envelope.
+            String file = "ExcellerisON".equals(type)
+                    ? "<HL7Messages><Message><![CDATA[" + report + "]]></Message></HL7Messages>" : report;
+            assertThat(upload(type, file)).isEqualTo("COMPLETED");
 
             int lab = storedMessages().get(0).getId();
             List<Integer> charts = tx.execute(status -> em.createQuery(

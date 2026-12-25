@@ -135,11 +135,28 @@ class ExcellerisOntarioTimesUnitTest {
 
     @ParameterizedTest(name = "[{index}] PID-7 {0} is {1}")
     @CsvSource({"19800102, 1980-01-02", "19800102000000-0400, 1980-01-02", "198001020000+0000, 1980-01-02",
-            "19800102000000.000+0000, 1980-01-02", "198001, UNKNOWN", "19801302, UNKNOWN", "19800102x, UNKNOWN"})
+            "19800102000000.000+0000, 1980-01-02", "19800102000000+1400, 1980-01-02", "19800102240000, 1980-01-02",
+            "1980-01-02, 1980-01-02"})
     void shouldKeepTheBirthDate_whateverOffsetIsSentWithIt(String sent, String shown) throws HL7Exception {
+        var handler = reportOfAPersonBorn(sent);
+        assertThat(handler.getDOB()).isEqualTo(shown);
+        assertThat(handler.getAge()).isEqualTo("46 years");
+    }
+
+    /** The patient search takes UNKNOWN for a birth date that was not sent, and would not compare it. */
+    @ParameterizedTest(name = "[{index}] PID-7 {0} is {1}")
+    @CsvSource({"1980, 1980", "198001, 1980-01", "19801302, 19801302", "19800230, 19800230", "1980-01, 1980-01",
+            "02/01/1980, 02/01/1980", "02-01-1980, 02-01-1980", "'', UNKNOWN", "\"\", UNKNOWN"})
+    void shouldShowTheBirthDate_asFarAsItWasSent(String sent, String shown) throws HL7Exception {
+        var handler = reportOfAPersonBorn(sent);
+        assertThat(handler.getDOB()).isEqualTo(shown);
+        assertThat(handler.getAge()).isEqualTo("UNKNOWN");
+    }
+
+    private static ExcellerisOntarioHandler reportOfAPersonBorn(String sent) throws HL7Exception {
         var handler = new ExcellerisOntarioHandler();
         handler.init(message("20260610111213", "").replace("|19800102|", "|" + sent + "|"));
-        assertThat(handler.getDOB()).isEqualTo(shown);
+        return handler;
     }
 
     private static ExcellerisOntarioHandler report(String orderTime, String resultTime) throws HL7Exception {

@@ -537,7 +537,8 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
 
             return (formatDateTime(year + mon + day));
         } catch (Exception e) {
-            return ("");
+            // Left blank, the birth date would not be compared when the report is filed.
+            return birthDateAsSent(dob);
         }
     }
 

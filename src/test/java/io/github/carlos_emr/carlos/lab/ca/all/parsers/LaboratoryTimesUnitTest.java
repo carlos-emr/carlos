@@ -109,8 +109,8 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
 
     /** The patient search compares what a reader returns here; left blank, it would not compare the birth date at all. */
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CML", "EPSILON", "GDML", "HL7", "IHA", "IHAPOI", "MDS", "MEDITECH",
-            "TRUENORTH", OLDER_IHA_READER})
+    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CLS", "CML", "EPSILON", "GDML", "HL7", "IHA", "IHAPOI", "MDS", "MEDITECH",
+            "Spire", "TRUENORTH", OLDER_IHA_READER})
     void shouldShowTheBirthDate_asFarAsItWasSent(String feed) {
         for (String whole : List.of("19800102", "1980010224", "19800102240000", "1980-01-02")) {
             MessageHandler report = report(feed, "20260310213000", whole);
@@ -129,6 +129,22 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
             assertThat(report.getDOB()).as(sent).isEqualTo(expected);
             assertThat(report.getAge()).as(sent).isEqualTo("N/A");
         });
+    }
+
+    /** This feed writes the month, the day and the year. Text in another form was left out, and so was not compared. */
+    @Test
+    void shouldShowTheBirthDate_inEveryFormThatHhsemrCanSend() {
+        for (String whole : List.of("01/02/1980", "2 Jan 1980", "19800102", "19800102000000+1400", "1980-01-02")) {
+            MessageHandler report = report("HHSEMR", "20260310213000", whole);
+            assertThat(report.getDOB()).as(whole).isEqualTo("1980-01-02");
+            assertThat(report.getAge()).as(whole).isNotBlank().isNotEqualTo("N/A");
+        }
+        Map.of("1980", "1980", "198001", "1980-01", "19800230", "19800230", "02-01-1980", "02-01-1980", "", "", "\"\"", "")
+                .forEach((sent, expected) -> {
+                    MessageHandler report = report("HHSEMR", "20260310213000", sent);
+                    assertThat(report.getDOB()).as(sent).isEqualTo(expected);
+                    assertThat(report.getAge()).as(sent).isEqualTo("N/A");
+                });
     }
 
     @Test

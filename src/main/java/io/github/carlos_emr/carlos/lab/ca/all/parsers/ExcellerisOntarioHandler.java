@@ -229,10 +229,9 @@ public class ExcellerisOntarioHandler implements MessageHandler {
     //PID-7
     public String getDOB(){
         try{
-            String born = getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getPIDPD1NK1NTEPV1PV2().getPID().getPid7_DateTimeOfBirth().getTimeOfAnEvent().getValue());
-            if (formatDateTime(born).length() < 10) return "UNKNOWN";
-            // The date alone: an offset must not move a birth date to the day before or after.
-            return formatDateTime(born.substring(0, 8));
+            String born = DefaultGenericHandler.birthDateAsSent(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getPIDPD1NK1NTEPV1PV2().getPID().getPid7_DateTimeOfBirth().getTimeOfAnEvent().getValue());
+            // The patient search does not compare UNKNOWN, so it stands only for a birth date that was not sent.
+            return born.isEmpty() ? "UNKNOWN" : born;
         }catch(Exception e){
             return("UNKNOWN");
         }
@@ -241,6 +240,10 @@ public class ExcellerisOntarioHandler implements MessageHandler {
     public String getAge(){
         String age = "UNKNOWN";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         String service = getServiceDate();
         try {
             // Some examples
