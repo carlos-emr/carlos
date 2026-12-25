@@ -99,11 +99,9 @@ public class HrmFacilitySubClassRuleRepository extends AbstractDaoImpl<HrmFacili
     }
 
     /**
-     * Finds the applicable classification rule by trying an exact facility match first,
-     * then falling back to a wildcard ({@code "*"} / blank) or facility-agnostic rule matching
-     * {@code className}, {@code subClassName}, and {@code subClassMnemonic} (falling back from a
-     * non-blank mnemonic to a blank-mnemonic rule only when no exact-mnemonic rule matches),
-     * ordered deterministically by {@code id ASC}.
+     * Finds the rule for a report: the sending facility's own rule for the mnemonic, then its own rule
+     * without a mnemonic, then the rules for all facilities ({@code "*"} or blank) in the same order.
+     * A rule of another facility never applies.
      *
      * @param className         String HRM report class name
      * @param subClassName      String HRM report subclass name
@@ -114,54 +112,20 @@ public class HrmFacilitySubClassRuleRepository extends AbstractDaoImpl<HrmFacili
     public HrmFacilitySubClassRule findApplicable(
             String className, String subClassName, String sendingFacilityId, String subClassMnemonic) {
         String normalizedMnemonic = normalizeMnemonic(subClassMnemonic);
-        HrmFacilitySubClassRule matched = findApplicableForMnemonic(
-                className, subClassName, sendingFacilityId, normalizedMnemonic);
-        if (matched != null || normalizedMnemonic == null) {
-            return matched;
-        }
-        // Fall back to blank-mnemonic default rule for this class/subclass when no specific mnemonic rule exists.
-        return findApplicableForMnemonic(className, subClassName, sendingFacilityId, null);
-    }
-
-    private HrmFacilitySubClassRule findApplicableForMnemonic(
-            String className, String subClassName, String sendingFacilityId, String normalizedMnemonic) {
+        HrmFacilitySubClassRule matched = null;
         if (sendingFacilityId != null && !sendingFacilityId.isBlank()) {
-            HrmFacilitySubClassRule exact =
-                    findExact(className, subClassName, sendingFacilityId, normalizedMnemonic);
-            if (exact != null) {
-                return exact;
+            matched = findExact(className, subClassName, sendingFacilityId, normalizedMnemonic);
+            if (matched == null && normalizedMnemonic != null) {
+                matched = findExact(className, subClassName, sendingFacilityId, null);
             }
         }
-
-        // First try explicit wildcard / blank facility rules.
-        HrmFacilitySubClassRule wildcard =
-                findWildcardOrBlankFacility(className, subClassName, normalizedMnemonic);
-        if (wildcard != null) {
-            return wildcard;
+        if (matched == null) {
+            matched = findWildcardOrBlankFacility(className, subClassName, normalizedMnemonic);
         }
-
-        // Finally fall back to any facility-agnostic rule matching class/subclass and exact mnemonic tier.
-        StringBuilder jpql = new StringBuilder(
-                "SELECT r FROM HrmFacilitySubClassRule r "
-                        + "WHERE r.className = :className "
-                        + "AND r.subClassName = :subClassName");
-        if (normalizedMnemonic != null) {
-            jpql.append(" AND r.subClassMnemonic = :mnemonic");
-        } else {
-            jpql.append(" AND (r.subClassMnemonic IS NULL OR TRIM(r.subClassMnemonic) = '')");
+        if (matched == null && normalizedMnemonic != null) {
+            matched = findWildcardOrBlankFacility(className, subClassName, null);
         }
-        jpql.append(" ORDER BY r.id ASC");
-
-        TypedQuery<HrmFacilitySubClassRule> query =
-                entityManager.createQuery(jpql.toString(), HrmFacilitySubClassRule.class);
-        query.setParameter("className", className);
-        query.setParameter("subClassName", subClassName);
-        if (normalizedMnemonic != null) {
-            query.setParameter("mnemonic", normalizedMnemonic);
-        }
-        query.setMaxResults(1);
-        List<HrmFacilitySubClassRule> rows = query.getResultList();
-        return rows.isEmpty() ? null : rows.get(0);
+        return matched;
     }
 
     private HrmFacilitySubClassRule findWildcardOrBlankFacility(

@@ -75,10 +75,11 @@ public class HRMCategoryDao extends AbstractDaoImpl<HRMCategory> {
     }
 
     /**
-     * Finds the first HRM category matching the given subclass mnemonic and optional
-     * sending facility identifier, returning {@code null} when none exists.
+     * Finds the first HRM category matching the given subclass mnemonic and sending facility
+     * identifier, returning {@code null} when none exists.
      *
-     * @param sendingFacilityId    String optional sending facility identifier ({@code null} or blank ignores facility)
+     * @param sendingFacilityId    String sending facility identifier; {@code null} or blank finds only a category
+     *                             that is not limited to one facility
      * @param subClassNameMnemonic String subclass mnemonic to match
      * @return HRMCategory first matching row ordered by {@code id ASC}, or {@code null}
      */
@@ -90,7 +91,8 @@ public class HRMCategoryDao extends AbstractDaoImpl<HRMCategory> {
         String jpql = hasFacility
                 ? "SELECT c FROM HRMCategory c WHERE c.sendingFacilityId = :facility "
                         + "AND c.subClassNameMnemonic = :mnemonic ORDER BY c.id ASC"
-                : "SELECT c FROM HRMCategory c WHERE c.subClassNameMnemonic = :mnemonic ORDER BY c.id ASC";
+                : "SELECT c FROM HRMCategory c WHERE (c.sendingFacilityId IS NULL OR TRIM(c.sendingFacilityId) IN ('', '*')) "
+                        + "AND c.subClassNameMnemonic = :mnemonic ORDER BY c.id ASC";
         TypedQuery<HRMCategory> query = entityManager.createQuery(jpql, HRMCategory.class);
         if (hasFacility) {
             query.setParameter("facility", sendingFacilityId);

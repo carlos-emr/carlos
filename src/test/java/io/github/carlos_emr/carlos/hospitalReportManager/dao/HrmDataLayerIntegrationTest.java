@@ -290,6 +290,64 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
                 .isEqualTo(wildcardRule.getId());
     }
 
+    @Test
+    void shouldNotApplyAnotherHospitalsRule_whenTheSendingHospitalHasNone() {
+        persistRule("FAKE-A", "HD", "FAKE rule of A");
+        persistRule("FAKE-A", null, "FAKE general rule of A");
+        entityManager.flush();
+
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-B", "HD")).isNull();
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-B", null)).isNull();
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", null, "HD")).isNull();
+    }
+
+    @Test
+    void shouldPreferTheHospitalsOwnGeneralRule_overAnyRuleForAllHospitals() {
+        persistRule("FAKE-A", "HD", "FAKE rule of A");
+        persistRule("*", "HD", "FAKE rule for all with mnemonic");
+        persistRule(" ", null, "FAKE general rule for all");
+        persistRule("FAKE-B", null, "FAKE general rule of B");
+        entityManager.flush();
+
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-B", "HD"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule of B");
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-C", "HD"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE rule for all with mnemonic");
+        assertThat(facilitySubClassRuleRepository.findApplicable("Diagnostic Imaging", "CT", "FAKE-C", "ZZ"))
+                .extracting(HrmFacilitySubClassRule::getSubClassDescription).isEqualTo("FAKE general rule for all");
+    }
+
+    @Test
+    void shouldNotBorrowAnotherHospitalsCategory_whenNoHospitalIsNamed() {
+        HRMCategory ofOneHospital = persistCategory("FAKE category of A", "FAKE-HD", "FAKE-A");
+        entityManager.flush();
+        assertThat(hrmCategoryDao.findByFacilityAndMnemonic(null, "FAKE-HD")).isNull();
+
+        HRMCategory general = persistCategory("FAKE category for all", "FAKE-HD", null);
+        entityManager.flush();
+        assertThat(hrmCategoryDao.findByFacilityAndMnemonic(null, "FAKE-HD").getId()).isEqualTo(general.getId());
+        assertThat(hrmCategoryDao.findByFacilityAndMnemonic("FAKE-A", "FAKE-HD").getId()).isEqualTo(ofOneHospital.getId());
+    }
+
+    private void persistRule(String facility, String mnemonic, String description) {
+        HrmFacilitySubClassRule rule = new HrmFacilitySubClassRule();
+        rule.setClassName("Diagnostic Imaging");
+        rule.setSubClassName("CT");
+        rule.setSubClassMnemonic(mnemonic);
+        rule.setSubClassDescription(description);
+        rule.setSendingFacilityId(facility);
+        facilitySubClassRuleRepository.persist(rule);
+    }
+
+    private HRMCategory persistCategory(String name, String mnemonic, String facility) {
+        HRMCategory category = new HRMCategory();
+        category.setCategoryName(name);
+        category.setSubClassNameMnemonic(mnemonic);
+        category.setSendingFacilityId(facility);
+        hrmCategoryDao.persist(category);
+        return category;
+    }
+
     private HRMDocument persistDocument(String facility, String file, Date reportDate, Integer parentReport) {
         HRMDocument doc = new HRMDocument();
         doc.setSourceFacility(facility);
