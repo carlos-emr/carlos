@@ -358,7 +358,7 @@ public class OneIdAccountLinkService {
             throw e;
         }
 
-        String supportRef = auditService.record(
+        String supportRef = auditService.recordInTransaction(
                 request.deploymentId(),
                 "ACCOUNT_LINKED",
                 "SUCCESS",
@@ -480,7 +480,7 @@ public class OneIdAccountLinkService {
                 deploymentBytes, request.targetSecurityNo(), now);
         revokeSmartBySecurityNo(request.targetSecurityNo(), "ONEID_ACCOUNT_UNLINKED");
 
-        String supportRef = auditService.record(
+        String supportRef = auditService.recordInTransaction(
                 request.deploymentId(),
                 eventType,
                 "SUCCESS",

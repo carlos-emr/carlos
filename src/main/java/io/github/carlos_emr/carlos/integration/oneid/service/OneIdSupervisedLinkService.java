@@ -207,7 +207,7 @@ public class OneIdSupervisedLinkService {
         }
         flowService.recordOperatorVerification(staged, request.operatorSecurityNo(), config);
 
-        auditService.record(
+        auditService.recordInTransaction(
                 config.getDeploymentIdAsString(),
                 "ACCOUNT_LINK_CONFIRMED_BY_OPERATOR",
                 "SUCCESS",

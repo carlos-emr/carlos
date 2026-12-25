@@ -954,7 +954,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
             assertThat(preAuthSession.isInvalid()).isTrue();
             verify(completionService, never()).completePrimarySession(any());
-            verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DIRECT_PASSWORD_RESET"), eq("SUCCESS"),
+            verify(auditService).recordInTransaction(eq(DEPLOY_ID), eq("ONEID_DIRECT_PASSWORD_RESET"), eq("SUCCESS"),
                     eq("PASSWORD_UPDATED"), eq(404), any(), eq(905L), eq("127.0.0.1"), any(), any());
         }
     }

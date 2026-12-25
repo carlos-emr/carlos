@@ -361,7 +361,7 @@ public class OneIdStepUpService {
             session.setAttribute(SESSION_STEPUP_GRANT_HANDLE, rawGrantHandle); // nosemgrep: tainted-session-from-http-request -- server-minted opaque grant handle
             OneIdAssuranceCookie.emit(response, request.getContextPath(), deploymentId, rawAssuranceCookie);
 
-            String ref = auditService.record(
+            String ref = auditService.recordInTransaction(
                     deploymentId,
                     "ONEID_STEPUP_CONNECTED",
                     "SUCCESS",

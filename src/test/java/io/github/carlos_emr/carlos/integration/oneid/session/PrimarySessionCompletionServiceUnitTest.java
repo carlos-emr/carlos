@@ -325,7 +325,7 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
         assertThat(promoted).isTrue();
         assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
         verify(browserGrantDao).promotePendingFacilityIfValid(77L, 11, FIXED_NOW);
-        verify(auditService).record(
+        verify(auditService).recordInTransaction(
                 eq("deploy-on"),
                 eq("ONEID_FACILITY_SELECTED"),
                 eq("SUCCESS"),

@@ -544,7 +544,7 @@ public class OneIdDirectLoginService {
         preAuthSession.setAttribute(SESSION_PENDING_DIRECT_HANDLE, rawHandle); // nosemgrep: tainted-session-from-http-request -- server-minted opaque handle
         preAuthSession.setAttribute(SESSION_PENDING_DIRECT_ATTEMPTS, 0);
 
-        String ref = auditService.record(
+        String ref = auditService.recordInTransaction(
                 deploymentId,
                 "ONEID_DIRECT_CHALLENGE_STAGED",
                 "SUCCESS",
@@ -831,7 +831,7 @@ public class OneIdDirectLoginService {
             // transaction commits, so a session activated here would be ended by its own reset.
             // The sign-in stops here instead and the clinician signs in again with the new password.
             revokePendingGrant(grant, preAuthSession, now);
-            String ref = auditService.record(deploymentId, "ONEID_DIRECT_PASSWORD_RESET", "SUCCESS",
+            String ref = auditService.recordInTransaction(deploymentId, "ONEID_DIRECT_PASSWORD_RESET", "SUCCESS",
                     "PASSWORD_UPDATED", security.getSecurityNo(), null, grant.getId(), remoteIp, null,
                     "forced password reset saved; Direct ONE ID sign-in ends for a fresh sign-in");
             return new DirectLoginOutcome(OutcomeStatus.PASSWORD_UPDATED, null, "PASSWORD_UPDATED", ref);
@@ -1049,7 +1049,7 @@ public class OneIdDirectLoginService {
             return revokedDuringSignIn(deploymentId, security, grant, remoteIp, outcome);
         }
 
-        String ref = auditService.record(
+        String ref = auditService.recordInTransaction(
                 deploymentId,
                 "ONEID_DIRECT_LOGIN_ACTIVATED",
                 "SUCCESS",

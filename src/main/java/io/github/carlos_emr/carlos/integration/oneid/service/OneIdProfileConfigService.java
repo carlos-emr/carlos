@@ -332,7 +332,7 @@ public class OneIdProfileConfigService {
                         field,
                         remoteIp,
                         change));
-        String ref = auditService.record(
+        String ref = auditService.recordInTransaction(
                 deploymentId, "ONEID_CONFIG_DRAFT_SAVED", "SUCCESS", "DRAFT_SAVED",
                 actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
         return new ConfigActionOutcome(true, List.of(), cfg, ref);
@@ -403,7 +403,7 @@ public class OneIdProfileConfigService {
         cfg.setUpdatedAt(clock.instant());
         configDao.merge(cfg);
 
-        String ref = auditService.record(
+        String ref = auditService.recordInTransaction(
                 deploymentId, "ONEID_CONFIG_VALIDATED", "SUCCESS", "VALIDATED",
                 actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
         return new ConfigActionOutcome(true, List.of(), cfg, ref);
@@ -611,7 +611,7 @@ public class OneIdProfileConfigService {
                 remoteIp,
                 "activated ONE ID profile generation " + cfg.getProfileGeneration());
 
-        String ref = auditService.record(
+        String ref = auditService.recordInTransaction(
                 deploymentId, "ONEID_CONFIG_ACTIVATED", "SUCCESS", "ACTIVATED",
                 actorSecurityNo, null, null, remoteIp, null,
                 "profileGeneration=" + cfg.getProfileGeneration());
@@ -709,7 +709,7 @@ public class OneIdProfileConfigService {
                 remoteIp,
                 "direct=" + directLoginEnabled + " stepUp=" + stepUpEnabled + " gateway=" + gatewayEnabled);
 
-        String ref = auditService.record(
+        String ref = auditService.recordInTransaction(
                 deploymentId, "ONEID_MODES_UPDATED", "SUCCESS", "UPDATED",
                 actorSecurityNo, null, null, remoteIp, null,
                 "direct=" + directLoginEnabled + " stepUp=" + stepUpEnabled + " gateway=" + gatewayEnabled);

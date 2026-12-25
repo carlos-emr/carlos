@@ -633,7 +633,7 @@ public class OneIdUaoService {
         browserGrantDao.merge(grant);
 
         if (auditService != null) {
-            auditService.record(
+            auditService.recordInTransaction(
                     OneIdExactBytes.fromUtf8Bytes(grant.getDeploymentId()),
                     midSession ? "ONEID_UAO_SWITCHED" : "ONEID_UAO_SELECTED",
                     "SUCCESS",
