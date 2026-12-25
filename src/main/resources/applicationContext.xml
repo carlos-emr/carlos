@@ -403,6 +403,14 @@
                <props>
                   <prop key="mail.smtp.auth">${email.smtp.auth:true}</prop>
                   <prop key="mail.smtp.starttls.enable">${email.starttls.enable:true}</prop>
+                  <!-- Without these Jakarta Mail waits for a silent mail server without limit. It reads
+                       them (milliseconds) under the name of the protocol in email.protocol. -->
+                  <prop key="mail.smtp.connectiontimeout">30000</prop>
+                  <prop key="mail.smtp.timeout">30000</prop>
+                  <prop key="mail.smtp.writetimeout">30000</prop>
+                  <prop key="mail.smtps.connectiontimeout">30000</prop>
+                  <prop key="mail.smtps.timeout">30000</prop>
+                  <prop key="mail.smtps.writetimeout">30000</prop>
                </props>
             </property>
         </bean>
