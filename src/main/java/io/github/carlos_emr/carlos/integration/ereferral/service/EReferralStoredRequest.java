@@ -10,6 +10,10 @@ import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ServiceRequest;
 
 /**
@@ -40,6 +44,35 @@ public record EReferralStoredRequest(ServiceRequest request, Bundle message) {
                 .findFirst()
                 .orElseGet(ServiceRequest::new);
         return new EReferralStoredRequest(request, message);
+    }
+
+    /**
+     * @param formId String the id a form is stored under
+     * @return Resource the form as it is in the message; the request when the message came later and is without it
+     */
+    public Resource formOrRequest(String formId) {
+        // Of a form that a message holds twice, the last one is stored.
+        return message.getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(QuestionnaireResponse.class::isInstance)
+                .filter(form -> Objects.equals(formId, EReferralDirectMessagingService.extractResourceId(form)))
+                .reduce((first, last) -> last)
+                .orElse(request);
+    }
+
+    /**
+     * @param reference Reference one of the request or of a form
+     * @param holder    Resource the resource of the message that has the reference
+     * @return Patient the one of the message it means, by the rule that a referral is filed by, or {@code null}
+     */
+    public Patient patientNamedBy(Reference reference, Resource holder) {
+        return EReferralDirectMessagingService.findPatient(reference, holder, message);
+    }
+
+    /** @return Patient the one whose Ontario health card number the request gives as its subject, or {@code null} */
+    public Patient patientByNumber() {
+        return EReferralDirectMessagingService.patientsWithNumberOf(request.getSubject(), message).stream()
+                .findFirst().orElse(null);
     }
 
     private static Bundle parse(String message) {

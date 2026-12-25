@@ -157,6 +157,26 @@ arrive at `$process-message`.
   characters, only letters without accents, digits, hyphens and dots. CARLOS refuses a message with
   another id with 422. A reference to a referral may name a version
   (`ServiceRequest/<id>/_history/<version>`); CARLOS uses the id and ignores the version.
+- **Whose a referral is.** The Patient that `ServiceRequest.subject` references: by its address, by
+  the `fullUrl` of its entry, or by `urn:uuid:` and its id. `Patient/<id>` means the server of the
+  entry that holds the `ServiceRequest`, when its `fullUrl` names one; in a form it means the server of
+  the form. Which Patient comes first in the message does not matter. Without a reference, the Ontario
+  health card number in the subject counts, with or without its version code. When the message holds
+  only one Patient, that is the one, also when the reference leads nowhere. When it holds several and
+  the subject does not say which, the message is refused with 422.
+- **Somebody else in a new referral.** An `add-service-request` is refused with 422 when its subject,
+  or a form in it, names another patient: by another health card number, birth date or name. An
+  initial, a short form of the given name with the same first letter, missing accents or another family
+  name do not count as another name when the message holds only one Patient and the birth date is the
+  same.
+- **Which referral a message is about.** When a message holds more than one `ServiceRequest`,
+  `MessageHeader.focus` must name the one that is meant, or its Task; otherwise the message is refused
+  with 422. So is a new referral, an update or a correction that holds two different `ServiceRequest`
+  resources with one id. A withdrawal is also refused when the header names another referral than the
+  message holds, because nothing brings back what is erased.
+- **Split referrals.** `notify-add-service-record` and `notify-update-service-record` may name several
+  records in `MessageHeader.focus`, as long as those that are based on a referral here are based on
+  the same one. CARLOS keeps the id and the status of the first of these.
 - **Known referral ids.** A second `add-service-request` for a referral CARLOS holds is answered
   "already recorded" only when it asks for the same. With other content it is refused with 409;
   changes go into `notify-update-service-request`.
@@ -222,7 +242,8 @@ has no clinician behind it; its permissions alone decide.
 - **Forms.** The answers of a `QuestionnaireResponse` are as the partner sent them. When its subject
   is the patient of the referral, it is given as the chart here. A reference to another record of
   the partner's system keeps only its name, its identifier and the kind of record, because the same
-  number can belong to somebody else here. Whole web addresses stay.
+  number can belong to somebody else here. Whole web addresses stay. When the form came from another
+  server than the referral, `Patient/<id>` of somebody else is given with the address of that server.
 - **Status.** The status of a `ServiceRequest` belongs to the one who asked, so a referral that a
   specialist declined stays `active`. The refusal is the status of its `Task`. While a change
   from the partner waits for a decision, an active referral is returned as `on-hold`, because the

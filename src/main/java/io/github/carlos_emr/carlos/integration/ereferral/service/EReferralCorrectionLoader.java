@@ -120,7 +120,7 @@ public final class EReferralCorrectionLoader {
         if (!Objects.equals(referral.getStatus(), status)) {
             changes.add(new ChangedValue("ereferral.col.status", null, referral.getStatus(), status));
         }
-        addChangedAnswers(changes, proposed, answers);
+        addChangedAnswers(changes, proposed, requestIn(proposed, referral.getFhirServiceRequestId()), answers);
         String otherParts = otherParts(current, proposed);
         if (!otherParts.isEmpty()) {
             changes.add(new ChangedValue("ereferral.correction.otherParts", null, null, otherParts));
@@ -186,7 +186,7 @@ public final class EReferralCorrectionLoader {
         return values;
     }
 
-    private static ServiceRequest requestIn(Bundle message, String serviceRequestId) {
+    static ServiceRequest requestIn(Bundle message, String serviceRequestId) {
         return resources(message, ServiceRequest.class)
                 .filter(sr -> serviceRequestId.equals(EReferralDirectMessagingService.extractResourceId(sr)))
                 .findFirst().orElseGet(ServiceRequest::new);
@@ -197,28 +197,35 @@ public final class EReferralCorrectionLoader {
      * who is not in it, and a health card number that a subject gives instead of the one of its Patient.
      */
     private static String othersNamed(Bundle message, ServiceRequest request, Patient patient) {
-        List<Reference> subjects = Stream.concat(
-                Stream.of(request.getSubject()),
-                resources(message, QuestionnaireResponse.class).map(QuestionnaireResponse::getSubject)).toList();
+        List<Subject> subjects = Stream.concat(
+                Stream.of(new Subject(request.getSubject(), request)),
+                resources(message, QuestionnaireResponse.class).map(form -> new Subject(form.getSubject(), form))).toList();
         // A form can hold the record of its patient itself, so the entries of the message are not all.
         Stream<Patient> patients = Stream.concat(
                 resources(message, Patient.class),
-                subjects.stream().map(subject -> EReferralDirectMessagingService.findPatient(subject, message))
-                        .filter(Objects::nonNull));
+                subjects.stream().map(subject -> subject.findIn(message)).filter(Objects::nonNull));
         String itself = person(patient);
         return join(Stream.concat(
                 patients.map(EReferralCorrectionLoader::person).filter(other -> !other.equals(itself)),
                 subjects.stream().filter(subject -> saysMoreThanItsPatient(subject, message))
-                        .map(EReferralCorrectionLoader::subject)).distinct());
+                        .map(subject -> subject(subject.reference()))).distinct());
     }
 
-    private static boolean saysMoreThanItsPatient(Reference subject, Bundle message) {
-        Patient inMessage = EReferralDirectMessagingService.findPatient(subject, message);
+    /** Whom a request or a form calls its patient. The server its entry is on decides what a relative reference means. */
+    private record Subject(Reference reference, Resource holder) {
+
+        Patient findIn(Bundle message) {
+            return EReferralDirectMessagingService.findPatient(reference, holder, message);
+        }
+    }
+
+    private static boolean saysMoreThanItsPatient(Subject subject, Bundle message) {
+        Patient inMessage = subject.findIn(message);
         if (inMessage == null) {
             return true;
         }
         String number = EReferralDirectMessagingService.normalizeHcn(EReferralDirectMessagingService.findOntarioHcn(
-                new Patient().addIdentifier(subject.getIdentifier())));
+                new Patient().addIdentifier(subject.reference().getIdentifier())));
         return !number.isEmpty() && !number.equals(EReferralDirectMessagingService.normalizeHcn(
                 EReferralDirectMessagingService.findOntarioHcn(inMessage)));
     }
@@ -285,7 +292,8 @@ public final class EReferralCorrectionLoader {
 
     /** A form replaces the stored one with the same id and leaves the others alone, so only those are compared. */
     private static void addChangedAnswers(
-            List<ChangedValue> changes, Bundle proposed, List<EReferralQuestionnaireResponse> stored) {
+            List<ChangedValue> changes, Bundle proposed, ServiceRequest request,
+            List<EReferralQuestionnaireResponse> stored) {
         Map<String, String> storedById = new LinkedHashMap<>();
         for (EReferralQuestionnaireResponse form : stored) {
             storedById.put(form.getFhirQrId(), form.getResponseJson());
@@ -299,7 +307,7 @@ public final class EReferralCorrectionLoader {
                         .parseResource(QuestionnaireResponse.class, storedForm), before, questions);
             }
             Map<String, String> after = new LinkedHashMap<>();
-            readAnswers(form, after, questions);
+            readAnswers(EReferralDirectMessagingService.formToStore(form, request, proposed), after, questions);
             questions.forEach((question, text) -> {
                 if (!Objects.equals(before.get(question), after.get(question))) {
                     changes.add(new ChangedValue(null, text, before.get(question), after.get(question)));

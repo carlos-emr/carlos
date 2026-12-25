@@ -289,7 +289,7 @@ public final class FhirR4RestResourceMapper {
     public static QuestionnaireResponse toFhirQuestionnaireResponse(
             EReferralQuestionnaireResponse row, EReferralRequest parent) {
         if (row.getResponseJson() != null && !row.getResponseJson().isBlank()) {
-            return FhirR4QuestionnaireResponseComposer.compose(row.getResponseJson(), parent);
+            return FhirR4QuestionnaireResponseComposer.compose(row, parent);
         }
         QuestionnaireResponse qr = new QuestionnaireResponse();
         qr.setId(row.getFhirQrId());

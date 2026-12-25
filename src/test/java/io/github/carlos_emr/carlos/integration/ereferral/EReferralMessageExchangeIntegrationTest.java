@@ -833,6 +833,719 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(notices().getFirst().isDeadLettered()).isTrue();
     }
 
+    // ---- whose a new referral is, when its message holds two patients ----------------------------------------------
+
+    private static final String PATIENT_ID = "7f7ad826-f47b-4c18-9d4a-bd3d0988ad3b";
+    private static final String PATIENT_URN = "urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b11";
+    private static final String PATIENT_URL = PARTNER + "/Patient/" + PATIENT_ID;
+
+    /** The ways a request can name its patient, each with the patient as the first and as the second of the message. */
+    static Stream<Arguments> subjectsInTheMessage() {
+        return Stream.of(
+                        Arguments.of(PATIENT_URN, PATIENT_URN),
+                        Arguments.of(PATIENT_URN, "urn:uuid:0C9C6B5E-6A7E-4B53-9D1F-0D0D8A3F6B11"),
+                        // As in samples of the guide: the id of the resource, whose entry has another address.
+                        Arguments.of(PATIENT_URN, "urn:uuid:" + PATIENT_ID),
+                        Arguments.of(PATIENT_URN, "Patient/" + PATIENT_ID),
+                        Arguments.of(PATIENT_URN, "Patient/" + PATIENT_ID + "/_history/3"),
+                        Arguments.of(PATIENT_URL, "Patient/" + PATIENT_ID),
+                        Arguments.of(PATIENT_URL, PATIENT_URL),
+                        Arguments.of(PATIENT_URL, PATIENT_URL + "/_history/3"))
+                .flatMap(form -> Stream.of(true, false)
+                        .map(first -> Arguments.of(form.get()[0], form.get()[1], first)));
+    }
+
+    @ParameterizedTest(name = "entry {0}, subject {1}, first: {2}")
+    @MethodSource("subjectsInTheMessage")
+    void shouldFileReferralWithItsSubject_whenMessageHoldsTwoPatients(String address, String subject, boolean first) {
+        receive(referralAbout(subject, address, sam(), jane(HCN), first), app(EVERY_SCOPE));
+
+        assertThat(stored().getDemographicNo()).isEqualTo(OTHER_CHART);
+        assertThat(EReferralMessageBundleBuilder.encode(FhirR4RestResourceMapper.toFhirServiceRequest(stored())))
+                .as("what an application gets").contains("Patient/" + OTHER_CHART)
+                .doesNotContain("FAKE-DOE", HCN, "Patient/" + CHART);
+    }
+
+    @ParameterizedTest(name = "entry {0}, subject {1}, first: {2}")
+    @MethodSource("subjectsInTheMessage")
+    void shouldRefuseReferral_whenItsSubjectHasNoChartButAnotherPatientHas(
+            String address, String subject, boolean first) {
+        var refusal = refused(referralAbout(subject, address, stranger(), jane(HCN), first), app(EVERY_SCOPE));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertNothingFiled(refusal);
+    }
+
+    @ParameterizedTest(name = "{0}, first: {1}")
+    @CsvSource({
+        ", true", ", false",
+        "Patient/fake-nobody, true", "Patient/fake-nobody, false",
+        "urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b99, true", "urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b99, false",
+        // The same number at somebody else's server.
+        "https://other.example.test/fhir/Patient/" + PATIENT_ID + ", true",
+        "https://other.example.test/fhir/Patient/" + PATIENT_ID + ", false"
+    })
+    void shouldRefuseReferral_whenItDoesNotSayWhichPatientItIsAbout(String subject, boolean first) {
+        var refusal = refused(referralAbout(subject, PATIENT_URL, sam(), jane(HCN), first), app(EVERY_SCOPE));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertThat(refusal).hasMessageContaining("ServiceRequest.subject");
+        assertNothingFiled(refusal);
+    }
+
+    /** Two systems can give the same number to two people. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTellPatientsApart_whenTwoServersGaveThemOneNumber(boolean first) {
+        Patient jane = jane(HCN);
+        jane.setId("7");
+        String atOther = "https://other.example.test/fhir/Patient/7";
+        Patient sam = sam();
+        sam.setId("7");
+        Bundle message = message(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"), null);
+        message.addEntry().setFullUrl(first ? PARTNER + "/Patient/7" : atOther).setResource(first ? sam : jane);
+        message.addEntry().setFullUrl(first ? atOther : PARTNER + "/Patient/7").setResource(first ? jane : sam);
+
+        assertNothingFiled(refused(withSubject(message, "Patient/7"), app(EVERY_SCOPE)));
+
+        receive(withSubject(message, PARTNER + "/Patient/7"), app(EVERY_SCOPE));
+        assertThat(stored().getDemographicNo()).isEqualTo(OTHER_CHART);
+    }
+
+    private static final String OTHER_SERVER = "https://other.example.test/fhir";
+
+    /** FHIR reads a relative reference at the server of the entry that holds it. */
+    @ParameterizedTest(name = "{0}, first: {1}")
+    @CsvSource({
+        "ADD_SERVICE_REQUEST, true", "ADD_SERVICE_REQUEST, false",
+        "NOTIFY_UPDATE_SERVICE_REQUEST, true", "NOTIFY_UPDATE_SERVICE_REQUEST, false",
+        "NOTIFY_DATA_CORRECTION, true", "NOTIFY_DATA_CORRECTION, false"
+    })
+    void shouldReadRelativeSubjectAtItsServer_whenAnotherServerGaveTheSameNumber(
+            EReferralEventCode event, boolean first) throws Exception {
+        if (event != EReferralEventCode.ADD_SERVICE_REQUEST) {
+            receiveReferral();
+        }
+        Bundle message = fromPartner(event, "7", jane(HCN), "7", sam(), first);
+        QuestionnaireResponse form = answers("fake-qr-7", "FAKE answer of Jane");
+        form.setSubject(new Reference("Patient/7"));
+        form.addItem().setLinkId("q2").addAnswer().setValue(new Reference(OTHER_SERVER + "/Patient/7"));
+        message.addEntry().setFullUrl(PARTNER + "/QuestionnaireResponse/fake-qr-7").setResource(form);
+
+        receive(message);
+
+        if (event == EReferralEventCode.NOTIFY_DATA_CORRECTION) {
+            assertThat(otherPatientsShown()).singleElement().asString().startsWith("FAKE-ROE, SAM").doesNotContain("DOE");
+            assertThat(((WaitingCorrection) openDetails().getAttribute("ereferralCorrection")).changes())
+                    .extracting(ChangedValue::labelKey)
+                    .doesNotContain("ereferral.correction.name", "ereferral.correction.healthCard", "ereferral.col.dob");
+            decide("accept", stored().getPendingCorrectionAt());
+        }
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+        QuestionnaireResponse given = readForm("fake-qr-7");
+        assertThat(given.getSubject().getReference()).isEqualTo("Patient/" + CHART);
+        assertThat(given.getItem().get(1).getAnswerFirstRep().getValueReference().getReference())
+                .as("Sam, whom the form mentions, is not Jane").isEqualTo(OTHER_SERVER + "/Patient/7");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"p8, p7, true", "p8, p7, false", "8, 7, true", "8, 7, false"})
+    void shouldRefuseReferral_whenItsRelativeSubjectIsOnlyAtAnotherServer(String own, String other, boolean first) {
+        Bundle message = fromPartner(EReferralEventCode.ADD_SERVICE_REQUEST, own, jane(HCN), other, sam(), first);
+        partOf(message, ServiceRequest.class).setSubject(new Reference("Patient/" + other));
+
+        var refusal = refused(message, app(EVERY_SCOPE));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertNothingFiled(refusal);
+    }
+
+    /** Both servers have a Patient 7, and the form is not at the server of the referral. */
+    @ParameterizedTest
+    @ValueSource(strings = {OTHER_SERVER + "/QuestionnaireResponse/fake-qr-7", "urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6c01"})
+    void shouldRefuseReferral_whenOneOfItsFormsCanBeAboutThePatientOfAnotherServer(String address) {
+        Bundle message = fromPartner(EReferralEventCode.ADD_SERVICE_REQUEST, "7", jane(HCN), "7", sam(), true);
+        QuestionnaireResponse form = answers("fake-qr-7", "FAKE answer of Sam");
+        form.setSubject(new Reference("Patient/7"));
+        message.addEntry().setFullUrl(address).setResource(form);
+
+        assertNothingFiled(refused(message, app(EVERY_SCOPE)));
+        assertThat(qrDao.findByFhirQrId("fake-qr-7")).isEmpty();
+    }
+
+    /** Jane is Patient/7 at the partner, and Sam is Patient/7 at the server of the form. */
+    @ParameterizedTest(name = "first: {0}, a later message without the form: {1}")
+    @CsvSource({"true, false", "false, false", "true, true", "false, true"})
+    void shouldNotNameTheChart_whenAFormMentionsThePatientOfItsOwnServer(boolean first, boolean later) {
+        Bundle message = fromPartner(EReferralEventCode.ADD_SERVICE_REQUEST, "7", jane(HCN), "7", sam(), first);
+        message.addEntry().setFullUrl(OTHER_SERVER + "/QuestionnaireResponse/fake-qr-7")
+                .setResource(formNaming(PARTNER + "/Patient/7", "Patient/7"));
+        receive(message);
+        if (later) {
+            Patient jane = jane(HCN);
+            jane.setId("7");
+            ServiceRequest referral = referral("FAKE third reason");
+            referral.setSubject(new Reference("Patient/7"));
+            Bundle update = message(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-3", referral, null);
+            update.getEntry().get(1).setFullUrl(PARTNER + "/ServiceRequest/" + SR);
+            update.addEntry().setFullUrl(PARTNER + "/Patient/7").setResource(jane);
+            receive(update);
+        }
+
+        assertThat(stored().getPayloadJson()).contains(later ? "FAKE third reason" : "FAKE second reason");
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+        assertThat(readForm("fake-qr-7").getSubject().getReference()).isEqualTo("Patient/" + CHART);
+        assertThat(mentionedIn(readForm("fake-qr-7")).getReference())
+                .as("Sam, whom the form mentions, is not Jane").isEqualTo(OTHER_SERVER + "/Patient/7");
+    }
+
+    @Test
+    void shouldNotNameTheChart_whenAnAcceptedFormIsAboutThePatientOfItsOwnServer() throws Exception {
+        receiveReferral();
+        Bundle message = fromPartner(
+                EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "7", jane(HCN), "7", stranger(), true);
+        message.addEntry().setFullUrl(OTHER_SERVER + "/QuestionnaireResponse/fake-qr-7")
+                .setResource(formNaming("Patient/7", "Patient/7"));
+        receive(message);
+        assertThat(otherPatientsShown()).singleElement().asString().startsWith("FAKE-STRANGER, PAT");
+
+        decide("accept", stored().getPendingCorrectionAt());
+
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+        assertThat(readForm("fake-qr-7").getSubject().getReference()).isEqualTo(OTHER_SERVER + "/Patient/7");
+        assertThat(mentionedIn(readForm("fake-qr-7")).getReference()).isEqualTo(OTHER_SERVER + "/Patient/7");
+    }
+
+    /** The address of the form names no server, so its Patient/7 can be the one of either. */
+    @Test
+    void shouldNotNameTheChart_whenAFormLeavesOpenWhomItMentions() {
+        Bundle message = fromPartner(EReferralEventCode.ADD_SERVICE_REQUEST, "7", jane(HCN), "7", sam(), true);
+        message.addEntry().setFullUrl("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6c01")
+                .setResource(formNaming(PARTNER + "/Patient/7", "Patient/7"));
+        receive(message);
+
+        assertThat(readForm("fake-qr-7").getSubject().getReference()).isEqualTo("Patient/" + CHART);
+        assertThat(mentionedIn(readForm("fake-qr-7")).hasReference()).isFalse();
+        assertThat(mentionedIn(readForm("fake-qr-7")).getType()).isEqualTo("Patient");
+    }
+
+    /** The referral is about the Patient/7 of the other server, where its form is as well. */
+    @Test
+    void shouldNameTheChartInTheForm_whenItsPatientIsAtTheServerOfTheForm() {
+        Bundle message = fromPartner(EReferralEventCode.ADD_SERVICE_REQUEST, "7", sam(), "7", jane(HCN), true);
+        partOf(message, ServiceRequest.class).setSubject(new Reference(OTHER_SERVER + "/Patient/7"));
+        message.addEntry().setFullUrl(OTHER_SERVER + "/QuestionnaireResponse/fake-qr-7")
+                .setResource(formNaming("Patient/7", PARTNER + "/Patient/7"));
+        receive(message);
+
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+        assertThat(readForm("fake-qr-7").getSubject().getReference()).isEqualTo("Patient/" + CHART);
+        assertThat(mentionedIn(readForm("fake-qr-7")).getReference()).isEqualTo(PARTNER + "/Patient/7");
+    }
+
+    @Test
+    void shouldNotShowAnAnswerAsChanged_whenAWaitingMessageRepeatsIt() throws Exception {
+        for (EReferralEventCode event : List.of(
+                EReferralEventCode.ADD_SERVICE_REQUEST, EReferralEventCode.NOTIFY_DATA_CORRECTION)) {
+            Bundle message = fromPartner(event, "7", jane(HCN), "7", sam(), true);
+            message.addEntry().setFullUrl(OTHER_SERVER + "/QuestionnaireResponse/fake-qr-7")
+                    .setResource(formNaming(PARTNER + "/Patient/7", "Patient/7"));
+            ((MessageHeader) message.getEntryFirstRep().getResource()).setId("mh-" + event.getCode());
+            receive(message);
+        }
+
+        assertThat(stored().getPendingCorrectionAt()).isNotNull();
+        assertThat(((WaitingCorrection) openDetails().getAttribute("ereferralCorrection")).changes())
+                .extracting(ChangedValue::label).doesNotContain("mother");
+    }
+
+    private static QuestionnaireResponse formNaming(String subject, String mother) {
+        QuestionnaireResponse form = answers("fake-qr-7", "FAKE answer");
+        form.setSubject(new Reference(subject));
+        form.addItem().setLinkId("mother").addAnswer().setValue(new Reference(mother));
+        return form;
+    }
+
+    private static Reference mentionedIn(QuestionnaireResponse form) {
+        return form.getItem().get(1).getAnswerFirstRep().getValueReference();
+    }
+
+    /** A message from the partner's server about its own patient, with a patient of another server in it. */
+    private static Bundle fromPartner(
+            EReferralEventCode event, String ownId, Patient own, String otherId, Patient other, boolean ownFirst) {
+        ServiceRequest referral = referral("FAKE second reason");
+        referral.setSubject(new Reference("Patient/" + ownId));
+        own.setId(ownId);
+        other.setId(otherId);
+        Bundle message = message(event, "mh-2", referral, null);
+        message.getEntry().get(1).setFullUrl(PARTNER + "/ServiceRequest/" + SR);
+        List<Bundle.BundleEntryComponent> patients = List.of(
+                new Bundle.BundleEntryComponent().setFullUrl(PARTNER + "/Patient/" + ownId).setResource(own),
+                new Bundle.BundleEntryComponent().setFullUrl(OTHER_SERVER + "/Patient/" + otherId).setResource(other));
+        (ownFirst ? patients : patients.reversed()).forEach(message::addEntry);
+        return message;
+    }
+
+    @ParameterizedTest
+    @CsvSource({OTHER_HCN + ", true", OTHER_HCN + ", false", OTHER_HCN + "AB, true", OTHER_HCN + "-AB, false"})
+    void shouldFileReferralByTheNumberOfItsSubject_whenThereIsNoReference(String number, boolean first) {
+        ServiceRequest referral = referral("FAKE first reason");
+        referral.getSubject().getIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(number);
+        Patient sam = sam();
+        sam.setId(PATIENT_ID);
+
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral, first ? sam : jane(HCN), first ? jane(HCN) : sam);
+
+        assertThat(stored().getDemographicNo()).isEqualTo(OTHER_CHART);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNameTheChartInTheForm_whenReferralGivesOnlyTheNumberOfItsPatient(boolean first) {
+        ServiceRequest referral = referral("FAKE first reason");
+        referral.getSubject().getIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(HCN);
+        QuestionnaireResponse form = answers("fake-qr-1", "FAKE first answer");
+        form.setSubject(new Reference("Patient/fake-partner-record"));
+
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral, first ? jane(HCN) : sam(),
+                first ? sam() : jane(HCN), form);
+
+        assertThat(readForm("fake-qr-1").getSubject().getReference()).isEqualTo("Patient/" + CHART);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Patient/fake-nobody", "urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b99",
+        "https://other.example.test/fhir/Patient/fake-nobody"})
+    void shouldFileReferralWithTheOnlyPatient_whenItsSubjectLeadsNowhere(String subject) {
+        ServiceRequest referral = referral("FAKE first reason");
+        referral.setSubject(new Reference(subject).setDisplay("FAKE Jane"));
+        QuestionnaireResponse answers = answers("fake-qr-1", "FAKE first answer");
+        answers.setSubject(new Reference(subject));
+
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral, jane(HCN), answers);
+
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+        assertThat(qrDao.findByFhirQrId("fake-qr-1")).isPresent();
+    }
+
+    @Test
+    void shouldRefuseReferral_whenItsSubjectGivesTheNumberOfSomebodyElse() {
+        ServiceRequest referral = referralOfJane();
+        referral.getSubject().getIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(UNKNOWN_HCN);
+
+        var refusal = refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral, jane(HCN));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertNothingFiled(refusal);
+    }
+
+    /** The version code belongs to the card and changes with it; the number stays the one of the patient. */
+    @ParameterizedTest
+    @ValueSource(strings = {HCN + "AB", HCN + "-ab", HCN + " A", "9991-112-222"})
+    void shouldFileReferral_whenItsSubjectGivesTheNumberInAnotherForm(String number) {
+        ServiceRequest referral = referralOfJane();
+        referral.getSubject().getIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(number);
+        QuestionnaireResponse form = answers("fake-qr-1", "FAKE first answer");
+        form.setSubject(new Reference("Patient/fake-partner-record"));
+
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral, jane(HCN), form);
+
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+        assertThat(readForm("fake-qr-1").getSubject().getReference()).isEqualTo("Patient/" + CHART);
+    }
+
+    /** Patients fill in forms themselves, so that a name need not be written as in the referral. */
+    @ParameterizedTest
+    @CsvSource({"FAKE-DOE, JANIE", "FAKE-DOE, J.", "Fake-Doé, Jané", "FAKE-MAIDEN, JANE", "FAKE-DOE, "})
+    void shouldFileReferral_whenAFormWritesTheNameOfItsPatientInAnotherWay(String family, String given) {
+        Patient insideTheForm = patient(family, given, "1980-02-03", null);
+        insideTheForm.setId((String) null);
+        QuestionnaireResponse form = answers("fake-qr-1", "FAKE first answer");
+        form.setSubject(new Reference(insideTheForm));
+
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referralOfJane(), jane(HCN), form);
+
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+        assertThat(qrDao.findByFhirQrId("fake-qr-1")).isPresent();
+    }
+
+    /** Nobody looks at the forms of a new referral before they are in the chart. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("formsOfSomebodyElse")
+    void shouldRefuseReferral_whenOneOfItsFormsIsAboutSomebodyElse(String what, Reference subject, Patient other) {
+        QuestionnaireResponse answers = answers("fake-qr-2", "FAKE answer of the stranger");
+        answers.setSubject(subject);
+        List<Resource> others = other == null ? List.of(answers) : List.of(other, answers);
+
+        var refusal = refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referralOfJane(), jane(HCN),
+                others.toArray(Resource[]::new));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertNothingFiled(refusal);
+        assertThat(qrDao.findByFhirQrId("fake-qr-2")).isEmpty();
+    }
+
+    static Stream<Arguments> formsOfSomebodyElse() {
+        Patient unnamed = new Patient();
+        unnamed.setId("fake-stranger");
+        Patient insideTheForm = stranger();
+        insideTheForm.setId((String) null);
+        Patient withoutNumber = patient("FAKE-STRANGER", "PAT", "1960-06-06", null);
+        withoutNumber.setId((String) null);
+        Patient born = patient("FAKE-DOE", "JANE", "1980-03-02", null);
+        born.setId((String) null);
+        Patient twin = patient("FAKE-DOE", "PAT", "1980-02-03", null);
+        twin.setId((String) null);
+        Patient relative = patient("FAKE-DOE", "JOHN", "1980-02-03", null);
+        relative.setId((String) null);
+        relative.setBirthDate(null);
+        return Stream.of(
+                Arguments.of("the same name with another birth date", new Reference(born), null),
+                Arguments.of("a twin", new Reference(twin), null),
+                Arguments.of("the same family name without a birth date", new Reference(relative), null),
+                Arguments.of("the second Patient", new Reference("Patient/fake-stranger"), stranger()),
+                Arguments.of("a Patient without a name", new Reference("Patient/fake-stranger"), unnamed),
+                Arguments.of("nobody of two Patients", new Reference("Patient/fake-nobody"), stranger()),
+                Arguments.of("a record inside the form", new Reference(insideTheForm), null),
+                Arguments.of("a record without a number inside the form", new Reference(withoutNumber), null),
+                Arguments.of("a number that no chart holds", new Reference().setIdentifier(new Identifier()
+                        .setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(UNKNOWN_HCN)), null));
+    }
+
+    @Test
+    void shouldRefuseReferral_whenOneOfItsFormsBelongsToTheReferralOfSomebodyElse() {
+        ServiceRequest other = referral("FAKE reason of the stranger");
+        other.setId("fake-sr-stranger");
+        other.setSubject(new Reference("Patient/fake-stranger"));
+        QuestionnaireResponse answers = answers("fake-qr-2", "FAKE answer of the stranger");
+        answers.addBasedOn(new Reference("ServiceRequest/fake-sr-stranger"));
+
+        var refusal = refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referralOfJane(), jane(HCN),
+                stranger(), other, answers);
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertNothingFiled(refusal);
+    }
+
+    @Test
+    void shouldFileTheFormsOfItsPatient_whenMessageHoldsAnotherOneToo() {
+        QuestionnaireResponse named = answers("fake-qr-2", "FAKE second answer");
+        named.setSubject(new Reference("Patient/fake-partner-record"));
+        QuestionnaireResponse ofItsReferral = answers("fake-qr-3", "FAKE third answer");
+        ofItsReferral.addBasedOn(new Reference("ServiceRequest/" + SR));
+
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referralOfJane(), stranger(), jane(HCN),
+                answers("fake-qr-1", "FAKE first answer"), named, ofItsReferral);
+
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+        assertThat(qrDao.findByEReferralRequestId(stored().getId()))
+                .extracting(EReferralQuestionnaireResponse::getFhirQrId)
+                .containsExactlyInAnyOrder("fake-qr-1", "fake-qr-2", "fake-qr-3");
+        assertThat(readForm("fake-qr-2").getSubject().getReference()).isEqualTo("Patient/" + CHART);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "NOTIFY_UPDATE_SERVICE_REQUEST, true", "NOTIFY_UPDATE_SERVICE_REQUEST, false",
+        "NOTIFY_DATA_CORRECTION, true", "NOTIFY_DATA_CORRECTION, false"
+    })
+    void shouldRefuseLaterMessage_whenItDoesNotSayWhichPatientItIsAbout(EReferralEventCode event, boolean janeFirst) {
+        receiveReferral();
+
+        var refusal = refused(event, "mh-2", referral("FAKE second reason"),
+                janeFirst ? jane(HCN) : stranger(), janeFirst ? stranger() : jane(HCN));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertThat(stored().getPayloadJson()).contains("FAKE first reason");
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+    }
+
+    private void assertNothingFiled(EReferralMessageValidationException refusal) {
+        assertThat(refusal.getMessage()).as("the reason names nobody").doesNotContain(
+                "FAKE-DOE", "JANE", "FAKE-ROE", "SAM", "FAKE-STRANGER", HCN, OTHER_HCN, UNKNOWN_HCN, PATIENT_ID);
+        assertThat(requestDao.findByFhirServiceRequestId(SR)).isEmpty();
+    }
+
+    /** A new referral as a partner writes it, with two patients of whom the given address belongs to its own. */
+    private static String referralAbout(String subject, String address, Patient own, Patient other, boolean ownFirst) {
+        own.setId(PATIENT_ID);
+        Bundle message = message(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"), null);
+        if (!ownFirst) {
+            message.addEntry().setFullUrl("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b12").setResource(other);
+        }
+        message.addEntry().setFullUrl(address).setResource(own);
+        if (ownFirst) {
+            message.addEntry().setFullUrl("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b12").setResource(other);
+        }
+        return withSubject(message, subject);
+    }
+
+    /** The FHIR library would shorten the reference when it writes it. */
+    private static String withSubject(Bundle message, String subject) {
+        ServiceRequest referral = partOf(message, ServiceRequest.class);
+        referral.setSubject(subject == null ? null : new Reference("Patient/fake-placeholder"));
+        return EReferralMessageBundleBuilder.encode(message)
+                .replace("Patient/fake-placeholder", Objects.toString(subject, ""));
+    }
+
+    // ---- which referral a message is about, when it holds two ------------------------------------------------------
+
+    private static final String REFERRAL_URN = "urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6a02";
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        REFERRAL_URN, "urn:uuid:" + SR, "ServiceRequest/" + SR, "ServiceRequest/" + SR + "/_history/3"
+    })
+    void shouldFileTheReferralTheHeaderNames_whenMessageHoldsAnotherOneToo(String focus) {
+        receive(aboutSecondReferral(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", focus), app(EVERY_SCOPE));
+
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR)).isEmpty();
+        assertThat(EReferralMessageBundleBuilder.encode(FhirR4RestResourceMapper.toFhirServiceRequest(stored())))
+                .contains("FAKE second reason").doesNotContain("FAKE reason of Sam", "FAKE-ROE", OTHER_HCN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {REFERRAL_URN, "ServiceRequest/" + SR})
+    void shouldChangeTheReferralTheHeaderNames_whenMessageHoldsAnotherOneToo(String focus) {
+        receiveReferral();
+        receiveReferralOfSam();
+
+        receive(aboutSecondReferral(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", focus), app(EVERY_SCOPE));
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+
+        receive(aboutSecondReferral(EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-3", focus), app(EVERY_SCOPE));
+        assertThat(stored().getPendingCorrectionAt()).isNotNull();
+
+        receive(aboutSecondReferral(EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, "mh-4", focus), app(EVERY_SCOPE));
+        assertThat(stored().getCentralIntakeRoutingId()).isEqualTo(SR);
+
+        receive(aboutSecondReferral(EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-5", focus), app(EVERY_SCOPE));
+        assertThat(stored().isRevoked()).isTrue();
+
+        EReferralRequest sams = requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow();
+        assertThat(sams.isRevoked()).isFalse();
+        assertThat(sams.getPendingCorrectionAt()).isNull();
+        assertThat(sams.getCentralIntakeRoutingId()).isNull();
+        assertThat(sams.getPayloadJson()).contains("FAKE reason of Sam").doesNotContain("FAKE second reason");
+    }
+
+    /** As in the guide's sample of a service record: the header names the Task, and the Task the request. */
+    @Test
+    void shouldRecordTheRouting_whenHeaderNamesTheTaskOfTheReferral() {
+        receiveReferral();
+        receiveReferralOfSam();
+        Bundle message = message(EReferralEventCode.NOTIFY_UPDATE_SERVICE_RECORD, "mh-2", referralOfSam(), null);
+        Task task = new Task().addBasedOn(new Reference(REFERRAL_URN));
+        task.setId("fake-task");
+        message.addEntry().setFullUrl("urn:uuid:fake-task").setResource(task);
+        message.addEntry().setFullUrl(REFERRAL_URN).setResource(referralOfJane());
+        ((MessageHeader) message.getEntryFirstRep().getResource()).setFocus(List.of(new Reference("urn:uuid:fake-task")));
+
+        receive(message);
+
+        assertThat(stored().getCentralIntakeRoutingId()).isEqualTo(SR);
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getCentralIntakeRoutingId()).isNull();
+    }
+
+    /** The guide's event for a referral that was split names every record. In its sample one is based on itself. */
+    @ParameterizedTest(name = "other record based on {0}, first: {1}, with the referral: {2}")
+    @CsvSource({
+        SR + ", false, false", SR + ", false, true",
+        "fake-record-b, false, false", "fake-record-b, true, false", "fake-record-b, true, true"
+    })
+    void shouldRecordTheRouting_whenReferralWasSplit(String otherBasedOn, boolean otherFirst, boolean withReferral) {
+        receiveReferral();
+        receiveReferralOfSam();
+        ServiceRequest record = recordOf(SR, "fake-record-a").setStatus(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        ServiceRequest other = recordOf(otherBasedOn, "fake-record-b");
+        Bundle message = message(EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, "mh-2",
+                otherFirst ? other : record, jane(HCN), otherFirst ? record : other);
+        if (withReferral) {
+            message.addEntry().setResource(referral("FAKE first reason"));
+        }
+
+        String reply = receive(naming(message, otherFirst ? other : record, otherFirst ? record : other));
+
+        assertThat(replyOf(reply).getBasedOnFirstRep().getReference()).endsWith(SR);
+        assertThat(stored().getCentralIntakeRoutingId()).isEqualTo("fake-record-a");
+        assertThat(stored().getStatus()).isEqualTo("on-hold");
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getCentralIntakeRoutingId()).isNull();
+    }
+
+    @Test
+    void shouldRefuseRouting_whenTheRecordsBelongToTwoReferrals() {
+        receiveReferral();
+        receiveReferralOfSam();
+        ServiceRequest janes = recordOf(SR, "fake-record-a");
+        ServiceRequest sams = recordOf(SAMS_SR, "fake-record-b");
+
+        var refusal = refused(naming(message(EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, "mh-2", janes, jane(HCN), sams),
+                janes, sams), app(EVERY_SCOPE));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertThat(stored().getCentralIntakeRoutingId()).isNull();
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getCentralIntakeRoutingId()).isNull();
+    }
+
+    @Test
+    void shouldAnswerUnknown_whenNoRecordOfASplitReferralIsKnown() {
+        ServiceRequest one = recordOf("fake-sr-unknown", "fake-record-a");
+        ServiceRequest other = recordOf("fake-sr-unknown", "fake-record-b");
+
+        assertThat(refused(naming(message(EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, "mh-2", one, jane(HCN), other),
+                one, other), app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(404);
+    }
+
+    private static ServiceRequest recordOf(String basedOn, String id) {
+        ServiceRequest record = referral("FAKE " + id);
+        record.setId(id);
+        return record.addBasedOn(new Reference("ServiceRequest/" + basedOn));
+    }
+
+    private static Bundle naming(Bundle message, ServiceRequest... named) {
+        ((MessageHeader) message.getEntryFirstRep().getResource()).setFocus(Stream.of(named)
+                .map(request -> new Reference("ServiceRequest/" + request.getIdPart())).toList());
+        return message;
+    }
+
+    /** CARLOS keeps a referral under its id alone and later reads the message again. */
+    @ParameterizedTest
+    @EnumSource(value = EReferralEventCode.class, names = {"ADD_SERVICE_REQUEST", "NOTIFY_UPDATE_SERVICE_REQUEST",
+        "NOTIFY_DATA_CORRECTION"})
+    void shouldRefuseMessage_whenTwoReferralsInItHaveOneId(EReferralEventCode event) {
+        if (event != EReferralEventCode.ADD_SERVICE_REQUEST) {
+            receiveReferral();
+        }
+        ServiceRequest sams = referralOfSam();
+        sams.setId(SR);
+        ServiceRequest janes = referralOfJane();
+        Bundle message = message(event, "mh-2", sams, sam(), jane(HCN));
+        message.addEntry().setFullUrl(REFERRAL_URN).setResource(janes);
+        ((MessageHeader) message.getEntryFirstRep().getResource()).setFocus(List.of(new Reference(REFERRAL_URN)));
+
+        assertThat(refused(message, app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(422);
+        assertThat(requestDao.findByFhirServiceRequestId(SR).map(EReferralRequest::getPayloadJson).orElse(""))
+                .doesNotContain("FAKE reason of Sam");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EReferralEventCode.class, names = {"ADD_SERVICE_REQUEST", "NOTIFY_UPDATE_SERVICE_REQUEST",
+        "NOTIFY_DATA_CORRECTION", "NOTIFY_ADD_SERVICE_RECORD", "REVOKE_SERVICE_REQUEST"})
+    void shouldRefuseMessage_whenItHoldsTwoReferralsAndNamesNeither(EReferralEventCode event) {
+        if (event != EReferralEventCode.ADD_SERVICE_REQUEST) {
+            receiveReferral();
+            receiveReferralOfSam();
+        }
+
+        var refusal = refused(aboutSecondReferral(event, "mh-2", "Patient/fake-partner-record"), app(EVERY_SCOPE));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(422);
+        assertThat(refusal).hasMessageContaining("MessageHeader.focus");
+        List<EReferralRequest> kept = requestDao.findForWorkqueue(null, true, null, null, 10);
+        assertThat(kept).as("nothing revoked").isEmpty();
+        assertThat(requestDao.findForWorkqueue(null, false, null, null, 10))
+                .hasSize(event == EReferralEventCode.ADD_SERVICE_REQUEST ? 0 : 2)
+                .allSatisfy(referral -> {
+                    assertThat(referral.getPayloadJson()).doesNotContain("FAKE second reason");
+                    assertThat(referral.getPendingCorrectionAt()).isNull();
+                    assertThat(referral.getCentralIntakeRoutingId()).isNull();
+                });
+    }
+
+    /** What is erased cannot be brought back, so header and content must agree. */
+    @Test
+    void shouldNotRevoke_whenHeaderNamesAnotherReferralThanTheMessageHolds() {
+        receiveReferral();
+        Bundle message = message(EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-2", referral("FAKE first reason"), null);
+        ((MessageHeader) message.getEntryFirstRep().getResource())
+                .setFocus(List.of(new Reference("ServiceRequest/" + SAMS_SR)));
+
+        assertThat(refused(message, app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(422);
+        assertThat(stored().isRevoked()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {Task.class, Appointment.class, Communication.class})
+    void shouldRefusePart_whenItNamesNoneOfTwoReferrals(Class<? extends Resource> kind) {
+        receiveReferral();
+        receiveReferralOfSam();
+        Bundle message = withTwoReferrals(kind == Task.class ? taskOf("mh-part", Task.TaskStatus.ACCEPTED, null, null)
+                : kind == Appointment.class
+                        ? appointmentMessage("mh-part", Appointment.AppointmentStatus.BOOKED, null)
+                        : communication("mh-part", "fake-comm-1", "FAKE text about somebody"));
+        switch (partOf(message, kind)) {
+            case Task task -> task.setFocus(null).setBasedOn(null);
+            case Appointment appointment -> appointment.setBasedOn(null);
+            case Communication communication -> communication.setBasedOn(null);
+            default -> throw new IllegalArgumentException(kind.getName());
+        }
+
+        assertThat(refused(message, app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(422);
+        EReferralRequest sams = requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow();
+        assertThat(sams.getTaskStatus()).isEqualTo("received");
+        assertThat(sams.getAppointmentsJson()).isNull();
+        assertThat(communicationDao.findByFhirCommunicationId("fake-comm-1")).isEmpty();
+    }
+
+    @Test
+    void shouldRecordTheTaskAndTextTheHeaderNames_whenMessageHoldsOlderOnesToo() {
+        receiveReferral();
+        receiveReferralOfSam();
+        Bundle task = taskOf("mh-task", Task.TaskStatus.ACCEPTED, null, null);
+        Task older = new Task().setStatus(Task.TaskStatus.REJECTED).addBasedOn(new Reference("ServiceRequest/" + SAMS_SR));
+        older.setId("fake-task-older");
+        task.getEntry().add(1, new Bundle.BundleEntryComponent().setFullUrl("urn:uuid:fake-task-older").setResource(older));
+        Bundle text = communication("mh-comm", "fake-comm-2", "FAKE answer about Jane");
+        Communication question = new Communication().addBasedOn(new Reference("ServiceRequest/" + SAMS_SR));
+        question.setId("fake-comm-1");
+        question.addPayload().setContent(new StringType("FAKE question about Sam"));
+        text.getEntry().add(1, new Bundle.BundleEntryComponent().setFullUrl("urn:uuid:fake-comm-1").setResource(question));
+
+        receive(task);
+        receive(text);
+
+        assertThat(stored().getTaskStatus()).isEqualTo("accepted");
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getTaskStatus()).isEqualTo("received");
+        assertThat(communicationDao.findByFhirCommunicationId("fake-comm-2").orElseThrow().getEreferralRequestId())
+                .isEqualTo(stored().getId());
+        assertThat(communicationDao.findByFhirCommunicationId("fake-comm-1")).isEmpty();
+    }
+
+    @Test
+    void shouldKnowThePatientOfTheReferral_whenItsMessageHoldsAnotherReferralFirst() {
+        receive(aboutSecondReferral(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", "ServiceRequest/" + SR),
+                app(EVERY_SCOPE));
+        ServiceRequest update = referralOfJane();
+        update.getReasonCodeFirstRep().setText("FAKE third reason");
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", update, null);
+
+        assertThat(stored().getPayloadJson()).as("the record number is the one of Jane").contains("FAKE third reason");
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+    }
+
+    private static ServiceRequest referralOfSam() {
+        ServiceRequest referral = referral("FAKE reason of Sam");
+        referral.setId(SAMS_SR);
+        referral.setSubject(new Reference("Patient/fake-partner-sam"));
+        return referral;
+    }
+
+    /** A message about the referral of Jane that holds the one of Sam before it. */
+    private static String aboutSecondReferral(EReferralEventCode event, String headerId, String focus) {
+        ServiceRequest janes = referralOfJane();
+        janes.getReasonCodeFirstRep().setText("FAKE second reason");
+        Bundle message = message(event, headerId, referralOfSam(), sam());
+        message.addEntry().setFullUrl(REFERRAL_URN).setResource(janes);
+        message.addEntry().setFullUrl("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b12").setResource(jane(HCN));
+        ((MessageHeader) message.getEntryFirstRep().getResource())
+                .setFocus(List.of(new Reference("Patient/fake-placeholder")));
+        return EReferralMessageBundleBuilder.encode(message).replace("Patient/fake-placeholder", focus);
+    }
+
     // ---- which referral a Task is about ----------------------------------------------------------------------------
 
     @ParameterizedTest
@@ -1322,7 +2035,8 @@ class EReferralMessageExchangeIntegrationTest {
         receiveReferral();
         session.createMutationQuery("update EReferralRequest set fhirServiceRequestId = 'ON:2026'").executeUpdate();
         session.clear();
-        String withdrawal = withServiceRequestId(EReferralEventCode.REVOKE_SERVICE_REQUEST, "ON:2026");
+        String withdrawal = withServiceRequestId(EReferralEventCode.REVOKE_SERVICE_REQUEST, "ON:2026")
+                .replace("ServiceRequest/fake-placeholder", "ServiceRequest/ON:2026");
 
         when(security.isAllowedAccessToPatientRecord(any(), eq(CHART))).thenReturn(false);
         assertThat(catchThrowableOfType(EReferralMessageValidationException.class,
@@ -1868,6 +2582,12 @@ class EReferralMessageExchangeIntegrationTest {
         return patient;
     }
 
+    private static Patient sam() {
+        Patient sam = patient("FAKE-ROE", "SAM", "1975-11-30", OTHER_HCN);
+        sam.setId("fake-partner-sam");
+        return sam;
+    }
+
     /** Somebody no chart here belongs to. */
     private static Patient stranger() {
         Patient stranger = patient("FAKE-STRANGER", "PAT", "1960-06-06", UNKNOWN_HCN);
@@ -2091,8 +2811,11 @@ class EReferralMessageExchangeIntegrationTest {
     }
 
     private String receive(Bundle message, SmartPrincipal app) {
-        String reply = messaging.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(message), app, "corr").responseJson();
+        return receive(EReferralMessageBundleBuilder.encode(message), app);
+    }
+
+    private String receive(String message, SmartPrincipal app) {
+        String reply = messaging.processInboundMessage(message, app, "corr").responseJson();
         session.flush();
         session.clear();
         return reply;
@@ -2104,6 +2827,10 @@ class EReferralMessageExchangeIntegrationTest {
     }
 
     private EReferralMessageValidationException refused(Bundle message, SmartPrincipal app) {
+        return refused(EReferralMessageBundleBuilder.encode(message), app);
+    }
+
+    private EReferralMessageValidationException refused(String message, SmartPrincipal app) {
         var refusal = catchThrowableOfType(EReferralMessageValidationException.class, () -> receive(message, app));
         // The container rolls the transaction back; what had not been written yet must not be written later.
         session.clear();

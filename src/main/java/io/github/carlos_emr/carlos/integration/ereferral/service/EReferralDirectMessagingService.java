@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationS
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.charset.StandardCharsets;
+import java.text.Collator;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -108,6 +109,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       enforcement on clinician-launched bearer tokens.</li>
  *   <li>Strict HTTP 409 immutability on already-revoked {@code EReferralRequest} tombstones.</li>
  *   <li>Idempotency keyed on {@code MessageHeader.id} via {@code ereferral_message_log}.</li>
+ *   <li>A referral is filed with the patient its request names, and a message is about the referral its header names,
+ *       in whatever order they come. A message with several that leaves this open is refused.</li>
  *   <li>A correction, or an update that is not certainly about the same patient, waits beside the referral until a
  *       clinician decides on it ({@link #decideOnCorrection}).</li>
  *   <li>Mandatory atomic PHI erasure via {@link EReferralRevocationService} on
@@ -585,8 +588,9 @@ public class EReferralDirectMessagingService {
             boolean known,
             String clientId,
             String sourceEndpoint) {
-        ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
-        Patient patient = requireFirstResource(bundle, Patient.class, "MISSING_PATIENT");
+        ServiceRequest sr = requireRequestToKeep(bundle, header);
+        requireFirstResource(bundle, Patient.class, "MISSING_PATIENT");
+        Patient patient = requireClearPatientOf(sr, bundle);
         String ontarioHcn = validateAndExtractOntarioPatientHcn(patient);
 
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
@@ -651,8 +655,7 @@ public class EReferralDirectMessagingService {
         applyContent(entity, rawJson, now);
         entity.setLastUpdateUser(actor);
         entity.setLastUpdateDate(now);
-        // Refuses a message whose form answers are about a patient with another chart.
-        isAboutPatientOf(entity, bundle, sr, caller.boundDemographicNo(), localEndpoint);
+        requireNobodyElse(entity, bundle, sr, patient, caller.boundDemographicNo(), localEndpoint);
         requestDao.persist(entity);
 
         persistBundleQuestionnaireResponses(bundle, entity, actor, now);
@@ -695,7 +698,7 @@ public class EReferralDirectMessagingService {
             String actor,
             CallerAuthorization caller,
             LocalDateTime now) {
-        ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
+        ServiceRequest sr = requireRequestToKeep(bundle, header);
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
         EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot update a revoked ServiceRequest");
@@ -751,7 +754,7 @@ public class EReferralDirectMessagingService {
             String actor,
             CallerAuthorization caller,
             LocalDateTime now) {
-        ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
+        ServiceRequest sr = requireRequestToKeep(bundle, header);
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
         EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot apply data correction to a revoked ServiceRequest");
@@ -783,10 +786,18 @@ public class EReferralDirectMessagingService {
             CallerAuthorization caller,
             String correlationId) {
         String srId = resolveTargetServiceRequestId(bundle, header);
+        if (srId == null && hasResource(bundle, ServiceRequest.class)) {
+            throw unclearRequest();
+        }
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, ERR_MISSING_SR,
                     "revoke-service-request requires a ServiceRequest resource or focus reference");
+        }
+        // What is erased cannot be brought back, so the header must not name another referral than the message holds.
+        if (serviceRequestIdsOf(header.getFocus(), bundle, caller).stream()
+                .anyMatch(named -> !named.equalsIgnoreCase(srId))) {
+            throw unclearRequest();
         }
         EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId)
                 .filter(found -> isAuthorizedForPatient(caller, found.getDemographicNo()))
@@ -833,12 +844,9 @@ public class EReferralDirectMessagingService {
             String actor,
             CallerAuthorization caller,
             LocalDateTime now) {
-        ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
+        ServiceRequest sr = requireRecordOf(bundle, header, caller);
         String routingSrId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
-        String originSrId = serviceRequestIdsOf(sr.getBasedOn(), bundle, caller).stream().findFirst().orElse(routingSrId);
-
-        EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestId(originSrId)
-                .or(() -> requestDao.findByFhirServiceRequestId(routingSrId)), caller);
+        EReferralRequest entity = requirePermittedReferral(findReferralOf(sr, bundle, caller), caller);
         rejectIfRevoked(entity, "Cannot route a revoked ServiceRequest");
 
         entity.setCentralIntakeRoutingId(truncate(routingSrId, MAX_ID_LEN));
@@ -864,6 +872,34 @@ public class EReferralDirectMessagingService {
         return new DispatchOutcome(response, entity.getFhirServiceRequestId(), entity.getDemographicNo());
     }
 
+    /**
+     * The record a routing message reports. A referral can be split, and the header then names every record of it. The
+     * first one that is based on a referral here stands for them, unless another is based on another referral.
+     */
+    private ServiceRequest requireRecordOf(Bundle bundle, MessageHeader header, CallerAuthorization caller) {
+        List<ServiceRequest> named = requestsNamedBy(header, bundle);
+        if (onlyOne(named) != null || named.isEmpty()) {
+            return requireRequestOf(bundle, header);
+        }
+        Map<String, ServiceRequest> firstByReferral = new LinkedHashMap<>();
+        for (ServiceRequest candidate : named) {
+            findReferralOf(candidate, bundle, caller)
+                    .filter(referral -> isAuthorizedForPatient(caller, referral.getDemographicNo()))
+                    .ifPresent(referral -> firstByReferral.putIfAbsent(referral.getFhirServiceRequestId(), candidate));
+        }
+        if (firstByReferral.size() > 1) {
+            throw unclearRequest();
+        }
+        return firstByReferral.values().stream().findFirst().orElseGet(named::getFirst);
+    }
+
+    /** The referral a record is based on, or the one that has the id of the record itself. */
+    private Optional<EReferralRequest> findReferralOf(ServiceRequest sr, Bundle bundle, CallerAuthorization caller) {
+        Optional<EReferralRequest> origin = serviceRequestIdsOf(sr.getBasedOn(), bundle, caller).stream()
+                .findFirst().flatMap(requestDao::findByFhirServiceRequestId);
+        return origin.isPresent() ? origin : requestDao.findByFhirServiceRequestId(extractResourceId(sr));
+    }
+
     private DispatchOutcome handleProcessRequestTask(
             Bundle bundle,
             MessageHeader header,
@@ -879,7 +915,7 @@ public class EReferralDirectMessagingService {
             return handleAppointment(
                     bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now, () -> caller);
         }
-        Task task = requireFirstResource(bundle, Task.class, "MISSING_TASK");
+        Task task = requireNamedOrFirstResource(bundle, header, Task.class, "MISSING_TASK");
         if (task.getStatus() == null) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_TASK_STATUS", "Task.status is required");
@@ -1098,7 +1134,8 @@ public class EReferralDirectMessagingService {
             String actor,
             CallerAuthorization caller,
             LocalDateTime now) {
-        Communication comm = requireFirstResource(bundle, Communication.class, "MISSING_COMMUNICATION");
+        Communication comm = requireNamedOrFirstResource(
+                bundle, header, Communication.class, "MISSING_COMMUNICATION");
         String commId = requireBoundedResourceId(comm, "MISSING_COMMUNICATION_ID");
         String srId = targetServiceRequestId(comm.getBasedOn(), bundle, header, caller);
         if (srId == null || srId.isBlank()) {
@@ -1385,15 +1422,10 @@ public class EReferralDirectMessagingService {
      */
     private boolean isAboutPatientOf(
             EReferralRequest entity, Bundle bundle, ServiceRequest sr, Integer launchDemographicNo, String localEndpoint) {
-        List<Patient> patients = new ArrayList<>(patientsNamedBy(sr.getSubject(), bundle));
-        Patient ofRequest = patientOf(sr, bundle);
+        List<Patient> patients = everybodyNamedIn(bundle, sr);
+        Patient ofRequest = requireClearPatientOf(sr, bundle);
         if (ofRequest != null && !patients.contains(ofRequest)) {
             patients.add(ofRequest);
-        }
-        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
-            if (entry.getResource() instanceof QuestionnaireResponse qr) {
-                patients.addAll(patientsNamedBy(qr.getSubject(), bundle));
-            }
         }
         boolean certain = true;
         for (Patient patient : patients) {
@@ -1403,60 +1435,227 @@ public class EReferralDirectMessagingService {
     }
 
     /**
-     * Everybody a subject names: the Patient of the message it points to, and what the reference itself says when the
-     * message holds no such Patient or the reference carries a health card number of its own.
+     * Refuses a new referral when its message calls somebody else the patient of the request or of a form. Nobody looks
+     * at it before it is in the chart, as somebody does at an update that waits. With only one Patient in the message, a
+     * reference that leads nowhere is no such case: samples of the guide have it. Another number, name or birth date is.
+     * A name that only looks different is none, when the birth date is the same.
      */
-    private static List<Patient> patientsNamedBy(Reference subject, Bundle bundle) {
-        List<Patient> named = new ArrayList<>();
-        Patient inMessage = findPatient(subject, bundle);
-        if (inMessage != null) {
-            named.add(inMessage);
+    private void requireNobodyElse(
+            EReferralRequest entity, Bundle bundle, ServiceRequest sr, Patient patient, Integer launchDemographicNo,
+            String localEndpoint) {
+        boolean onlyPatient = onlyOne(resourcesIn(bundle, Patient.class)) != null;
+        String hcn = withoutVersionCode(findOntarioHcn(patient));
+        for (Patient named : everybodyNamedIn(bundle, sr)) {
+            if (named == patient || isPatientOf(entity, named, launchDemographicNo, localEndpoint)) {
+                continue;
+            }
+            String namedHcn = withoutVersionCode(findOntarioHcn(named));
+            Demographic chart = demographicDao.getDemographicById(entity.getDemographicNo());
+            boolean somebodyElse = !hcn.isEmpty() && !namedHcn.isEmpty() ? !namedHcn.equals(hcn)
+                    : !onlyPatient || chart != null && !namesNobodyElse(named, chart, patient)
+                            && !isNameInAnotherForm(named, patient);
+            if (somebodyElse) {
+                throw new EReferralMessageValidationException(
+                        422, "invariant", "PATIENT_SUBJECT_MISMATCH",
+                        "Every subject in the message must be the Patient of the ServiceRequest");
+            }
         }
+    }
+
+    /**
+     * Whether two records with one birth date can give the name of one person in two forms: an initial or a short form of
+     * the given name, a name without its accents, another family name after a marriage. A twin has another given name.
+     */
+    private static boolean isNameInAnotherForm(Patient one, Patient other) {
+        Collator letters = Collator.getInstance(Locale.CANADA_FRENCH);
+        letters.setStrength(Collator.PRIMARY);
+        String birthDate = one.getBirthDateElement().getValueAsString();
+        return birthDate != null && birthDate.equals(other.getBirthDateElement().getValueAsString())
+                && one.getName().stream().anyMatch(name -> other.getName().stream().anyMatch(known -> {
+                    String given = normalizeName(name.getGivenAsSingleString());
+                    String knownGiven = normalizeName(known.getGivenAsSingleString());
+                    return letters.equals(normalizeName(name.getFamily()), normalizeName(known.getFamily()))
+                            ? given.isEmpty() || knownGiven.isEmpty()
+                                    || letters.equals(given.substring(0, 1), knownGiven.substring(0, 1))
+                            : isSameGivenName(given, knownGiven);
+                }));
+    }
+
+    /** Everybody the request and the forms of a message call their patient. A form can leave that to its own request. */
+    private static List<Patient> everybodyNamedIn(Bundle bundle, ServiceRequest sr) {
+        List<Patient> patients = new ArrayList<>(patientsNamedBy(sr.getSubject(), sr, bundle));
+        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
+            if (entry.getResource() instanceof QuestionnaireResponse qr) {
+                if (qr.hasSubject()) {
+                    patients.addAll(patientsNamedBy(qr.getSubject(), qr, bundle));
+                } else {
+                    allNamedBy(qr.getBasedOn(), qr, bundle, ServiceRequest.class).forEach(request ->
+                            patients.addAll(patientsNamedBy(request.getSubject(), request, bundle)));
+                }
+            }
+        }
+        return patients;
+    }
+
+    /**
+     * Everybody a subject names: the Patient of the message it points to, or each one it can mean, and what the reference
+     * itself says when the message holds no such Patient or the reference carries a health card number of its own.
+     */
+    private static List<Patient> patientsNamedBy(Reference subject, Resource holder, Bundle bundle) {
+        Patient inMessage = findPatient(subject, holder, bundle);
+        List<Patient> named = new ArrayList<>(inMessage != null
+                ? List.of(inMessage) : namedBy(subject, holder, bundle, Patient.class));
         Patient byReference = new Patient();
-        IdType id = patientIdIn(subject);
+        IdType id = idIn(subject, Patient.class);
         if (id != null) {
             byReference.setId(id);
         }
         if (subject.hasIdentifier()) {
             byReference.addIdentifier(subject.getIdentifier());
         }
-        if (inMessage == null ? !subject.isEmpty() : findOntarioHcn(byReference) != null) {
+        if (named.isEmpty() ? !subject.isEmpty() : findOntarioHcn(byReference) != null) {
             named.add(byReference);
         }
         return named;
     }
 
-    /** The Patient a request is about: the one its subject points to, else the first of the message, or {@code null}. */
-    static Patient patientOf(ServiceRequest sr, Bundle bundle) {
-        Patient subject = findPatient(sr.getSubject(), bundle);
-        return subject != null ? subject : patientsIn(bundle).findFirst().orElse(null);
+    /**
+     * A form as it is stored. A later message can replace the one it came in, and a relative reference would then be read
+     * at the server of the referral. When the form is at another server, a reference to a Patient there gets its whole
+     * address, unless it means the patient of the referral.
+     */
+    static QuestionnaireResponse formToStore(QuestionnaireResponse sent, ServiceRequest sr, Bundle bundle) {
+        String server = serverOf(sent, bundle);
+        if (server == null || server.equalsIgnoreCase(serverOf(sr, bundle))) {
+            return sent;
+        }
+        Patient ofReferral = patientOf(sr, bundle);
+        QuestionnaireResponse form = sent.copy();
+        for (Reference reference : EReferralMessageBundleBuilder.FHIR_R4.newTerser()
+                .getAllPopulatedChildElementsOfType(form, Reference.class)) {
+            IdType id = idIn(reference, Patient.class);
+            if (id != null && id.hasResourceType() && !id.hasBaseUrl()
+                    && findPatient(reference, sent, bundle) != ofReferral) {
+                reference.setReference(new IdType(server, id.getResourceType(), id.getIdPart(), null).getValue());
+            }
+        }
+        return form;
+    }
+
+    /** Like {@link #patientOf}, but refuses a message with several Patients that does not say which one is meant. */
+    private static Patient requireClearPatientOf(ServiceRequest sr, Bundle bundle) {
+        Patient patient = patientOf(sr, bundle);
+        if (patient == null && hasResource(bundle, Patient.class)) {
+            throw new EReferralMessageValidationException(
+                    422, "invariant", "UNCLEAR_PATIENT",
+                    "ServiceRequest.subject must reference the one Patient of the message that is meant");
+        }
+        return patient;
     }
 
     /**
-     * The Patient of the message a reference points to, or {@code null}. As in the examples of the guide, the id counts
-     * whatever the fullUrl of the entry, and a UUID may be written in upper or lower case.
+     * The Patient of the message a request is about: the one its subject points to, else the one whose health card number
+     * it gives, else the only one. {@code null} when there is none, or several and the subject leaves open which.
      */
-    static Patient findPatient(Reference reference, Bundle bundle) {
-        if (reference.getResource() instanceof Patient patient) {
-            return patient;
+    static Patient patientOf(ServiceRequest sr, Bundle bundle) {
+        List<Patient> meant = namedBy(sr.getSubject(), sr, bundle, Patient.class);
+        if (meant.isEmpty()) {
+            meant = resourcesIn(bundle, Patient.class);
+            if (onlyOne(meant) == null) {
+                meant = patientsWithNumberOf(sr.getSubject(), bundle);
+            }
         }
-        IdType id = patientIdIn(reference);
-        return id == null || id.hasBaseUrl() ? null : patientsIn(bundle)
-                .filter(patient -> extractIdPart(id).equalsIgnoreCase(extractResourceId(patient)))
-                .findFirst().orElse(null);
+        return onlyOne(meant);
     }
 
-    private static Stream<Patient> patientsIn(Bundle bundle) {
+    /** The Patients of the message with the Ontario health card number that a reference gives; none when it gives none. */
+    static List<Patient> patientsWithNumberOf(Reference reference, Bundle bundle) {
+        String hcn = withoutVersionCode(findOntarioHcn(new Patient().addIdentifier(reference.getIdentifier())));
+        return hcn.isEmpty() ? List.of() : resourcesIn(bundle, Patient.class).stream()
+                .filter(patient -> hcn.equals(withoutVersionCode(findOntarioHcn(patient)))).toList();
+    }
+
+    /**
+     * The Patient a reference points to, in the message or inside the resource that has the reference, or {@code null}.
+     *
+     * @param holder Resource the resource of the message that has the reference
+     */
+    static Patient findPatient(Reference reference, Resource holder, Bundle bundle) {
+        if (reference.getReferenceElement().isLocal()) {
+            return reference.getResource() instanceof Patient patient ? patient : null;
+        }
+        return onlyOne(namedBy(reference, holder, bundle, Patient.class));
+    }
+
+    /**
+     * The resources of one kind in the message that a reference can mean; more than one when it leaves open which. The
+     * entry at the address counts first, whatever version is named. FHIR reads a relative reference at the server of the
+     * entry that holds it. As in the examples of the guide, the id counts else, whatever the fullUrl of its entry, and a
+     * UUID may be written in upper or lower case. The resource the parser puts into a reference is of no use here: it
+     * ignores the server, and two servers can give one number to two people.
+     */
+    private static <T extends Resource> List<T> namedBy(
+            Reference reference, Resource holder, Bundle bundle, Class<T> kind) {
+        IdType id = idIn(reference, kind);
+        if (id == null) {
+            return List.of();
+        }
+        String server = id.hasBaseUrl() || !id.hasResourceType() ? null : serverOf(holder, bundle);
+        String address = (server == null ? id.toVersionless()
+                : new IdType(server, id.getResourceType(), id.getIdPart(), null)).getValue();
+        List<Resource> there = bundle.getEntry().stream()
+                .filter(entry -> address.equalsIgnoreCase(entry.getFullUrl()))
+                .map(Bundle.BundleEntryComponent::getResource).toList();
+        if (!there.isEmpty()) {
+            return there.stream().filter(kind::isInstance).map(kind::cast).toList();
+        }
+        boolean choice = onlyOne(resourcesIn(bundle, kind)) == null;
+        // The number of a record on another server says nothing when there is a choice.
+        return id.hasBaseUrl() && choice ? List.of() : bundle.getEntry().stream()
+                .filter(entry -> kind.isInstance(entry.getResource()))
+                .filter(entry -> !choice || server == null || serverOf(entry) == null
+                        || server.equalsIgnoreCase(serverOf(entry)))
+                .map(entry -> kind.cast(entry.getResource()))
+                .filter(resource -> extractIdPart(id).equalsIgnoreCase(extractResourceId(resource)))
+                .toList();
+    }
+
+    /** The server a resource of the message is on, or {@code null} when the address of its entry does not say. */
+    private static String serverOf(Resource resource, Bundle bundle) {
+        return bundle.getEntry().stream().filter(entry -> entry.getResource() == resource)
+                .findFirst().map(EReferralDirectMessagingService::serverOf).orElse(null);
+    }
+
+    private static String serverOf(Bundle.BundleEntryComponent entry) {
+        IdType address = new IdType(entry.getFullUrl());
+        return entry.hasResource() && entry.getResource().fhirType().equals(address.getResourceType())
+                ? address.getBaseUrl() : null;
+    }
+
+    private static <T extends Resource> List<T> allNamedBy(
+            List<Reference> references, Resource holder, Bundle bundle, Class<T> kind) {
+        return references.stream().flatMap(reference -> namedBy(reference, holder, bundle, kind).stream()).toList();
+    }
+
+    private static <T extends Resource> List<T> resourcesIn(Bundle bundle, Class<T> kind) {
         return bundle.getEntry().stream()
                 .map(Bundle.BundleEntryComponent::getResource)
-                .filter(Patient.class::isInstance)
-                .map(Patient.class::cast);
+                .filter(kind::isInstance)
+                .map(kind::cast)
+                .toList();
+    }
+
+    /** The resource in a list that holds no other, or {@code null}. A message may hold one twice. */
+    private static <T extends Resource> T onlyOne(List<T> resources) {
+        return !resources.isEmpty() && resources.stream().allMatch(resources.getFirst()::equalsDeep)
+                ? resources.getFirst() : null;
     }
 
     /** The id a reference gives, or {@code null} when it gives none or names another kind of resource. */
-    private static IdType patientIdIn(Reference reference) {
+    private static IdType idIn(Reference reference, Class<? extends Resource> kind) {
         IdType id = reference.hasReference() ? new IdType(reference.getReference().trim()) : null;
-        return id != null && (id.getResourceType() == null || "Patient".equals(id.getResourceType())) ? id : null;
+        return id != null && id.hasIdPart()
+                && (id.getResourceType() == null || kind.getSimpleName().equals(id.getResourceType())) ? id : null;
     }
 
     private boolean isPatientOf(
@@ -1528,17 +1727,8 @@ public class EReferralDirectMessagingService {
 
     /** The patient in the message the referral shows at present, or {@code null}. */
     private static Patient findStoredPatient(EReferralRequest entity) {
-        if (entity.getPayloadJson() == null) {
-            return null;
-        }
-        Bundle stored = EReferralMessageBundleBuilder.parseBundle(entity.getPayloadJson());
-        ServiceRequest request = stored.getEntry().stream()
-                .map(Bundle.BundleEntryComponent::getResource)
-                .filter(ServiceRequest.class::isInstance)
-                .map(ServiceRequest.class::cast)
-                .findFirst()
-                .orElseGet(ServiceRequest::new);
-        return patientOf(request, stored);
+        EReferralStoredRequest stored = EReferralStoredRequest.read(entity);
+        return patientOf(stored.request(), stored.message());
     }
 
     private static boolean hasNameAndBirthDateOf(Demographic chart, Patient patient) {
@@ -1596,6 +1786,7 @@ public class EReferralDirectMessagingService {
 
     private void persistBundleQuestionnaireResponses(
             Bundle bundle, EReferralRequest entity, String actor, LocalDateTime now) {
+        ServiceRequest sr = EReferralCorrectionLoader.requestIn(bundle, entity.getFhirServiceRequestId());
         for (CheckedAnswers answers : checkBundleQuestionnaireResponses(bundle, entity)) {
             QuestionnaireResponse qr = answers.response();
             EReferralQuestionnaireResponse row = answers.row();
@@ -1607,7 +1798,7 @@ public class EReferralDirectMessagingService {
             row.setAuthoredAt(qr.hasAuthored()
                     ? LocalDateTime.ofInstant(qr.getAuthored().toInstant(), ZoneOffset.UTC)
                     : now);
-            row.setResponseJson(EReferralMessageBundleBuilder.encode(qr));
+            row.setResponseJson(EReferralMessageBundleBuilder.encode(formToStore(qr, sr, bundle)));
             row.setNarrativeHtml(answers.narrative());
             row.setLastUpdateUser(actor);
             row.setLastUpdateDate(now);
@@ -1739,6 +1930,59 @@ public class EReferralDirectMessagingService {
                 "Required resource " + resourceType.getSimpleName() + " missing from message Bundle");
     }
 
+    /** The resource the header names, for example a reply that comes with the question it answers, else the first. */
+    private static <T extends Resource> T requireNamedOrFirstResource(
+            Bundle bundle, MessageHeader header, Class<T> resourceType, String errorCategory) {
+        return allNamedBy(header.getFocus(), header, bundle, resourceType).stream()
+                .findFirst().orElseGet(() -> requireFirstResource(bundle, resourceType, errorCategory));
+    }
+
+    private static ServiceRequest requireRequestOf(Bundle bundle, MessageHeader header) {
+        requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
+        ServiceRequest request = requestOf(bundle, header);
+        if (request == null) {
+            throw unclearRequest();
+        }
+        return request;
+    }
+
+    /** Like {@link #requireRequestOf}, for a message that is kept: it is read again later by the id of the referral. */
+    private static ServiceRequest requireRequestToKeep(Bundle bundle, MessageHeader header) {
+        ServiceRequest request = requireRequestOf(bundle, header);
+        String id = extractResourceId(request);
+        if (id != null && resourcesIn(bundle, ServiceRequest.class).stream()
+                .anyMatch(other -> id.equals(extractResourceId(other)) && !other.equalsDeep(request))) {
+            throw new EReferralMessageValidationException(
+                    422, "invariant", "AMBIGUOUS_SERVICE_REQUEST_ID",
+                    "Two different ServiceRequests in the message have the same id");
+        }
+        return request;
+    }
+
+    private static EReferralMessageValidationException unclearRequest() {
+        return new EReferralMessageValidationException(
+                422, "invariant", "UNCLEAR_SERVICE_REQUEST",
+                "MessageHeader.focus must name the one ServiceRequest of the message that is meant");
+    }
+
+    /**
+     * The ServiceRequest a message is about: the one its header names, itself or by its Task, else the only one. Another
+     * referral can come along, for example the one this one follows from, and be the one of another patient.
+     *
+     * @return ServiceRequest the request, or {@code null} when the message holds none or does not say which one it means
+     */
+    private static ServiceRequest requestOf(Bundle bundle, MessageHeader header) {
+        List<ServiceRequest> named = requestsNamedBy(header, bundle);
+        return onlyOne(named.isEmpty() ? resourcesIn(bundle, ServiceRequest.class) : named);
+    }
+
+    /** The ServiceRequests the header of a message names, or else those its Tasks are based on. */
+    private static List<ServiceRequest> requestsNamedBy(MessageHeader header, Bundle bundle) {
+        List<ServiceRequest> named = allNamedBy(header.getFocus(), header, bundle, ServiceRequest.class);
+        return !named.isEmpty() ? named : allNamedBy(header.getFocus(), header, bundle, Task.class).stream()
+                .flatMap(task -> allNamedBy(task.getBasedOn(), task, bundle, ServiceRequest.class).stream()).toList();
+    }
+
     private static String requireBoundedResourceId(Resource resource, String errorCategory) {
         String id = extractResourceId(resource);
         if (id == null || id.isBlank()) {
@@ -1797,14 +2041,15 @@ public class EReferralDirectMessagingService {
         return id.toLowerCase(Locale.ROOT).startsWith(UUID_ADDRESS) ? id.substring(UUID_ADDRESS.length()) : id;
     }
 
+    /** The id of the referral a message is about, or {@code null} when it names none or leaves open which one it means. */
     private static String resolveTargetServiceRequestId(Bundle bundle, MessageHeader header) {
-        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
-            if (entry.getResource() instanceof ServiceRequest sr) {
-                String id = extractResourceId(sr);
-                if (id != null && !id.isBlank()) {
-                    return id;
-                }
-            }
+        ServiceRequest request = requestOf(bundle, header);
+        if (request == null && hasResource(bundle, ServiceRequest.class)) {
+            return null;
+        }
+        String id = extractResourceId(request);
+        if (id != null && !id.isBlank()) {
+            return id;
         }
         for (Reference focus : header.getFocus()) {
             String srId = extractServiceRequestRefId(focus);
@@ -2048,6 +2293,11 @@ public class EReferralDirectMessagingService {
 
     static String normalizeHcn(String hcn) {
         return hcn == null ? "" : hcn.replaceAll("[^0-9A-Za-z]", "").toUpperCase(Locale.ROOT);
+    }
+
+    /** The number of the person: the one or two letters after an Ontario number belong to the card and change with it. */
+    private static String withoutVersionCode(String hcn) {
+        return normalizeHcn(hcn).replaceFirst("^([0-9]{10})[A-Z]{1,2}$", "$1");
     }
 
     private static String withoutTrailingSlash(String url) {

@@ -126,9 +126,10 @@ final class FhirR4ServiceRequestComposer {
         if (sent.hasIdentifier()) {
             usable.setIdentifier(withoutAssignerAddress(sent.getIdentifier()));
         }
-        Resource resource = find(sent, stored.message());
+        Resource resource = find(sent, stored.request(), stored);
         if (resource instanceof Patient) {
-            return resource == find(stored.request().getSubject(), stored.message()) && chart != null ? chart.copy() : usable;
+            return resource == find(stored.request().getSubject(), stored.request(), stored) && chart != null
+                    ? chart.copy() : usable;
         }
         String contained = resource == null ? null : container.apply(resource);
         if (contained != null) {
@@ -198,8 +199,19 @@ final class FhirR4ServiceRequestComposer {
         return service;
     }
 
-    /** The resource of the message a reference points to, or null. As in the guide, a UUID may be in either case. */
-    static Resource find(Reference reference, Bundle message) {
+    /**
+     * The resource of the message a reference points to, or null.
+     *
+     * @param holder Resource the resource of the message that has the reference
+     */
+    static Resource find(Reference reference, Resource holder, EReferralStoredRequest stored) {
+        Resource found = findByAddress(reference, stored.message());
+        // Two servers can give one number to two people, and the parser does not look at the server.
+        return found instanceof Patient ? stored.patientNamedBy(reference, holder) : found;
+    }
+
+    /** As in the guide, a UUID may be in either case. */
+    static Resource findByAddress(Reference reference, Bundle message) {
         if (reference.getResource() instanceof Resource resource) {
             return resource;
         }

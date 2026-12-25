@@ -10,6 +10,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -283,16 +284,27 @@ class FhirR4ReferralContentUnitTest {
                 .as("without the message of the referral").isNotEqualTo("Patient/8").isNotEqualTo("Patient/7");
     }
 
+    private static final String ONTARIO = "{'identifier': {'system': '" + EReferralEventCode.ONTARIO_HCN_SYSTEM + "', 'value': ";
+    private static final String ONTARIO_1 = ONTARIO + "'9991112222'}}";
+    private static final String ONTARIO_2 = ONTARIO + "'8882223333'}}";
+    private static final String ONTARIO_3 = ONTARIO + "'7773334444'}}";
+
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
-        // CARLOS files a referral that names nobody, or only a number, under the first Patient of its message.
+        // An older referral that names nobody, or only a number, is in the chart of the first Patient of its message.
         "{} | Patient/fake-first | Patient/7",
         "{} | Patient/fake-second | ``",
         "{'identifier': {'system': 'urn:fake-number', 'value': 'FAKE-1'}} | Patient/fake-first | Patient/7",
         "{'identifier': {'system': 'urn:fake-number', 'value': 'FAKE-1'}} | Patient/fake-second | ``",
         "{'identifier': {'system': 'urn:fake-number', 'value': 'FAKE-2'}} | Patient/fake-first | ``",
         "{'identifier': {'system': 'urn:fake-number', 'value': 'FAKE-2'}} | Patient/fake-second | ``",
-        "{'identifier': {'system': 'urn:fake-other', 'value': 'FAKE-1'}} | Patient/fake-first | ``"
+        "{'identifier': {'system': 'urn:fake-other', 'value': 'FAKE-1'}} | Patient/fake-first | ``",
+        // With an Ontario number it is filed with the Patient who has it.
+        ONTARIO_1 + " | Patient/fake-first | Patient/7",
+        ONTARIO_1 + " | Patient/fake-second | ``",
+        ONTARIO_2 + " | Patient/fake-first | ``",
+        ONTARIO_2 + " | Patient/fake-second | Patient/7",
+        ONTARIO_3 + " | Patient/fake-first | ``"
     })
     @DisplayName("should name the chart in a form also when the request gives no reference to its patient")
     void shouldNameTheChartInAForm_whenRequestDoesNotReferenceItsPatient(String subject, String ofForm, String given) {
@@ -300,9 +312,11 @@ class FhirR4ReferralContentUnitTest {
                 {"resourceType": "Bundle", "type": "message", "entry": [
                   {"resource": {"resourceType": "ServiceRequest", "id": "fake-sr", "subject": %s}},
                   {"resource": {"resourceType": "Patient", "id": "fake-first",
-                    "identifier": [{"system": "urn:fake-number", "value": "FAKE-1"}]}},
+                    "identifier": [{"system": "urn:fake-number", "value": "FAKE-1"},
+                      {"system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn", "value": "9991112222"}]}},
                   {"resource": {"resourceType": "Patient", "id": "fake-second",
-                    "identifier": [{"system": "urn:fake-number", "value": "FAKE-2"}]}}]}
+                    "identifier": [{"system": "urn:fake-number", "value": "FAKE-2"},
+                      {"system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn", "value": "8882223333"}]}}]}
                 """.formatted(subject.replace('\'', '"'));
         String form = """
                 {"resourceType": "QuestionnaireResponse", "id": "fake-form", "subject": {"reference": "%s"}}

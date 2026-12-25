@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.integration.ereferral.fhir;
 
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStoredRequest;
 import java.util.Objects;
@@ -29,30 +30,34 @@ import org.hl7.fhir.r4.model.Resource;
 final class FhirR4QuestionnaireResponseComposer {
 
     private final EReferralStoredRequest message;
+    private final Resource holder;
     private final Reference subject;
     private final Resource patient;
     private final String chart;
     private final String referral;
 
-    private FhirR4QuestionnaireResponseComposer(EReferralRequest parent) {
+    private FhirR4QuestionnaireResponseComposer(String formId, EReferralRequest parent) {
         this.message = EReferralStoredRequest.read(parent);
+        this.holder = message.formOrRequest(formId);
         this.subject = message.request().getSubject();
         this.patient = subject.hasReference()
-                ? FhirR4ServiceRequestComposer.find(subject, message.message()) : patientOfRequestWithoutReference();
+                ? FhirR4ServiceRequestComposer.find(subject, message.request(), message)
+                : patientOfRequestWithoutReference();
         Integer demographicNo = parent.getDemographicNo();
         this.chart = demographicNo == null || demographicNo <= 0 ? null : "Patient/" + demographicNo;
         this.referral = "ServiceRequest/" + parent.getFhirServiceRequestId();
     }
 
     /**
-     * @param stored String the answers as the partner sent them, which are not changed
+     * @param stored EReferralQuestionnaireResponse the answers as they are stored, which are not changed
      * @param parent EReferralRequest the referral they belong to
      * @return QuestionnaireResponse the answers for an application
      */
-    static QuestionnaireResponse compose(String stored, EReferralRequest parent) {
+    static QuestionnaireResponse compose(EReferralQuestionnaireResponse stored, EReferralRequest parent) {
         QuestionnaireResponse answers = EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
-                .parseResource(QuestionnaireResponse.class, stored);
-        FhirR4QuestionnaireResponseComposer composer = new FhirR4QuestionnaireResponseComposer(parent);
+                .parseResource(QuestionnaireResponse.class, stored.getResponseJson());
+        FhirR4QuestionnaireResponseComposer composer =
+                new FhirR4QuestionnaireResponseComposer(stored.getFhirQrId(), parent);
         EReferralMessageBundleBuilder.FHIR_R4.newTerser()
                 .getAllPopulatedChildElementsOfType(answers, Reference.class).forEach(composer::makeUsable);
         return answers;
@@ -63,8 +68,8 @@ final class FhirR4QuestionnaireResponseComposer {
         if (address.isEmpty() || address.startsWith("#")) {
             return;
         }
-        Resource named = FhirR4ServiceRequestComposer.find(reference, message.message());
-        if (chart != null && isPatientOfReferral(address, named)) {
+        Resource named = FhirR4ServiceRequestComposer.find(reference, holder, message);
+        if (chart != null && isPatientOfReferral(reference, named)) {
             // The chart says who that is; the name and number in the form can be older.
             reference.setDisplay(null).setIdentifier(null).setType(null).setReference(chart);
         } else if (named == message.request() || address.equals(referral)) {
@@ -78,19 +83,29 @@ final class FhirR4QuestionnaireResponseComposer {
         }
     }
 
-    /** The form can be older than the message the referral holds now, which then need not contain its patient. */
-    private boolean isPatientOfReferral(String address, Resource named) {
+    /**
+     * The form can be older than the message the referral holds now, which then need not contain its patient. When the
+     * message has a Patient with that id but the reference does not mean him, or leaves it open, the same text says
+     * nothing.
+     */
+    private boolean isPatientOfReferral(Reference reference, Resource named) {
         if (named == null) {
-            return subject.hasReference() && address.equals(subject.getReference().trim());
+            return subject.hasReference() && reference.getReference().trim().equals(subject.getReference().trim())
+                    && FhirR4ServiceRequestComposer.findByAddress(reference, message.message()) == null;
         }
         return named instanceof Patient && named == patient;
     }
 
     /**
-     * CARLOS files a request that references nobody under the first Patient of its message. A health card number that
-     * the request gives must be the one of this Patient; otherwise it cannot be told whom the request means.
+     * A request that references nobody is about the Patient with the Ontario number it gives, or else about the only one
+     * of its message. Older referrals can have several, and are in the chart of the first. Another number that the request
+     * gives must be the one of this Patient; otherwise it cannot be told whom the request means.
      */
     private Patient patientOfRequestWithoutReference() {
+        Patient byNumber = message.patientByNumber();
+        if (byNumber != null) {
+            return byNumber;
+        }
         Identifier number = subject.getIdentifier();
         return message.message().getEntry().stream()
                 .map(Bundle.BundleEntryComponent::getResource)
