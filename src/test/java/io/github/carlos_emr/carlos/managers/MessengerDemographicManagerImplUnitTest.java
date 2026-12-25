@@ -17,8 +17,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -69,6 +72,33 @@ class MessengerDemographicManagerImplUnitTest {
                 .hasMessage("missing required sec object (_demographic)");
         verify(security).hasPrivilege(login, "_demographic", SecurityInfoManager.READ, 7);
         verifyNoInteractions(demographics);
+    }
+
+    /** Pressing Link to Patient twice must not leave two links that a reader cannot tell apart. */
+    @ParameterizedTest
+    @CsvSource({"7, false", "8, true"})
+    void shouldLinkAPatientOnce_whenTheMessageIsAlreadyLinked(int patient, boolean added) {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        MsgDemoMapDao links = mock(MsgDemoMapDao.class);
+        var login = new LoggedInInfo();
+        var manager = new MessengerDemographicManagerImpl();
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "msgDemoMapDao", links);
+        when(security.hasPrivilege(login, "_msg", SecurityInfoManager.WRITE, patient)).thenReturn(true);
+        MsgDemoMap existing = new MsgDemoMap();
+        existing.setId(300L);
+        existing.setMessageID(42);
+        existing.setDemographic_no(7);
+        when(links.findByMessageId(42)).thenReturn(List.of(existing));
+
+        Long id = manager.attachDemographicToMessage(login, 42, patient);
+
+        if (added) {
+            verify(links).persist(argThat((MsgDemoMap link) -> link.getMessageID() == 42 && link.getDemographic_no() == 8));
+        } else {
+            verify(links, never()).persist(any());
+            assertThat(id).isEqualTo(300L);
+        }
     }
 
     private static Demographic patient(String lastName, String firstName, String age) {
