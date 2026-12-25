@@ -75,6 +75,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import javax.sql.DataSource;
 import org.apache.logging.log4j.Logger;
 
@@ -1029,6 +1030,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     };
                 });
 
+        // Lifecycle transitions remain exclusive, but a scan must never queue behind driver I/O.
+        private final ReentrantLock lifecycle = new ReentrantLock();
         private volatile Connection connection;
         private final LeaseActivity activity;
         private boolean detached;
@@ -1058,47 +1061,67 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             connection.clearWarnings();
         }
 
-        private synchronized void detach() {
-            detached = true;
-            if (ownerPool != null) ownerPool.reclaimable.remove(this);
+        private void detach() {
+            lifecycle.lock();
+            try {
+                detached = true;
+                if (ownerPool != null) ownerPool.reclaimable.remove(this);
+            } finally {
+                lifecycle.unlock();
+            }
         }
 
-        private synchronized boolean retireIfIdle(long timeout) {
-            if (detached || aborted || connection == RETIRED || !activity.claimIfIdle(timeout)) return false;
-            evict();
-            return true;
+        private boolean retireIfIdle(long timeout) {
+            if (!lifecycle.tryLock()) return false;
+            try {
+                if (detached || aborted || connection == RETIRED || !activity.claimIfIdle(timeout)) return false;
+                evict();
+                return true;
+            } finally {
+                lifecycle.unlock();
+            }
         }
 
         // Hikari clears the pool entry on eviction. Closing its proxy afterwards
         // can try to reset dirty session fields on a missing physical connection.
-        private synchronized void evict() {
-            if (connection == RETIRED) throw new IllegalStateException("Lease is already closed");
-            HikariDataSource pool = ownerPool.hikariDataSource.get();
-            if (pool == null || pool.isClosed()) throw new IllegalStateException("Connection pool is not open");
-            if (!(pooledConnection instanceof com.zaxxer.hikari.pool.ProxyConnection)) {
-                throw new IllegalStateException("Connection is not an active HikariCP pooled connection");
+        private void evict() {
+            lifecycle.lock();
+            try {
+                if (connection == RETIRED) throw new IllegalStateException("Lease is already closed");
+                HikariDataSource pool = ownerPool.hikariDataSource.get();
+                if (pool == null || pool.isClosed()) throw new IllegalStateException("Connection pool is not open");
+                if (!(pooledConnection instanceof com.zaxxer.hikari.pool.ProxyConnection)) {
+                    throw new IllegalStateException("Connection is not an active HikariCP pooled connection");
+                }
+                pool.evictConnection(pooledConnection);
+                untrackAfterClose();
+            } finally {
+                lifecycle.unlock();
             }
-            pool.evictConnection(pooledConnection);
-            untrackAfterClose();
         }
 
-        public synchronized void close() throws SQLException {
-            if (connection == RETIRED) return;
-            if (aborted && ownerPool != null && !ownerPool.closed) {
-                evict();
-                return;
-            }
+        public void close() throws SQLException {
+            lifecycle.lock();
             try {
-                connection.close();
-            } catch (SQLException | RuntimeException failure) {
-                if (isDelegateClosedAfterFailure(failure)) {
-                    untrackAfterClose();
-                } else {
-                    pinForCloseRecovery();
+                if (connection == RETIRED) return;
+                if (aborted && ownerPool != null && !ownerPool.closed) {
+                    evict();
+                    return;
                 }
-                throw failure;
+                try {
+                    connection.close();
+                } catch (SQLException | RuntimeException failure) {
+                    if (isDelegateClosedAfterFailure(failure)) {
+                        untrackAfterClose();
+                    } else {
+                        pinForCloseRecovery();
+                    }
+                    throw failure;
+                }
+                untrackAfterClose();
+            } finally {
+                lifecycle.unlock();
             }
-            untrackAfterClose();
         }
 
         private boolean isDelegateClosedAfterFailure(Throwable failure) {
@@ -1336,10 +1359,15 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             connection.setNetworkTimeout(executor, milliseconds);
         }
 
-        public synchronized void abort(Executor executor) throws SQLException {
-            if (connection == RETIRED) return;
-            aborted = true;
-            connection.abort(executor);
+        public void abort(Executor executor) throws SQLException {
+            lifecycle.lock();
+            try {
+                if (connection == RETIRED) return;
+                aborted = true;
+                connection.abort(executor);
+            } finally {
+                lifecycle.unlock();
+            }
         }
 
         public String getSchema() throws SQLException {

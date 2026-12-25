@@ -30,6 +30,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.parallel.Isolated;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -488,6 +490,51 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
             }
             assertThat(poolA.getNumActive()).isZero();
             assertThat(poolB.getNumActive()).isZero();
+        }
+    }
+
+    @Test
+    void shouldBorrowSpareConnection_whenAnotherLeaseIsBlockedInClose() throws Exception {
+        var resetting = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var connection = mock(Connection.class, delegatesTo(physical));
+                    doAnswer(call -> {
+                        resetting.countDown();
+                        if (!resume.await(15, TimeUnit.SECONDS)) throw new SQLException("Reset timed out");
+                        physical.setAutoCommit(true);
+                        return null;
+                    }).when(connection).setAutoCommit(true);
+                    return connection;
+                };
+            }
+        }; var executor = Executors.newFixedThreadPool(2)) {
+            pool.setUrl("jdbc:h2:mem:reset_" + UUID.randomUUID());
+            pool.setMaxTotal(2);
+            pool.setRemoveAbandonedOnBorrow(true);
+            var first = pool.getConnection();
+            first.setAutoCommit(false); // Hikari restores auto-commit during close.
+            var closing = executor.submit(() -> {
+                first.close();
+                return null;
+            });
+            try {
+                assertThat(resetting.await(5, TimeUnit.SECONDS)).isTrue();
+                var borrowing = executor.submit(() -> {
+                    try (var spare = pool.getConnection()) {
+                        return spare.isValid(1);
+                    }
+                });
+                assertThat(borrowing.get(3, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                resume.countDown();
+                closing.get(5, TimeUnit.SECONDS);
+            }
         }
     }
 
