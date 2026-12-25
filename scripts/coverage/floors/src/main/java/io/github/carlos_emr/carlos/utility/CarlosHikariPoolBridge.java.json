@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 105,
-    "lines": 79.04761904761905,
-    "instructions": 77.96610169491525,
-    "branches": 58.333333333333336,
-    "sourceBlob": "ad6ee7ca07980d67a60d308cc4ff3901f027a7d2"
+    "executableLines": 156,
+    "lines": 82.6923076923077,
+    "instructions": 83.16151202749141,
+    "branches": 71.27659574468085,
+    "sourceBlob": "9a32ef0c69c83aa61f59ab7ed7a4b512936aaa63"
   },
-  "evidenceSha256": "ec8a1ee4827ae64bb7132a6b7c574d1e81ea2abe052a2da5ddfa2d0b1e42bdcb"
+  "evidenceSha256": "e10ed7dad6e6b5a8997a024483159cc237d9b6903ee2924cd78d76c42931d03a"
 }

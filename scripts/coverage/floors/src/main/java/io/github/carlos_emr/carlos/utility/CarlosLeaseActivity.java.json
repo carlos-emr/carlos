@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosLeaseActivity.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 93.61702127659575,
+    "instructions": 96.3917525773196,
+    "branches": 90.0,
+    "sourceBlob": "16aa1b7342e0b8ca2ab3ee9943b76ad2a2ad744c"
+  },
+  "evidenceSha256": "e10ed7dad6e6b5a8997a024483159cc237d9b6903ee2924cd78d76c42931d03a"
+}

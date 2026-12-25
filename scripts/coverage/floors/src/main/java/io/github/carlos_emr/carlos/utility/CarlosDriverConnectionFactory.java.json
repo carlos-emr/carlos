@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 12,
-    "lines": 91.66666666666667,
-    "instructions": 79.16666666666667,
-    "branches": 50.0,
-    "sourceBlob": "6ca60e319982407be4ce30ddd82273972434e7fb"
+    "executableLines": 16,
+    "lines": 93.75,
+    "instructions": 92.0,
+    "branches": 66.66666666666667,
+    "sourceBlob": "75ef9e06c10dcec9d679b21d75a3e62424b146b2"
   },
-  "evidenceSha256": "ec8a1ee4827ae64bb7132a6b7c574d1e81ea2abe052a2da5ddfa2d0b1e42bdcb"
+  "evidenceSha256": "e10ed7dad6e6b5a8997a024483159cc237d9b6903ee2924cd78d76c42931d03a"
 }
