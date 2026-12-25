@@ -22,8 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdGatewayTransactionLog;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityAudit;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jsoup.nodes.Document;
@@ -142,6 +144,58 @@ class OneIdAdminPagesJspIntegrationTest {
     @DisplayName("should say in the operator's language why a link was not removed")
     void shouldSayWhyTheLinkWasNotRemoved_forEachLanguage(String error) throws Exception {
         assertExplainedInEveryLanguage(RECOVERY, "oneIdRecoveryErrorKey", "oneid.admin.recovery.unlink." + error);
+    }
+
+    @Test
+    @DisplayName("should list the linked accounts by name, each with a button that removes its link")
+    void shouldOfferToRemoveTheLink_forEachLinkedAccount() throws Exception {
+        Document html = server.render(RECOVERY, request -> {
+            request.setAttribute("oneIdActiveLinks", List.of(link(4201), link(4203)));
+            request.setAttribute("oneIdAccountNames",
+                    Map.of(4201, "FAKE-<b>Clinician</b>, FAKE (fakeclinician)", 4203, "4203"));
+        }).assertOk().document();
+
+        List<Element> rows = html.select("tr:has(input[value=emergencyUnlink])");
+        assertThat(rows).extracting(row -> row.selectFirst("input[name=targetSecurityNo]").val())
+                .containsExactly("4201", "4203");
+        assertThat(rows.get(0).text()).contains("FAKE-<b>Clinician</b>, FAKE (fakeclinician)").contains("Dec 5, 2026");
+        assertThat(rows.get(1).text()).contains("4203");
+        assertThat(rows).allSatisfy(row -> {
+            Element form = row.selectFirst("form");
+            assertThat(form.attr("method")).isEqualTo("post");
+            assertThat(form.attr("action")).isEqualTo("/carlos/admin/oneId/recovery");
+            assertThat(form.select("button[type=submit]")).hasSize(1);
+            Element reason = form.selectFirst("select[name=reason][required]");
+            // One click alone must not remove a link: a reason has to be chosen first.
+            assertThat(reason.select("option").eachAttr("value")).containsExactly(
+                    "", "CREDENTIAL_LOST", "ACCOUNT_COMPROMISE", "STAFF_DEPARTURE", "ADMIN_RECOVERY");
+            assertThat(form.selectFirst("label").attr("for")).isEqualTo(reason.id());
+        });
+        assertThat(html.select("input[type=number]")).as("nobody is asked for a security number").isEmpty();
+    }
+
+    @Test
+    @DisplayName("should say how many functions, links and tokens a reconciliation has ended")
+    void shouldSayWhatWasEnded_afterAReconciliation() throws Exception {
+        for (String language : LANGUAGES) {
+            Document html = server.request(RECOVERY).header("Accept-Language", language).render(request -> {
+                request.setAttribute("oneIdRecoverySuccess", true);
+                request.setAttribute("oneIdSupportRef", "FAKE-REF-1");
+                request.setAttribute("oneIdReconcileSummary",
+                        new OneIdLifecycleInvalidationService.ReconciliationSummary(2, 17, 1005, "FAKE-REF-1"));
+            }).assertOk().document();
+
+            assertThat(html.selectFirst(".alert-success").text()).as(language)
+                    .containsPattern("(?s)\\b2\\b.*\\b17\\b.*\\b1.?005\\b").contains("FAKE-REF-1");
+            assertThat(html.text()).as(language).doesNotContain("???");
+        }
+    }
+
+    private static OneIdAccountLink link(int securityNo) {
+        OneIdAccountLink link = new OneIdAccountLink();
+        link.setSecurityNo(securityNo);
+        link.setLinkedAt(Instant.parse("2026-12-05T15:05:00Z"));
+        return link;
     }
 
     @Test

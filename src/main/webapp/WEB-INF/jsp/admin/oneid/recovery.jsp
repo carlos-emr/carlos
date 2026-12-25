@@ -23,7 +23,7 @@
     Ontario ONE ID Emergency Recovery & Bulk Reconciliation Page
     @since 2026-12-05
 --%>
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.Date" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -43,6 +43,13 @@
     <c:if test="${oneIdRecoverySuccess eq true}">
         <div class="alert alert-success" role="status">
             <fmt:message key="oneid.admin.recovery.completedSuccess"/>
+            <c:if test="${not empty oneIdReconcileSummary}">
+                <fmt:message key="oneid.admin.recovery.reconcileCounts">
+                    <fmt:param value="${oneIdReconcileSummary.disabledSwitches}"/>
+                    <fmt:param value="${oneIdReconcileSummary.revokedLinks}"/>
+                    <fmt:param value="${oneIdReconcileSummary.clearedTokens}"/>
+                </fmt:message>
+            </c:if>
             <c:if test="${not empty oneIdSupportRef}">
                 (<code><carlos:encode value="${oneIdSupportRef}" context="html"/></code>)
             </c:if>
@@ -129,25 +136,47 @@
     <div class="card mb-3">
         <div class="card-header"><fmt:message key="oneid.admin.recovery.emergencyUnlinkHeading"/></div>
         <div class="card-body">
-            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery">
-                <input type="hidden" name="operation" value="emergencyUnlink"/>
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label" for="targetSecurityNo"><fmt:message key="oneid.admin.recovery.securityNoLabel"/></label>
-                        <input id="targetSecurityNo" name="targetSecurityNo" type="number" min="1" class="form-control" required/>
-                    </div>
-                    <div class="col-md-8">
-                        <label class="form-label" for="unlinkReason"><fmt:message key="oneid.admin.recovery.reasonLabel"/></label>
-                        <select id="unlinkReason" name="reason" class="form-select" required>
-                            <option value="CREDENTIAL_LOST"><fmt:message key="oneid.admin.recovery.reason.credentialLost"/></option>
-                            <option value="ACCOUNT_COMPROMISE"><fmt:message key="oneid.admin.recovery.reason.accountCompromise"/></option>
-                            <option value="STAFF_DEPARTURE"><fmt:message key="oneid.admin.recovery.reason.staffDeparture"/></option>
-                            <option value="ADMIN_RECOVERY"><fmt:message key="oneid.admin.recovery.reason.adminRecovery"/></option>
-                        </select>
-                    </div>
+            <c:if test="${empty oneIdActiveLinks}">
+                <p class="mb-0"><fmt:message key="oneid.admin.recovery.links.none"/></p>
+            </c:if>
+            <c:if test="${not empty oneIdActiveLinks}">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col"><fmt:message key="oneid.admin.recovery.links.accountLabel"/></th>
+                                <th scope="col"><fmt:message key="oneid.admin.recovery.links.linkedLabel"/></th>
+                                <th scope="col"><fmt:message key="oneid.admin.recovery.reasonLabel"/></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <c:forEach items="${oneIdActiveLinks}" var="link">
+                                <c:set var="linkedNo"><carlos:encode value="${link.securityNo}" context="htmlAttribute"/></c:set>
+                                <tr>
+                                    <td id="linkedAccount${linkedNo}"><carlos:encode value="${oneIdAccountNames[link.securityNo]}" context="html"/></td>
+                                    <td><fmt:formatDate value="${Date.from(link.linkedAt)}" dateStyle="medium"/></td>
+                                    <td>
+                                        <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery" class="d-flex gap-2">
+                                            <input type="hidden" name="operation" value="emergencyUnlink"/>
+                                            <input type="hidden" name="targetSecurityNo" value="${linkedNo}"/>
+                                            <label class="visually-hidden" for="unlinkReason${linkedNo}"><fmt:message key="oneid.admin.recovery.reasonLabel"/></label>
+                                            <%-- No reason is chosen in advance, so that one click alone removes no link. --%>
+                                            <select id="unlinkReason${linkedNo}" name="reason" class="form-select form-select-sm" required>
+                                                <option value=""><fmt:message key="oneid.admin.recovery.links.chooseReason"/></option>
+                                                <option value="CREDENTIAL_LOST"><fmt:message key="oneid.admin.recovery.reason.credentialLost"/></option>
+                                                <option value="ACCOUNT_COMPROMISE"><fmt:message key="oneid.admin.recovery.reason.accountCompromise"/></option>
+                                                <option value="STAFF_DEPARTURE"><fmt:message key="oneid.admin.recovery.reason.staffDeparture"/></option>
+                                                <option value="ADMIN_RECOVERY"><fmt:message key="oneid.admin.recovery.reason.adminRecovery"/></option>
+                                            </select>
+                                            <button type="submit" class="btn btn-danger btn-sm text-nowrap" aria-describedby="linkedAccount${linkedNo}"><fmt:message key="oneid.admin.recovery.emergencyUnlinkButton"/></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </c:forEach>
+                        </tbody>
+                    </table>
                 </div>
-                <button type="submit" class="btn btn-danger btn-sm mt-3"><fmt:message key="oneid.admin.recovery.emergencyUnlinkButton"/></button>
-            </form>
+            </c:if>
         </div>
     </div>
 

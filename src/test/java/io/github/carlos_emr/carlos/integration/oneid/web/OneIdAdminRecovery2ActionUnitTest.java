@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdNotificationOutbox;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountNameResolver;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService.UnlinkRequest;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.ReconciliationSummary;
@@ -119,7 +120,8 @@ class OneIdAdminRecovery2ActionUnitTest {
 
     private OneIdAdminRecovery2Action action(OneIdActionScenario scenario) {
         return new OneIdAdminRecovery2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                runtimeLoader, linkDao, linkService, lifecycleService, supervisedLinkService);
+                runtimeLoader, linkDao, linkService, lifecycleService, supervisedLinkService,
+                mock(OneIdAccountNameResolver.class));
     }
 
     private void verifyNoRecoveryWork() {
@@ -240,7 +242,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             String result = new OneIdAdminRecovery2Action(OneIdActionScenario.notOntario(),
                     scenario.securityInfoManager, runtimeLoader, linkDao, linkService, lifecycleService,
-                    supervisedLinkService).execute();
+                    supervisedLinkService, mock(OneIdAccountNameResolver.class)).execute();
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

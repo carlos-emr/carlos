@@ -26,10 +26,12 @@ import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditSer
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkException;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountNameResolver;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdNotificationOutboxService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
@@ -41,6 +43,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -74,10 +77,11 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
     private final transient OneIdAccountLinkService accountLinkService;
     private final transient OneIdLifecycleInvalidationService lifecycleService;
     private final transient OneIdSupervisedLinkService supervisedLinkService;
+    private final transient OneIdAccountNameResolver nameResolver;
 
     /** Default Struts constructor using lazy Spring bean resolution. */
     public OneIdAdminRecovery2Action() {
-        this(new OneIdFeatureAvailability(), null, null, null, null, null, null);
+        this(new OneIdFeatureAvailability(), null, null, null, null, null, null, null);
     }
 
     /** Constructor for deterministic unit testing. */
@@ -88,7 +92,8 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
             OneIdAccountLinkDao accountLinkDao,
             OneIdAccountLinkService accountLinkService,
             OneIdLifecycleInvalidationService lifecycleService,
-            OneIdSupervisedLinkService supervisedLinkService) {
+            OneIdSupervisedLinkService supervisedLinkService,
+            OneIdAccountNameResolver nameResolver) {
         this.availability = availability != null ? availability : new OneIdFeatureAvailability();
         this.securityInfoManager = securityInfoManager;
         this.runtimeLoader = runtimeLoader;
@@ -96,6 +101,7 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
         this.accountLinkService = accountLinkService;
         this.lifecycleService = lifecycleService;
         this.supervisedLinkService = supervisedLinkService;
+        this.nameResolver = nameResolver;
     }
 
     @Override
@@ -158,8 +164,10 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
         }
 
         OneIdAccountLinkDao linkDao = resolveBean(accountLinkDao, OneIdAccountLinkDao.class);
-        req.setAttribute("oneIdActiveLinks",
-                linkDao.findAllByDeploymentId(OneIdExactBytes.toUtf8Bytes(deploymentId)));
+        List<OneIdAccountLink> links = linkDao.findAllByDeploymentId(OneIdExactBytes.toUtf8Bytes(deploymentId));
+        req.setAttribute("oneIdActiveLinks", links);
+        req.setAttribute("oneIdAccountNames", resolveBean(nameResolver, OneIdAccountNameResolver.class)
+                .describe(links.stream().map(OneIdAccountLink::getSecurityNo).toList()));
         showWaitingLinks(req, loader, actorSecNo);
         showUnsentNotices(req, deploymentId);
         return SUCCESS;

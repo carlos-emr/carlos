@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenExchangeClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountNameResolver;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
@@ -81,6 +82,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -321,16 +323,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     @ValueSource(strings = {"CREDENTIAL_LOST", "ACCOUNT_COMPROMISE", "STAFF_DEPARTURE", "ADMIN_RECOVERY"})
     @DisplayName("should cut the link of a colleague's account for every reason the recovery page offers")
     void shouldCutTheLink_forEveryReasonThePageOffers(String reason) throws Exception {
-        OneIdAccountLink link = new OneIdAccountLink();
-        link.setDeploymentId(OneIdExactBytes.toUtf8Bytes(DEPLOYMENT));
-        link.setIssuerExact(OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid"));
-        link.setSubjectExact(OneIdExactBytes.toUtf8Bytes("synthetic-subject"));
-        link.setSubjectFingerprint(FINGERPRINT);
-        link.setSecurityNo(clinician.getSecurityNo());
-        link.setExpectedProviderNo(clinician.getProviderNo());
-        link.setEnrollmentVerificationMode(OneIdAccountLinkService.VERIFICATION_SUPERVISED_RECOVERY);
-        link.setLinkedAt(NOW);
-        entityManager.persist(link);
+        persistLink(clinician);
 
         try (OneIdActionScenario page = unlinkAs(operator, reason)) {
             assertThat(page.request.getAttribute("oneIdRecoverySuccess")).isEqualTo(Boolean.TRUE);
@@ -348,6 +341,17 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should name the linked accounts, so that nobody has to know a security number")
+    void shouldNameTheLinkedAccounts_forTheRecoveryPage() throws Exception {
+        persistLink(clinician);
+
+        try (OneIdActionScenario page = recoveryPage(operator, "GET")) {
+            assertThat(page.request.getAttribute("oneIdAccountNames"))
+                    .isEqualTo(Map.of(clinician.getSecurityNo(), "FAKE-Clinician, FAKE (fakeclinician)"));
+        }
+    }
+
+    @Test
     @DisplayName("should say on the page that the account has no link when there is none to cut")
     void shouldSayThatThereIsNoLink_whenTheAccountHasNone() throws Exception {
         try (OneIdActionScenario page = unlinkAs(operator, "CREDENTIAL_LOST")) {
@@ -356,6 +360,19 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             assertThat(page.request.getAttribute("oneIdRecoverySuccess")).isNull();
             assertThat(waitingLinks(page)).hasSize(1);
         }
+    }
+
+    private void persistLink(Security account) {
+        OneIdAccountLink link = new OneIdAccountLink();
+        link.setDeploymentId(OneIdExactBytes.toUtf8Bytes(DEPLOYMENT));
+        link.setIssuerExact(OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid"));
+        link.setSubjectExact(OneIdExactBytes.toUtf8Bytes("synthetic-subject"));
+        link.setSubjectFingerprint(FINGERPRINT);
+        link.setSecurityNo(account.getSecurityNo());
+        link.setExpectedProviderNo(account.getProviderNo());
+        link.setEnrollmentVerificationMode(OneIdAccountLinkService.VERIFICATION_SUPERVISED_RECOVERY);
+        link.setLinkedAt(NOW);
+        entityManager.persist(link);
     }
 
     /** The support reference the refused user was sent to the status page with. */
@@ -441,7 +458,8 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.signInAs(user);
             page.grantOnly("_admin.oneid.recovery", "w");
             assertThat(new OneIdAdminRecovery2Action(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
-                    linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService)
+                    linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService,
+                    new OneIdAccountNameResolver(securityDao, providerDao))
                     .execute()).isEqualTo(ActionSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {
