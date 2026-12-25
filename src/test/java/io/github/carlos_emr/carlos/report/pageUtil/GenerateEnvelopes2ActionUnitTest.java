@@ -326,6 +326,18 @@ class GenerateEnvelopes2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(GenerateEnvelopes2Action.formatEnvelopeLabel(patient("FAKE-Ann", "FAKE-Smith")))
                     .isEqualTo("FAKE-Ann FAKE-Smith\n1 FAKE Street\nToronto, ON\nM1M 1M1");
         }
+
+        // The province lists store CA-BC and US-WA; older charts hold the bare symbol or typed text.
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"CA-BC,BC", "ON,ON", "US-WA,US-WA", "NOVA SCOTIA,NOVA SCOTIA",
+                "CA-,CA-", "'',''"})
+        void shouldPrintCanadianProvinceSymbol_forStoredProvince(String stored, String printed) {
+            Demographic d = patient("FAKE-Ann", "FAKE-Smith");
+            d.setProvince(stored);
+
+            assertThat(GenerateEnvelopes2Action.formatEnvelopeLabel(d))
+                    .isEqualTo("FAKE-Ann FAKE-Smith\n1 FAKE Street\nToronto, " + printed + "\nM1M 1M1");
+        }
     }
 
     @Test

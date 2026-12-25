@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -240,7 +241,7 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
                     formatPatientName(demographic),
                     demographic != null ? nonNull(demographic.getAddress()) : "",
                     demographic != null ? nonNull(demographic.getCity()) : "",
-                    demographic != null ? nonNull(demographic.getProvince()) : "",
+                    demographic != null ? nonNull(ISO36612.forAddress(demographic.getProvince())) : "",
                     demographic != null ? nonNull(demographic.getPostal()) : "",
                     demographic != null ? nonNull(demographic.getFormattedDob()) : "",
                     recipient,
@@ -378,7 +379,7 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
                 formatPatientName(demographic),
                 demographic != null ? nonNull(demographic.getAddress()) : "",
                 demographic != null ? nonNull(demographic.getCity()) : "",
-                demographic != null ? nonNull(demographic.getProvince()) : "",
+                demographic != null ? nonNull(ISO36612.forAddress(demographic.getProvince())) : "",
                 demographic != null ? nonNull(demographic.getPostal()) : "");
     }
 

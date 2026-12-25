@@ -33,6 +33,7 @@ import jakarta.persistence.Query;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 
 /**
@@ -64,6 +65,15 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "ON latest.billingNo = b.billing_no "
                     + "LEFT JOIN bill_recipients br ON br.id = latest.id AND " + SQL_RECIPIENT_NOT_BLANK;
 
+    /** The province lists of the chart store CA-BC and the receipt BC; both are one address of one payer. */
+    private static final String SQL_PROVINCE =
+            "LOWER(CASE WHEN TRIM(br.province) LIKE 'CA-__' THEN RIGHT(TRIM(br.province), 2) "
+                    + "ELSE TRIM(COALESCE(br.province, '')) END)";
+
+    private static final String SQL_PROVINCE_OF_REQUESTED_RECIPIENT =
+            "LOWER(CASE WHEN TRIM(br2.province) LIKE 'CA-__' THEN RIGHT(TRIM(br2.province), 2) "
+                    + "ELSE TRIM(COALESCE(br2.province, '')) END)";
+
     private static final String SQL_UNPAID_SUMMARIES_ALL =
             "SELECT b.demographic_no, "
                     + "MAX(b.demographic_name) AS demographic_name, "
@@ -92,7 +102,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "         LOWER(TRIM(COALESCE(br.name, ''))), "
                     + "         LOWER(TRIM(COALESCE(br.address, ''))), "
                     + "         LOWER(TRIM(COALESCE(br.city, ''))), "
-                    + "         LOWER(TRIM(COALESCE(br.province, ''))), "
+                    + "         " + SQL_PROVINCE + ", "
                     + "         LOWER(TRIM(COALESCE(br.postal, ''))) "
                     + "ORDER BY MAX(b.billing_date) DESC";
 
@@ -125,7 +135,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "         LOWER(TRIM(COALESCE(br.name, ''))), "
                     + "         LOWER(TRIM(COALESCE(br.address, ''))), "
                     + "         LOWER(TRIM(COALESCE(br.city, ''))), "
-                    + "         LOWER(TRIM(COALESCE(br.province, ''))), "
+                    + "         " + SQL_PROVINCE + ", "
                     + "         LOWER(TRIM(COALESCE(br.postal, ''))) "
                     + "ORDER BY MAX(b.billing_date) DESC";
 
@@ -193,7 +203,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "  AND LOWER(TRIM(COALESCE(br.name, ''))) = LOWER(TRIM(COALESCE(br2.name, ''))) "
                     + "  AND LOWER(TRIM(COALESCE(br.address, ''))) = LOWER(TRIM(COALESCE(br2.address, ''))) "
                     + "  AND LOWER(TRIM(COALESCE(br.city, ''))) = LOWER(TRIM(COALESCE(br2.city, ''))) "
-                    + "  AND LOWER(TRIM(COALESCE(br.province, ''))) = LOWER(TRIM(COALESCE(br2.province, ''))) "
+                    + "  AND " + SQL_PROVINCE + " = " + SQL_PROVINCE_OF_REQUESTED_RECIPIENT + " "
                     + "  AND LOWER(TRIM(COALESCE(br.postal, ''))) = LOWER(TRIM(COALESCE(br2.postal, ''))) "
                     + "ORDER BY b.billing_date DESC, b.billing_no DESC";
 
@@ -309,7 +319,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                 asString(row[1]),
                 asString(row[2]),
                 asString(row[3]),
-                asString(row[4]),
+                ISO36612.forAddress(asString(row[4])),
                 asString(row[5])));
     }
 

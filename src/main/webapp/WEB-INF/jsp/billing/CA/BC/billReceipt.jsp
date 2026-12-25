@@ -60,6 +60,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -429,7 +430,7 @@
                                                         <div style="padding-left: 5px;">
                                                             <carlos:encode value='<%= demo.getAddress() %>' context="html"/><br>
                                                             <carlos:encode value='<%= demo.getCity() %>' context="html"/>,
-                                                            <%=demo.getProvince()%><br>
+                                                            <carlos:encode value='<%= ISO36612.forAddress(demo.getProvince()) %>' context="html"/><br>
                                                             <carlos:encode value='<%= demo.getPostal() %>' context="html"/>
                                                         </div>
                                                         <strong>Gender:</strong>

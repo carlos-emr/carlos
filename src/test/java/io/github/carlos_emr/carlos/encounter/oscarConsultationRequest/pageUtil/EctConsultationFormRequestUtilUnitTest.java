@@ -211,7 +211,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         demographic.setLastName("Synthetic");
         demographic.setAddress("O'Brien & Co");
         demographic.setCity("St. John's");
-        demographic.setProvince("NL");
+        demographic.setProvince("CA-NL");
         demographic.setPostal("A1C 5M2");
         demographic.setSex("F");
         when(mockDemographicManager.getDemographic(mockLoggedInInfo, 123)).thenReturn(demographic);

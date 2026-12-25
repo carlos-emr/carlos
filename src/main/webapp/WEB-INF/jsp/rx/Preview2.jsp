@@ -75,6 +75,7 @@
 
 <!-- Classes needed for signature injection -->
 <%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
+<%@page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet" %>
 <!-- end -->
@@ -215,7 +216,7 @@
         RxPatientData.Patient patient = RxPatientData.getPatient(loggedInInfo, bean.getDemographicNo());
         String patientAddress = patient.getAddress() == null ? "" : patient.getAddress();
         String patientCity = patient.getCity() == null ? "" : patient.getCity();
-        String patientProvince = patient.getProvince() == null ? "" : patient.getProvince();
+        String patientProvince = patient.getProvince() == null ? "" : ISO36612.forAddress(patient.getProvince());
         String patientPostal = patient.getPostal() == null ? "" : patient.getPostal();
         String patientPhone = patient.getPhone() == null ? "" : patient.getPhone();
         String patientHin = patient.getHin() == null ? "" : patient.getHin();

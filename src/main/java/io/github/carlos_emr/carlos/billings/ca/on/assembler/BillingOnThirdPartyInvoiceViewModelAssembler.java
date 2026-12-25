@@ -35,6 +35,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogo2Action;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -323,7 +324,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
                         .append(nullToEmpty(demo.getLastName())).append("\n")
                         .append(nullToEmpty(demo.getAddress())).append("\n")
                         .append(nullToEmpty(demo.getCity())).append(",")
-                        .append(nullToEmpty(demo.getProvince())).append("\n")
+                        .append(nullToEmpty(ISO36612.forAddress(demo.getProvince()))).append("\n")
                         .append(nullToEmpty(demo.getPostal())).append("\n\n")
                         .append("\n\n\n\n\n")
                         .append(LocaleUtils.getMessage(locale, "billing.billing3rdInv.chartNo"))

@@ -196,7 +196,7 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>label</ap-name>
-		<ap-sql>SELECT last_name, first_name, address, city, province, postal,
+		<ap-sql>SELECT last_name, first_name, address, city, CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province, postal,
             phone AS carlos_label_home_phone, phone2 AS carlos_label_work_phone,
             date_of_birth, month_of_birth, year_of_birth, sex, hin, ver
             FROM demographic WHERE demographic_no=${demographic}</ap-sql>
@@ -218,12 +218,13 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>address</ap-name>
-		<ap-sql>SELECT * FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<!-- The province lists of the chart store CA-BC; an address says BC. -->
+		<ap-sql>SELECT address, city, CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province, postal FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${address} \n${city}, ${province}, ${postal}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>addressline</ap-name>
-		<ap-sql>SELECT address, city, province, postal FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-sql>SELECT address, city, CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province, postal FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${address}, ${city}, ${province}, ${postal}</ap-output>
 	</databaseap>
 	<databaseap>
@@ -233,7 +234,7 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>province</ap-name>
-		<ap-sql>SELECT province FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-sql>SELECT CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${province}</ap-output>
 	</databaseap>
 	<databaseap>
@@ -299,7 +300,7 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>NameAddress</ap-name>
-		<ap-sql>SELECT * FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-sql>SELECT last_name, first_name, address, city, CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province, postal FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${last_name}, ${first_name} \n${address} \n${city},${province} ${postal}</ap-output>
 	</databaseap>
 	<databaseap>
@@ -3018,14 +3019,14 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>guardian_label</ap-name>
-		<ap-sql>select d.first_name, d.last_name, d.address, d.city, d.province, d.postal from relationships r,
+		<ap-sql>select d.first_name, d.last_name, d.address, d.city, CASE WHEN d.province LIKE 'CA-__' THEN RIGHT(d.province, 2) ELSE d.province END AS province, d.postal from relationships r,
 			demographic d where r.relation_demographic_no = d.demographic_no and r.demographic_no = ${demographic}
 		</ap-sql>
 		<ap-output>${first_name} ${last_name} \n${address} \n${city} ${province} \n${postal}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>guardian_label2</ap-name>
-		<ap-sql>select d.first_name, d.last_name, d.address, d.city, d.province, d.postal from DemographicContact r,
+		<ap-sql>select d.first_name, d.last_name, d.address, d.city, CASE WHEN d.province LIKE 'CA-__' THEN RIGHT(d.province, 2) ELSE d.province END AS province, d.postal from DemographicContact r,
 			demographic d where r.contactId = d.demographic_no and r.sdm = 'true' and r.demographicNo = ${demographic}
 		</ap-sql>
 		<ap-output>${first_name} ${last_name} \n${address} \n${city} ${province} \n${postal}</ap-output>

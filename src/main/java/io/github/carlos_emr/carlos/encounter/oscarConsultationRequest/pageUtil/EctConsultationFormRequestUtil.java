@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -171,7 +172,7 @@ public class EctConsultationFormRequestUtil {
             StringBuilder patientAddressSb = new StringBuilder();
             patientAddressSb.append(StringUtils.noNull(demographic.getAddress())).append("\n")
                     .append(StringUtils.noNull(demographic.getCity())).append(",")
-                    .append(StringUtils.noNull(demographic.getProvince())).append("\n")
+                    .append(StringUtils.noNull(ISO36612.forAddress(demographic.getProvince()))).append("\n")
                     .append(StringUtils.noNull(demographic.getPostal()));
             patientAddress = patientAddressSb.toString();
             patientPhone = StringUtils.noNull(demographic.getPhone());

@@ -196,6 +196,44 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                 Arguments.of("NULL", null, null));
     }
 
+    /** A form printed for the mail shows BC, whichever way the chart's province list stored it. */
+    @ParameterizedTest(name = "a patient whose province is stored as {0} lives in {1}")
+    @org.junit.jupiter.params.provider.CsvSource({"CA-BC,BC", "BC,BC", "US-WA,US-WA"})
+    void shouldFillTheProvinceSymbol_inEveryTagWithAPatientAddress(String stored, String filled) throws Exception {
+        List<DatabaseAP> addressTags = catalog().stream().filter(ap -> ap.getApOutput() != null
+                && ap.getApOutput().contains("${province}")).toList();
+        assertThat(addressTags).extracting(DatabaseAP::getApName).contains("label", "address", "addressline",
+                "province", "NameAddress", "guardian_label", "guardian_label2");
+        try (var connection = DriverManager.getConnection("jdbc:h2:mem:patient_address;MODE=MySQL");
+             var statement = connection.createStatement()) {
+            statement.execute("create table demographic (demographic_no int, last_name varchar(30), first_name varchar(30), "
+                    + "address varchar(60), city varchar(50), province varchar(20), postal varchar(9), phone varchar(20), "
+                    + "phone2 varchar(20), date_of_birth char(2), month_of_birth char(2), year_of_birth char(4), sex char(1), "
+                    + "hin varchar(20), ver char(3))");
+            statement.execute("create table relationships (demographic_no int, relation_demographic_no int)");
+            statement.execute("create table DemographicContact (demographicNo int, contactId varchar(100), sdm varchar(25))");
+            statement.execute("insert into demographic (demographic_no, last_name, first_name, address, city, province, postal) "
+                    + "values (7, 'FAKE-Doe', 'FAKE-Ann', '1 FAKE Street', 'Victoria', '" + stored + "', 'V8V 1A1')");
+            statement.execute("insert into relationships values (7, 7)");
+            statement.execute("insert into DemographicContact values (7, '7', 'true')");
+            for (DatabaseAP ap : addressTags) {
+                EForm form = new EForm();
+                form.setDemographicNo("7");
+                ParameterizedSql query = form.parameterizeAllFields(ap.getApSQL());
+                try (var prepared = connection.prepareStatement(query.getSql())) {
+                    for (int i = 0; i < query.getParams().size(); i++) prepared.setObject(i + 1, query.getParams().get(i));
+                    try (var rows = prepared.executeQuery()) {
+                        assertThat(rows.next()).as(ap.getApName()).isTrue();
+                        assertThat(rows.getString("province")).as(ap.getApName()).isEqualTo(filled);
+                        if (ap.getApOutput().contains("${postal}")) {
+                            assertThat(rows.getString("postal")).as(ap.getApName()).isEqualTo("V8V 1A1");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void shouldPreserveLiteralCrossAliasData_inBothBatchCallersAndThePdfCache() throws Exception {
         DatabaseAP ap = new DatabaseAP("literal_output", "SELECT ${demographic}", "${first}|${second}|${first}");

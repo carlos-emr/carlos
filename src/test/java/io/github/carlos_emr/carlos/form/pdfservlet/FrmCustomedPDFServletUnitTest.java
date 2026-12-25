@@ -1645,7 +1645,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         demographic.setLastName("Patient");
         demographic.setAddress("1 Record Lane");
         demographic.setCity("Hamilton");
-        demographic.setProvince("ON");
+        demographic.setProvince("CA-ON");
         demographic.setPostal("L8S 4L8");
         demographic.setPhone("9055550101");
         demographic.setHin("1234567890");

@@ -1,0 +1,147 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver;
+import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
+import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingService;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import java.nio.file.Path;
+import java.util.List;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Renders the receipt of a BC private bill of $100.00 from the page itself. */
+@DisplayName("BC private receipt: what it prints")
+@Tag("integration")
+@Tag("billing")
+class BillReceiptContentJspIntegrationTest {
+    private static final String RECEIPT = "/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp";
+    private static final int LINE = 9040;
+
+    @TempDir
+    static Path directory;
+    private static final DemographicManager PATIENTS = mock(DemographicManager.class);
+    private static final BillingHistoryDao PAYMENTS = mock(BillingHistoryDao.class);
+    private static final Billingmaster BILL_LINE = new Billingmaster();
+    private static final Clinic CLINIC = new Clinic();
+    private static JspRenderServer server;
+    private Demographic patient;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        Billing bill = new Billing();
+        bill.setBillingtype("Pri");
+        BillingDao bills = mock(BillingDao.class);
+        when(bills.find(Integer.valueOf(40))).thenReturn(bill);
+        BillingmasterDAO lines = mock(BillingmasterDAO.class);
+        when(lines.getBillingmasterByBillingNo(40)).thenReturn(List.of(BILL_LINE));
+        BillingServiceDao services = mock(BillingServiceDao.class);
+        BillingService service = new BillingService();
+        service.setGstFlag(false);
+        when(services.findByServiceCode(any())).thenReturn(List.of(service));
+        ClinicDAO clinics = mock(ClinicDAO.class);
+        CLINIC.setId(1);
+        when(clinics.getClinic()).thenReturn(CLINIC);
+        server = JspRenderServer.builder(directory).jsp(RECEIPT).grantRole("doctor", "w")
+                .bean(BillingDao.class, bills)
+                .bean(BillingmasterDAO.class, lines)
+                .bean(DemographicManager.class, PATIENTS)
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
+                .bean(DiagnosticCodeDao.class, mock(DiagnosticCodeDao.class))
+                .bean(BillingreferralDao.class, mock(BillingreferralDao.class))
+                .bean(BillingHistoryDao.class, PAYMENTS)
+                .bean(BillingPaymentTypeDao.class, mock(BillingPaymentTypeDao.class))
+                .bean(BillingServiceDao.class, services)
+                .bean(GstSettingsService.class, mock(GstSettingsService.class))
+                .bean(ProviderDao.class, mock(ProviderDao.class))
+                .bean(ClinicDAO.class, clinics)
+                .bean(BcPayeeAndClinicDisplayResolver.class, mock(BcPayeeAndClinicDisplayResolver.class))
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @BeforeEach
+    void storeABill() {
+        patient = new Demographic();
+        patient.setDemographicNo(101);
+        patient.setLastName("FAKE-Lastname");
+        patient.setFirstName("FAKE-First");
+        patient.setAddress("1 FAKE Street");
+        patient.setCity("Victoria");
+        patient.setProvince("BC");
+        patient.setPostal("V8W 1A1");
+        patient.setSex("F");
+        when(PATIENTS.getDemographic(any(), anyString())).thenReturn(patient);
+        when(PATIENTS.getDemographic(any(), anyInt())).thenReturn(patient);
+        when(PAYMENTS.findByBillingMasterNo(LINE)).thenReturn(List.of());
+        BILL_LINE.setBillingmasterNo(LINE);
+        BILL_LINE.setBillingNo(40);
+        BILL_LINE.setBillingCode("AFAKE1");
+        BILL_LINE.setBillingUnit("1");
+        BILL_LINE.setBillAmount("100.00");
+        CLINIC.setClinicDelimPhone("604-555-0100|604-555-0101");
+        CLINIC.setClinicDelimFax("604-555-0102");
+    }
+
+    @Test
+    void shouldPrintTheProvinceSymbol_whenThePatientHasTheCodeOfTheProvinceList() throws Exception {
+        patient.setProvince("CA-BC");
+
+        assertThat(receipt().select("div:containsOwn(1 FAKE Street)").text())
+                .isEqualTo("1 FAKE Street Victoria, BC V8W 1A1");
+    }
+
+    private static BillingViewBean bill() {
+        BillingViewBean bill = new BillingViewBean();
+        bill.setPatientNo("101");
+        bill.setBillingNo("40");
+        bill.setBillItem(new BillingBillingManager().getBillView("40"));
+        return bill;
+    }
+
+    private static Document receipt() throws Exception {
+        return receipt(bill());
+    }
+
+    private static Document receipt(BillingViewBean bill) throws Exception {
+        return server.request(RECEIPT).render(request -> {
+            request.getSession().setAttribute("userrole", "doctor");
+            request.getSession().setAttribute("user", "999998");
+            request.setAttribute("billingViewBean", bill);
+        }).assertOk().document();
+    }
+}

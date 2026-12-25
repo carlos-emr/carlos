@@ -100,7 +100,7 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
         var patient = mock(Demographic.class);
         when(patient.getAddress()).thenReturn("O'Brien & Co, 5 Queen's Quay");
         when(patient.getCity()).thenReturn("St. John's");
-        when(patient.getProvince()).thenReturn("NL");
+        when(patient.getProvince()).thenReturn("CA-NL");
         when(patient.getPostal()).thenReturn("A1C 5M2");
         when(demographics.getDemographic(info, 42)).thenReturn(patient);
         var consult = new ConsultationRequest();

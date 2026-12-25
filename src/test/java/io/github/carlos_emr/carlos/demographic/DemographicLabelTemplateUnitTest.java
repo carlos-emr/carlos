@@ -46,6 +46,26 @@ class DemographicLabelTemplateUnitTest {
             }
         }
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"label.xml", "Addresslabel.xml", "Chartlabel.xml"})
+    void shouldPrintProvinceSymbol_forTheCodeOfTheProvinceList(String name) throws Exception {
+        try (InputStream template = getClass().getResourceAsStream("/oscar/oscarDemographic/" + name)) {
+            JasperReport report = JasperCompileManager.compileReport(template);
+            Map<String, Object> row = new HashMap<>();
+            for (JRField field : report.getFields()) row.put(field.getName(), "");
+            row.put("city", "Victoria");
+            // The chart label's query ends the province with a space.
+            row.put("province", name.equals("Chartlabel.xml") ? "CA-BC " : "CA-BC");
+            row.put("postal", "V8V 1A1");
+            JasperPrint print = JasperFillManager.fillReport(report, new HashMap<>(),
+                    new JRMapCollectionDataSource(List.of(row)));
+            try (PdfReader reader = new PdfReader(JasperExportManager.exportReportToPdf(print))) {
+                assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("BC", "V8V 1A1")
+                        .doesNotContain("CA-");
+            }
+        }
+    }
+
     @Test
     void shouldRenderBlankAge_whenBirthDateFieldsAreEmpty() throws Exception {
         try (InputStream template = getClass().getResourceAsStream("/oscar/oscarDemographic/Chartlabel.xml")) {

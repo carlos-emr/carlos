@@ -250,6 +250,19 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
                 .extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5007);
     }
 
+    @Test
+    void shouldKeepOneStatement_whenAPayersProvinceIsStoredInBothForms() throws Exception {
+        insertBill(jdbc, 5008, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-08", 6008, "10.00");
+        insertRecipient(jdbc, 13, "FAKE Insurer A", "200 Oak St", "Vancouver", "V6B2B2", 5008);
+        // Bill 5001 has the same payer with BC. The province lists of the patient's chart store CA-BC.
+        jdbc.update("UPDATE bill_recipients SET province = 'CA-BC' WHERE id = 13");
+
+        assertThat(listedRow(PATIENT, "FAKE Insurer A").itemCount()).isEqualTo(2);
+        BcPrivateBillingPreview statement = preview(PATIENT, "13");
+        assertThat(statement.recipient().province()).isEqualTo("BC");
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactlyInAnyOrder(5001, 5008);
+    }
+
     private BcPrivateBillingSummary listedRow(int patient, String recipientName) {
         List<BcPrivateBillingSummary> rows = repository.findUnpaidSummaries("%").stream()
                 .filter(row -> row.demographicNo() == patient && recipientName.equals(row.recipientName()))
@@ -280,7 +293,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         patient.setLastName("FAKE-Patient");
         patient.setAddress("100 Test St");
         patient.setCity("Victoria");
-        patient.setProvince("BC");
+        patient.setProvince("CA-BC");
         patient.setPostal("V8W 1A1");
         return patient;
     }

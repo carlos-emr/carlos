@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.form.pdfservlet;
 
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 
 import java.io.*;
@@ -1424,7 +1425,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String first = demographic.getFirstName() == null ? "" : demographic.getFirstName();
         String surname = demographic.getLastName() == null ? "" : demographic.getLastName();
         String city = demographic.getCity() == null ? "" : demographic.getCity();
-        String province = demographic.getProvince() == null ? "" : demographic.getProvince();
+        String province = demographic.getProvince() == null ? "" : ISO36612.forAddress(demographic.getProvince());
         String postal = demographic.getPostal() == null ? "" : demographic.getPostal();
         String phone = demographic.getPhone() == null ? "" : demographic.getPhone();
         Date dob = demographic.getBirthDay() == null ? null : demographic.getBirthDay().getTime();
