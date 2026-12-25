@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -35,9 +36,14 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestion
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -71,6 +77,7 @@ class FhirR4PatientFilterUnitTest {
     private final EReferralRequestDao requestDao = mock(EReferralRequestDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicDao demographicDao = mock(DemographicDao.class);
+    private final List<String> audited = new ArrayList<>();
     private FhirR4RestService rest;
 
     @BeforeEach
@@ -90,6 +97,7 @@ class FhirR4PatientFilterUnitTest {
         patients.forEach(p -> when(demographicDao.getDemographicById(p.getDemographicNo())).thenReturn(p));
         when(demographicDao.searchByHealthCard("9990000002")).thenReturn(List.of(patients.get(1)));
         when(demographicDao.searchByHealthCard("9990000001")).thenReturn(List.of(patients.get(0)));
+        when(demographicDao.searchByHealthCard("9990000003")).thenReturn(List.of(patients.get(2)));
         when(demographicDao.findNumbersByIdentity(any())).thenAnswer(call -> {
             DemographicIdentitySearch wanted = call.getArgument(0);
             return patients.stream().filter(p -> wanted.among().contains(p.getDemographicNo()))
@@ -146,8 +154,17 @@ class FhirR4PatientFilterUnitTest {
         provider.setProviderNo("999998");
         when(providerDao.getProvider("999998")).thenReturn(provider);
 
+        SmartAuditLogDao auditDao = mock(SmartAuditLogDao.class);
+        doAnswer(call -> {
+            SmartAuditLog row = call.getArgument(0);
+            assertThat(row.getCorrelationId()).startsWith("corr");
+            audited.add(row.getDemographicNo() + " " + row.getOperation() + " " + row.getOutcome()
+                    + (row.getErrorCategory() == null ? "" : " " + row.getErrorCategory()));
+            return null;
+        }).when(auditDao).persist(any());
         rest = new FhirR4RestService(ontario, demographicDao, providerDao, documentDao, ctlDocumentDao, null,
-                requestDao, communicationDao, responseDao, security, null, new FhirR4SearchPageService());
+                requestDao, communicationDao, responseDao, security, new SmartAuditService(auditDao, null),
+                new FhirR4SearchPageService());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -425,6 +442,96 @@ class FhirR4PatientFilterUnitTest {
         Bundle last = search(backend(), "Patient", Map.of("family", "FAKE", "_count", "100", "_offset", "10050"));
         assertThat(ids(last)).hasSize(80).startsWith("10051").endsWith("10130");
         assertThat(last.getLink("next")).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"Patient, ''", "ServiceRequest, fake-sr-", "Task, task-fake-sr-", "Appointment, 'appt-1#-fake-visit'",
+            "Communication, fake-comm-", "QuestionnaireResponse, fake-qr-", "DocumentReference, 50"})
+    @DisplayName("should record a read, a search and a refusal under the patient whose record it was")
+    void shouldRecordThePatient_whoseRecordWasAskedFor(String type, String idStart) {
+        String ofSecond = idStart.contains("#") ? idStart.replace("#", "2") : idStart + "2";
+        String ofClosed = idStart.contains("#") ? idStart.replace("#", "3") : idStart + "3";
+        String read = " FHIR_READ_" + type.toUpperCase(Locale.ROOT);
+        String search = " FHIR_SEARCH_" + type.toUpperCase(Locale.ROOT);
+
+        rest.readResource(USER_TOKEN, type, ofSecond, "corr");
+        assertThat(takeAudited()).containsExactly("2" + read + " SUCCESS");
+        search(USER_TOKEN, type, Map.of("_id", ofSecond));
+        assertThat(takeAudited()).containsExactly("2" + search + " SUCCESS");
+
+        assertReadRefused(USER_TOKEN, type, ofClosed);
+        assertThat(takeAudited()).as("locked chart").containsExactly("3" + read + " DENIED ACCESS_DENIED");
+        assertReadRefused(PATIENT_TOKEN, type, ofSecond);
+        assertThat(takeAudited()).as("token of another patient").containsExactly("2" + read + " DENIED ACCESS_DENIED");
+
+        var withoutScope = token("user/Practitioner.rs", 1);
+        assertReadRefused(withoutScope, type, ofSecond);
+        assertThat(takeAudited()).containsExactly("2" + read + " DENIED INSUFFICIENT_SCOPE");
+        assertReadRefused(withoutScope, type, "unknown");
+        assertThat(takeAudited()).containsExactly("null" + read + " DENIED INSUFFICIENT_SCOPE");
+
+        String patientParameter = "Patient".equals(type) ? "_id" : "patient";
+        assertRefused(403, USER_TOKEN, type, Map.of(patientParameter, "3"));
+        assertThat(takeAudited()).containsExactly("3" + search + " DENIED ACCESS_DENIED");
+        assertRefused(403, withoutScope, type, Map.of(patientParameter, "2"));
+        assertThat(takeAudited()).containsExactly("2" + search + " DENIED INSUFFICIENT_SCOPE");
+    }
+
+    @Test
+    @DisplayName("should record a refusal for lack of the user's own right")
+    void shouldRecordTheRefusal_ofAUserWithoutTheRight() {
+        grant("_con", false);
+
+        assertReadRefused(USER_TOKEN, "ServiceRequest", "fake-sr-2");
+        assertRefused(403, USER_TOKEN, "ServiceRequest", Map.of("patient", "2"));
+
+        assertThat(takeAudited()).containsExactly(
+                "2 FHIR_READ_SERVICEREQUEST DENIED ACCESS_DENIED",
+                "2 FHIR_SEARCH_SERVICEREQUEST DENIED ACCESS_DENIED");
+    }
+
+    @ParameterizedTest(name = "{0}?{1}={2}")
+    @CsvSource(delimiter = ';', value = {
+            "Patient; _id; 1,2; 1 SUCCESS, 2 SUCCESS",
+            "Patient; identifier; 9990000001,9990000003; 1 SUCCESS, 3 DENIED ACCESS_DENIED",
+            "Patient; identifier; 9990009999; null SUCCESS",
+            "ServiceRequest; _id; fake-sr-1,fake-sr-2,fake-sr-3; 1 SUCCESS, 2 SUCCESS, 3 DENIED ACCESS_DENIED",
+            "ServiceRequest; status; active; 1 SUCCESS, 2 SUCCESS",
+            "ServiceRequest; patient; 2; 2 SUCCESS",
+            "ServiceRequest; status; completed; null SUCCESS",
+            "Task; focus; fake-sr-3; null SUCCESS, 3 DENIED ACCESS_DENIED",
+            "Appointment; _id; appt-13-fake-visit,appt-12-fake-visit; 2 SUCCESS, 3 DENIED ACCESS_DENIED",
+            "Communication; _id; fake-comm-3; null SUCCESS, 3 DENIED ACCESS_DENIED",
+            "Communication; based-on; fake-sr-3,fake-sr-1; 1 SUCCESS, 3 DENIED ACCESS_DENIED",
+            "QuestionnaireResponse; _id; fake-qr-3,fake-qr-2; 2 SUCCESS, 3 DENIED ACCESS_DENIED",
+            "DocumentReference; _id; 501,503; 1 SUCCESS, 3 DENIED ACCESS_DENIED",
+            "Practitioner; _id; 999998; null SUCCESS"})
+    @DisplayName("should record each patient of a search once, and those whose named record was held back")
+    void shouldRecordEachPatient_ofASearch(String type, String parameter, String values, String expected) {
+        search(TOKEN_WITHOUT_PATIENT, type, Map.of(parameter, values));
+
+        assertThat(takeAudited().stream()
+                .map(row -> row.replace(" FHIR_SEARCH_" + type.toUpperCase(Locale.ROOT), "")))
+                .containsExactly(expected.split(", "));
+    }
+
+    @Test
+    @DisplayName("should record the patient that was asked for when nothing was found")
+    void shouldRecordThePatientAskedFor_whenNothingIsFound() {
+        search(USER_TOKEN, "ServiceRequest", Map.of("patient", "Patient/2", "status", "completed"));
+        search(USER_TOKEN, "ServiceRequest", Map.of("status", "completed"));
+        search(PATIENT_TOKEN, "ServiceRequest", Map.of("_id", "fake-sr-2"));
+
+        assertThat(takeAudited()).containsExactly(
+                "2 FHIR_SEARCH_SERVICEREQUEST SUCCESS",
+                "1 FHIR_SEARCH_SERVICEREQUEST SUCCESS",
+                "1 FHIR_SEARCH_SERVICEREQUEST SUCCESS", "2 FHIR_SEARCH_SERVICEREQUEST DENIED ACCESS_DENIED");
+    }
+
+    private List<String> takeAudited() {
+        List<String> rows = List.copyOf(audited);
+        audited.clear();
+        return rows;
     }
 
     private static SmartAuthorizationService.SmartPrincipal backend() {

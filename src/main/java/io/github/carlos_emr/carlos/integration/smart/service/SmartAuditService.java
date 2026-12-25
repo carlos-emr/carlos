@@ -25,6 +25,8 @@ package io.github.carlos_emr.carlos.integration.smart.service;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
 import java.time.Clock;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -96,6 +98,29 @@ public class SmartAuditService {
         row.setErrorCategory(errorCategory == null ? null : normalizeToken(errorCategory, "ERROR", 64));
         auditLogDao.persist(row);
         return corr;
+    }
+
+    /**
+     * Writes what {@link #record} writes, once for each patient of the event and in one transaction, so that the
+     * record of every patient tells of it.
+     *
+     * @param demographicNos Collection the patients; one row without a patient is written when there is none
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordForEachPatient(
+            String providerNo,
+            Collection<Integer> demographicNos,
+            String operation,
+            String actorRole,
+            String clientId,
+            String outcome,
+            String correlationId,
+            String errorCategory) {
+        String shared = correlationId;
+        Collection<Integer> patients = demographicNos.isEmpty() ? Collections.singleton(null) : demographicNos;
+        for (Integer demographicNo : patients) {
+            shared = record(providerNo, demographicNo, operation, actorRole, clientId, outcome, shared, errorCategory);
+        }
     }
 
     private static String normalizeToken(String raw, String fallback, int maxLen) {

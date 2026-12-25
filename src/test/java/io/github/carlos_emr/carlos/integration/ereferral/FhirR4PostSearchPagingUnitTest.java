@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ca.uhn.fhir.context.FhirContext;
@@ -22,6 +24,9 @@ import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -36,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -54,6 +60,7 @@ class FhirR4PostSearchPagingUnitTest {
 
     private final EReferralRequestDao requestDao = mock(EReferralRequestDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final SmartAuditLogDao auditDao = mock(SmartAuditLogDao.class);
     private FhirR4RestEndpointDispatcher dispatcher;
 
     @BeforeEach
@@ -70,7 +77,8 @@ class FhirR4PostSearchPagingUnitTest {
         when(requestDao.countActive(any())).thenAnswer(call -> rows.stream()
                 .filter(call.<EReferralRequestCriteria>getArgument(0)::matches).count());
         dispatcher = new FhirR4RestEndpointDispatcher(new FhirR4RestService(
-                ontario, mock(DemographicDao.class), null, null, requestDao, null, null, security, null));
+                ontario, mock(DemographicDao.class), null, null, requestDao, null, null, security,
+                new SmartAuditService(auditDao, null)));
     }
 
     @Test
@@ -144,6 +152,17 @@ class FhirR4PostSearchPagingUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_con"), eq("r"), isNull(String.class))).thenReturn(false);
         assertRefused(403, CALLER, "ServiceRequest", Map.of("_page", key));
+    }
+
+    @Test
+    @DisplayName("should write one audit row for all the records of one patient on a page")
+    void shouldRecordThePatientOnce_forEachPage() throws Exception {
+        Bundle first = post(CALLER, Map.of("status", "active"));
+        follow(CALLER, first.getLink("next").getUrl());
+
+        ArgumentCaptor<SmartAuditLog> rows = ArgumentCaptor.captor();
+        verify(auditDao, times(2)).persist(rows.capture());
+        assertThat(rows.getAllValues()).extracting(SmartAuditLog::getDemographicNo).containsExactly(7, 7);
     }
 
     private void assertRefused(

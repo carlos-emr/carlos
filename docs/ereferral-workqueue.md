@@ -198,6 +198,12 @@ service has no clinician behind it; its permissions alone decide.
   the search values. The key works for ten minutes, for the same application, clinician and patient;
   after that the answer is 410 and the application has to search again.
 
+Every request is written to the table `ereferral_audit_log` with the clinician, the application and
+the patient whose record was read, which can be another one than the patient the application was
+opened for. A search writes one row for each patient on the page it returns. A refused request
+writes a row with the outcome `DENIED`, also when a search names a record the clinician may not see
+and the answer is only that nothing was found. The rows of one request share a correlation id.
+
 ## Whether a message reaches the other side
 
 CARLOS sends the messages written on the details page only when, on the settings page, **Enable
