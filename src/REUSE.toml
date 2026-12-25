@@ -125,6 +125,44 @@ path = [
 SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
+# OSCAR interface images. All 27 paths match artwork in the 2002 import
+# b574d98bdc9, including later copies under billing/CA/ON and form/graphics.
+# Attribution and terms follow gpl.htm and the original sources that use
+# these images, including admin/footer.htm, oscarEncounter/ViewAttachment.jsp
+# and oscarMessenger/ViewAttachment.jsp.
+[[annotations]]
+path = [
+  "main/webapp/billing/CA/ON/images/leftarrow.gif",
+  "main/webapp/billing/CA/ON/images/next.gif",
+  "main/webapp/billing/CA/ON/images/previous.gif",
+  "main/webapp/billing/CA/ON/images/rightarrow.gif",
+  "main/webapp/encounter/graphics/minus.gif",
+  "main/webapp/encounter/graphics/plus.gif",
+  "main/webapp/encounter/immunization/img/edit.gif",
+  "main/webapp/form/graphics/blueMark.gif",
+  "main/webapp/form/graphics/checkmark.gif",
+  "main/webapp/form/graphics/notChecked.gif",
+  "main/webapp/form/graphics/redMark.gif",
+  "main/webapp/images/clear.gif",
+  "main/webapp/images/gray_bg.jpg",
+  "main/webapp/images/leftarrow.gif",
+  "main/webapp/images/next.gif",
+  "main/webapp/images/previous.gif",
+  "main/webapp/images/rightarrow.gif",
+  "main/webapp/images/search_code.jpg",
+  "main/webapp/images/search_dx_code.jpg",
+  "main/webapp/messenger/Transfer/img/minus.gif",
+  "main/webapp/messenger/Transfer/img/plus.gif",
+  "main/webapp/messenger/img/clip4.jpg",
+  "main/webapp/messenger/img/collapse.gif",
+  "main/webapp/messenger/img/minus.gif",
+  "main/webapp/messenger/img/minusblue.gif",
+  "main/webapp/messenger/img/plus.gif",
+  "main/webapp/messenger/img/plusblue.gif",
+]
+SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
 # Application files written for CARLOS in 2026 that stay as they are: JSON cannot hold a comment,
 # the letter templates and their help page are copied to each clinic and recognized by checksum,
 # the starter letter is offered for download, and the service file is part of the CDS import
