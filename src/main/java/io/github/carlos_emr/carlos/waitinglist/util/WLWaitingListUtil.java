@@ -178,9 +178,10 @@ public class WLWaitingListUtil {
      * {@link #updateWaitingListRecord} for a caller that must not put a patient back on a list: the
      * note is recorded only when the patient has a current entry on the named list. Entries kept
      * as history after a removal do not count, so an update prepared before the removal is
-     * reported instead of undoing it (#5298). The caller holds the patient row lock in its
-     * transaction. The waiting-list rows are also locked through commit because this write
-     * repositions the entire list.
+     * reported instead of undoing it (#5298). The waiting-list rows are locked through commit because
+     * this write repositions the entire list. It joins the caller's transaction and starts one when
+     * there is none; the REST caller also holds the patient row lock in its transaction, the
+     * waiting-list page takes only the locks here.
      *
      * @return {@code true} when the note was recorded; {@code false} when nothing was written
      *         because no list was named (id "0") or the patient is not on the named list now

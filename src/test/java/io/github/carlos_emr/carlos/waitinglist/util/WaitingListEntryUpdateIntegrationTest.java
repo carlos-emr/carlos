@@ -125,6 +125,21 @@ class WaitingListEntryUpdateIntegrationTest extends CarlosUnitTestBase {
                 .extracting(WaitingList::getIsHistory).containsExactlyInAnyOrder("Y", "N");
     }
 
+    @Test
+    void shouldNotPutThePatientBack_whenTheEntryWasRemovedMeanwhile() {
+        String id = Integer.toString(list);
+        assertThat(WLWaitingListUtil.updateCurrentWaitingListRecord(id, "FAKE first", "102", "2026-02-05")).isTrue();
+        WLWaitingListUtil.removeFromWaitingList(id, "102");
+        List<WaitingList> kept = dao.findByWaitingListIdAndDemographicId(list, 102);
+
+        assertThat(WLWaitingListUtil.updateCurrentWaitingListRecord(id, "FAKE late", "102", "2026-02-05")).isFalse();
+
+        assertThat(dao.findByWaitingListId(list)).extracting(WaitingList::getDemographicNo, WaitingList::getPosition)
+                .containsExactly(tuple(101, 1L), tuple(103, 2L));
+        assertThat(dao.findByWaitingListIdAndDemographicId(list, 102)).hasSameSizeAs(kept)
+                .extracting(WaitingList::getIsHistory).containsOnly("Y");
+    }
+
     @Configuration
     @EnableTransactionManagement(proxyTargetClass = true)
     static class Config {
