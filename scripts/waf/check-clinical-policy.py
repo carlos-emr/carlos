@@ -50,6 +50,7 @@ import http.client
 import io
 import json
 from pathlib import Path
+import random
 import re
 import shutil
 import signal
@@ -198,6 +199,8 @@ class Case:
     headers: tuple[tuple[str, str], ...] = ()
     forbidden_rules: tuple[str, ...] = ()
     request_content_type: str = "application/x-www-form-urlencoded"
+    # Text of the request that the audit log must not hold, whatever the answer. Unique per case.
+    withheld: tuple[str, ...] = ()
 
 
 def request_case(name, issue, route, field, value, method="POST", extra=(), **kw):
@@ -415,6 +418,65 @@ def ereferral_message_cases(variants, inbound):
                               "serviceRequestId", RFI, extra=(("messageText", "Routine"),), **inbound))
     cases.append(request_case("ereferral-message-xss-still-inspected", 7483, EREFERRAL_MESSAGE, "messageText", XSS,
                               extra=referral, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
+CREDENTIAL_FORMS = (
+    # name, route, the exempt fields of rules 1320 and 1321, a field of the same form that stays inspected
+    ("olis", "/carlos/admin/olis/settings/save", ("truststorePem", "mtlsKeystoreBase64", "wssKeystoreBase64"),
+     ("mtlsPassword", "wssPassword", "customClientSecret"), "soapEndpointUrl"),
+    ("hrm", "/carlos/admin/SaveHrmConfig", ("sshPrivateKeyPem",), ("sshPassphrase",), "sftpHost"),
+)
+# Seeds whose random text the CRS reads as an attack; the rule that did it without the exemption.
+CREDENTIAL_KEY_SEEDS = ((11, "921110"), (60, "932110"), (208, "932100"), (617, "932105"), (623, "932115"),
+                        (272, "932140"), (1198, "941120"))
+# Random 24-character passwords, chosen the same way.
+CREDENTIAL_PASSWORDS = (
+    ("OI,(LKeM9&fDhx|EH,U$$pJ^", "942100"), ("wYY2.lAb{fi,%C~q?{4SLwk]", "932100"),
+    ("&97UUat7j7I|rM,BH:@Ud..q", "932115"), ("W5?3p4OjoT>(o~pYN|.)oBm1", "932130"),
+    ("Y|UFFy~o#VE<?-K2O@pmcP?=", "933100"), ("_^)qsZ?KT]zOK-->V8F)nk$j", "941180"),
+)
+
+
+def credential_text(seed, size=2350):
+    """Random bytes as the Base64 lines of a key or certificate file, ended as a browser sends them."""
+    encoded = base64.b64encode(random.Random(seed).randbytes(size)).decode("ascii")
+    return "\r\n".join(encoded[i:i + 64] for i in range(0, len(encoded), 64)) + "\r\n"
+
+
+def credential_cases():
+    """Keys, certificates and passwords of the OLIS and HRM settings pages (1320, 1321).
+
+    They are random, so one in a hundred looks like an attack to the CRS, and that one is refused
+    every time. None of them, and no matched part of one, may reach the audit log.
+    """
+    cases = []
+    for form, route, key_fields, password_fields, other in CREDENTIAL_FORMS:
+        values = [(field, f"{seed}", credential_text(seed), rule)
+                  for field in key_fields for seed, rule in CREDENTIAL_KEY_SEEDS]
+        values += [(field, f"password-{i + 1}", value, rule)
+                   for field in password_fields for i, (value, rule) in enumerate(CREDENTIAL_PASSWORDS)]
+        settings = (("enabled", "true"), ("pollIntervalMinutes", "60"))
+        for field, name, value, rule in values:
+            cases.append(request_case(f"credential-{form}-{field}-{name}", 7483, route, field, value, extra=settings))
+        # The same texts are refused on any other route and in any other field of the form.
+        for field, name, value, rule in values[:len(CREDENTIAL_KEY_SEEDS)]:
+            cases.append(request_case(f"credential-{form}-route-Evil-{name}", 7483, route + "Evil", field, value,
+                                      extra=settings, expect="inbound", signatures=(rule,)))
+        field = password_fields[0]
+        for i, (value, rule) in enumerate(CREDENTIAL_PASSWORDS):
+            cases.append(request_case(f"credential-{form}-nonsecret-{other}-{i + 1}", 7483, route, other, value,
+                                      extra=settings, expect="inbound", signatures=(rule,)))
+        for wrong_method in ("GET", "PUT"):
+            cases.append(request_case(f"credential-{form}-wrong-{wrong_method}", 7483, route, field,
+                                      CREDENTIAL_PASSWORDS[0][0], wrong_method, settings, expect="inbound",
+                                      signatures=("942100",)))
+        # A rule outside the exempt families can still refuse one of these fields; its message repeats the
+        # value, and the audit log must not keep it.
+        secret = f"FAKEsecret{form}"
+        cases.append(request_case(f"credential-{form}-refused-not-logged", 7483, route, field, secret + "/../../etc/passwd",
+                                  extra=settings, expect="inbound", signatures=("930100", "930110", "930120"),
+                                  withheld=(secret,)))
     return cases
 
 
@@ -891,6 +953,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(olis_reply_cases())
     cases.extend(olis_reason_cases(variants, inbound))
     cases.extend(ereferral_message_cases(variants, inbound))
+    cases.extend(credential_cases())
     cases.extend(fhir_version_cases())
     cases.extend(fhir_message_cases(variants, inbound))
 
@@ -1998,6 +2061,11 @@ def audit_rules(audit, errors, token):
     return rules, transactions, correlated
 
 
+def logged_secrets(case, audit):
+    """The withheld texts that the audit log holds, by position: a report must not repeat them."""
+    return [index for index, text in enumerate(case.withheld) if text in audit]
+
+
 def assess(case, token, status, body, marker, error, receipts, rules):
     reasons = []
     expected = response_body(case, token)
@@ -2007,7 +2075,7 @@ def assess(case, token, status, body, marker, error, receipts, rules):
     if case.forbidden_rules and rules.intersection(case.forbidden_rules):
         reasons.append("unexpected forbidden rule fired: " + ", ".join(sorted(rules.intersection(case.forbidden_rules))))
     if case.expect == "allow":
-        if status != 200 or error or marker != token or body != expected:
+        if status != case.response_status or error or marker != token or body != expected:
             reasons.append("expected complete, exact upstream response with its unique marker")
         if rules & EVALUATION - {"980130"}:
             reasons.append("unexpected anomaly blocking evaluation")
@@ -2109,6 +2177,11 @@ def run_case(prefix, server, port, case, token, args):
         reasons.append(f"response took {request_elapsed:.3f}s; budget {case.response_budget_seconds}s")
     if not finished:
         reasons.append("missing correlated nginx access-log completion")
+    if case.withheld:
+        # nginx writes the audit record beside the access-log line that ended the wait above.
+        time.sleep(0.05)
+        for index in logged_secrets(case, read_since(paths["audit"])):
+            reasons.append(f"the audit log holds withheld text {index + 1}")
     return {
         "case": asdict(case), "transaction_id": token, "passed": not reasons, "reasons": reasons,
         "status": status, "transport_error": error, "rules": sorted(rules),
@@ -2397,6 +2470,26 @@ class MechanicsTests(unittest.TestCase):
             with patch(__name__ + ".perform_request", side_effect=finish_request):
                 result = run_case(prefix, server, 1, case, token, args)
             self.assertEqual(result["audit_transactions"], [{"unique_id": token}])
+
+    def test_withheld_text_in_the_audit_log_fails_a_case_without_being_repeated(self):
+        case = Case("withheld", 0, "GET", "/fixture", withheld=("FAKEfirst", "FAKEsecond"))
+        server = SimpleNamespace(fixtures={}, receipts={})
+        args = SimpleNamespace(request_timeout=1, evidence_timeout=0)
+        for logged, expected in (("nothing", []), ("FAKEsecond", ["the audit log holds withheld text 2"])):
+            with self.subTest(logged=logged), tempfile.TemporaryDirectory() as directory:
+                prefix = Path(directory)
+                (prefix / "logs").mkdir()
+
+                def finish_request(*unused):
+                    (prefix / "logs/modsec_audit.log").write_text(
+                        json.dumps({"transaction": {"unique_id": "t", "request": {"uri": "/x?y=" + logged}}}) + "\n")
+                    (prefix / "logs/access.log").write_text("t 200\n")
+                    server.receipts["t"] = [{"method": "GET", "target": case.target, "body": ""}]
+                    return 200, response_body(case, "t"), "t", ""
+
+                with patch(__name__ + ".perform_request", side_effect=finish_request):
+                    result = run_case(prefix, server, 1, case, "t", args)
+                self.assertEqual(result["reasons"], expected)
 
     def test_audit_and_error_evidence_are_transaction_scoped(self):
         def tx(token, rule):

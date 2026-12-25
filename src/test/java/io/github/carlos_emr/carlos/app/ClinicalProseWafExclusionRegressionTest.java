@@ -75,8 +75,12 @@ class ClinicalProseWafExclusionRegressionTest {
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
             "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
             "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument");
-    /** The rules that may drop CRS 921110 from the raw body: the two editor uploads, the prose routes, and FHIR $process-message. */
-    private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS = Set.of("1050", "1085", "1099", "1315");
+    /**
+     * The rules that may drop CRS 921110 from the raw body: the two editor uploads, the prose routes, FHIR
+     * $process-message, and the two settings forms with keys and certificates.
+     */
+    private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS =
+            Set.of("1050", "1085", "1099", "1315", "1320", "1321");
     /**
      * The five per-row/indexed prose fields whose names carry a numeric index. They cannot be
      * literal ctl targets, so they are config-time regex exclusions in the AFTER-CRS file; each

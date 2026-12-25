@@ -939,6 +939,8 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
     ['1306', ['olis/consentContext']], ['1307', ['olis/viewletOutcome']],
     ['1308', ['admin/olis/transactionLog']], ['1309', ['admin/olis/consentReport']],
     ['1310', ['admin/olis/consentReport']],
+    // The settings pages that take keys, certificates and passwords.
+    ['1320', ['admin/olis/settings/save']], ['1321', ['admin/SaveHrmConfig']],
   ]) {
     const rule = rules.find((entry) => entry.id === id);
     assert.ok(rule, `missing rule ${id}`);
