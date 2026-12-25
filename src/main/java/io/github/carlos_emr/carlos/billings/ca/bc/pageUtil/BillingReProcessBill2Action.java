@@ -473,6 +473,10 @@ public class BillingReProcessBill2Action extends ActionSupport {
         claim.setOriginalClaim(originalClaim(form, centre));
         claim.setFacilityNo(form.getFacilityNum());
         claim.setFacilitySubNo(form.getFacilitySubNum());
+        // Teleplan takes Y or N here. Anything else leaves the stored code.
+        if ("Y".equals(form.getMvaClaim()) || "N".equals(form.getMvaClaim())) {
+            claim.setMvaClaimCode(form.getMvaClaim());
+        }
         claim.setIcbcClaimNo(form.getIcbcClaim());
 
         String wcbId = request.getParameter("WCBid");

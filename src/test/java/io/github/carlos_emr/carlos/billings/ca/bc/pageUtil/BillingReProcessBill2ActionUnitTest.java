@@ -520,6 +520,34 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getIcbcClaimNo()).isEqualTo("LU005213");
     }
 
+    /** P60 takes Y or N. A claim keeps its code when the page posts none, or a text that is neither. */
+    @ParameterizedTest(name = "stored [{0}], posted [{1}]")
+    @CsvSource(nullValues = "NULL", value = {"N,Y,Y", "Y,N,N", "NULL,Y,Y", "0,N,N", "Y,NULL,Y", "Y,'',Y", "Y,X,Y",
+            "N,y,N", "Y,'N ',Y", "0,NULL,0"})
+    void shouldStoreTheMvaChoice_forYesOrNoOnly(String stored, String posted, String expected) throws Exception {
+        var action = edit("");
+        claim.setMvaClaimCode(stored);
+        action.setMvaClaim(posted);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getMvaClaimCode()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "stored [{0}]")
+    @CsvSource(nullValues = "NULL", value = {"Y,Y", "N,N", "0,0", "NULL,''"})
+    void shouldKeepTheMvaCode_whenBillStatusResubmitsTheClaim(String stored, String expected) throws Exception {
+        editFromBillStatus("R");
+        claim.setMvaClaimCode(stored);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo("O");
+        assertThat(claim.getMvaClaimCode()).isEqualTo(expected);
+    }
+
     /** Only a claim that goes out again opens its form, and only the type that the user picks changes the insurer. */
     @ParameterizedTest(name = "claim status [{0}], change type [{1}], button [{2}]")
     @CsvSource({"R,'',Reprocess Bill,R,B,WCB,B", "B,'',Reprocess Bill,B,B,WCB,B", "R,'',Settle Bill,S,B,WCB,B",

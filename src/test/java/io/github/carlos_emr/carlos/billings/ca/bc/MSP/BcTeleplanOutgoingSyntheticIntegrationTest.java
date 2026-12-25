@@ -44,6 +44,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -455,6 +456,35 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         }
     }
 
+    /** P34: a claim over 90 days old goes out as an ICBC claim with submission code I, and then P60 has to be Y. */
+    @ParameterizedTest(name = "stored {0}, chosen {1}")
+    @CsvSource({"N,Y", "Y,N"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSendTheMvaChoice_whenItWasChangedOnAdjustBill(String stored, String chosen) throws Exception {
+        TransactionTemplate committed = new TransactionTemplate(transactionManager);
+        Billingmaster claim = committed.execute(_ -> {
+            em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
+            Billingmaster line = line(invoice("91005", LocalDate.of(2026, 4, 1), "ICBC", "B"), 3, 1, 1234, "R");
+            line.setMvaClaimCode(stored);
+            return line;
+        });
+        try {
+            resubmit(claim, false, "", action -> {
+                action.setMvaClaim(chosen);
+                action.setSubmissionCode("I");
+            });
+
+            assertThat(em.find(Billingmaster.class, claim.getBillingmasterNo()).getMvaClaimCode()).isEqualTo(chosen);
+            assertThat(nextFile(committed).getMspFile().lines().filter(row -> row.startsWith("C02")).toList())
+                    .singleElement().satisfies(record -> {
+                        assertThat(record.substring(74, 75)).isEqualTo("I");
+                        assertThat(record.substring(167, 176)).isEqualTo(chosen + "LU005213");
+                    });
+        } finally {
+            removeCommittedBills(committed);
+        }
+    }
+
     /** A claim of a WorkSafeBC invoice that was sent, for a fee code that needs the report. */
     private Billingmaster workSafeClaim(String status) {
         em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
@@ -509,13 +539,18 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         });
     }
 
+    private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String changeType,
+                                            String chosenForm) throws Exception {
+        return resubmit(claim, fromBillStatus, chosenForm, action -> action.setStatus(changeType));
+    }
+
     /**
-     * Resubmits the claim from Bill Status, or from Adjust Bill with the chosen type and WorkSafeBC form.
+     * Resubmits the claim from Bill Status, or from Adjust Bill with the chosen WorkSafeBC form and other choices.
      *
      * @return the request, which holds what the action tells the user
      */
-    private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String changeType,
-                                            String chosenForm) throws Exception {
+    private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String chosenForm,
+                                            Consumer<BillingReProcessBill2Action> choices) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         LoggedInInfo login = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
@@ -551,7 +586,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             request.setParameter("WCBid", chosenForm);
             action.setBillingmasterNo(String.valueOf(claim.getBillingmasterNo()));
             action.setSubmit("Resubmit Bill");
-            action.setStatus(changeType);
+            action.setStatus("");
             action.setInsurerCode("");
             action.setProviderNo("BCFIX");
             action.setDependentNo("00");
@@ -567,6 +602,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             action.setCorrespondenceCode("0");
             action.setMvaClaim(claim.getMvaClaimCode());
             action.setIcbcClaim(claim.getIcbcClaimNo());
+            choices.accept(action);
             assertThat(action.execute()).as(response::getErrorMessage)
                     .isEqualTo(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE) == null ? "success" : "none");
             return request;
