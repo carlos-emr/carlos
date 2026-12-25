@@ -4,11 +4,11 @@ This document maps each WAF component in CARLOS EMR to the security standards an
 
 ## WAF Architecture Overview
 
-The WAF layer consists of servlet filters that run before all application logic. Today it has two filters. `XforwardHeaderFilter` runs first and takes the client address from `X-Forwarded-For` only when the immediate peer is a trusted proxy (`WAF_TRUSTED_PROXY_IPS` / `WAF_TRUSTED_PROXY_CIDRS`); otherwise the client is the peer itself. `RateLimitFilter` then counts requests against that address, and rate limiting is **enforced by default**. `GeoIpFilter` and `WafFilter` below are planned and **not yet implemented**: no setting turns them on, and the `WAF_GEOIP_ENABLED` and `WAF_ENABLED` keys named in the tables below have no effect yet.
+The WAF layer consists of servlet filters that run before all application logic. Today it has two filters. `XforwardHeaderFilter` runs first and takes the client address from `X-Forwarded-For`, and the protocol, host and port the client used from `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-Port`, only when the immediate peer is a trusted proxy (`WAF_TRUSTED_PROXY_IPS` / `WAF_TRUSTED_PROXY_CIDRS`); otherwise the client is the peer itself and the request is what Tomcat received. The packaged setup leaves both properties empty: there Tomcat's `RemoteIpValve` reads the headers first. `RateLimitFilter` then counts requests against that address, and rate limiting is **enforced by default**. `GeoIpFilter` and `WafFilter` below are planned and **not yet implemented**: no setting turns them on, and the `WAF_GEOIP_ENABLED` and `WAF_ENABLED` keys named in the tables below have no effect yet.
 
 ```
 Filter Chain Order (first to last):
-1. XforwardHeaderFilter — client address: X-Forwarded-For from a trusted proxy only
+1. XforwardHeaderFilter — client address, protocol, host and port: X-Forwarded-* from a trusted proxy only
 2. RateLimitFilter      — per-IP rate limiting with path tiers
 3. GeoIpFilter          — GeoIP country filtering (not yet implemented)
 4. WafFilter            — request inspection: SQLi, XSS, traversal, bots (not yet implemented)
@@ -144,5 +144,6 @@ against `/login`.
 ### Deployment Notes
 
 - **Reverse proxy:** If CARLOS is behind a reverse proxy (nginx, Apache) on another host, list it in `WAF_TRUSTED_PROXY_IPS` or `WAF_TRUSTED_PROXY_CIDRS`. `XforwardHeaderFilter`, mapped before `RateLimitFilter` in `web.xml`, then counts the real client IP rather than the proxy's, which would otherwise throttle every user together.
+- **Proxy that ends HTTPS (not the Debian package):** list it the same way, a proxy on the same host as `127.0.0.1` or `::1`, and let it set `X-Forwarded-Proto`, `X-Forwarded-Host` and, for a public port other than 443, `X-Forwarded-Port`, replacing what the client sent. Without them CARLOS takes every request for plain HTTP: OAuth-signed API calls fail with an invalid signature, and pages that save through the REST interface are refused with `CSRF_FORBIDDEN`. The `Secure` flag of the session cookie still needs Tomcat itself to know the protocol (`RemoteIpValve`, or `scheme` and `secure` on the connector); see the session settings in `web.xml`.
 - **Shared hosting:** If multiple CARLOS instances share a reverse proxy, per-IP rate limiting is applied independently per instance (no shared state).
 - **Monitoring probes:** Add monitoring probe IPs to `WAF_RATE_LIMIT_EXEMPT_IPS` to prevent false positives.

@@ -93,7 +93,8 @@
          packaged deployments); CARLOS has no in-application inspection filter.
     -->
 
-    <!-- XforwardHeaderFilter: resolves real client IP from X-Forwarded-For only when the
+    <!-- XforwardHeaderFilter: resolves the real client IP from X-Forwarded-For, and the protocol,
+         host and port the client used from X-Forwarded-Proto, -Host and -Port, only when the
          immediate peer is a configured trusted proxy. Mapped first in the edge layer so that
          all subsequent filters (including RateLimitFilter and monitoring) use the trusted client
          IP rather than blindly trusting a spoofable header. -->
