@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
@@ -106,23 +107,43 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
         assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
     }
 
-    @Test
-    void shouldIssueTokenWithoutADot_forTheWebFirewall() {
-        MockHttpServletRequest entered = chart(new MockHttpSession(), "101");
-        ChartProgramContext.remember(entered, "0");
+    /**
+     * The packaged web firewall reads every chart address. Random letters now and then spell a file name
+     * or a command it refuses (".nsr", "mSDB"), and that chart then answers 403. Hexadecimal digits cannot.
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"1, 0", "101, 11", "2147483647, 2147483647", "101, none"})
+    void shouldIssueOnlyHexadecimalCharacters_forTheWebFirewall(String patient, String program) {
+        MockHttpSession session = new MockHttpSession();
+        MockHttpServletRequest entered = chart(session, patient);
+        ChartProgramContext.remember(entered, program);
+        String token = ChartProgramContext.token(entered);
 
-        assertThat(ChartProgramContext.token(entered)).matches("[A-Za-z0-9_-]+_[A-Za-z0-9_-]{43}");
+        assertThat(token).startsWith(patient + "_" + (program == null ? "" : program) + "_")
+                .matches("[0-9]+_[0-9]*_[0-9a-f]{32}_[0-9a-f]{64}").hasSizeLessThanOrEqualTo(128);
+        assertThat(ChartProgramContext.resolve(reload(session, patient, token))).isEqualTo(program);
     }
 
     @Test
-    void shouldKeepTheChartOpen_whenItsTokenHasTheFormerSeparator() {
+    void shouldKeepTheChartOpen_whenItsTokenHasTheFormerForm() throws Exception {
+        assertThat(ChartProgramContext.resolve(chartFixture("101:11:AAAAAAAAAAAAAAAAAAAA-_"))).isEqualTo("11");
+    }
+
+    @Test
+    void shouldRefuseEveryChangedCharacter_ofAnIssuedToken() {
         MockHttpSession session = new MockHttpSession();
         MockHttpServletRequest entered = chart(session, "101");
         ChartProgramContext.remember(entered, "11");
         String token = ChartProgramContext.token(entered);
-        String former = token.substring(0, token.length() - 44) + "." + token.substring(token.length() - 43);
 
-        assertThat(ChartProgramContext.resolve(reload(session, "101", former))).isEqualTo("11");
+        for (int at = 0; at < token.length(); at++) {
+            for (char other : new char[]{'0', '1', 'a', 'A', '_', '.'}) {
+                if (token.charAt(at) == other) continue;
+                String changed = token.substring(0, at) + other + token.substring(at + 1);
+                assertThatThrownBy(() -> ChartProgramContext.resolve(reload(session, "101", changed)))
+                        .as("character %d as %s", at, other).isInstanceOf(SecurityException.class);
+            }
+        }
     }
 
     @ParameterizedTest
@@ -184,14 +205,13 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"101:22", "202:11"})
+    @ValueSource(strings = {"101_22", "202_11"})
     void shouldPreserveTheExistingWindowAndLegacyProgram_whenTheSignedPayloadIsReplaced(String payload) {
         MockHttpSession session = new MockHttpSession();
         MockHttpServletRequest initial = chart(session, "101");
         ChartProgramContext.remember(initial, "11");
         String token = ChartProgramContext.token(initial);
-        String forged = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(payload.getBytes(StandardCharsets.US_ASCII)) + token.substring(token.length() - 44);
+        String forged = payload + token.substring("101_11".length());
         MockHttpServletRequest attempt = reload(session, "101", forged);
 
         assertThatThrownBy(() -> ChartProgramContext.remember(attempt, "33")).isInstanceOf(SecurityException.class);

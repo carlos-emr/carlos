@@ -389,22 +389,16 @@ async function checkPmmAttachSourceContext(s, { context, login, target, ownedPat
 }
 
 /**
- * A chart context token (`payload_signature`, ChartProgramContext) whose signature decodes to other
- * bytes than `token`'s, so the server cannot take it for the genuine one. One character in the MIDDLE
- * of the signature is changed. The last one must not be: the 43rd base64url character of a 32-byte
- * MAC carries four significant bits and two that the decoder discards, so turning a final "A" into
- * "B" changes only discarded bits, the MAC still verifies, and the "forged" request is the genuine
- * one (one token in sixteen ends in "A").
+ * A chart context token (`patient_program_nonce_signature`, ChartProgramContext) whose signature is
+ * another one than `token`'s, so the server cannot take it for the genuine one. One hexadecimal digit
+ * in the middle of the signature is changed; each digit carries four significant bits.
  */
 function forgeSignature(token) {
-    // The signature is always the last 43 characters; the separator before it can occur in either part.
-    h.assert(/^[A-Za-z0-9_-]+_[A-Za-z0-9_-]{43}$/.test(String(token)), 'The chart context token has no signature to forge');
-    const start = token.length - 43;
+    h.assert(/^[0-9]+_[0-9]*_[0-9a-f]{32}_[0-9a-f]{64}$/.test(String(token)), 'The chart context token has no signature to forge');
+    const start = token.lastIndexOf('_') + 1;
     const signature = token.slice(start);
     const at = Math.floor(signature.length / 2);
-    const changed = signature.slice(0, at) + (signature[at] === 'A' ? 'B' : 'A') + signature.slice(at + 1);
-    h.assert(!Buffer.from(changed, 'base64url').equals(Buffer.from(signature, 'base64url')),
-        'The forged chart context signature decodes to the genuine one');
+    const changed = signature.slice(0, at) + (signature[at] === '0' ? '1' : '0') + signature.slice(at + 1);
     return token.slice(0, start) + changed;
 }
 

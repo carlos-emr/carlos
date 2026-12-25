@@ -1668,8 +1668,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             ChartProgramContext.remember(otherPatient, "7");
             context = ChartProgramContext.token(otherPatient);
         } else {
-            int signature = context.length() - 43;
-            context = context.substring(0, signature) + (context.charAt(signature) == 'A' ? 'B' : 'A')
+            int signature = context.lastIndexOf('_') + 1;
+            context = context.substring(0, signature) + (context.charAt(signature) == '0' ? '1' : '0')
                     + context.substring(signature + 1);
         }
         MockHttpServletRequest refused = new MockHttpServletRequest("POST", "/CaseManagementEntry");
