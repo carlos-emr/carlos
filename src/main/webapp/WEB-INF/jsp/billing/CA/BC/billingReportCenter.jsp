@@ -150,9 +150,9 @@
         <tr>
             <td width="30%" align="right"><font size="2" color="#333333"
                                                 face="Verdana, Arial, Helvetica, sans-serif"> <input
-                    type="radio" name="reportAction" value="unbilled"> Unbilled <input
-                    type="radio" name="reportAction" value="billed"> <fmt:message key="billing.bc.report.billed"/> <input
-                    type="radio" name="reportAction" value="unsettled"> <fmt:message key="billing.bc.report.unsettled"/></font>
+                    type="radio" name="reportAction" id="reportUnbilled" value="unbilled"> <label for="reportUnbilled">Unbilled</label> <input
+                    type="radio" name="reportAction" id="reportBilled" value="billed"> <label for="reportBilled"><fmt:message key="billing.bc.report.billed"/></label> <input
+                    type="radio" name="reportAction" id="reportUnsettled" value="unsettled"> <label for="reportUnsettled"><fmt:message key="billing.bc.report.unsettled"/></label></font>
                 <!--<input type="radio" name="reportAction" value="billob">
         OB
          <input type="radio" name="reportAction" value="flu">

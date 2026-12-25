@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -175,11 +176,17 @@ class AddPatientRefusalJspIntegrationTest {
             Element list = page.getElementById("province");
             assertThat(list.select("option")).isEmpty();
             assertThat(list.attr("data-lab-province")).isEqualTo("QC\"><b>");
+            assertThat(FieldNames.of(page, "select[name=province]")).containsExactly("Province :");
             assertThat(page.getElementById("residentialProvince").hasAttr("data-lab-province")).isFalse();
         } finally {
             if (before == null) properties.remove("iso3166.2.enabled");
             else properties.setProperty("iso3166.2.enabled", before);
         }
+    }
+
+    @Test
+    void shouldNameTheProvinceList_forAScreenReader() throws Exception {
+        assertThat(FieldNames.of(refused(request -> { }), "select[name=province]")).containsExactly("Province :");
     }
 
     @Test

@@ -768,14 +768,14 @@
                     %></div>
                     <table class="ql-table">
                         <tr>
-                            <td style="width:50px"><fmt:message key="provider.providerpreference.quickLinks.name"/></td>
-                            <td><input type="text" name="quickLinkName" class="pref-input" style="max-width:200px"
+                            <td style="width:50px"><label for="quickLinkName"><fmt:message key="provider.providerpreference.quickLinks.name"/></label></td>
+                            <td><input type="text" name="quickLinkName" id="quickLinkName" class="pref-input" style="max-width:200px"
                                        data-longest="<carlos:encode value='<%= String.valueOf(ProviderPreference.QuickLink.NAME_MAX_LENGTH) %>' context="htmlAttribute"/>"></td>
                         </tr>
                         <tr>
-                            <td><fmt:message key="provider.providerpreference.quickLinks.url"/></td>
+                            <td><label for="quickLinkUrl"><fmt:message key="provider.providerpreference.quickLinks.url"/></label></td>
                             <td>
-                                <input type="text" name="quickLinkUrl" class="pref-input" style="max-width:200px"
+                                <input type="text" name="quickLinkUrl" id="quickLinkUrl" class="pref-input" style="max-width:200px"
                                        data-longest="<carlos:encode value='<%= String.valueOf(ProviderPreference.QuickLink.URL_MAX_LENGTH) %>' context="htmlAttribute"/>">
                                 <span class="hint">(tokens: &#36;{contextPath} &#36;{demographicId} &#36;{appointmentId} &#36;{providerId} &#36;{providerOhip} &#36;{demographicHin} &#36;{demographicVer})</span>
                             </td>

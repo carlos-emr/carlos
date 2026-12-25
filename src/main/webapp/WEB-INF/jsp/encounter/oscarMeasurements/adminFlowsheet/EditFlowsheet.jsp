@@ -728,8 +728,8 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                         <%}%>
 
 
-                        <h4>Select a Measurement</h4>
-                        <select name="measurement" class="measurement-select" required>
+                        <h4><label for="measurementToAdd">Select a Measurement</label></h4>
+                        <select name="measurement" id="measurementToAdd" class="measurement-select" required>
                             <option value="">choose:</option>
                             <% for (EctMeasurementTypesBean measurementTypes : vec) { %>
                             <option value="<carlos:encode value='<%= measurementTypes.getType() %>' context="htmlAttribute"/>"><carlos:encode value='<%= measurementTypes.getTypeDisplayName() %>' context="html"/>

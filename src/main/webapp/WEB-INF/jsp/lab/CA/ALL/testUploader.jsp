@@ -338,7 +338,7 @@
         </select>
         <br>
         <div id="OTHER" class="d-none">
-            <fmt:message key="lab.ca.all.testUploader.pleaseSpecifyTheOtherLabType"/>:<br>
+            <label for="otherType"><fmt:message key="lab.ca.all.testUploader.pleaseSpecifyTheOtherLabType"/>:</label><br>
             <input type="text" name="otherType" id="otherType">
         </div>
 

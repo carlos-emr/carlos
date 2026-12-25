@@ -16,7 +16,6 @@ import java.util.Date;
 import java.util.List;
 
 import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 /** Renders the BC Billing Report and reads what it says about each invoice. */
@@ -38,6 +38,8 @@ class BillingReportControlJspIntegrationTest {
 
     private static final String CONTROL = "/WEB-INF/jsp/billing/CA/BC/billingReportControl.jsp";
     private static final String CENTER = "/WEB-INF/jsp/billing/CA/BC/billingReportCenter.jsp";
+
+    private static final List<String> LISTS = List.of("Unbilled", "Billed, needs action", "Unsettled");
 
     private final BillingDao billings = mock(BillingDao.class);
 
@@ -70,6 +72,7 @@ class BillingReportControlJspIntegrationTest {
 
         assertThat(page.text()).contains("Sent and settled invoices are not in this list.", "Unsettled", "Edit Invoices");
         assertThat(checkedChoice(page)).isEqualTo("Billed, needs action");
+        assertThat(FieldNames.of(page, "input[name=reportAction]")).containsExactlyElementsOf(LISTS);
     }
 
     @Test
@@ -98,6 +101,7 @@ class BillingReportControlJspIntegrationTest {
             Document page = server.render(CENTER, request -> request.getSession().setAttribute("userrole", "admin")).assertOk().document();
 
             assertThat(page.select("input[name=reportAction]").eachAttr("value")).containsExactly("unbilled", "billed", "unsettled");
+            assertThat(FieldNames.of(page, "input[name=reportAction]")).containsExactlyElementsOf(LISTS);
         }
     }
 
@@ -117,9 +121,9 @@ class BillingReportControlJspIntegrationTest {
 
     /** The words beside the selected report. */
     private static String checkedChoice(Document page) {
-        Element choice = page.selectFirst("input[name=reportAction][checked]");
-        assertThat(choice).isNotNull();
-        return choice.nextSibling() == null ? "" : choice.nextSibling().toString().strip();
+        List<String> chosen = FieldNames.of(page, "input[name=reportAction][checked]");
+        assertThat(chosen).hasSize(1);
+        return chosen.getFirst();
     }
 
     private static Billing bill(int number, String status, String type) {

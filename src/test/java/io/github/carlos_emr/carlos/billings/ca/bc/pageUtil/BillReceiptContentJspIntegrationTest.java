@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
@@ -131,6 +132,11 @@ class BillReceiptContentJspIntegrationTest {
     @Test
     void shouldTakeAPostalCode_whenItIsTypedWithItsSpace() throws Exception {
         assertThat(receipt().select("input[name=recipientPostal]").attr("maxlength")).isEqualTo("7");
+    }
+
+    @Test
+    void shouldNameThePostalCodeBox_forAScreenReader() throws Exception {
+        assertThat(FieldNames.of(receipt(), "input[name=recipientPostal]")).containsExactly("Postal:");
     }
 
     @Test

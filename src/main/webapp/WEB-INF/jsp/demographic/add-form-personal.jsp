@@ -334,7 +334,7 @@
 
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="provLbl">
-                                <label class="fw-bold col-form-label py-0">
+                                <label for="province" class="fw-bold col-form-label py-0">
                                     <% if (oscarProps.getProperty("demographicLabelProvince") == null) { %>
                                     <fmt:message key="demographic.demographicaddrecordhtm.formprovince"/>
                                     <% } else {

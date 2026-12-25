@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.dao.FlowSheetDxDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
@@ -20,6 +21,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendati
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -68,6 +70,7 @@ import static org.mockito.Mockito.when;
 class UpdateFlowsheetJspIntegrationTest {
 
     private static final String UPDATE = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp";
+    private static final String EDIT = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
     private static final Path SHIPPED_FLOWSHEETS = Path.of("src/main/resources/oscar/encounter/oscarMeasurements/flowsheets");
     private static final String PROVIDER = "999998";
     private static final String CUSTOM_ITEM = """
@@ -95,7 +98,7 @@ class UpdateFlowsheetJspIntegrationTest {
             return setting;
         });
         server = JspRenderServer.builder(files)
-                .jsp(UPDATE)
+                .jsp(UPDATE, EDIT)
                 .grantRole("doctor", "x", security)
                 .bean(FlowSheetCustomizationDao.class, stored)
                 .bean(FlowSheetCustomizationService.class, mock(FlowSheetCustomizationService.class))
@@ -103,6 +106,7 @@ class UpdateFlowsheetJspIntegrationTest {
                 .bean(FlowSheetDxDao.class, mock(FlowSheetDxDao.class))
                 .bean(FlowsheetDao.class, settings)
                 .bean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class))
+                .bean(ValidationsDao.class, mock(ValidationsDao.class))
                 .bean(DemographicDao.class, mock(DemographicDao.class))
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
@@ -230,6 +234,24 @@ class UpdateFlowsheetJspIntegrationTest {
         assertThat(update("diab2", "ECG")).isEqualTo(ActionSupport.SUCCESS);
 
         assertThat(storedItem().getGuideline()).isEmpty();
+    }
+
+    @Test
+    void shouldNameTheBoxesOfTheItem_forAScreenReader() throws Exception {
+        use(shipped("omdDiabetesFlowsheet.xml"));
+
+        assertThat(FieldNames.of(open("diab2", "ECG"),
+                "input[name=display_name], input[name=guideline], input[name=value_name]"))
+                .containsExactly("Display Name:", "Guideline:", "Value Name:");
+    }
+
+    @Test
+    void shouldNameTheListOfMeasurements_whenAnItemIsAddedToTheFlowsheet() throws Exception {
+        use(shipped("omdDiabetesFlowsheet.xml"));
+
+        Document page = render(server.request(EDIT), "diab2", "ECG");
+
+        assertThat(FieldNames.of(page, "select[name=measurement]")).containsExactly("Select a Measurement");
     }
 
     private Path periodicHealthVisit() throws Exception {

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -80,6 +81,12 @@ class InsideLabUploadPageJspIntegrationTest {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
         }).assertOk().document();
+    }
+
+    @Test
+    void shouldNameTheLabTypeFields_forAScreenReader() throws Exception {
+        assertThat(FieldNames.of(page(), "#type, #otherType"))
+                .containsExactly("Lab type:", "Please specify the other lab type:");
     }
 
     @Test

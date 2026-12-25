@@ -157,8 +157,8 @@
                 <td width="50%" align="left" valign="top">
                     <table width="100%">
                         <tr>
-                            <td class="FormLabel">First Name:</td>
-                            <td><input type="text" name="firstName" readonly
+                            <td class="FormLabel"><label for="firstName">First Name:</label></td>
+                            <td><input type="text" name="firstName" id="firstName" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getFirstName()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -167,16 +167,18 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_mname()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Last Name:</td>
-                            <td><input type="text" name="lastName" readonly
+                            <td class="FormLabel"><label for="lastName">Last Name:</label></td>
+                            <td><input type="text" name="lastName" id="lastName" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getLastName()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Date Of Birth:</td>
-                            <td><input type="text" name="yearOfBirth" readonly
+                            <td class="FormLabel"><label for="yearOfBirth">Date Of Birth:</label></td>
+                            <td><fmt:message key="encounter.search.demographicSearch.formBirthMonth" var="birthMonthLabel"/>
+                                <fmt:message key="encounter.search.demographicSearch.formBirthDay" var="birthDayLabel"/>
+                                <input type="text" name="yearOfBirth" id="yearOfBirth" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getYearOfBirth()) %>' context="htmlAttribute"/>" maxlength="4" size="4"/>
-                                <input type="text" name="monthOfBirth" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getMonthOfBirth()) %>' context="htmlAttribute"/>"
-                                    maxlength="2" size="2"/> <input type="text" name="dayOfBirth" readonly
+                                <input type="text" name="monthOfBirth" aria-label="${carlos:forHtmlAttribute(birthMonthLabel)}" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getMonthOfBirth()) %>' context="htmlAttribute"/>"
+                                    maxlength="2" size="2"/> <input type="text" name="dayOfBirth" aria-label="${carlos:forHtmlAttribute(birthDayLabel)}" readonly
                                                                         value="<carlos:encode value='<%= StringUtils.noNull(form.getDayOfBirth()) %>' context="htmlAttribute"/>" maxlength="2"
                                                                         size="2"/> Age:(
                                 <carlos:encode value='<%= StringUtils.noNull(form.getAge()) %>' context="html"/> )
@@ -187,8 +189,8 @@
                             <td><input type="text" name="hin" id="hin" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getHin()) %>' context="htmlAttribute"/>" /></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Gender:</td>
-                            <td><input type="text" readonly="true" name="w_gender"
+                            <td class="FormLabel"><label for="w_gender">Gender:</label></td>
+                            <td><input type="text" readonly="true" name="w_gender" id="w_gender"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_gender()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
@@ -201,13 +203,13 @@
                             </td>
                         </tr>
                         <tr>
-                            <td style="width: 100px;" class="FormLabel">Phone:</td>
-                            <td><input type="text" name="w_phone" readonly
+                            <td style="width: 100px;" class="FormLabel"><label for="w_phone">Phone:</label></td>
+                            <td><input type="text" name="w_phone" id="w_phone" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_phone()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td style="width: 100px;" class="FormLabel">Address:</td>
-                            <td><input type="text" name="address" readonly
+                            <td style="width: 100px;" class="FormLabel"><label for="address">Address:</label></td>
+                            <td><input type="text" name="address" id="address" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getAddress()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -216,8 +218,8 @@
                             </td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Province:</td>
-                            <td><input type="text" name="province" readonly
+                            <td class="FormLabel"><label for="province">Province:</label></td>
+                            <td><input type="text" name="province" id="province" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getProvince()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -407,8 +409,8 @@
 
 				</tr>--%>
                         <tr>
-                            <td class="FormLabel">Bill Amount:</td>
-                            <td><input type="text" name="billingAmount" readonly
+                            <td class="FormLabel"><label for="billingAmount">Bill Amount:</label></td>
+                            <td><input type="text" name="billingAmount" id="billingAmount" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getBillingAmount()) %>' context="htmlAttribute"/>"/>
                                 <%-- A correction keeps the billed amount. --%>
                                 <a href="#" id="editBillAmount"

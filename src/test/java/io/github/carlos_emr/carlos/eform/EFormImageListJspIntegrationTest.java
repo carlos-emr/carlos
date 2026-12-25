@@ -7,11 +7,13 @@ package io.github.carlos_emr.carlos.eform;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -106,6 +108,15 @@ class EFormImageListJspIntegrationTest {
         assertThat(option.children()).isEmpty();
         assertThat(option.attr("value")).isEqualTo(name);
         assertThat(option.text()).isEqualTo(name);
+    }
+
+    @Test
+    void shouldNameBothSignatureRules_forAScreenReader() throws Exception {
+        List<String> names = FieldNames.of(render(GENERATOR, "FAKE_logo-2.png"), "input[type=radio][name=D]");
+
+        assertThat(names).hasSize(2);
+        assertThat(names.getFirst()).startsWith("MRP Signature by Delegation ");
+        assertThat(names.getLast()).isEqualTo("Strict User Signatures Only signed in users can stamp");
     }
 
     private static Element onlyRow(String name) throws Exception {

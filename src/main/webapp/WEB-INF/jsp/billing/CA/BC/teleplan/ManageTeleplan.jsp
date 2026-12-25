@@ -107,8 +107,8 @@
             <h4>Set Teleplan UserName Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="setUserName"/>
-                Username: <input type="text" name="user" required/>
-                Password: <input type="password" name="pass" required/>
+                <label for="teleplanUser">Username:</label> <input type="text" name="user" id="teleplanUser" required/>
+                <label for="teleplanPassword">Password:</label> <input type="password" name="pass" id="teleplanPassword" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>
@@ -145,8 +145,8 @@
             <h4>Change Teleplan Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="changePass"/>
-                New Password: <input type="password" name="newpass" required/>
-                Confirm Password: <input type="password" name="confpass" required/>
+                <label for="changedPassword">New Password:</label> <input type="password" name="newpass" id="changedPassword" required/>
+                <label for="confirmedPassword">Confirm Password:</label> <input type="password" name="confpass" id="confirmedPassword" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>
@@ -156,7 +156,7 @@
             <h4>Set Teleplan Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="setPass"/>
-                New Password: <input type="password" name="newpass" required/>
+                <label for="storedPassword">New Password:</label> <input type="password" name="newpass" id="storedPassword" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>

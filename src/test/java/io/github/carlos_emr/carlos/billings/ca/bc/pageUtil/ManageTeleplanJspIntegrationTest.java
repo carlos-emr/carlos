@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspAccountRights;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
@@ -89,6 +90,12 @@ class ManageTeleplanJspIntegrationTest {
         assertThat(fields(page, "setUserName", "[required]")).containsExactly("user", "pass");
         assertThat(fields(page, "changePass", "[required]")).containsExactly("newpass", "confpass");
         assertThat(fields(page, "setPass", "[required]")).containsExactly("newpass");
+    }
+
+    @Test
+    void shouldNameTheUserNameAndPasswordBoxes_forAScreenReader() throws Exception {
+        assertThat(FieldNames.of(render(Map.of("_billing", "w")), "input[required]")).containsExactly(
+                "Username:", "Password:", "New Password:", "Confirm Password:", "New Password:");
     }
 
     /** Teleplan is asked with the stored password, so the page does not ask for the current one. */

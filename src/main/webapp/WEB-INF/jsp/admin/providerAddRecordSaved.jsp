@@ -21,15 +21,15 @@
     <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css">
 </head>
 <body>
-<center>
+<div style="text-align: center">
     <table border="0" cellspacing="0" cellpadding="0" width="100%">
         <tr bgcolor="#486ebd">
-            <th><font face="Helvetica" color="#FFFFFF">
+            <th><span style="font-family: Helvetica; color: #FFFFFF">
                 <fmt:message key="admin.provideraddrecord.description"/>
-            </font></th>
+            </span></th>
         </tr>
     </table>
     <h1><fmt:message key="admin.provideraddrecord.msgAdditionSuccess"/></h1>
-</center>
+</div>
 </body>
 </html>

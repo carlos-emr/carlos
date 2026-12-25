@@ -403,11 +403,11 @@
                                                             </tr>
                                                             <tr>
                                                                 <td>
-                                                                    <strong>Postal:</strong></td>
+                                                                    <strong><label for="recipientPostal">Postal:</label></strong></td>
                                                                 <td>
                                                                     <%-- Room for the space of A1A 1A1. It is stored without the space. --%>
                                                                     <input type="text" class="billTo" maxlength="7"
-                                                                               name="recipientPostal" size="50"
+                                                                               name="recipientPostal" id="recipientPostal" size="50"
                                                                                value="${carlos:forHtmlAttribute(billingViewForm.recipientPostal)}"/>
                                                                 </td>
                                                             </tr>

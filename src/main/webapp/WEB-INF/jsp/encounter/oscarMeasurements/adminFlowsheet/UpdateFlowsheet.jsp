@@ -198,13 +198,13 @@ display:inline-block;
                         <h4>Measurement Details</h4>
 
                         <div class="mtype-details">
-                            Display Name: <br/>
-                            <input type="text" name="display_name" value="<carlos:encode value='<%= s((String) h2.get("display_name")) %>' context="htmlAttribute"/>"/>
+                            <label for="itemDisplayName">Display Name:</label> <br/>
+                            <input type="text" name="display_name" id="itemDisplayName" value="<carlos:encode value='<%= s((String) h2.get("display_name")) %>' context="htmlAttribute"/>"/>
                         </div>
 
                         <div class="mtype-details">
-                            Guideline: <br/>
-                            <input type="text" name="guideline" value="<carlos:encode value='<%= s((String) h2.get("guideline")) %>' context="htmlAttribute"/>"/>
+                            <label for="itemGuideline">Guideline:</label> <br/>
+                            <input type="text" name="guideline" id="itemGuideline" value="<carlos:encode value='<%= s((String) h2.get("guideline")) %>' context="htmlAttribute"/>"/>
                         </div>
 
                         <div class="mtype-details">
@@ -216,8 +216,8 @@ display:inline-block;
                         </div>
 
                         <div class="mtype-details">
-                            Value Name:<br/>
-                            <input type="text" name="value_name" value="<carlos:encode value='<%= s((String) h2.get("value_name")) %>' context="htmlAttribute"/>"/>
+                            <label for="itemValueName">Value Name:</label><br/>
+                            <input type="text" name="value_name" id="itemValueName" value="<carlos:encode value='<%= s((String) h2.get("value_name")) %>' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 

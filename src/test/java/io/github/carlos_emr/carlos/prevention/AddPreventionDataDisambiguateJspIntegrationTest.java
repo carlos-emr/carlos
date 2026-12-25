@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -684,6 +685,15 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         assertThat(date.hasAttr("aria-describedby")).isFalse();
         assertThat(edit.selectFirst("textarea[name=comments]").wholeText()).isEqualTo("FAKE comment");
         assertThat(edit.text()).doesNotContain("Recorded date");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Tdap", "H1N1", "PAP", "Smoking"})
+    void shouldNameTheCommentsAndExplainTheDateOnce_inEveryLayout(String type) throws Exception {
+        Document edit = openRecordedOn("2019-01-01", "YYYY", type, null);
+
+        assertThat(FieldNames.of(edit, "textarea[name=comments]")).containsExactly("Comments");
+        assertThat(edit.select("[id=recordedDate]")).hasSize(1);
     }
 
     /** The edit form of a saved prevention whose date is known to the precision {@code format} names. */

@@ -15,6 +15,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
@@ -184,6 +185,25 @@ class TeleplanCorrectionWcbPageJspIntegrationTest {
         Element link = page.getElementById("editBillAmount");
         assertThat(link.text()).isEqualTo(bill);
         assertThat(link.attr("onclick")).contains("/carlos/billing/CA/BC/reprocessBill?billingmaster_no=41");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"firstName,First Name:", "w_mname,Middle Initial:", "lastName,Last Name:", "yearOfBirth,Date Of Birth:",
+            "monthOfBirth,Month Of Birth", "dayOfBirth,Day Of Birth", "hin,HIN (PHN):", "w_gender,Gender:",
+            "w_area,Area code:", "w_phone,Phone:", "address,Address:", "city,City:", "province,Province:",
+            "postal,Postal:", "billingAmount,Bill Amount:"})
+    void shouldNameTheBox_forAScreenReader(String box, String name) throws Exception {
+        assertThat(FieldNames.of(page(claimWithoutAnswers()), "input[name=" + box + "]")).containsExactly(name);
+    }
+
+    /** These two names have no text on the page, so only the person who hears them would notice a wrong one. */
+    @ParameterizedTest
+    @CsvSource({"en,Month Of Birth,Day Of Birth", "es,Mes nacimiento,Día de nacimiento",
+            "fr,Mois de naissance,Jour de naissance", "pl,miesiąc urodzenia,dzień urodzenia",
+            "pt-BR,Mês do nascimento,Dia de nascimento"})
+    void shouldNameMonthAndDayOfBirth_inEveryLanguage(String language, String month, String day) throws Exception {
+        assertThat(FieldNames.of(page(claimWithoutAnswers(), language), "input[name=monthOfBirth], input[name=dayOfBirth]"))
+                .containsExactly(month, day);
     }
 
     @Test

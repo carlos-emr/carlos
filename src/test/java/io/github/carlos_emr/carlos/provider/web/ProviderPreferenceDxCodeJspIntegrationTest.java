@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
@@ -140,6 +141,13 @@ class ProviderPreferenceDxCodeJspIntegrationTest {
         assertThat(page.select("[name=dxCode], [data-bs-target=#dxSearchModal]")).isEmpty();
         assertThat(page.select("form[name=UPDATEPRE] input[name=cpp_single_line]")).as("the next setting").hasSize(1);
         assertThat(page.select("#dxSearchModal")).as("providerPreferences.js looks it up on load").hasSize(1);
+    }
+
+    @Test
+    @DisplayName("the boxes for a new quick link have a name")
+    void shouldNameTheQuickLinkBoxes_forAScreenReader() throws Exception {
+        assertThat(FieldNames.of(render(PAGE, "ON"), "input[name=quickLinkName], input[name=quickLinkUrl]"))
+                .containsExactly("Name", "URL");
     }
 
     private static Document render(String route, String region) throws Exception {

@@ -238,7 +238,7 @@
                 </td>
                 <td><input type="text" name="name" size="30" maxlength="20"
                         value="<carlos:encode value='<%= bEdit ? myTempBean.getName() : "" %>' context="htmlAttribute"/>">
-                    <font size='-2'><% if (isPublic) { %><fmt:message key="schedule.scheduleedittemplate.msgPublicNameLength"/><% } else { %><fmt:message key="schedule.scheduleedittemplate.msgLessTwentyChars"/><% } %></font></td>
+                    <span style="font-size: x-small"><% if (isPublic) { %><fmt:message key="schedule.scheduleedittemplate.msgPublicNameLength"/><% } else { %><fmt:message key="schedule.scheduleedittemplate.msgLessTwentyChars"/><% } %></span></td>
                 <td></td>
             </tr>
             <tr bgcolor='ivory'>

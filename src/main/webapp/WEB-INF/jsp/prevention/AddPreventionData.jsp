@@ -842,6 +842,7 @@
                             comments = StringUtils.isBlank(comments) ? note : comments + "\n" + note;
                         }
                     %>
+                    <fmt:message key="oscarprevention.addpreventiondata.comments" var="commentsLabel"/>
                     <%if (layoutType.equals("injection")) {%>
                     <div class="prevention">
                     <div class="row g-2">
@@ -1196,7 +1197,7 @@
                     <div class="col-12">
                         <fieldset>
                             <legend><fmt:message key="oscarprevention.addpreventiondata.comments"/></legend>
-                            <textarea class="form-control form-control-sm" name="comments"><%=str(comments, "")%></textarea>
+                            <textarea class="form-control form-control-sm" name="comments" aria-label="${carlos:forHtmlAttribute(commentsLabel)}"><%=str(comments, "")%></textarea>
                         </fieldset>
                     </div><!-- end col-12 -->
                     </div><!-- end row g-2 mt-1 -->
@@ -1232,7 +1233,7 @@
                                                                                           id="prevDate"
                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
                                                                                           required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
-                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
+                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div> <%-- NOSONAR Web:S7930 - the page writes only one of its layouts, each with one such id --%>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1453,7 +1454,7 @@
                     <div class="col-12">
                         <fieldset>
                             <legend><fmt:message key="oscarprevention.addpreventiondata.comments"/></legend>
-                            <textarea class="form-control form-control-sm" name="comments"><%=str(comments, "")%></textarea>
+                            <textarea class="form-control form-control-sm" name="comments" aria-label="${carlos:forHtmlAttribute(commentsLabel)}"><%=str(comments, "")%></textarea>
                         </fieldset>
                     </div><!-- end col-12 -->
                     </div><!-- end row g-2 mt-1 -->
@@ -1486,7 +1487,7 @@
                                                                                                           id="prevDate"
                                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
                                                                                                           required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
-                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
+                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div> <%-- NOSONAR Web:S7930 - the page writes only one of its layouts, each with one such id --%>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1540,7 +1541,7 @@
                     <div class="col-12">
                         <fieldset>
                             <legend><fmt:message key="oscarprevention.addpreventiondata.comments"/></legend>
-                            <textarea class="form-control form-control-sm" name="comments"><%=str(comments, "")%></textarea>
+                            <textarea class="form-control form-control-sm" name="comments" aria-label="${carlos:forHtmlAttribute(commentsLabel)}"><%=str(comments, "")%></textarea>
                         </fieldset>
                     </div><!-- end col-12 -->
                     </div><!-- end row g-2 mt-1 -->
@@ -1570,7 +1571,7 @@
                                                                                           id="prevDate"
                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
                                                                                           required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
-                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
+                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div> <%-- NOSONAR Web:S7930 - the page writes only one of its layouts, each with one such id --%>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1595,7 +1596,7 @@
                     <div class="col-md-7">
                         <fieldset>
                             <legend><fmt:message key="oscarprevention.addpreventiondata.comments"/></legend>
-                            <textarea class="form-control form-control-sm" name="comments"><%=str(comments, "")%></textarea>
+                            <textarea class="form-control form-control-sm" name="comments" aria-label="${carlos:forHtmlAttribute(commentsLabel)}"><%=str(comments, "")%></textarea>
                         </fieldset>
                     </div><!-- end col-md-7 -->
                     </div><!-- end row g-2 -->

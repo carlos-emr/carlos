@@ -117,7 +117,7 @@
                 <% } else {%>
                 <label for="signature"><fmt:message key="provider.editSignature.msgNew"/></label>
                 <br>
-                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value='<%= refusedSignature %>' context="htmlAttribute"/>" />
+                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value='<%= refusedSignature %>' context="htmlAttribute"/>" /> <%-- NOSONAR Web:S7930 - the page writes either this box or the one above --%>
                 <br>
                 <!-- add by caisi -->
 
