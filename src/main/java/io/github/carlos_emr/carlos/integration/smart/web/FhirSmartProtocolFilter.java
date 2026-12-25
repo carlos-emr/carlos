@@ -42,6 +42,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Collections;
@@ -54,6 +55,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.dao.DataAccessException;
@@ -291,6 +293,10 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
         // EHR-launch-only: fail closed when no complete, active, live clinician session exists.
         HttpSession session = request.getSession(false);
+        if (session == null && "POST".equals(method)) {
+            repeatAsGet(request, response);
+            return;
+        }
         if (session == null
                 || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
             throw new SmartProtocolException(
@@ -346,6 +352,24 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         String consentPath = SmartBrowser.stage(request, staged.handle(), clock.instant().getEpochSecond());
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", ContainerRequestPath.localPath(request, consentPath));
+    }
+
+    /**
+     * Sends the browser to the same address with the parameters in the query. A form that a page of another
+     * site posts brings no session cookie (SameSite=Lax), but the GET that follows this answer does. That
+     * GET is never redirected here, so a browser without a session ends with {@code login_required}.
+     */
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Fixed path of this application; only recognized parameters, URL-encoded, follow in the query")
+    private static void repeatAsGet(HttpServletRequest request, HttpServletResponse response) {
+        String query = recognizedParams(request, AUTHORIZE_RECOGNIZED_PARAMS).entrySet().stream()
+                .map(p -> p.getKey() + "=" + URLEncoder.encode(p.getValue(), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+        if (query.length() > MAX_QUERY_STRING_LEN) {
+            throw new SmartProtocolException(400, "invalid_request", "Authorization parameters exceed limit");
+        }
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", ContainerRequestPath.localPath(request, AUTHORIZE_PATH + "?" + query));
     }
 
     private void handleAuthenticatedFhirRequest(

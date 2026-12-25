@@ -47,10 +47,13 @@ import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter
 import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.FilterChain;
+import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -199,6 +202,93 @@ class SmartRevocationAndFilterUnitTest {
         authorizeFilter(authSvc).doFilter(request, repeated, mock(FilterChain.class));
         assertThat(repeated.getStatus()).isEqualTo(400);
         assertThat(repeated.getContentAsString()).contains("Malformed authorization parameter");
+    }
+
+    @Test
+    @DisplayName("should ask the browser to come back with GET when a form POST from another site has no session cookie")
+    void shouldRedirectToSameAddress_whenFormPostHasNoSession() throws Exception {
+        SmartAuthorizationService authSvc = enabledAuthorizationService();
+        MockHttpServletRequest request = formPost();
+        request.setParameter("response_type", "code");
+        request.setParameter("scope", "openid fhirUser patient/*.rs");
+        request.setParameter("state", "FAKE+state&x=1#\u00e9\r\nSet-Cookie: FAKE");
+        request.setParameter("aud", "https://emr.example.test/carlos/fhir/r4");
+        request.setParameter("utm_source", "FAKE-not-recognized");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        authorizeFilter(authSvc).doFilter(request, response, mock(FilterChain.class));
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        URI target = URI.create(response.getHeader("Location"));
+        assertThat(target.getScheme()).isNull();
+        assertThat(target.getRawAuthority()).isNull();
+        assertThat(target.getPath()).isEqualTo("/carlos/fhir/r4/smart/authorize");
+        assertThat(Arrays.stream(target.getRawQuery().split("&"))
+                .map(pair -> URLDecoder.decode(pair, StandardCharsets.UTF_8)))
+                .containsExactlyInAnyOrder("response_type=code", "scope=openid fhirUser patient/*.rs",
+                        "state=FAKE+state&x=1#\u00e9\r\nSet-Cookie: FAKE",
+                        "aud=https://emr.example.test/carlos/fhir/r4");
+        assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(request.getSession(false)).as("a new session would replace the clinician's own").isNull();
+        verify(authSvc, never()).stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should still answer login_required to the GET that follows when nobody is signed in")
+    void shouldNotRedirectAgain_whenGetHasNoSession() throws Exception {
+        MockHttpServletRequest request = authorizeRequest("GET");
+        request.setParameter("response_type", "code");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        authorizeFilter(enabledAuthorizationService()).doFilter(request, response, mock(FilterChain.class));
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("login_required");
+        assertThat(response.getHeader("Location")).isNull();
+    }
+
+    @Test
+    @DisplayName("should refuse a form POST that cannot be repeated as a GET")
+    void shouldRefuseFormPost_whenItDoesNotFitAnAddress() throws Exception {
+        MockHttpServletRequest tooLong = formPost();
+        tooLong.setParameter("state", "\u00e9".repeat(400));
+        tooLong.setParameter("scope", "s".repeat(2000));
+        MockHttpServletRequest repeated = formPost();
+        repeated.setParameter("state", "FAKE-1", "FAKE-2");
+        MockHttpServletRequest json = formPost();
+        json.setContentType("application/json");
+
+        for (MockHttpServletRequest request : List.of(tooLong, repeated, json)) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            authorizeFilter(enabledAuthorizationService()).doFilter(request, response, mock(FilterChain.class));
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("invalid_request");
+            assertThat(response.getHeader("Location")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should go on without a detour when a form POST brings the session")
+    void shouldStageRequest_whenFormPostHasSession() throws Exception {
+        SmartAuthorizationService authSvc = enabledAuthorizationService();
+        when(authSvc.stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
+        MockHttpServletRequest request = formPost();
+        signIn(request);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        authorizeFilter(authSvc).doFilter(request, response, mock(FilterChain.class));
+
+        assertThat(response.getContentAsString()).contains("FAKE stop");
+    }
+
+    private static MockHttpServletRequest formPost() {
+        MockHttpServletRequest request = authorizeRequest("POST");
+        request.setContentType("application/x-www-form-urlencoded");
+        request.setContent(new byte[1]);
+        return request;
     }
 
     private static SmartAuthorizationService enabledAuthorizationService() {
