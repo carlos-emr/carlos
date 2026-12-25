@@ -189,7 +189,7 @@
             <div class="card-body p-1">
 
                 <%-- The search refuses a user without the right; its error page would show inside this one. --%>
-                <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_search" rights="r">
                     <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
                 </security:oscarSec>
 

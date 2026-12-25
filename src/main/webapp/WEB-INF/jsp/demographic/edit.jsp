@@ -545,7 +545,7 @@
                         </ul>
                     </div>
                     <%-- The search refuses a user without the right; its error page would show inside this one. --%>
-                    <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_search" rights="r">
                         <c:set var="patientSearchAllowed" value="${true}"/>
                     </security:oscarSec>
                     <table role="presentation" class="w-100">
