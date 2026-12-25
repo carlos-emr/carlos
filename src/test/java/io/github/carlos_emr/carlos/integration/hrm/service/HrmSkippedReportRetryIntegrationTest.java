@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionResult;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmAlertEvent;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollLock;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.RunStatus;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
@@ -43,6 +44,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -98,6 +100,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private IsolatedJpaTestDatabase database;
     private LocalContainerEntityManagerFactoryBean factoryBean;
     private TransactionTemplate transaction;
+    private EntityManager entities;
     private HrmSftpConfigDao configDao;
     private HrmAlertEventDao alertDao;
     private HrmCredentialVaultService vault;
@@ -127,7 +130,8 @@ class HrmSkippedReportRetryIntegrationTest {
         factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(database.dataSource());
         factoryBean.setManagedTypes(PersistenceManagedTypes.of(HrmSftpConfig.class.getName(),
-                HrmPollRun.class.getName(), HrmPollItem.class.getName(), HrmAlertEvent.class.getName()));
+                HrmPollRun.class.getName(), HrmPollItem.class.getName(), HrmAlertEvent.class.getName(),
+                HrmPollLock.class.getName()));
         factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factoryBean.setJpaPropertyMap(database.jpaProperties());
         factoryBean.afterPropertiesSet();
@@ -137,9 +141,8 @@ class HrmSkippedReportRetryIntegrationTest {
 
         configDao = bind(new HrmSftpConfigDao(), factory);
         HrmPollItemDao itemDao = bind(new HrmPollItemDao(), factory);
-        HrmPollLockDao lockDao = mock(HrmPollLockDao.class);
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
-        when(lockDao.renewLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+        HrmPollLockDao lockDao = bind(new HrmPollLockDao(), factory);
+        entities = SharedEntityManagerCreator.createSharedEntityManager(factory);
 
         admin = mock(LoggedInInfo.class);
         when(admin.getLoggedInProviderNo()).thenReturn("999998");
@@ -343,6 +346,56 @@ class HrmSkippedReportRetryIntegrationTest {
         server.put("report_3.enc", NOT_UTF8);
         orchestrator.runScheduledPoll();
         assertThat(openAlerts()).hasSize(1);
+    }
+
+    /** The clock of the orchestrator in this class is wrong, as that of a server may be; the database's is right. */
+    @ParameterizedTest(name = "a lease that ends {0} from now: {1}")
+    @CsvSource({"PT-1M, SUCCESS", "PT10M, SKIPPED_LOCKED", "PT72H, SUCCESS"})
+    void shouldPollAgain_onceALeftOverLeaseCannotBeAlive(Duration end, String expected) {
+        leaseOfAnotherServer(end);
+        server.put("report_1.enc", "FAKE report 1");
+        saveKey(RIGHT_KEY);
+
+        assertThat(orchestrator.runScheduledPoll().getStatus()).isEqualTo(expected);
+        assertThat(server.isEmpty()).isEqualTo("SUCCESS".equals(expected));
+    }
+
+    @Test
+    void shouldRaiseTheOutageAlert_whenPollsAreSkippedInARow() {
+        leaseOfAnotherServer(Duration.ofMinutes(10));
+        for (int skipped = 1; skipped <= 2; skipped++) {
+            orchestrator.runScheduledPoll();
+            assertThat(status().consecutiveFailureCount()).isEqualTo(skipped);
+            assertThat(openAlerts()).isEmpty();
+        }
+        pollByHand();
+        assertThat(openAlerts()).as("asking during a poll is no failure of polling").isEmpty();
+
+        orchestrator.runScheduledPoll();
+
+        assertThat(openAlerts()).extracting(HrmAlertEvent::getAlertType).containsExactly("SFTP_OUTAGE");
+        assertThat(status().lastFailureCategory()).isEqualTo("LEASE_HELD");
+
+        leaseOfAnotherServer(Duration.ofMinutes(-1));
+        orchestrator.runScheduledPoll();
+        assertThat(status().consecutiveFailureCount()).isZero();
+    }
+
+    private void leaseOfAnotherServer(Duration end) {
+        transaction.executeWithoutResult(ignored -> {
+            HrmPollLock lease = new HrmPollLock();
+            lease.setOwnerNode("another-server:FAKE");
+            lease.setAcquiredAt(Instant.now().plus(end).minus(Duration.ofMinutes(15)));
+            lease.setExpiresAt(Instant.now().plus(end));
+            lease.setLastUpdateDate(lease.getAcquiredAt());
+            entities.merge(lease);
+        });
+    }
+
+    private HrmPollRun pollByHand() {
+        try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
+            return orchestrator.triggerManualPoll(admin);
+        }
     }
 
     private List<HrmAlertEvent> openAlerts() {

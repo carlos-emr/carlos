@@ -215,9 +215,9 @@ class HrmPostMergeReviewFixesUnitTest {
         when(configDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
 
         HrmPollLockDao lockDao = mock(HrmPollLockDao.class);
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         // Renew succeeds for file 1, then fails for file 2 (another node reclaimed expired lease)
-        when(lockDao.renewLease(anyString(), anyString(), any(), any(), anyString()))
+        when(lockDao.renewLease(anyString(), anyString(), any(), anyString()))
                 .thenReturn(true, false);
         when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
 

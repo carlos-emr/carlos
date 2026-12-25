@@ -83,6 +83,7 @@ public class HrmSftpPollingOrchestrator {
     private static final String SYSTEM_AUDIT_USER = "SYSTEM";
     private static final Duration DEFAULT_LEASE_DURATION = Duration.ofMinutes(15);
     private static final int MAX_LEASE_TOKEN_LENGTH = 128;
+    private static final String LEASE_HELD = "LEASE_HELD";
 
     private final HrmFeatureAvailability featureAvailability;
     private final HrmSftpConfigDao configDao;
@@ -315,10 +316,15 @@ public class HrmSftpPollingOrchestrator {
         String leaseToken = buildLeaseToken(ownerNodeId);
         boolean leaseAcquired = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
                 pollLockDao.tryAcquireLease(
-                        HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, startedAt, leaseDuration, auditUser))));
+                        HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, leaseDuration, auditUser))));
         if (!leaseAcquired) {
-            return persistTerminalRun(triggerType, triggeredByProvider, startedAt, RunStatus.SKIPPED_LOCKED,
-                    "LEASE_HELD", "Another HRM SFTP poll currently holds the distributed poll lease", auditUser);
+            HrmPollRun skipped = persistTerminalRun(triggerType, triggeredByProvider, startedAt,
+                    RunStatus.SKIPPED_LOCKED,
+                    LEASE_HELD, "Another HRM SFTP poll currently holds the distributed poll lease", auditUser);
+            if (triggerType == TriggerType.SCHEDULED) {
+                countSkippedPoll(skipped.getId(), startedAt, auditUser);
+            }
+            return skipped;
         }
 
         HrmPollRun run = null;
@@ -426,10 +432,9 @@ public class HrmSftpPollingOrchestrator {
             // Process every discovered file independently: renew the distributed lease across
             // long batches and stop immediately if ownership is lost to prevent overlap.
             for (HrmRemoteFile remoteFile : remoteFiles) {
-                Instant renewNow = clock.instant();
                 boolean stillOwned = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
                         pollLockDao.renewLease(
-                                HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, renewNow, leaseDuration, auditUser))));
+                                HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, leaseDuration, auditUser))));
                 if (!stillOwned) {
                     leaseLost = true;
                     logger.warn("Lost HRM SFTP poll lease mid-batch for run={}; halting remaining files", run.getId());
@@ -718,14 +723,8 @@ public class HrmSftpPollingOrchestrator {
             int failures = 1;
             int threshold = HrmSftpConfig.DEFAULT_OUTAGE_ALERT_THRESHOLD;
             if (cfg != null) {
-                failures = cfg.getConsecutiveFailureCount() + 1;
                 threshold = cfg.getOutageAlertThreshold();
-                cfg.setConsecutiveFailureCount(failures);
-                cfg.setLastFailureAt(completedAt);
-                cfg.setLastFailureCategory(errorCategory);
-                cfg.setLastUpdateUser(auditUser);
-                cfg.setLastUpdateDate(completedAt);
-                configDao.saveOrUpdate(cfg);
+                failures = countFailedPoll(cfg, errorCategory, completedAt, auditUser);
             }
 
             if (hostKeyMismatch) {
@@ -738,16 +737,50 @@ public class HrmSftpPollingOrchestrator {
                         completedAt);
             }
             if (failures >= threshold) {
-                persistAlert(
-                        AlertType.SFTP_OUTAGE,
-                        Severity.CRITICAL,
-                        managedRun.getId(),
-                        "HRM SFTP polling failed " + failures + " consecutive times (category=" + errorCategory + ")",
-                        auditUser,
-                        completedAt);
+                raiseOutageAlert(managedRun.getId(), failures, errorCategory, completedAt, auditUser);
             }
             return managedRun;
         });
+    }
+
+    /**
+     * One skipped poll is normal, since a poll started by hand may still be running. Several in a row mean that no
+     * new report has been asked for in all that time.
+     */
+    private void countSkippedPoll(Long pollRunId, Instant now, String auditUser) {
+        inNewTransaction(() -> {
+            HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
+            if (cfg != null) {
+                int failures = countFailedPoll(cfg, LEASE_HELD, now, auditUser);
+                if (failures >= Math.max(2, cfg.getOutageAlertThreshold())) {
+                    raiseOutageAlert(pollRunId, failures, LEASE_HELD, now, auditUser);
+                }
+            }
+            return null;
+        });
+    }
+
+    /** @return int number of polls in a row that brought no reports, this one included */
+    private int countFailedPoll(HrmSftpConfig cfg, String errorCategory, Instant now, String auditUser) {
+        int failures = cfg.getConsecutiveFailureCount() + 1;
+        cfg.setConsecutiveFailureCount(failures);
+        cfg.setLastFailureAt(now);
+        cfg.setLastFailureCategory(errorCategory);
+        cfg.setLastUpdateUser(auditUser);
+        cfg.setLastUpdateDate(now);
+        configDao.saveOrUpdate(cfg);
+        return failures;
+    }
+
+    private void raiseOutageAlert(
+            Long pollRunId, int failures, String errorCategory, Instant now, String auditUser) {
+        persistAlert(
+                AlertType.SFTP_OUTAGE,
+                Severity.CRITICAL,
+                pollRunId,
+                "HRM SFTP polling failed " + failures + " consecutive times (category=" + errorCategory + ")",
+                auditUser,
+                now);
     }
 
     private void persistAlert(

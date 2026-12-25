@@ -139,8 +139,8 @@ class HrmSftpPollingOrchestratorUnitTest {
         when(configDao.findSingleton()).thenAnswer(inv -> Optional.of(config));
         when(configDao.findSingletonForUpdate()).thenAnswer(inv -> Optional.of(config));
         when(configDao.saveOrUpdate(any(HrmSftpConfig.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
-        when(lockDao.renewLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
+        when(lockDao.renewLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         doAnswer(inv -> {
             HrmPollRun r = inv.getArgument(0);
@@ -186,7 +186,7 @@ class HrmSftpPollingOrchestratorUnitTest {
 
     @Test
     void shouldRecordSkippedLocked_whenAnotherNodeHoldsDistributedLease() {
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(false);
+        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(false);
         HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");
 
         HrmPollRun run = orchestrator.runScheduledPoll();
@@ -226,7 +226,7 @@ class HrmSftpPollingOrchestratorUnitTest {
                 .extracting(HrmAlertEvent::getAlertType)
                 .containsExactly(AlertType.DECRYPT_FAILURE.name());
         org.mockito.ArgumentCaptor<String> acquiredToken = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(lockDao).tryAcquireLease(anyString(), acquiredToken.capture(), any(), any(), eq("SYSTEM"));
+        verify(lockDao).tryAcquireLease(anyString(), acquiredToken.capture(), any(), eq("SYSTEM"));
         assertThat(acquiredToken.getValue()).matches("^test-node-1:[0-9a-f-]{36}$");
         verify(lockDao).releaseLease(anyString(), eq(acquiredToken.getValue()), any(), eq("SYSTEM"));
     }

@@ -70,6 +70,7 @@ import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.Query;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.RandomAccessFile;
@@ -282,6 +283,9 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         emField.set(dao, em);
 
         Instant now = Instant.parse("2026-12-20T12:00:00Z");
+        Query databaseClock = mock(Query.class);
+        when(databaseClock.getSingleResult()).thenReturn(now.getEpochSecond());
+        when(em.createNativeQuery("SELECT UNIX_TIMESTAMP()")).thenReturn(databaseClock);
         HrmPollLock activeLock = new HrmPollLock();
         activeLock.setLockName(HrmPollLock.DEFAULT_LOCK_NAME);
         activeLock.setOwnerNode("node-same:11111111-1111-1111-1111-111111111111");
@@ -294,7 +298,6 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         assertThat(dao.tryAcquireLease(
                 HrmPollLock.DEFAULT_LOCK_NAME,
                 activeLock.getOwnerNode(),
-                now,
                 Duration.ofMinutes(15),
                 "SYSTEM")).isFalse();
 
@@ -303,7 +306,6 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         assertThat(dao.tryAcquireLease(
                 HrmPollLock.DEFAULT_LOCK_NAME,
                 "node-same:22222222-2222-2222-2222-222222222222",
-                now,
                 Duration.ofMinutes(15),
                 "SYSTEM")).isTrue();
         assertThat(activeLock.getOwnerNode()).isEqualTo("node-same:22222222-2222-2222-2222-222222222222");
@@ -325,7 +327,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         when(configDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
 
         HrmPollLockDao lockDao = mock(HrmPollLockDao.class);
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
 
         HrmPollRunDao runDao = mock(HrmPollRunDao.class);
@@ -379,7 +381,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
 
         ArgumentCaptor<String> tokens = ArgumentCaptor.forClass(String.class);
         verify(lockDao, org.mockito.Mockito.times(2))
-                .tryAcquireLease(eq(HrmPollLock.DEFAULT_LOCK_NAME), tokens.capture(), any(), any(), eq("SYSTEM"));
+                .tryAcquireLease(eq(HrmPollLock.DEFAULT_LOCK_NAME), tokens.capture(), any(), eq("SYSTEM"));
         List<String> captured = tokens.getAllValues();
         assertThat(captured).hasSize(2);
         assertThat(captured.get(0)).startsWith("node-alpha:");

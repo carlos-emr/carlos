@@ -699,8 +699,8 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
             when(configDao.findSingletonForUpdate()).thenAnswer(inv -> Optional.of(config));
 
             HrmPollLockDao lockDao = mock(HrmPollLockDao.class);
-            when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
-            when(lockDao.renewLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+            when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
+            when(lockDao.renewLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
             when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
 
             HrmPollRunDao runDao = mock(HrmPollRunDao.class);
