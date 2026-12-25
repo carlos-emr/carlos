@@ -68,6 +68,7 @@ import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.DocumentReference;
 import org.hl7.fhir.r4.model.OperationOutcome;
+import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Resource;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -689,7 +690,7 @@ public class FhirR4RestService {
             return List.of();
         }
         List<Demographic> candidates = loadPatientCandidates(principal, scopeCtx, params);
-        String filterHin = extractIdentifierValue(params.get(PARAM_IDENTIFIER));
+        String filterNumber = params.get(PARAM_IDENTIFIER);
         String filterFamily = normalize(params.get(PARAM_FAMILY));
         String filterGiven = normalize(params.get("given"));
         String filterBirthdate = normalize(params.get("birthdate"));
@@ -697,8 +698,11 @@ public class FhirR4RestService {
         List<Resource> out = new ArrayList<>();
         for (Demographic demo : candidates) {
             if (isPatientAllowed(principal, scopeCtx, demo.getDemographicNo())
-                    && matchesPatientFilters(demo, filterHin, filterFamily, filterGiven, filterBirthdate)) {
-                out.add(FhirR4RestResourceMapper.toFhirPatient(demo));
+                    && matchesPatientFilters(demo, filterFamily, filterGiven, filterBirthdate)) {
+                Patient patient = FhirR4RestResourceMapper.toFhirPatient(demo);
+                if (filterNumber == null || matchesIdentifier(filterNumber, patient)) {
+                    out.add(patient);
+                }
             }
         }
         return out;
@@ -740,14 +744,9 @@ public class FhirR4RestService {
 
     private static boolean matchesPatientFilters(
             Demographic demo,
-            String filterHin,
             String filterFamily,
             String filterGiven,
             String filterBirthdate) {
-        if (filterHin != null && (demo.getHin() == null
-                || !demo.getHin().replaceAll("[^0-9A-Za-z]", "").equals(filterHin))) {
-            return false;
-        }
         if (filterFamily != null && (demo.getLastName() == null
                 || !demo.getLastName().toLowerCase(Locale.ROOT).startsWith(filterFamily))) {
             return false;
@@ -757,6 +756,18 @@ public class FhirR4RestService {
             return false;
         }
         return filterBirthdate == null || matchesBirthDate(demo, filterBirthdate);
+    }
+
+    /**
+     * Compares a FHIR token with the identifiers that are returned: {@code system|value} needs that
+     * system, {@code |value} an identifier without one, and {@code value} alone matches in any system.
+     */
+    private static boolean matchesIdentifier(String token, Patient patient) {
+        int pipe = token.indexOf('|');
+        String system = pipe < 0 ? null : token.substring(0, pipe).trim();
+        String value = extractIdentifierValue(token);
+        return patient.getIdentifier().stream().anyMatch(identifier -> Objects.equals(value, identifier.getValue())
+                && (system == null || system.equals(Objects.requireNonNullElse(identifier.getSystem(), ""))));
     }
 
     private SearchPage searchServiceRequestsPage(

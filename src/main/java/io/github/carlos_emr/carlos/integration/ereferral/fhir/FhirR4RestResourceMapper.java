@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
@@ -88,6 +89,10 @@ public final class FhirR4RestResourceMapper {
 
     private static final String DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
 
+    /** Extension of the Ontario eReferral guide for the two letters printed behind the health card number. */
+    private static final String HEALTH_CARD_VERSION_CODE =
+            "http://ehealthontario.ca/fhir/StructureDefinition/ext-id-health-card-version-code";
+
     private FhirR4RestResourceMapper() {
     }
 
@@ -95,9 +100,7 @@ public final class FhirR4RestResourceMapper {
         Patient patient = new Patient();
         patient.setId(String.valueOf(demo.getDemographicNo()));
         if (demo.getHin() != null && !demo.getHin().isBlank()) {
-            patient.addIdentifier(new Identifier()
-                    .setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM)
-                    .setValue(demo.getHin().replaceAll("[^0-9A-Za-z]", "")));
+            patient.addIdentifier(toHealthNumber(demo));
         }
         var name = patient.addName();
         if (demo.getLastName() != null && !demo.getLastName().isBlank()) {
@@ -119,6 +122,39 @@ public final class FhirR4RestResourceMapper {
             patient.setBirthDate(demo.getBirthDay().getTime());
         }
         return patient;
+    }
+
+    private static Identifier toHealthNumber(Demographic demo) {
+        Identifier number = new Identifier()
+                .setType(new CodeableConcept()
+                        .addCoding(new Coding().setSystem("http://terminology.hl7.org/CodeSystem/v2-0203").setCode("JHN"))
+                        .setText("Health card number"))
+                .setValue(demo.getHin().replaceAll("[^0-9A-Za-z]", ""));
+        String system = healthNumberSystem(demo.getHcType());
+        number.setSystem(system);
+        if (EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(system)
+                && demo.getVer() != null && !demo.getVer().isBlank()) {
+            number.addExtension(HEALTH_CARD_VERSION_CODE, new StringType(demo.getVer().trim()));
+        }
+        return number;
+    }
+
+    /**
+     * Names the register that issued a health card number, as the Canadian URI Registry lists it.
+     * Ten digits of another province look like an Ontario number, so a card type that names no
+     * province gives no system. It is never taken for Ontario.
+     */
+    private static String healthNumberSystem(String cardType) {
+        String type = cardType == null ? "" : cardType.trim().toUpperCase(Locale.ROOT);
+        // Older charts can hold "NF", the former code of Newfoundland and Labrador.
+        String issuer = CdsHealthCardAuthority.normalize("NF".equals(type) ? "NL" : type);
+        if (!CdsHealthCardAuthority.CANADIAN.contains(issuer)) {
+            return null;
+        }
+        return "ON".equals(issuer)
+                ? EReferralEventCode.ONTARIO_HCN_SYSTEM
+                : "https://fhir.infoway-inforoute.ca/NamingSystem/ca-" + issuer.toLowerCase(Locale.ROOT)
+                        + "-patient-healthcare-id";
     }
 
     public static Practitioner toFhirPractitioner(Provider provider) {

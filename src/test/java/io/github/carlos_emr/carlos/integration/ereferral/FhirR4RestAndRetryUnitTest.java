@@ -93,6 +93,7 @@ class FhirR4RestAndRetryUnitTest {
         patientA.setFirstName("FAKE-Alice");
         patientA.setLastName("FAKE-PatientA");
         patientA.setHin("9991112222");
+        patientA.setHcType("ON");
         patientA.setSex("F");
         when(demoDao.getDemographicById(1001)).thenReturn(patientA);
         when(demoDao.searchByHealthCard("9991112222")).thenReturn(List.of(patientA));
