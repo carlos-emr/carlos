@@ -88,7 +88,8 @@ public class MspErrorCodes extends Properties {
     }
 
 
-    public void save() {
+    /** Writes the codes to the clinic's file. Answers whether they were written; a failure is logged. */
+    public boolean save() {
         try {
             File file;
             if (CarlosProperties.getInstance().getProperty("msp_error_codes") != null) {
@@ -102,8 +103,10 @@ public class MspErrorCodes extends Properties {
             try (FileOutputStream fos = new FileOutputStream(file)) {
                 store(fos, "Written on " + new Date());
             }
+            return true;
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
+            return false;
         }
 
     }

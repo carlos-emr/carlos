@@ -43,8 +43,13 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Properties;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -801,6 +806,108 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             verify(reply).getFile();
         }
         verify(diagnosticCodes, never()).persist(any());
+    }
+
+    /**
+     * MSP's report prints a text in lines of 40 columns and cuts it there, inside a word too, so a blank at the cut is
+     * the last column of one line or the first of the next. The texts are put together again as MSP wrote them, saved,
+     * and shown as the result of the update.
+     */
+    @ParameterizedTest(name = "blanks kept at the end of a line: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should save and show the explanatory codes as MSP wrote them")
+    void shouldSaveAndShowTheExplanatoryCodes_forTextsThatRunOverSeveralLines(boolean blanksKept,
+            @TempDir Path documents) throws Exception {
+        SortedMap<String, String> codes = new TreeMap<>(Map.of(
+                "*Z", "FAKE SHORT TEXT.",
+                "ZA", "FAKE CLAIM REFUSED BECAUSE THE PATIENT PERMANENTLY MOVED OUT OF THE PROVINCE.",
+                "ZB", "FAKE CLAIM REFUSED. THIS PATIENT HAS NOT BEEN SEEN ON THE DATE OF SERVICE.",
+                "ZC", "FAKE CLAIMS HELD. PATIENT IS REGISTERED IN ANOTHER PROVINCE. PLEASE RESUBMIT AND ADD A NOTE."));
+        Path stored = Files.createFile(documents.resolve("msp-codes.properties"));
+
+        updateExplanatoryCodes(explanatoryCodeReport(codes, blanksKept), documents, stored);
+
+        Properties saved = new Properties();
+        try (var in = Files.newInputStream(stored)) {
+            saved.load(in);
+        }
+        assertThat(saved).containsExactlyInAnyOrderEntriesOf(codes);
+        assertThat(request.getAttribute("error")).isNull();
+        assertThat(request.getAttribute("message")).isEqualTo("""
+                The explanatory codes were updated. CARLOS now has these codes:
+                *Z -- FAKE SHORT TEXT.
+                ZA -- FAKE CLAIM REFUSED BECAUSE THE PATIENT PERMANENTLY MOVED OUT OF THE PROVINCE.
+                ZB -- FAKE CLAIM REFUSED. THIS PATIENT HAS NOT BEEN SEEN ON THE DATE OF SERVICE.
+                ZC -- FAKE CLAIMS HELD. PATIENT IS REGISTERED IN ANOTHER PROVINCE. PLEASE RESUBMIT AND ADD A NOTE.""");
+    }
+
+    @Test
+    @DisplayName("should say that nothing changed when Teleplan's file holds no explanatory codes")
+    void shouldSayNothingChanged_whenTheFileHoldsNoExplanatoryCodes(@TempDir Path documents) throws Exception {
+        Path stored = Files.writeString(documents.resolve("msp-codes.properties"), "ZA=FAKE SHORT TEXT.");
+
+        updateExplanatoryCodes(List.of("FAKE REPORT", TRAILER), documents, stored);
+
+        assertThat(request.getAttribute("message")).isNull();
+        assertThat(request.getAttribute("error"))
+                .isEqualTo("Teleplan's file held no explanatory codes. Nothing was changed in CARLOS.");
+        assertThat(stored).hasContent("ZA=FAKE SHORT TEXT.");
+    }
+
+    /** A directory stands where the codes are stored, so they cannot be written. */
+    @Test
+    @DisplayName("should not report an update of the explanatory codes that was not saved")
+    void shouldNotReportAnUpdate_whenTheExplanatoryCodesCannotBeSaved(@TempDir Path documents) throws Exception {
+        Path stored = Files.createDirectory(documents.resolve("msp-codes.properties"));
+
+        updateExplanatoryCodes(explanatoryCodeReport(new TreeMap<>(Map.of("ZA", "FAKE SHORT TEXT.")), false),
+                documents, stored);
+
+        assertThat(request.getAttribute("message")).isNull();
+        assertThat(request.getAttribute("error"))
+                .isEqualTo("The explanatory codes could not be saved in CARLOS. Please contact support.");
+    }
+
+    private static final String TRAILER = "#TID=001;Result=SUCCESS;Filename=FAKE.txt;Msgs=;";
+
+    /** Presses Update Explanatory Codes with Teleplan answering {@code report}; the clinic keeps its codes in {@code stored}. */
+    private void updateExplanatoryCodes(List<String> report, Path documents, Path stored) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        Path file = Files.write(documents.resolve("teleplan-synthetic-download"), report);
+        TeleplanResponse reply = teleplanReply("SUCCESS", file.getFileName().toString(), "");
+        when(reply.getFile()).thenReturn(file.toFile());
+        when(teleplanApi.getAsciiFile("1")).thenReturn(reply);
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String previousDocumentDir = properties.getProperty("DOCUMENT_DIR");
+        String previousErrorCodes = properties.getProperty("msp_error_codes");
+        properties.setProperty("DOCUMENT_DIR", documents.toString());
+        properties.setProperty("msp_error_codes", stored.toString());
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             var _ = mockConstruction(TeleplanService.class,
+                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
+            assertThat(postAs("999998", "999998", "updateExplanatoryCodesList")).isEqualTo(ActionSupport.SUCCESS);
+        } finally {
+            if (previousDocumentDir == null) properties.remove("DOCUMENT_DIR");
+            else properties.setProperty("DOCUMENT_DIR", previousDocumentDir);
+            if (previousErrorCodes == null) properties.remove("msp_error_codes");
+            else properties.setProperty("msp_error_codes", previousErrorCodes);
+        }
+    }
+
+    /** A made-up report: the code, two blanks, and the text in lines of 40 columns below each other. */
+    private static List<String> explanatoryCodeReport(SortedMap<String, String> codes, boolean blanksKept) {
+        List<String> report = new ArrayList<>(List.of("FAKE REPORT", "", " CODE TEXT", " ---- ----"));
+        codes.forEach((code, text) -> {
+            for (int from = 0; from < text.length(); from += 40) {
+                String piece = text.substring(from, Math.min(from + 40, text.length()));
+                String line = (from == 0 ? " " + code + "  " : "     ") + piece;
+                report.add(blanksKept ? "%-80s".formatted(line) : line.stripTrailing());
+            }
+            report.add("");
+        });
+        report.add(TRAILER);
+        return report;
     }
 
     /**

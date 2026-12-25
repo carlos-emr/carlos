@@ -81,6 +81,21 @@ class ManageTeleplanJspIntegrationTest {
                 "updateExplanatoryCodesList", "updateteleplanICDCodesList", "changePass", "setPass", "remit");
     }
 
+    /** A result is shown as one, line by line, and as text: a code's description is Teleplan's, not markup. */
+    @Test
+    void shouldShowAResultAsLinesOfText_whenTheActionReportsOne() throws Exception {
+        ACCOUNT.hold(Map.of("_billing", "w")::get);
+
+        Document page = server.render(PAGE, request -> {
+            ACCOUNT.signIn(request);
+            request.setAttribute("message", "FAKE RESULT\nZA -- FAKE <b>TEXT</b>");
+        }).assertOk().document();
+
+        assertThat(page.select(".alert-danger")).isEmpty();
+        assertThat(page.select(".alert-success [style*=pre-line]")).singleElement()
+                .satisfies(result -> assertThat(result.wholeText()).isEqualTo("FAKE RESULT\nZA -- FAKE <b>TEXT</b>"));
+    }
+
     private static List<String> methodsOffered(Document page) {
         return page.select("form input[name=method]").eachAttr("value");
     }

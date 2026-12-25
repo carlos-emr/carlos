@@ -33,6 +33,7 @@
 <%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -84,6 +85,13 @@
             <carlos:encode value='<%= (String) request.getAttribute("error") %>' context="html"/>
         </div>
         <%}%>
+
+        <c:if test="${not empty requestScope.message}">
+        <div class="alert alert-success alert-dismissible" role="status">
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            <div style="white-space: pre-line"><carlos:encode value="${requestScope.message}"/></div>
+        </div>
+        </c:if>
 
         <security:oscarSec roleName="<%=roleName%>" objectName="_billing,_admin.billing" rights="w">
         <oscar:oscarPropertiesCheck property="BILLING_SUPERUSER" value="<%=superUser%>">

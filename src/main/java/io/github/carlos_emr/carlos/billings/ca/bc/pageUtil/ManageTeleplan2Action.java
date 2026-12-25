@@ -37,10 +37,11 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Map.Entry;
 import java.util.OptionalInt;
 import java.util.Properties;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -65,6 +66,7 @@ import io.github.carlos_emr.carlos.entities.Billactivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MspErrorCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanCodesManager;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanExplanatoryCodeParser;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
@@ -90,6 +92,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ManageTeleplan2Action extends ActionSupport {
     /** Request attribute holding the message the Teleplan page shows when an action fails. */
     private static final String ERROR_MESSAGE = "error";
+    /** Request attribute holding the text the Teleplan page shows, line by line, when an action has done its work. */
+    private static final String RESULT_MESSAGE = "message";
     private static final String SET_USER_NAME = "setUserName";
     private static final String GET_SEQUENCE_NUMBER = "getSequenceNumber";
     private static final String SET_SEQUENCE_NUMBER = "setSequenceNumber";
@@ -409,61 +413,31 @@ public class ManageTeleplan2Action extends ActionSupport {
             }
         }
 
-        String line = null;
-
-        boolean start = false;
-        StringBuilder sb = new StringBuilder();
-        MspErrorCodes errorCodes = new MspErrorCodes();
-
+        SortedMap<String, String> received;
         try (BufferedReader buff = new BufferedReader(new FileReader(file))) { // codeql[java/path-injection] — validated by PathValidationUtils.validateExistingPath + isInAllowedTempDirectory guard
-            while ((line = buff.readLine()) != null) {
-                line = line.trim();
-                if (line.startsWith("--")) {
-                    start = true;
-                    continue;
-                }
-                if (start) {
-                    if (line.isEmpty()) {
-                        String togo = sb.toString();
-                        sb = new StringBuilder();
-                        if (!togo.isEmpty()) {
-                            errorCodes.put(togo.substring(0, 2), togo.substring(4));
-                        }
-                    } else {
-                        sb.append(line);
-                    }
-                }
-            }
+            received = TeleplanExplanatoryCodeParser.parse(buff);
+        }
+        if (received.isEmpty()) {
+            request.setAttribute(ERROR_MESSAGE,
+                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.explanatoryCodesNotFound"));
+            return SUCCESS;
         }
 
-        if (sb.length() > 0) { //still left in the buffer
-            String togo = sb.toString();
-            int i = togo.lastIndexOf("#TID");
-            if (i != -1) {
-                togo = togo.substring(0, i);
-            }
-
-            if (!togo.isEmpty()) {
-                errorCodes.put(togo.substring(0, 2), togo.substring(4));
-            }
+        MspErrorCodes errorCodes = new MspErrorCodes();
+        errorCodes.putAll(received);
+        if (!errorCodes.save()) {
+            request.setAttribute(ERROR_MESSAGE,
+                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.explanatoryCodesNotSaved"));
+            return SUCCESS;
         }
 
-        errorCodes.save();
-
-        //...I guess pass the errors back to jsp
-        StringBuilder errorStr = new StringBuilder("");
-        for (Entry error : errorCodes.entrySet()) {
-            errorStr.append("Error codes: \n");
-            errorStr.append(error.getKey());
-            errorStr.append(" -- ");
-            errorStr.append(error.getValue());
-            errorStr.append("\n<br/>");
-        }
-        request.setAttribute(ERROR_MESSAGE, errorStr);
-        //---------------------------------------------------------------------------
+        StringBuilder result = new StringBuilder(
+                LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.explanatoryCodesUpdated"));
+        new TreeMap<>(errorCodes).forEach((code, text) ->
+                result.append('\n').append(code).append(" -- ").append(text));
+        request.setAttribute(RESULT_MESSAGE, result.toString());
 
         log.info("Msp error codes {}", errorCodes.size());
-        log.debug("{}", LogSafe.sanitize(sb.toString()));
         return SUCCESS;
     }
 
