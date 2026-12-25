@@ -33,6 +33,7 @@ import jakarta.persistence.Query;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BcBillingConstants;
 import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 
@@ -139,6 +140,16 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "         LOWER(TRIM(COALESCE(br.postal, ''))) "
                     + "ORDER BY MAX(b.billing_date) DESC";
 
+    /** What each bill line received, apart from what the clinic adjusted itself. Both change what is owed. */
+    private static final String SQL_JOIN_RECEIVED_AND_ADJUSTED =
+            "LEFT JOIN (SELECT billingmaster_no, SUM(CASE WHEN adjusted THEN 0 ELSE amount END) AS total_received, "
+                    + "SUM(CASE WHEN adjusted THEN amount ELSE 0 END) AS total_adjusted "
+                    + "FROM (SELECT billingmaster_no, "
+                    + "COALESCE(CAST(NULLIF(TRIM(amount_received), '') AS DECIMAL(12, 2)), 0) AS amount, "
+                    + "payment_type_id = " + BcBillingConstants.PAYTYPE_IA + " AS adjusted "
+                    + "FROM billing_history) entry GROUP BY billingmaster_no) bh "
+                    + "ON bh.billingmaster_no = bm.billingmaster_no ";
+
     private static final String SQL_LINE_ITEMS_NO_RECIPIENT =
             "SELECT b.billing_no, "
                     + "bm.billingmaster_no, "
@@ -147,7 +158,8 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "bm.billing_code, "
                     + "COALESCE(bs.description, '') AS service_description, "
                     + "COALESCE(CAST(NULLIF(TRIM(bm.bill_amount), '') AS DECIMAL(12, 2)), 0) AS line_amount, "
-                    + "COALESCE(bh.total_received, 0) AS line_received "
+                    + "COALESCE(bh.total_received, 0) AS line_received, "
+                    + "COALESCE(bh.total_adjusted, 0) AS line_adjusted "
                     + "FROM billing b "
                     + "INNER JOIN billingmaster bm ON bm.billing_no = b.billing_no "
                     + SQL_JOIN_RECIPIENT
@@ -156,13 +168,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "    FROM billingservice "
                     + "    GROUP BY service_code"
                     + ") bs ON bs.service_code = bm.billing_code "
-                    + "LEFT JOIN ("
-                    + "    SELECT billingmaster_no, "
-                    + "           SUM(COALESCE(CAST(NULLIF(TRIM(amount_received), '') AS DECIMAL(12, 2)), 0)) "
-                    + "               AS total_received "
-                    + "    FROM billing_history "
-                    + "    GROUP BY billingmaster_no"
-                    + ") bh ON bh.billingmaster_no = bm.billingmaster_no "
+                    + SQL_JOIN_RECEIVED_AND_ADJUSTED
                     + "WHERE UPPER(b.billingtype) = 'PRI' "
                     + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
@@ -178,7 +184,8 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "bm.billing_code, "
                     + "COALESCE(bs.description, '') AS service_description, "
                     + "COALESCE(CAST(NULLIF(TRIM(bm.bill_amount), '') AS DECIMAL(12, 2)), 0) AS line_amount, "
-                    + "COALESCE(bh.total_received, 0) AS line_received "
+                    + "COALESCE(bh.total_received, 0) AS line_received, "
+                    + "COALESCE(bh.total_adjusted, 0) AS line_adjusted "
                     + "FROM billing b "
                     + "INNER JOIN billingmaster bm ON bm.billing_no = b.billing_no "
                     + SQL_JOIN_RECIPIENT
@@ -189,13 +196,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "    FROM billingservice "
                     + "    GROUP BY service_code"
                     + ") bs ON bs.service_code = bm.billing_code "
-                    + "LEFT JOIN ("
-                    + "    SELECT billingmaster_no, "
-                    + "           SUM(COALESCE(CAST(NULLIF(TRIM(amount_received), '') AS DECIMAL(12, 2)), 0)) "
-                    + "               AS total_received "
-                    + "    FROM billing_history "
-                    + "    GROUP BY billingmaster_no"
-                    + ") bh ON bh.billingmaster_no = bm.billingmaster_no "
+                    + SQL_JOIN_RECEIVED_AND_ADJUSTED
                     + "WHERE UPPER(b.billingtype) = 'PRI' "
                     + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
@@ -276,7 +277,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
             return List.of();
         }
         for (Object[] row : rawRows) {
-            if (row == null || row.length < 8) {
+            if (row == null || row.length < 9) {
                 continue;
             }
             // billingmaster stores neither a GST amount nor a registration number: the tax of a taxable
@@ -292,7 +293,8 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     asString(row[5]),
                     ZERO,
                     asMoney(row[6]),
-                    asMoney(row[7])));
+                    asMoney(row[7]),
+                    asMoney(row[8])));
         }
         return List.copyOf(items);
     }

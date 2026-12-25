@@ -51,8 +51,10 @@
 %>
 <%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.BillHistory" %>
+<%@ page import="io.github.carlos_emr.carlos.billing.CA.BC.model.BcBillingConstants" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO" %>
@@ -71,6 +73,8 @@
 <%
     double totalPayments = 0;
     double totalRefunds = 0;
+    double totalAdjustments = 0;
+    boolean hasAdjustments = false;
     String color = "", colorflag = "";
     BillingHistoryDAO dao = new BillingHistoryDAO();
     // This request's invoice (BillingView2Action), never the one viewed last in any window (#4673).
@@ -524,23 +528,27 @@
                                                     List trans = dao.getBillHistory(num);
                                                     for (Iterator iter = trans.iterator(); iter.hasNext(); ) {
                                                         BillHistory item = (BillHistory) iter.next();
-                                                        int paymentType = Integer.parseInt(item.getPaymentTypeId());
-                                                        if (paymentType != 10) {
-                                                            double amtReceived = item.getAmountReceived();
+                                                        // An internal adjustment changes what is owed, like the Bill Status page
+                                                        // counts it, but nobody paid it.
+                                                        boolean adjustment = BcBillingConstants.PAYTYPE_IA.equals(item.getPaymentTypeId());
+                                                        double amtReceived = item.getAmountReceived();
 
-                                                            if (amtReceived != 0) {
-                                                                String label = "";
-                                                                if (amtReceived < 0) {
-                                                                    label = "Refund";
-                                                                    totalRefunds += amtReceived;
-                                                                } else {
-                                                                    label = "Payment";
-                                                                    totalPayments += amtReceived;
-                                                                }
+                                                        if (amtReceived != 0) {
+                                                            String label = "";
+                                                            if (adjustment) {
+                                                                hasAdjustments = true;
+                                                                totalAdjustments += amtReceived;
+                                                            } else if (amtReceived < 0) {
+                                                                label = "Refund";
+                                                                totalRefunds += amtReceived;
+                                                            } else {
+                                                                label = "Payment";
+                                                                totalPayments += amtReceived;
+                                                            }
                                                 %>
                                                 <tr align="center">
                                                     <td colspan="4">&nbsp;</td>
-                                                    <td><carlos:encode value='<%= label %>' context="html"/>(<carlos:encode value='<%= item.getPaymentTypeDesc() %>' context="html"/>)</td>
+                                                    <td><% if (adjustment) { %><fmt:message key="billing.bc.invoice.adjustment"/><% } else { %><carlos:encode value='<%= label %>' context="html"/>(<carlos:encode value='<%= item.getPaymentTypeDesc() %>' context="html"/>)<% } %></td>
                                                     <td colspan="2"><carlos:encode value='<%= Objects.toString(item.getArchiveDate(), "") %>' context="html"/>
                                                     </td>
 
@@ -548,7 +556,6 @@
                                                     </td>
                                                 </tr>
                                                 <%
-                                                            }
                                                         }
                                                     }
                                                 %>
@@ -565,7 +572,7 @@
                                                     </td>
                                                 </tr>
                                                 <tr valign="top">
-                                                    <td colspan="6" rowspan="6">
+                                                    <td colspan="6" rowspan="<carlos:encode value='<%= hasAdjustments ? "7" : "6" %>' context="htmlAttribute"/>">
                                                         <table class="payTo" width="100%" border="0">
                                                             <tr>
                                                                 <td align="right"></td>
@@ -619,6 +626,13 @@
                                                     <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(totalRefunds).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
+                                                <% if (hasAdjustments) { %>
+                                                <tr>
+                                                    <td align="right"><fmt:message key="billing.bc.invoice.adjustments"/></td>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(totalAdjustments).replace('$', ' ') %>" context="html"/>
+                                                    </td>
+                                                </tr>
+                                                <% } %>
                                                 <tr>
                                                     <td>
                                                         <div align="right" class="style2">
@@ -626,7 +640,8 @@
                                                             :
                                                         </div>
                                                     </td>
-                                                    <%double gtotal = bean.calculateTotal() - totalPayments - totalRefunds;%>
+                                                    <%-- What MSPReconcile.getAmountOwing gives for the same bills. --%>
+                                                    <%double gtotal = UtilMisc.toCurrencyDouble(bean.calculateTotal() - totalPayments - totalRefunds - totalAdjustments);%>
                                                     <td align="right">
                                                         <strong><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(gtotal).replace('$', ' ') %>" context="html"/>
                                                         </strong></td>

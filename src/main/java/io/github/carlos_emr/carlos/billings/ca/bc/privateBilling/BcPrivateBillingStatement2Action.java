@@ -217,7 +217,8 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
                         item.description(),
                         item.gstAmount(),
                         item.amount(),
-                        item.received()));
+                        item.received(),
+                        item.adjustments()));
             }
 
             BcPrivateBillingRecipient recipient =

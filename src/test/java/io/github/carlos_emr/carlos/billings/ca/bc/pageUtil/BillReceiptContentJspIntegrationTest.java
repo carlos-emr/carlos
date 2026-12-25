@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
@@ -21,6 +22,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -30,6 +32,7 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
 import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -147,6 +150,62 @@ class BillReceiptContentJspIntegrationTest {
         assertThat(page.select("u, script[src*=AB.CD]")).isEmpty();
         assertThat(page.body().text()).contains("Victoria, <SCRIPT SRC=//AB.CD> V8W 1A1", "Gender: <",
                 "Telephone: <u>PH</u>", "Fax: <u>FX</u>", "<u>CD</u>", "<u>1 <u>2 <u>3");
+    }
+
+    @Test
+    void shouldTakeAdjustmentsOffTheBalance_andShowThemApartFromPayments() throws Exception {
+        history(history("30.00", 1, "CASH"), history("20.00", 10, "INT. ADJ."));
+
+        Document page = receipt();
+
+        assertThat(amount(page, "Payments:")).isEqualTo("30.00");
+        assertThat(amount(page, "Adjustments:")).isEqualTo("20.00");
+        assertThat(amount(page, "Balance")).isEqualTo("50.00");
+        assertThat(amount(page, "Adjustment")).isEqualTo("-20.00");
+    }
+
+    @Test
+    void shouldAskForMore_whenTheAdjustmentIsADebit() throws Exception {
+        history(history("-50.00", 10, "INT. ADJ."));
+
+        Document page = receipt();
+
+        assertThat(amount(page, "Refunds:")).isEqualTo("0.00");
+        assertThat(amount(page, "Balance")).isEqualTo("150.00");
+    }
+
+    @Test
+    void shouldNotMentionAdjustments_whenTheBillHasNone() throws Exception {
+        history(history("100.00", 2, "CHEQUE"), history("0.0", 10, "INT. ADJ."));
+
+        Document page = receipt();
+
+        assertThat(page.body().text()).doesNotContain("Adjustment");
+        assertThat(amount(page, "Balance")).isEqualTo("0.00");
+    }
+
+    private static void history(Object[]... rows) {
+        when(PAYMENTS.findByBillingMasterNo(LINE)).thenReturn(List.of(rows));
+    }
+
+    private static Object[] history(String amount, int typeId, String typeName) {
+        BillingHistory entry = new BillingHistory();
+        entry.setId(typeId);
+        entry.setBillingMasterNo(LINE);
+        entry.setAmountReceived(amount);
+        entry.setPaymentTypeId(typeId);
+        entry.setCreationDate(new java.util.Date(0));
+        BillingPaymentType type = new BillingPaymentType();
+        type.setId(typeId);
+        type.setPaymentType(typeName);
+        return new Object[]{entry, type};
+    }
+
+    /** The amount beside a label below the lines of the bill. */
+    private static String amount(Document page, String label) {
+        Elements rows = page.select(
+                "tr:has(> td:matchesOwn(^" + label + "$)), tr:has(> td > div > strong:matchesOwn(^" + label + "$))");
+        return rows.isEmpty() ? "no such line" : rows.last().select("> td").last().text().replaceAll("[^0-9.-]", "");
     }
 
     private static BillingViewBean bill() {

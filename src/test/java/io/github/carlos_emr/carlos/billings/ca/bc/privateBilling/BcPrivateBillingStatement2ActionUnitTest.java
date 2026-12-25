@@ -210,7 +210,7 @@ class BcPrivateBillingStatement2ActionUnitTest extends CarlosUnitTestBase {
 
         BcPrivateBillingLineItem line = new BcPrivateBillingLineItem(
                 5001, 6001, "2026-12-19", "999998", "", "12345RT0001", "00100",
-                "FAKE Private Visit", new BigDecimal("5.00"), new BigDecimal("105.00"), new BigDecimal("20.00"));
+                "FAKE Private Visit", new BigDecimal("5.00"), new BigDecimal("105.00"), new BigDecimal("20.00"), new BigDecimal("15.00"));
         when(statementRepository.findUnpaidLineItems(101, "7")).thenReturn(List.of(line));
         when(statementRepository.findRecipientById(7, 101)).thenReturn(Optional.of(
                 new BcPrivateBillingRecipient("7", "FAKE Insurer", "200 Oak St", "Vancouver", "BC", "V6B 2B2")));
@@ -234,6 +234,7 @@ class BcPrivateBillingStatement2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(preview.totals().grandTotal()).isEqualByComparingTo("105.00");
         assertThat(preview.totals().totalGst()).isEqualByComparingTo("5.00");
         assertThat(preview.totals().totalPayments()).isEqualByComparingTo("20.00");
-        assertThat(preview.totals().balance()).isEqualByComparingTo("85.00");
+        assertThat(preview.totals().adjustments()).isEqualByComparingTo("15.00");
+        assertThat(preview.totals().balance()).isEqualByComparingTo("70.00");
     }
 }

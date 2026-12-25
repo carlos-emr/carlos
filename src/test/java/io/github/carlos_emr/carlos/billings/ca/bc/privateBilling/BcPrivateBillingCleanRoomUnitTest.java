@@ -161,9 +161,29 @@ class BcPrivateBillingCleanRoomUnitTest {
      */
     @Test
     void shouldSayAmountsIncludeGst_whenStatementIsPrinted(@TempDir Path tempDir) throws Exception {
+        Document html = printStatement(tempDir, BigDecimal.ZERO);
+
+        assertThat(html.select("th").eachText())
+                .contains("Amount", "Received", "Total:", "Balance:")
+                .doesNotContain("GST #", "GST Amount", "Subtotal:", "Total GST:", "Adjustments:");
+        assertThat(html.select("tbody td").eachText()).contains("$105.00", "FAKE Taxable Report");
+        assertThat(html.select("table").first().select("thead th"))
+                .hasSameSizeAs(html.select("table").first().select("tbody tr").first().select("td"));
+        assertThat(html.select(".statement-page").text()).contains("Amounts include GST where applicable.");
+    }
+
+    @Test
+    void shouldListAdjustmentsApartFromPayments_whenABillIsPartlyWrittenOff(@TempDir Path tempDir) throws Exception {
+        Document html = printStatement(tempDir, new BigDecimal("25.00"));
+
+        assertThat(html.select("tr:has(> th[scope=row])").eachText())
+                .contains("Payments: $0.00", "Adjustments: $25.00", "Balance: $80.00");
+    }
+
+    private static Document printStatement(Path tempDir, BigDecimal adjustments) throws Exception {
         BcPrivateBillingLineItem taxable = new BcPrivateBillingLineItem(
                 5001, 6001, "2026-12-01", "999998", "FAKE Clinician", "", "A0001", "FAKE Taxable Report",
-                BigDecimal.ZERO, new BigDecimal("105.00"), BigDecimal.ZERO);
+                BigDecimal.ZERO, new BigDecimal("105.00"), BigDecimal.ZERO, adjustments);
         BcPrivateBillingPreview statement = new BcPrivateBillingPreview(
                 1001, "FAKE-Pat FAKE-Patient", "", "", "", "", "",
                 new BcPrivateBillingRecipient("7", "FAKE Insurer", "200 Oak St", "Vancouver", "BC", "V6B2B2"),
@@ -174,20 +194,12 @@ class BcPrivateBillingCleanRoomUnitTest {
                 .jsp(PRINT_PREVIEW_JSP)
                 .grantRole("doctor", "r")
                 .start()) {
-            Document html = server.render(PRINT_PREVIEW_JSP, req -> {
+            return server.render(PRINT_PREVIEW_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
                 req.setAttribute("billIds", "[]");
                 req.setAttribute("patientBills", List.of(statement));
             }).assertOk().document();
-
-            assertThat(html.select("th").eachText())
-                    .contains("Amount", "Received", "Total:", "Balance:")
-                    .doesNotContain("GST #", "GST Amount", "Subtotal:", "Total GST:");
-            assertThat(html.select("tbody td").eachText()).contains("$105.00", "FAKE Taxable Report");
-            assertThat(html.select("table").first().select("thead th"))
-                    .hasSameSizeAs(html.select("table").first().select("tbody tr").first().select("td"));
-            assertThat(html.select(".statement-page").text()).contains("Amounts include GST where applicable.");
         }
     }
 

@@ -204,6 +204,12 @@
                             <th scope="row" class="text-end">Refunds:</th>
                             <td class="text-end"><fmt:formatNumber value="${statement.totals().refunds()}" type="currency"/></td>
                         </tr>
+                        <c:if test="${statement.totals().adjustments().signum() ne 0}">
+                        <tr>
+                            <th scope="row" class="text-end"><fmt:message key="billing.bc.invoice.adjustments"/></th>
+                            <td class="text-end"><fmt:formatNumber value="${statement.totals().adjustments()}" type="currency"/></td>
+                        </tr>
+                        </c:if>
                         <tr class="border-top fw-bold">
                             <th scope="row" class="text-end">Balance:</th>
                             <td class="text-end"><fmt:formatNumber value="${statement.totals().balance()}" type="currency"/></td>

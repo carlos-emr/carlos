@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -57,6 +58,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
 
     private static final int PATIENT = 101;
     private static final int OTHER_PATIENT = 202;
+    private static final int INTERNAL_ADJUSTMENT = 10;
     private static final String OWN_RECIPIENT = "7";
     private static final String OTHER_PATIENTS_RECIPIENT = "8";
 
@@ -263,6 +265,38 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactlyInAnyOrder(5001, 5008);
     }
 
+    /** Money received and what the clinic adjusted itself both change what is owed, but only one is a payment. */
+    @Test
+    void shouldNotCallAWriteOffAPayment_whenABillIsPartlyWrittenOff() throws Exception {
+        insertHistory(6001, "30.00", 1);
+        insertHistory(6001, "20.00", INTERNAL_ADJUSTMENT);
+
+        assertThat(listedRow(PATIENT, "FAKE Insurer A").balance()).isEqualByComparingTo("55.00");
+        BcPrivateBillingPreview statement = preview(PATIENT, OWN_RECIPIENT);
+
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::received)
+                .containsExactly(new BigDecimal("30.00"));
+        assertThat(statement.totals().totalPayments()).isEqualByComparingTo("30.00");
+        assertThat(statement.totals().balance()).isEqualByComparingTo("55.00");
+        assertThat(statement.totals()).hasFieldOrPropertyWithValue("adjustments", new BigDecimal("20.00"));
+    }
+
+    @Test
+    void shouldAskForMore_whenTheAdjustmentIsADebit() throws Exception {
+        insertBill(jdbc, 5004, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-04", 6004, "42.00");
+        insertHistory(6004, "-8.00", INTERNAL_ADJUSTMENT);
+
+        BcPrivateBillingPreview statement = preview(PATIENT, "");
+
+        assertThat(statement.totals().totalPayments()).isEqualByComparingTo("0.00");
+        assertThat(statement.totals().balance()).isEqualByComparingTo("50.00");
+    }
+
+    private void insertHistory(int billingmasterNo, String amount, int paymentType) {
+        jdbc.update("INSERT INTO billing_history (billingmaster_no, amount_received, payment_type_id) VALUES (?, ?, ?)",
+                billingmasterNo, amount, paymentType);
+    }
+
     private BcPrivateBillingSummary listedRow(int patient, String recipientName) {
         List<BcPrivateBillingSummary> rows = repository.findUnpaidSummaries("%").stream()
                 .filter(row -> row.demographicNo() == patient && recipientName.equals(row.recipientName()))
@@ -309,7 +343,8 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         jdbc.execute("CREATE TABLE bill_recipients (id INT PRIMARY KEY, name VARCHAR(100), address VARCHAR(100), "
                 + "city VARCHAR(100), province VARCHAR(100), postal VARCHAR(6), billingNo INT NOT NULL DEFAULT 0)");
         jdbc.execute("CREATE TABLE billing_history (id INT AUTO_INCREMENT PRIMARY KEY, "
-                + "billingmaster_no INT NOT NULL DEFAULT 0, amount_received VARCHAR(7) NOT NULL DEFAULT '')");
+                + "billingmaster_no INT NOT NULL DEFAULT 0, amount_received VARCHAR(7) NOT NULL DEFAULT '', "
+                + "payment_type_id INT DEFAULT NULL)");
         jdbc.execute("CREATE TABLE billingservice (billingservice_no INT AUTO_INCREMENT PRIMARY KEY, "
                 + "service_code VARCHAR(10), description TEXT)");
     }
