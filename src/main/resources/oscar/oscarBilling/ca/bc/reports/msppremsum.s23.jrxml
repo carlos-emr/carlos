@@ -12,12 +12,21 @@
 	<parameter name="providerNo" class="java.lang.String" forPrompting="false">
 		<defaultValueExpression><![CDATA["0"]]></defaultValueExpression>
 	</parameter>
+	<!-- "Y" prints the other adjustments of the remittance: those whose identifier is not the number of
+	     a practitioner in the practitioner summary of this payee. -->
+	<parameter name="unlisted" class="java.lang.String" forPrompting="false">
+		<defaultValueExpression><![CDATA["N"]]></defaultValueExpression>
+	</parameter>
+	<parameter name="payeeNo" class="java.lang.String" forPrompting="false" />
 	<query>
 		<![CDATA[select t_ajc,teleplan_adj_codes.adj_desc,t_aji, t_calcmethod,t_rpercent,t_opercent,t_gamount,t_ramount,t_oamount,t_balancefwd,t_adjmade,t_adjoutstanding
 FROM teleplanS23 LEFT OUTER JOIN teleplan_adj_codes ON t_ajc = teleplan_adj_codes.adj_code
 where s21_id=$P{s21id}
 and t_s23type ='S23'
-and t_aji = $P{providerNo}
+and (('N' = $P{unlisted} and t_aji = $P{providerNo})
+  or ('Y' = $P{unlisted} and not exists (select 1 from teleplanS22
+      where teleplanS22.s21_id = teleplanS23.s21_id and teleplanS22.t_payeeno = $P{payeeNo}
+      and teleplanS22.t_s22type <> 'D' and teleplanS22.t_practitionerno = teleplanS23.t_aji)))
 order by s23_id]]>
 	</query>
 	<field name="t_ajc" class="java.lang.String" />
@@ -163,7 +172,7 @@ order by s23_id]]>
 			</box>
 			<text><![CDATA[Adj. Out.]]></text>
 		</element>
-		<element kind="staticText" positionType="Float" mode="Transparent" x="0" y="0" width="535" height="17" forecolor="#000000" backcolor="#FFFFFF" key="staticText-1" hTextAlign="Left" vTextAlign="Top" fontSize="14.0" rotation="None">
+		<element kind="textField" positionType="Float" mode="Transparent" x="0" y="0" width="535" height="17" forecolor="#000000" backcolor="#FFFFFF" key="textField-title" hTextAlign="Left" vTextAlign="Top" fontSize="14.0" rotation="None">
 			<paragraph lineSpacing="Single" />
 			<box>
 				<topPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
@@ -171,7 +180,7 @@ order by s23_id]]>
 				<bottomPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
 				<rightPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
 			</box>
-			<text><![CDATA[Adjustments]]></text>
+			<expression><![CDATA["Y".equals($P{unlisted}) ? "Adjustments for identifiers not listed above" : "Adjustments"]]></expression>
 		</element>
 		<element kind="line" mode="Opaque" x="0" y="17" width="534" height="1" forecolor="#000000" backcolor="#FFFFFF" key="line-1">
 			<pen lineWidth="0.5" lineStyle="Solid" />
@@ -185,7 +194,12 @@ order by s23_id]]>
 	<columnHeader splitType="Stretch">
 		</columnHeader>
 	<detail>
-		<band height="26" splitType="Stretch">
+		<band height="38" splitType="Stretch">
+			<!-- Who the adjustment is for: under a practitioner's own line the reader knows already. -->
+			<element kind="textField" positionType="Float" mode="Transparent" x="0" y="26" width="535" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-identifier" hTextAlign="Left" vTextAlign="Top" rotation="None" textAdjust="StretchHeight" blankWhenNull="true" removeLineWhenBlank="true">
+				<printWhenExpression><![CDATA[Boolean.valueOf("Y".equals($P{unlisted}))]]></printWhenExpression>
+				<expression><![CDATA["Identifier: " + ($F{t_aji} == null || $F{t_aji}.isBlank() ? "not given" : $F{t_aji})]]></expression>
+			</element>
 			<!-- Printed only under a row with a field that is not a Teleplan amount (its cell shows "?"): each
 			     such field's column and source text. On every other row the line takes no space. -->
 			<element kind="textField" positionType="Float" mode="Transparent" x="0" y="14" width="535" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-unparsed-row" hTextAlign="Left" vTextAlign="Top" rotation="None" textAdjust="StretchHeight" blankWhenNull="true" removeLineWhenBlank="true">
