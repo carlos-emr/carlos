@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
@@ -138,6 +139,42 @@ class CarlosPropertiesRuntimeDefaultsTest extends CarlosUnitTestBase {
         }
         assertThat(properties.getProperty("onare_labreqver")).isEqualTo("10");
         assertThat(properties.getProperty("invoice_due_date")).isEqualTo("30");
+    }
+
+    /** An operator who sets up eConsult reads this file first; the switch itself is on a page. */
+    @Test
+    @DisplayName("should point eConsult set-up at the settings page in carlos properties")
+    void shouldPointToTheSettingsPage_forEconsultSetUp() throws IOException {
+        Properties labels = new Properties();
+        try (InputStream inputStream = Thread.currentThread().getContextClassLoader()
+                .getResourceAsStream("oscarResources_en.properties")) {
+            labels.load(inputStream);
+        }
+
+        assertThat(commentAbove("hide_eConsult_link="))
+                .contains("Administration > " + labels.getProperty("ereferral.admin.nav.title")
+                        + " > " + labels.getProperty("ereferral.admin.nav.settings"))
+                .contains(labels.getProperty("ereferral.admin.flag.contextualLaunchEnabled"))
+                .contains("frontendEconsultUrl");
+        assertThat(commentAbove("#carlosBaseUrl="))
+                .contains("Rich Text Letter")
+                .doesNotContainIgnoringCase("eConsult");
+    }
+
+    /** The comment lines directly above a setting, as one line of text. */
+    private String commentAbove(String setting) throws IOException {
+        List<String> comment = new ArrayList<>();
+        for (String line : readCarlosPropertiesContent().lines().toList()) {
+            if (line.startsWith(setting)) {
+                return String.join(" ", comment);
+            }
+            if (line.startsWith("#")) {
+                comment.add(line.substring(1).trim());
+            } else {
+                comment.clear();
+            }
+        }
+        throw new IllegalStateException("Not in carlos.properties: " + setting);
     }
 
     private String readCarlosPropertiesContent() throws IOException {
