@@ -43,7 +43,18 @@ partner system sends one.
   - on the same page, **OTNhub Contextual Launch URL (HTTPS)** holds the OTNhub address, and
     **Allowed Partner Origins (HTTPS, comma-separated)** includes it;
   - the clinic's ONE ID profile is active, with the gateway enabled
-    ([ONE ID profile](oneid-identity-profile.md)).
+    ([ONE ID profile](oneid-identity-profile.md));
+  - CARLOS may call Ontario Health's context service, which tells OTNhub whose chart is open. Its
+    address comes with the ONE ID connection. In `carlos.properties`, `oneid.gateway.allowedOrigins`
+    lists the origin of that address beside the origin of the gateway: the default list holds only
+    the gateway, and a list set there replaces it. Restart CARLOS after the change. In the ONE ID
+    profile, **Subscribed Gateway Products** has an entry for `CMS`. A connection that names no
+    context service needs neither;
+  - the clinician's own user record holds a first and a last name.
+
+  When one of the last two is missing, eConsult does not open and the page says what is missing. The
+  page does the same when the patient's chart lacks something Ontario Health needs, for example an
+  Ontario health card number.
 
 ## What the workqueue shows
 

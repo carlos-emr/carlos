@@ -112,6 +112,23 @@ class EConsultPatientContextMessageUnitTest {
     }
 
     @Test
+    @DisplayName("should say what is not set up, or missing in the user's record, when eConsult is opened from the chart")
+    void shouldShowReason_whenSetupOrUserRecordIsIncomplete() throws Exception {
+        when(launchService.prepareLaunch(any(), any(), any()))
+                .thenReturn(ContextualLaunchResult.contextServiceNotSetUp("ORIGIN_NOT_ALLOWED"))
+                .thenReturn(ContextualLaunchResult.userContextIncomplete(List.of("PRACTITIONER_FAMILY_NAME")));
+
+        assertThat(openFromChart()).isEqualTo("notLaunched");
+        assertThat(request.getAttribute("econsultErrorCategory")).isEqualTo("CONTEXT_SERVICE_NOT_SET_UP");
+        assertThat(request.getAttribute("econsultMissingItems")).isEqualTo(List.of("ORIGIN_NOT_ALLOWED"));
+
+        assertThat(openFromChart()).isEqualTo("notLaunched");
+        assertThat(request.getAttribute("econsultErrorCategory")).isEqualTo("USER_CONTEXT_INCOMPLETE");
+        assertThat(request.getAttribute("econsultMissingItems")).isEqualTo(List.of("PRACTITIONER_FAMILY_NAME"));
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
     @DisplayName("should answer any other launch problem as before")
     void shouldAnswerUnavailable_forOtherProblems() throws Exception {
         when(launchService.prepareLaunch(any(), any(), any())).thenReturn(

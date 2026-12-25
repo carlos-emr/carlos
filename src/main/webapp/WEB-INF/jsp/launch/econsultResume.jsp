@@ -84,6 +84,28 @@
                 <p class="mb-0"><fmt:message key="smart.launch.patient.incomplete.action"/></p>
             </div>
         </c:when>
+        <c:when test="${econsultErrorCategory eq 'USER_CONTEXT_INCOMPLETE'}">
+            <div class="alert alert-warning" role="alert">
+                <p><fmt:message key="smart.launch.user.incomplete"/></p>
+                <ul>
+                    <c:forEach var="item" items="${econsultMissingItems}">
+                        <li><fmt:message key="dhdr.history.consent.item.${item}"/></li>
+                    </c:forEach>
+                </ul>
+                <p class="mb-0"><fmt:message key="smart.launch.user.incomplete.action"/></p>
+            </div>
+        </c:when>
+        <c:when test="${econsultErrorCategory eq 'CONTEXT_SERVICE_NOT_SET_UP'}">
+            <div class="alert alert-warning" role="alert">
+                <p><fmt:message key="smart.launch.context.notSetUp"/></p>
+                <ul>
+                    <c:forEach var="item" items="${econsultMissingItems}">
+                        <li><fmt:message key="${item eq 'GATEWAY_SETTINGS' ? 'smart.launch.context.gatewaySettings' : 'dhdr.history.consent.setup.cms.'.concat(item)}"/></li>
+                    </c:forEach>
+                </ul>
+                <p class="mb-0"><fmt:message key="smart.launch.context.notSetUp.action"/></p>
+            </div>
+        </c:when>
         <c:when test="${econsultErrorCategory eq 'PATIENT_CONTEXT_NOT_CONFIRMED'}">
             <div class="alert alert-warning" role="alert">
                 <fmt:message key="smart.launch.patient.notConfirmed"/>

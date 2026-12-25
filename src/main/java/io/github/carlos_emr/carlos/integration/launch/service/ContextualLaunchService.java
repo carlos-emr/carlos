@@ -246,12 +246,16 @@ public class ContextualLaunchService {
     /**
      * Prepares a contextual launch for the requested target and patient chart.
      *
+     * <p>Runs in no transaction of its own: each read and write below has a short one. Provincial
+     * calls are made on the way, and a surrounding transaction would hold a database connection
+     * while they last and would not see the context topic that is stored for this connection
+     * meanwhile.</p>
+     *
      * @param httpRequest   HttpServletRequest current authenticated browser request
      * @param loggedInInfo  LoggedInInfo authenticated clinician session
      * @param launchRequest ContextualLaunchRequest target workflow and patient context
      * @return ContextualLaunchResult validated launch URL, step-up recovery directive, or refusal
      */
-    @Transactional
     public ContextualLaunchResult prepareLaunch(
             HttpServletRequest httpRequest,
             LoggedInInfo loggedInInfo,
@@ -527,12 +531,25 @@ public class ContextualLaunchService {
     private record CmsContextOutcome(String hubTopic, ContextualLaunchResult refusal) {
 
         private static final CmsContextOutcome WITHOUT_TOPIC = new CmsContextOutcome(null, null);
+
+        private static CmsContextOutcome refused(ContextualLaunchResult refusal) {
+            return new CmsContextOutcome(null, refusal);
+        }
+
+        /** Connecting to ONE ID again can help against a missing answer, but not against a missing setting. */
+        private static CmsContextOutcome notConfirmed(CmsEventResult event) {
+            return refused(event.outcome() == CmsEventResult.Outcome.NOT_SET_UP
+                    ? ContextualLaunchResult.contextServiceNotSetUp(ContextualLaunchResult.GATEWAY_SETTINGS)
+                    : ContextualLaunchResult.unavailable(ContextualLaunchResult.PATIENT_CONTEXT_NOT_CONFIRMED));
+        }
     }
 
     /**
      * Sends the user and the patient to the context service. Once a topic exists the launched
      * application shows the patient it holds, which may be the one of an earlier launch, so the
-     * topic is handed over only when the service has confirmed this patient on it.
+     * topic is handed over only when the service has confirmed this patient on it. When the service
+     * does not confirm the user or the patient, or cannot be called, the launch stops and the user is
+     * told why (CM08.02). It goes on without a topic only when the connection names no context service.
      */
     private CmsContextOutcome synchronizeCmsContext(
             HttpServletRequest httpRequest,
@@ -546,10 +563,16 @@ public class ContextualLaunchService {
             return CmsContextOutcome.WITHOUT_TOPIC;
         }
         CmsEndpoint endpoint = cmsEndpointResolver.resolve(DEFAULT_CMS_TOOLBAR_KEY, oneIdContext.parameters());
-        if (!endpoint.isUsable()) {
-            return CmsContextOutcome.WITHOUT_TOPIC;
-        }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
+        if (!endpoint.isUsable()) {
+            if (endpoint.problem() == CmsEndpoint.Problem.ADDRESS_MISSING) {
+                return CmsContextOutcome.WITHOUT_TOPIC;
+            }
+            recordAudit(providerNo, demographicNo, "CMS_ENDPOINT", "FAILED",
+                    correlationId, endpoint.problem().name());
+            return CmsContextOutcome.refused(
+                    ContextualLaunchResult.contextServiceNotSetUp(endpoint.problem().name()));
+        }
         // The gateway checks one right for every call: the one this user is launching under.
         String clinicalObject = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
                 ? SmartPrivileges.EREFERRAL : "_con";
@@ -569,9 +592,11 @@ public class ContextualLaunchService {
         CmsUserContext userCtx = cmsUserContextLoader.load(providerNo, oneIdContext, locale);
         CmsEventResult userResult = contextManagementService.establishUserContext(scope, userCtx);
         if (!userResult.isAcknowledged() || userResult.hubTopic() == null) {
-            recordAudit(providerNo, demographicNo, "CMS_ESTABLISH_USER", "DEGRADED",
+            recordAudit(providerNo, demographicNo, "CMS_ESTABLISH_USER", "FAILED",
                     correlationId, userResult.outcome().name());
-            return CmsContextOutcome.WITHOUT_TOPIC;
+            return userResult.outcome() == CmsEventResult.Outcome.MISSING_DATA
+                    ? CmsContextOutcome.refused(ContextualLaunchResult.userContextIncomplete(userResult.missingItems()))
+                    : CmsContextOutcome.notConfirmed(userResult);
         }
         String hubTopic = userResult.hubTopic();
         Demographic demographic = demographicDao.getDemographicById(demographicNo);
@@ -591,8 +616,7 @@ public class ContextualLaunchService {
         if (!openResult.isAcknowledged()) {
             recordAudit(providerNo, demographicNo, "CMS_PATIENT_OPEN", "FAILED",
                     correlationId, openResult.outcome().name());
-            return new CmsContextOutcome(null,
-                    ContextualLaunchResult.unavailable(ContextualLaunchResult.PATIENT_CONTEXT_NOT_CONFIRMED));
+            return CmsContextOutcome.notConfirmed(openResult);
         }
         // Touch provider lookup only for non-PHI verification if needed by CMS user context.
         Provider provider = providerDao.getProvider(providerNo);

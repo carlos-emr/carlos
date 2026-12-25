@@ -141,6 +141,9 @@ public class ContextManagementService {
             .expireAfterWrite(TOPIC_LIFE)
             .build();
 
+    /** One lock per grant while its topic is looked up or created; a lock nobody holds is dropped. */
+    private final Cache<Long, Object> topicLocks = Caffeine.newBuilder().weakValues().build();
+
     /**
      * A patient opened on a topic and not known to be closed. The close must carry the same
      * patient as the open (CM06.03), so the patient is kept as it was sent.
@@ -246,13 +249,20 @@ public class ContextManagementService {
     }
 
     /**
-     * Returns the grant's topic, creating it when the grant has none.
+     * Returns the grant's topic, creating it when the grant has none. Two windows of one session can
+     * ask at the same moment: the second then waits, and uses the topic the first has created.
      *
      * @param scope CmsCallScope the request's calls
      * @return CmsEventResult {@code NOT_NEEDED} with the existing topic, {@code ACKNOWLEDGED} with
      *         a new one, or why none could be had
      */
     public CmsEventResult ensureHubTopic(CmsCallScope scope) {
+        synchronized (topicLocks.get(scope.context().grantId(), grantId -> new Object())) {
+            return findOrCreateHubTopic(scope);
+        }
+    }
+
+    private CmsEventResult findOrCreateHubTopic(CmsCallScope scope) {
         long grantId = scope.context().grantId();
         Optional<CmsTopicSession> existing = sessionLoader.findCurrent(grantId);
         if (existing.isPresent()) {
