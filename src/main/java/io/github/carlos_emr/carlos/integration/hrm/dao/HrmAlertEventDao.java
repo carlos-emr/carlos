@@ -72,6 +72,18 @@ public class HrmAlertEventDao extends AbstractDaoImpl<HrmAlertEvent> {
     }
 
     /**
+     * @param type AlertType kind of alert
+     * @return boolean whether an alert of this kind waits for acknowledgement
+     */
+    public boolean hasUnacknowledged(HrmAlertEvent.AlertType type) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(a) FROM HrmAlertEvent a WHERE a.acknowledgedAt IS NULL AND a.alertType = :type",
+                        Long.class)
+                .setParameter("type", type.name())
+                .getSingleResult() > 0;
+    }
+
+    /**
      * Lists recent alert events (acknowledged and unacknowledged) ordered newest first.
      *
      * @param limit int maximum number of rows (defaults to 50 when non-positive)

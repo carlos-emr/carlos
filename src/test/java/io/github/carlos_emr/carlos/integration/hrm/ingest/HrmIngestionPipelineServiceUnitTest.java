@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException.Category;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -82,6 +83,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -231,6 +234,37 @@ class HrmIngestionPipelineServiceUnitTest {
         assertThat(persisted.getHrmCategoryId()).isEqualTo(42);
         assertThat(persisted.getRecipientId()).isEqualTo("N12345678");
         verify(demoDao).persist(any(HRMDocumentToDemographic.class));
+    }
+
+    @ParameterizedTest(name = "declared {0}, sent as {1}")
+    @CsvSource(nullValues = "none", value = {
+            "ISO-8859-1,   windows-1252, windows-1252",
+            "windows-1250, windows-1250, windows-1250",
+            "ISO-8859-1,   UTF-8,        none"})
+    @DisplayName("the patient is looked up by the name as sent, and a conversion is reported")
+    void shouldMatchTheNameAsSent_whateverEncodingTheFileUses(String declared, String actual, String convertedFrom)
+            throws Exception {
+        String name = "FAKE-Séverin l’été".replace("’", "windows-1250".equals(actual) ? "Łż" : "’");
+        byte[] xmlBytes = ("<?xml version=\"1.0\" encoding=\"" + declared + "\"?>"
+                + buildHrmXml(name, "9999999999", "D77123", "FAKE-RPT-1").replaceFirst("^<\\?xml[^>]*\\?>", ""))
+                .getBytes(Charset.forName(actual));
+        byte[] encrypted = encryptAesEcb(xmlBytes, FAKE_AES_HEX_KEY);
+        when(sftpClient.downloadFile("Test", "FAKE-001.enc", 25 * 1024 * 1024)).thenReturn(encrypted);
+        doAnswer(inv -> {
+            HRMDocument d = inv.getArgument(0);
+            d.setId(101);
+            return null;
+        }).when(documentDao).persist(any(HRMDocument.class));
+
+        HrmIngestionResult result = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-001.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 1L);
+
+        assertThat(result.outcome()).isEqualTo(Outcome.INGESTED);
+        ArgumentCaptor<HRMReport> report = ArgumentCaptor.forClass(HRMReport.class);
+        verify(routingService).matchDemographic(report.capture());
+        assertThat(report.getValue().getLegalFirstName()).isEqualTo(name);
+        assertThat(result.convertedFrom()).isEqualTo(convertedFrom);
     }
 
     @Test

@@ -578,6 +578,16 @@ public class HrmSftpPollingOrchestrator {
                 default:
                     break;
             }
+            // One notice at a time: a hospital that never sends UTF-8 would push the failures off the page.
+            if (itemResult.convertedFrom() != null
+                    && itemResult.committedOutcome() == Outcome.INGESTED
+                    && !alertEventDao.hasUnacknowledged(AlertType.ENCODING_CONVERTED)) {
+                persistAlert(AlertType.ENCODING_CONVERTED, Severity.INFO, pollRunId,
+                        "An HRM report was not sent in UTF-8; CARLOS converted it from " + itemResult.convertedFrom()
+                                + ". Check accents and symbols in new reports. Later conversions are not listed"
+                                + " until this notice is acknowledged",
+                        auditUser, now);
+            }
             return null;
         });
     }

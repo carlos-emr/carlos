@@ -50,11 +50,14 @@ public class HrmAlertEvent extends AbstractModel<Long> {
         HOST_KEY_MISMATCH,
         DECRYPT_FAILURE,
         SCHEMA_FAILURE,
-        ACK_FAILURE
+        ACK_FAILURE,
+        /** A report that was not UTF-8 and has been converted. */
+        ENCODING_CONVERTED
     }
 
     /** Operational severity level. */
     public enum Severity {
+        INFO,
         WARNING,
         CRITICAL
     }

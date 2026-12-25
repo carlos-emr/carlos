@@ -35,6 +35,8 @@ import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem;
  * @param payloadSha256        String 64-char SHA-256 hex digest of decrypted XML payload (nullable on pre-decrypt failure)
  * @param remoteDeleted        boolean {@code true} iff remote SFTP {@code rm} succeeded after DB commit
  * @param errorCode            String fixed PHI-free error code, or {@code null} on success
+ * @param convertedFrom        String character encoding the report was converted to UTF-8 from, or {@code null}
+ *                             when it was UTF-8 already
  *
  * @since 2026-12-20
  */
@@ -45,5 +47,19 @@ public record HrmIngestionResult(
         String remoteFilenameSha256,
         String payloadSha256,
         boolean remoteDeleted,
-        String errorCode) {
+        String errorCode,
+        String convertedFrom) {
+
+    /** The result for a file that needed no conversion, or did not get that far. */
+    public HrmIngestionResult(
+            HrmPollItem.Outcome outcome,
+            HrmPollItem.Outcome committedOutcome,
+            Integer hrmDocumentId,
+            String remoteFilenameSha256,
+            String payloadSha256,
+            boolean remoteDeleted,
+            String errorCode) {
+        this(outcome, committedOutcome, hrmDocumentId, remoteFilenameSha256, payloadSha256, remoteDeleted, errorCode,
+                null);
+    }
 }

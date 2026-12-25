@@ -35,10 +35,11 @@ import jakarta.xml.bind.Unmarshaller;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -118,15 +119,15 @@ final class HrmXmlReader {
         if (input == null) {
             throw new IOException("HRM XML input stream must not be null");
         }
-        return unmarshal(new InputSource(new NonClosingInputStream(input)));
+        return unmarshal(input.readAllBytes());
     }
 
-    private static OmdCds unmarshal(InputSource input)
+    private static OmdCds unmarshal(byte[] xml)
             throws IOException, SAXException, ParserConfigurationException, JAXBException {
         JAXBContext context = getOrInitContext();
         Schema schema = getOrInitSchema();
 
-        SAXSource source = createHardenedSaxSource(input);
+        SAXSource source = createHardenedSaxSource(inputSource(xml));
         Unmarshaller unmarshaller = context.createUnmarshaller();
         unmarshaller.setSchema(schema);
         Object result = unmarshaller.unmarshal(source);
@@ -134,6 +135,19 @@ final class HrmXmlReader {
             throw new JAXBException("Unexpected HRM root element type");
         }
         return omdCds;
+    }
+
+    private static InputSource inputSource(byte[] xml) {
+        ByteArrayInputStream bytes = new ByteArrayInputStream(xml);
+        Charset encoding = HrmReportEncoding.of(xml);
+        if (!StandardCharsets.UTF_8.equals(encoding)) {
+            // As characters, so that neither the declaration nor the encodings the parser knows play a part.
+            return new InputSource(new InputStreamReader(bytes, encoding));
+        }
+        // The parser reads the bytes itself, so it can take a leading byte order mark for what it is.
+        InputSource input = new InputSource(bytes);
+        input.setEncoding(encoding.name());
+        return input;
     }
 
     /**
@@ -158,11 +172,7 @@ final class HrmXmlReader {
             if (rawBytes == null || rawBytes.length == 0) {
                 return null;
             }
-            // The parser reads the bytes itself, so it can take a leading byte order mark for what it is.
-            InputSource input = new InputSource(new ByteArrayInputStream(rawBytes));
-            Charset encoding = HrmReportEncoding.of(rawBytes);
-            input.setEncoding(encoding == null ? null : encoding.name());
-            return new HRMReport(unmarshal(input), validatedFile.getAbsolutePath());
+            return new HRMReport(unmarshal(rawBytes), validatedFile.getAbsolutePath());
         } catch (IOException | SAXException | ParserConfigurationException | JAXBException | SecurityException e) {
             logger.warn("Unable to read or parse HRM report file: {}", LogSafe.exceptionTrace(e));
             return null;
@@ -295,16 +305,5 @@ final class HrmXmlReader {
             }
         }
         return new SAXSource(reader, inputSource);
-    }
-
-    private static final class NonClosingInputStream extends FilterInputStream {
-        private NonClosingInputStream(InputStream in) {
-            super(in);
-        }
-
-        @Override
-        public void close() {
-            // Deliberately keep caller's InputStream open.
-        }
     }
 }

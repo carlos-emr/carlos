@@ -40,6 +40,16 @@ class HrmAdminConfigPageUnitTest {
     }
 
     @Test
+    void shouldMarkInformation_differentlyFromTrouble() throws Exception {
+        Document page = render(status(false, false, false),
+                new HrmAdminConfigViewModel.AlertSummary(1, "ENCODING_CONVERTED", "INFO", "FAKE information", "FAKE time"),
+                new HrmAdminConfigViewModel.AlertSummary(2, "FILE_REFUSED", "WARNING", "FAKE warning", "FAKE time"));
+
+        assertThat(page.select("section[aria-labelledby=hrmAlertsHeading] td .badge").eachAttr("class"))
+                .containsExactly("badge text-bg-info", "badge text-bg-danger");
+    }
+
+    @Test
     void shouldSayThatHrmRequiresDeletion_besideTheOption() throws Exception {
         Document page = render(status(false, false, false));
 
@@ -51,9 +61,9 @@ class HrmAdminConfigPageUnitTest {
         return page.select("section[aria-labelledby=hrmVaultStatusHeading] .badge").eachText();
     }
 
-    private Document render(HrmVaultStatus status) throws Exception {
+    private Document render(HrmVaultStatus status, HrmAdminConfigViewModel.AlertSummary... alerts) throws Exception {
         HrmAdminConfigViewModel model = new HrmAdminConfigViewModel(
-                true, true, "", "", List.of(), status, List.of(), List.of());
+                true, true, "", "", List.of(), status, List.of(), List.of(alerts));
         try (JspRenderServer server = JspRenderServer.builder(directory).jsp(PAGE).start()) {
             return server.render(PAGE, request -> request.setAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR, model))
                     .assertOk().document();

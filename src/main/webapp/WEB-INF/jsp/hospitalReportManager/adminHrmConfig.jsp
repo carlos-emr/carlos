@@ -206,7 +206,7 @@
                                     <c:forEach var="alert" items="${model.openAlerts()}">
                                         <tr>
                                             <td><carlos:encode value="${alert.alertType()}"/></td>
-                                            <td><span class="badge text-bg-danger"><carlos:encode value="${alert.severity()}"/></span></td>
+                                            <td><span class="badge ${alert.severity() eq 'INFO' ? 'text-bg-info' : 'text-bg-danger'}"><carlos:encode value="${alert.severity()}"/></span></td>
                                             <td><carlos:encode value="${alert.summary()}"/></td>
                                             <td><carlos:encode value="${alert.createdAtDisplay()}"/></td>
                                             <td>

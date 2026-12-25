@@ -86,6 +86,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private static final String UNREADABLE = "FAKE unreadable";
     private static String sshPrivateKeyPem;
 
+    private static final String NOT_UTF8 = "FAKE windows-1252";
 
     /** File name to content, as the hospital server holds them. */
     private final Map<String, String> server = new TreeMap<>();
@@ -97,6 +98,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private LocalContainerEntityManagerFactoryBean factoryBean;
     private TransactionTemplate transaction;
     private HrmSftpConfigDao configDao;
+    private HrmAlertEventDao alertDao;
     private HrmCredentialVaultService vault;
     private HrmSftpPollingOrchestrator orchestrator;
     private LoggedInInfo admin;
@@ -142,9 +144,10 @@ class HrmSkippedReportRetryIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), eq("w"), isNull())).thenReturn(true);
 
+        alertDao = bind(new HrmAlertEventDao(), factory);
         vault = new HrmCredentialVaultService(configDao, itemDao, security, clock);
         orchestrator = new HrmSftpPollingOrchestrator(new HrmFeatureAvailability(() -> "ON"), configDao, lockDao,
-                bind(new HrmPollRunDao(), factory), itemDao, bind(new HrmAlertEventDao(), factory), vault,
+                bind(new HrmPollRunDao(), factory), itemDao, alertDao, vault,
                 readsOnlyWithTheRightKey(), this::connection, security, transactions, clock,
                 "test-node", Duration.ofMinutes(15), 100);
         saveKey(WRONG_KEY);
@@ -268,6 +271,30 @@ class HrmSkippedReportRetryIntegrationTest {
         assertThat(status().skippedFileCount()).as("nothing is skipped any more").isZero();
     }
 
+    @Test
+    @DisplayName("a hospital that never sends UTF-8 does not fill the alert list")
+    void shouldTellOnceUntilAcknowledged_thatReportsWereConverted() {
+        saveKey(RIGHT_KEY);
+        server.put("report_1.enc", NOT_UTF8);
+        server.put("report_2.enc", NOT_UTF8);
+        orchestrator.runScheduledPoll();
+
+        assertThat(openAlerts()).hasSize(1);
+        HrmAlertEvent alert = openAlerts().get(0);
+        assertThat(alert.getAlertType()).isEqualTo("ENCODING_CONVERTED");
+        assertThat(alert.getSeverity()).isEqualTo("INFO");
+        assertThat(alert.getMessage()).contains("windows-1252");
+
+        transaction.executeWithoutResult(ignored -> alertDao.acknowledge(alert.getId(), "999998", clock.instant()));
+        server.put("report_3.enc", NOT_UTF8);
+        orchestrator.runScheduledPoll();
+        assertThat(openAlerts()).hasSize(1);
+    }
+
+    private List<HrmAlertEvent> openAlerts() {
+        return alertDao.findUnacknowledged(0);
+    }
+
     private void list(String name, String content, long size, long modified) {
         server.put(name, content);
         listed.put(name, new HrmRemoteFile(name, size, modified));
@@ -334,12 +361,13 @@ class HrmSkippedReportRetryIntegrationTest {
                         return new HrmIngestionResult(
                                 Outcome.SCHEMA_INVALID, null, null, nameHash, null, false, "SCHEMA_INVALID");
                     }
+                    String formerEncoding = NOT_UTF8.equals(server.get(file.filename())) ? "windows-1252" : null;
                     boolean delete = call.getArgument(5);
                     if (delete) {
                         server.remove(file.filename());
                     }
                     return new HrmIngestionResult(
-                            Outcome.INGESTED, Outcome.INGESTED, 1, nameHash, "a".repeat(64), delete, null);
+                            Outcome.INGESTED, Outcome.INGESTED, 1, nameHash, "a".repeat(64), delete, null, formerEncoding);
                 });
         return pipeline;
     }

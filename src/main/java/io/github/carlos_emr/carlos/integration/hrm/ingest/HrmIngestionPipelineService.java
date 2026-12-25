@@ -173,8 +173,12 @@ public class HrmIngestionPipelineService {
 
         // 2. Decrypt AES-128-ECB wire payload (strictly before any disk write).
         byte[] decryptedXmlBytes;
+        String convertedFrom;
         try {
-            decryptedXmlBytes = payloadDecryptor.decrypt(encryptedBytes, aesDecryptionKeyHex, maxFileSizeBytes);
+            HrmPayloadDecryptor.DecryptedReport decrypted =
+                    payloadDecryptor.decryptReport(encryptedBytes, aesDecryptionKeyHex, maxFileSizeBytes);
+            decryptedXmlBytes = decrypted.xml();
+            convertedFrom = decrypted.convertedFrom();
         } catch (HrmDecryptionException e) {
             logger.warn("HRM pollRun={} decryption failed for remote file hash={} reason={}",
                     pollRunId, filenameHash, e.getReason());
@@ -224,7 +228,8 @@ public class HrmIngestionPipelineService {
                     filenameHash,
                     digests.payloadSha256(),
                     false,
-                    null);
+                    null,
+                    convertedFrom);
         }
 
         try {
@@ -236,7 +241,8 @@ public class HrmIngestionPipelineService {
                     filenameHash,
                     digests.payloadSha256(),
                     true,
-                    null);
+                    null,
+                    convertedFrom);
         } catch (HrmSftpException ackEx) {
             logger.warn("HRM pollRun={} local commit succeeded for documentId={} but remote rm failed for hash={} category={}",
                     pollRunId, committed.documentId(), filenameHash, ackEx.getCategory());
@@ -247,7 +253,8 @@ public class HrmIngestionPipelineService {
                     filenameHash,
                     digests.payloadSha256(),
                     false,
-                    "REMOTE_RM_FAILED");
+                    "REMOTE_RM_FAILED",
+                    convertedFrom);
         }
     }
 

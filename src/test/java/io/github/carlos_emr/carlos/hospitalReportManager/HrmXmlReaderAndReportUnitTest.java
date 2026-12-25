@@ -29,7 +29,9 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -217,6 +219,41 @@ class HrmXmlReaderAndReportUnitTest {
             assertThat(report).as(file).isNotNull();
             assertThat(report.getFirstReportTextContent()).isEqualTo(text);
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "windows-1250, FAKE Łukasz Żółć",
+            "ISO-8859-2,   FAKE Łukasz Żółć",
+            "ISO-8859-15,  FAKE Œuvré 100 €",
+            "IBM850,       FAKE été",
+            "UTF-16LE,     FAKE Łukasz l’été"})
+    void shouldReadAStoredFile_byItsDeclaredEncoding(String encoding, String text, @TempDir Path docDir)
+            throws Exception {
+        String xml = "<?xml version=\"1.0\" encoding=\"" + encoding + "\"?>" + textReport(text);
+        Files.write(docDir.resolve("report.xml"), xml.getBytes(Charset.forName(encoding)));
+
+        CarlosProperties props = mockDocDir(docDir);
+        try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
+            propsMock.when(CarlosProperties::getInstance).thenReturn(props);
+
+            HRMReport report = HRMReportParser.parseReport(new LoggedInInfo(), "report.xml");
+
+            assertThat(report).isNotNull();
+            assertThat(report.getFirstReportTextContent()).isEqualTo(text);
+        }
+    }
+
+    @ParameterizedTest(name = "declared {0}, stored as {1}")
+    @CsvSource({"ISO-8859-1, UTF-8", "ISO-8859-1, windows-1252", "x-fake-unknown, UTF-8"})
+    void shouldReadTheSameText_fromTheBytesOfAStoredFile(String declared, String actual) throws Exception {
+        String text = "FAKE l’été 5–10 mg";
+        byte[] xml = ("<?xml version=\"1.0\" encoding=\"" + declared + "\"?>" + textReport(text))
+                .getBytes(Charset.forName(actual));
+
+        OmdCds root = HRMReportParser.unmarshal(new ByteArrayInputStream(xml));
+
+        assertThat(root.getPatientRecord().getReportsReceived().get(0).getContent().getTextContent()).isEqualTo(text);
     }
 
     @Test
