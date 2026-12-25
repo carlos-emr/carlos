@@ -62,6 +62,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.MessageDigest;
@@ -601,7 +602,11 @@ public class OneIdDirectLoginService {
      * @param remoteIp   String client IP
      * @return DirectLoginOutcome completion, UAO picker requirement, retryable error, or terminal denial
      */
-    @Transactional
+    // The attempt counter commits its own change to the login row while this transaction is open, and
+    // the enrollment and the password reset then lock that row here. At REPEATABLE READ this
+    // transaction would still hold the row as it was before, and MariaDB (from 11.6.2,
+    // innodb_snapshot_isolation) refuses the lock with error 1020 and rolls everything back.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public DirectLoginOutcome submitLocalProof(
             HttpServletRequest request,
             HttpServletResponse response,

@@ -1,0 +1,349 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.integration.oneid.service;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
+import io.github.carlos_emr.carlos.managers.MfaManager;
+import io.github.carlos_emr.carlos.managers.MfaManagerImpl;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.apache.commons.codec.binary.Base32;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.ByteBuffer;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * The local proof of a direct ONE ID sign-in against the real login row, with real transactions:
+ * the attempt counter commits on its own while the sign-in's own transaction is open, so a mocked
+ * {@code SecurityDao} cannot show how the two meet.
+ *
+ * <p>The sign-in's transaction runs at REPEATABLE READ unless it asks for another isolation level,
+ * which is what the packaged MariaDB gives it. Runs on H2, and on MariaDB when the opt-in variables
+ * of {@code MariaDbDaoTestContextInitializer} are set. FAKE data only.</p>
+ */
+@Tag("integration")
+@Tag("oneid")
+@Tag("security")
+@DisplayName("Local proof of a direct ONE ID sign-in on the real login row")
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
+
+    private static final String DEPLOYMENT = "synthetic-deployment";
+    private static final String HANDLE = "synthetic-direct-handle";
+    private static final String PROVIDER_NO = "900151";
+    private static final String REMOTE_IP = "203.0.113.51";
+    private static final String CURRENT_PASSWORD = String.join("-", "FAKE", "Current", "Value", "2026!");
+    private static final String NEW_PASSWORD = String.join("-", "FAKE", "Reset", "Value", "2026!");
+    private static final String TOTP_SECRET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+    @Autowired private SecurityDao securityDao;
+    @Autowired private ProviderDao providerDao;
+    @Autowired private OneIdSecurityEpochDao epochDao;
+    @Autowired private OneIdAccountLinkDao linkDao;
+    @Autowired private OneIdBrowserGrantDao grantDao;
+    @Autowired private OneIdTokenCleanupQueueDao cleanupDao;
+    @Autowired private PlatformTransactionManager transactionManager;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    private final OneIdSecurityAuditService auditService = mock(OneIdSecurityAuditService.class);
+    private final Map<String, Object> previousProperties = new HashMap<>();
+    private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/directChallenge");
+    private OneIdProfileConfig config;
+    private OneIdRegistrationProfile profile;
+    private SecurityManager securityManager;
+    private OneIdDirectLoginService service;
+    private Integer securityNo;
+
+    @BeforeEach
+    void stageADirectSignIn() throws Exception {
+        setProperty(MfaManager.MFA_ENABLE_PROPERTY, "true");
+        setProperty("mandatory_password_reset", "true");
+        setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, EncryptionUtils.generateSecretKey());
+        EncryptionUtils.prepareSecretKeySpec();
+
+        config = new OneIdProfileConfig();
+        config.setDeploymentIdFromString(DEPLOYMENT);
+        config.setProfileGeneration(1L);
+        config.setDirectLoginEnabled(true);
+        profile = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        when(auditService.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn("ONEID-FEDCBA9876543210");
+        securityManager = transactionalBean(SecurityManager.class);
+        MfaManager mfaManager = new MfaManagerImpl(securityDao, securityManager);
+        SecUserRoleDao roles = mock(SecUserRoleDao.class);
+        when(roles.getUserRoles(PROVIDER_NO)).thenReturn(List.of(new SecUserRole("doctor", PROVIDER_NO)));
+        SecurityInfoManager privileges = mock(SecurityInfoManager.class);
+        when(privileges.hasPrivilegeReadOnly(any(), anyString(), anyString(), any())).thenReturn(true);
+        // The revocation of the login's other sessions is not part of the proof; its write to the
+        // login row is, and joins the sign-in's transaction as the real service does.
+        AccountAccessRevocationService revocation = mock(AccountAccessRevocationService.class);
+        when(revocation.resetPasswordAndRevoke(any(), any(), any())).thenAnswer(call ->
+                securityDao.resetPasswordIfCurrent(call.getArgument(0), call.getArgument(1), call.getArgument(2)) != null);
+        service = transactional(new OneIdDirectLoginService(
+                linkDao, epochDao, grantDao, cleanupDao, mock(OneIdTokenCleanupService.class),
+                mock(OneIdUaoService.class), new OneIdRateLimiter(), auditService, securityDao, providerDao, roles,
+                securityManager, privileges, mfaManager, mock(PrimarySessionCompletionService.class), revocation,
+                (provider, action, content, contentId, ip, data) -> { }, () -> false, clock));
+
+        securityNo = inTransaction(this::persistLinkedLogin);
+        request.getSession(true).setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, HANDLE);
+    }
+
+    @AfterEach
+    void removeTheDirectSignIn() {
+        inTransaction(() -> {
+            for (String statement : List.of(
+                    "DELETE FROM OneIdBrowserGrant g WHERE g.securityNo = :securityNo",
+                    "DELETE FROM OneIdAccountLink l WHERE l.securityNo = :securityNo",
+                    "DELETE FROM SecurityArchive a WHERE a.securityNo = :securityNo",
+                    "DELETE FROM Security s WHERE s.id = :securityNo")) {
+                entityManager.createQuery(statement).setParameter("securityNo", securityNo).executeUpdate();
+            }
+            Provider provider = entityManager.find(Provider.class, PROVIDER_NO);
+            if (provider != null) {
+                entityManager.remove(provider);
+            }
+            return null;
+        });
+        previousProperties.forEach((name, value) -> {
+            if (value == null) {
+                CarlosProperties.getInstance().remove(name);
+            } else {
+                CarlosProperties.getInstance().put(name, value);
+            }
+        });
+        EncryptionUtils.prepareSecretKeySpec();
+    }
+
+    @Test
+    @DisplayName("should save the authenticator set up during the sign-in and go on to the organisation picker")
+    void shouldSaveTheNewAuthenticator_whenItsFirstCodeIsRight() throws Exception {
+        request.getSession().setAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET, TOTP_SECRET);
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome = submit(proof(CURRENT_PASSWORD, null, code()));
+
+        assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.UAO_PICKER_REQUIRED);
+        assertThat(EncryptionUtils.decrypt(storedLogin().getMfaSecret())).isEqualTo(TOTP_SECRET);
+        assertThat(lastUsedStep()).as("the code cannot be used again").isEqualTo(NOW.getEpochSecond() / 30);
+        assertThat(request.getSession().getAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET))
+                .isNull();
+    }
+
+    private OneIdDirectLoginService.DirectLoginOutcome submit(OneIdDirectLoginService.ChallengeSubmission proof) {
+        return service.submitLocalProof(request, new MockHttpServletResponse(), config, profile, proof, REMOTE_IP);
+    }
+
+    private static OneIdDirectLoginService.ChallengeSubmission proof(
+            String password, String newPassword, String mfaCode) {
+        return new OneIdDirectLoginService.ChallengeSubmission(
+                password, newPassword, newPassword, null, mfaCode, true, false, null);
+    }
+
+    private static String code() throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA1");
+        mac.init(new SecretKeySpec(new Base32().decode(TOTP_SECRET), "HmacSHA1"));
+        byte[] hash = mac.doFinal(ByteBuffer.allocate(Long.BYTES).putLong(NOW.getEpochSecond() / 30).array());
+        int truncated = ByteBuffer.wrap(hash, hash[hash.length - 1] & 0x0F, Integer.BYTES).getInt() & 0x7FFFFFFF;
+        return String.format(Locale.ROOT, "%06d", truncated % 1_000_000);
+    }
+
+    private Integer persistLinkedLogin() {
+        Provider provider = new Provider();
+        provider.setProviderNo(PROVIDER_NO);
+        provider.setLastName("FAKE-Clinician");
+        provider.setFirstName("FAKE");
+        provider.setProviderType("doctor");
+        provider.setSex("F");
+        provider.setSpecialty("");
+        provider.setStatus("1");
+        entityManager.persist(provider);
+
+        Security login = new Security();
+        login.setUserName("fakedirect");
+        login.setProviderNo(PROVIDER_NO);
+        login.setPassword(securityManager.encodePassword(CURRENT_PASSWORD));
+        login.setBExpireset(0);
+        login.setBLocallockset(0);
+        login.setBRemotelockset(0);
+        login.setForcePasswordReset(Boolean.FALSE);
+        login.setUsingMfa(Boolean.TRUE);
+        entityManager.persist(login);
+        entityManager.flush();
+
+        OneIdAccountLink link = new OneIdAccountLink();
+        link.setDeploymentId(config.getDeploymentId());
+        link.setIssuerExact(OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid"));
+        link.setSubjectExact(OneIdExactBytes.toUtf8Bytes("synthetic-direct-subject"));
+        link.setSecurityNo(login.getSecurityNo());
+        link.setExpectedProviderNo(PROVIDER_NO);
+        link.setLinkGeneration(1L);
+        link.setSubjectFingerprint("a1b2c3d4" + "0".repeat(56));
+        link.setEnrollmentVerificationMode(OneIdAccountLinkService.VERIFICATION_SUPERVISED_RECOVERY);
+        link.setLinkedAt(NOW.minusSeconds(3600));
+        entityManager.persist(link);
+
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setDeploymentId(config.getDeploymentId());
+        grant.setGrantHandleSha256(OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(HANDLE)));
+        grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
+        grant.setStatus(OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF);
+        grant.setSecurityNo(login.getSecurityNo());
+        grant.setExpectedProviderNo(PROVIDER_NO);
+        grant.setLinkGeneration(1L);
+        grant.setAccountGeneration(1L);
+        grant.setProfileGeneration(1L);
+        grant.setModeGeneration(config.getDirectModeGeneration());
+        grant.setIssuerExact(link.getIssuerExact());
+        grant.setSubjectExact(link.getSubjectExact());
+        grant.setBrokerIat(NOW);
+        grant.setIdleExpiresAt(NOW.plusSeconds(600));
+        grant.setAbsoluteExpiresAt(NOW.plusSeconds(3600));
+        grant.setBrokerExpiresAt(NOW.plusSeconds(1800));
+        grant.setCreatedAt(NOW);
+        grant.setUpdatedAt(NOW);
+        entityManager.persist(grant);
+        return login.getSecurityNo();
+    }
+
+    private void changeLogin(LoginChange change) {
+        inTransaction(() -> {
+            change.applyTo(entityManager.find(Security.class, securityNo));
+            return null;
+        });
+    }
+
+    private Security storedLogin() {
+        return inTransaction(() -> {
+            Security login = entityManager.find(Security.class, securityNo);
+            entityManager.refresh(login);
+            return login;
+        });
+    }
+
+    private Long lastUsedStep() {
+        return inTransaction(() -> ((Number) entityManager.createNativeQuery(
+                        "SELECT last_used_totp_step FROM security WHERE security_no = ?1")
+                .setParameter(1, securityNo).getSingleResult()).longValue());
+    }
+
+    private static String encrypted(String secret) {
+        try {
+            return EncryptionUtils.encrypt(secret);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void setProperty(String name, String value) {
+        previousProperties.put(name, CarlosProperties.getInstance().get(name));
+        CarlosProperties.getInstance().setProperty(name, value);
+    }
+
+    private <T> T inTransaction(java.util.function.Supplier<T> work) {
+        return new TransactionTemplate(transactionManager).execute(status -> work.get());
+    }
+
+    /** Creates a bean the test context does not define, with its dependencies and its transactions. */
+    @SuppressWarnings("unchecked")
+    private <T> T transactionalBean(Class<T> type) {
+        var beans = applicationContext.getAutowireCapableBeanFactory();
+        return (T) beans.applyBeanPostProcessorsAfterInitialization(beans.createBean(type), type.getName());
+    }
+
+    /** Runs the annotated transactions of {@code target} with MariaDB's default isolation level. */
+    @SuppressWarnings("unchecked")
+    private <T> T transactional(T target) {
+        ProxyFactory proxy = new ProxyFactory(target);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(
+                new RepeatableReadByDefault(transactionManager), new AnnotationTransactionAttributeSource()));
+        return (T) proxy.getProxy();
+    }
+
+    @FunctionalInterface
+    private interface LoginChange {
+        void applyTo(Security login);
+    }
+
+    private record RepeatableReadByDefault(PlatformTransactionManager target) implements PlatformTransactionManager {
+        @Override
+        public TransactionStatus getTransaction(TransactionDefinition requested) {
+            DefaultTransactionDefinition definition = new DefaultTransactionDefinition(requested);
+            if (requested.getIsolationLevel() == TransactionDefinition.ISOLATION_DEFAULT) {
+                definition.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            }
+            return target.getTransaction(definition);
+        }
+
+        @Override
+        public void commit(TransactionStatus status) {
+            target.commit(status);
+        }
+
+        @Override
+        public void rollback(TransactionStatus status) {
+            target.rollback(status);
+        }
+    }
+}
