@@ -384,10 +384,13 @@ public class OneIdLogoutService {
         }
         Integer secNo = info.getLoggedInSecurity().getSecurityNo();
         Security security = secNo == null ? null : securityDao.find(secNo.intValue());
-        if (security == null || !NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, localPassword)) {
-            return new UnlinkOutcome(false, "INVALID_LOCAL_PASSWORD", null);
-        }
         String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
+        if (security == null || !NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, localPassword)) {
+            String refusalRef = auditService.record(deploymentId, "ONEID_UNLINK_PROOF_FAILED", "DENIED",
+                    "INVALID_LOCAL_PASSWORD", secNo, secNo, null, remoteIp, null,
+                    "wrong local password entered to remove the ONE ID link");
+            return new UnlinkOutcome(false, "INVALID_LOCAL_PASSWORD", refusalRef);
+        }
         Instant now = clock.instant();
         String supportRef = accountLinkService.unlinkAccount(new OneIdAccountLinkService.UnlinkRequest(
                 deploymentId,

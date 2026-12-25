@@ -23,9 +23,11 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
@@ -172,7 +174,7 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
 
         if ((limiter != null && limiter.isAccountLockedOut(security.getSecurityNo()))
                 || NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName())) {
-            return redirectToStatus(req, resp, "ACCOUNT_OR_IP_LOCKED", null);
+            return refuseProof(req, resp, security, remoteIp, "ACCOUNT_OR_IP_LOCKED");
         }
 
         if (!NativeLocalAuthBridge.verifyLocalPassword(pwdMgr, security, localPassword)) {
@@ -191,7 +193,7 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
                 if (limiter != null) {
                     limiter.recordLocalProofFailure(security.getSecurityNo());
                 }
-                return redirectToStatus(req, resp, "ACCOUNT_OR_IP_LOCKED", null);
+                return refuseProof(req, resp, security, remoteIp, "ACCOUNT_OR_IP_LOCKED");
             }
             if (attempt != io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.ACCEPTED) {
                 return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
@@ -238,6 +240,21 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
         int failures = limiter != null ? limiter.recordLocalProofFailure(security.getSecurityNo()) : 0;
         boolean locked = failures >= OneIdRateLimiter.MAX_LOCAL_PROOF_FAILURES
                 || NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName());
-        return redirectToStatus(req, resp, locked ? "ACCOUNT_OR_IP_LOCKED" : "REAUTH_REQUIRED", null);
+        return refuseProof(req, resp, security, remoteIp, locked ? "ACCOUNT_OR_IP_LOCKED" : "REAUTH_REQUIRED");
+    }
+
+    /** Records a refused local proof in the ONE ID audit and tells the user, with the reference of the row. */
+    private String refuseProof(
+            HttpServletRequest req,
+            HttpServletResponse resp,
+            Security security,
+            String remoteIp,
+            String reasonCode) {
+        String deploymentId = resolveBean(null, OneIdProfileRuntimeLoader.class).getTrustRoots().getDeploymentId();
+        String supportRef = resolveBean(null, OneIdSecurityAuditService.class).record(
+                deploymentId, "ONEID_LINK_PROOF_FAILED", "DENIED", reasonCode,
+                security.getSecurityNo(), security.getSecurityNo(), null, remoteIp, null,
+                "local proof before linking ONE ID was refused");
+        return redirectToStatus(req, resp, reasonCode, supportRef);
     }
 }

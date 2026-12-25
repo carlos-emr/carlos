@@ -62,6 +62,7 @@ import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompl
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
@@ -94,7 +95,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -389,6 +392,28 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         lifecycle.onMfaReset(202, "admin1", "127.0.0.1");
         assertThat(epoch.getAccountGeneration()).isEqualTo(5L);
         assertThat(cfg.getDirectModeGeneration()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("should leave an audit row naming the account when the password for removing the link is wrong")
+    void shouldLeaveAnAuditRow_whenThePasswordForUnlinkingIsWrong() {
+        Security login = new Security();
+        login.setSecurityNo(202);
+        login.setPassword("FAKE-hash");
+        when(securityDao.find(202)).thenReturn(login);
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInSecurity(login);
+        MockHttpServletRequest unlink = new MockHttpServletRequest("POST", "/carlos/oneId/unlink");
+        LoggedInInfo.setLoggedInInfoIntoSession(unlink.getSession(true), user);
+
+        OneIdLogoutService.UnlinkOutcome outcome = logoutService.unlinkSelf(
+                unlink, new MockHttpServletResponse(), "FAKE-guess", null, "192.0.2.8");
+
+        assertThat(outcome.success()).isFalse();
+        assertThat(outcome.supportRef()).isEqualTo("ONEID-REF-E1");
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_UNLINK_PROOF_FAILED"), eq("DENIED"),
+                eq("INVALID_LOCAL_PASSWORD"), eq(202), eq(202), isNull(), eq("192.0.2.8"), isNull(), any());
+        verify(linkService, never()).unlinkAccount(any());
     }
 
     @Test
