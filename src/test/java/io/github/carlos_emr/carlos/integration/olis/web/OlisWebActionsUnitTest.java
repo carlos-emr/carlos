@@ -43,12 +43,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
@@ -78,6 +82,7 @@ import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryCriteria;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
@@ -173,6 +178,7 @@ class OlisWebActionsUnitTest {
     private OlisFeatureAvailability featureAvailability;
     private OlisConfigDao configDao;
     private DemographicDao demographicDao;
+    private final DemographicMergedDao mergedDao = mock(DemographicMergedDao.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo loggedInInfo;
@@ -1230,7 +1236,7 @@ class OlisWebActionsUnitTest {
                 storeSearchResult(reportOf("FAKE-PGN-IMP", "9999999901", "FAKE-IMP", "19840514", "F")));
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                mock(OlisConsentOverrideCoordinator.class), demographicDao);
+                mock(OlisConsentOverrideCoordinator.class), demographicDao, patientResolver());
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("777");
@@ -1334,7 +1340,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("overrideApplied", "true");
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                coordinator, demographicDao);
+                coordinator, demographicDao, patientResolver());
 
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
@@ -1449,7 +1455,7 @@ class OlisWebActionsUnitTest {
 
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                coordinator, demographicDao);
+                coordinator, demographicDao, patientResolver());
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(importResp.getStatus()).isEqualTo(200);
         assertThat(importResp.getContentAsString()).contains("\"labNumber\":909");
@@ -1591,6 +1597,27 @@ class OlisWebActionsUnitTest {
         assertThat(reply.path("errorCode").asText()).isEqualTo("INVALID_RESULT_HANDLE");
     }
 
+    /** The results of an import go into the chart that remains after a merge. */
+    @Test
+    void shouldNeedAccessToTheRemainingChart_whenTheOpenOneWasMergedIntoIt() throws Exception {
+        OlisInboxIngestionService ingestion = importing("FAKE-TREMBLAY", "9999999901");
+        String handle = storeSearchResult(reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F"));
+        var link = new DemographicMerged();
+        link.setDemographicNo(1001);
+        link.setMergedTo(1002);
+        when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of(link));
+
+        assertThatThrownBy(() -> importResults(ingestion, handle, null))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_lab)");
+        verifyNoInteractions(ingestion);
+
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1002"))).thenReturn(true);
+        // The page names it, because the open chart does not list the results.
+        assertThat(importResults(ingestion, handle, null).path("mergedInto").asInt()).isEqualTo(1002);
+        when(mergedDao.findCurrentByDemographicNo(1001)).thenReturn(List.of());
+        assertThat(importResults(ingestion, handle, null).path("mergedInto").asInt()).isZero();
+    }
+
     private OlisInboxIngestionService importing(String chartName, String chartHin) {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
         when(demographicDao.getDemographicById(1001)).thenReturn(chart(chartName, chartHin));
@@ -1645,10 +1672,14 @@ class OlisWebActionsUnitTest {
                 OlisTransactionLog.Transport.FHIR_R4, List.of(reports), false, false, Instant.now());
     }
 
+    private OlisPatientResolver patientResolver() {
+        return new OlisPatientResolver(mock(LabRoutingLookupDao.class), demographicDao, new DemographicMergeResolver(mergedDao));
+    }
+
     private ImportOlisResult2Action importAction(
             OlisInboxIngestionService ingestion, OlisConsentOverrideCoordinator coordinator) {
         return new ImportOlisResult2Action(securityInfoManager, featureAvailability, configDao, ingestion,
-                coordinator, demographicDao);
+                coordinator, demographicDao, patientResolver());
     }
 
     private static OlisIngestionResult ingestedInto(int demographicNo) {

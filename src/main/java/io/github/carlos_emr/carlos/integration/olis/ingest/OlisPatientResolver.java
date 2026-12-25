@@ -71,6 +71,18 @@ public class OlisPatientResolver {
     }
 
     /**
+     * Finds the chart that takes a report for which somebody has named a chart.
+     *
+     * @param chart int the named chart
+     * @return int the chart that remains when it was merged into another one; otherwise, or when the merge leads to no
+     *         single chart, the named one
+     */
+    public int remainingChart(int chart) {
+        Integer remaining = merges.findHead(chart);
+        return remaining == null ? chart : remaining;
+    }
+
+    /**
      * Finds the charts that are one patient. A report that was filed before a merge stays linked to its old chart.
      *
      * @param chart int one chart of the patient

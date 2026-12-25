@@ -304,7 +304,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      *
      * @param fhirPayload           String FHIR R4 JSON or XML bundle payload
      * @param xml                   boolean {@code true} for XML, {@code false} for JSON
-     * @param explicitDemographicNo Integer explicit chart demographic number (nullable)
+     * @param explicitDemographicNo Integer explicit chart demographic number (nullable); a merged chart leads to
+     *                              the one that remains
      * @param explicitProviderNo    String importing clinician provider number (nullable)
      * @param overrideApplied       boolean {@code true} when imported under an audited consent override
      * @param actor                 String importing provider number
@@ -338,7 +339,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * moment waits until this one is committed, and then finds it.</p>
      *
      * @param report                OlisNormalizedReport canonical normalized report
-     * @param explicitDemographicNo Integer optional chart demographic ID override
+     * @param explicitDemographicNo Integer optional chart demographic ID override; a merged chart leads to the one
+     *                              that remains
      * @param explicitProviderNo    String optional target clinician provider number
      * @param actor                 String operator or {@code SYSTEM}
      * @return OlisIngestionResult persisted or deduplicated ingestion result
@@ -379,7 +381,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
 
         // Resolve patient first so version-chain lookups stay strictly scoped to the same patient and OLIS_HL7 source
         OlisPatientResolver.Match matchedPatient = explicitDemographicNo != null && explicitDemographicNo > 0
-                ? new OlisPatientResolver.Match(explicitDemographicNo, null) : patientResolver.resolve(report.patient());
+                ? new OlisPatientResolver.Match(patientResolver.remainingChart(explicitDemographicNo), null)
+                : patientResolver.resolve(report.patient());
 
         // Locate existing version chain (never overwriting or deleting prior versions)
         List<Hl7TextInfo> existingVersions = findExistingVersionChain(

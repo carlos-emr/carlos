@@ -22,7 +22,8 @@ OLIS does not send the discipline of a test. The result list takes it from the t
   (OLIS04.09). A chart that was merged into another one leads to the remaining chart. Any other report waits for staff,
   and the lab page says what differs or is missing.
 - An import into an open chart leaves out a report with another health number, birth date or sex. When only the last name
-  differs, or a detail is missing, the page asks first.
+  differs, or a detail is missing, the page asks first. If the open chart was merged into another one, the
+  results go into the remaining chart and the page names it. The user needs access to both.
 - A practitioner is found by licence number, profession and province. A provider record without a licence type counts as
   a physician of Ontario; the OLIS settings page lists these records, so that an administrator can complete them.
 

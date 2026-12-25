@@ -32,7 +32,8 @@ class FakeElement {
 async function pageAfterImport(answers, confirms = false, onPost = () => {}) {
     const elements = {
         olisSearchApp: new FakeElement({'data-import-url': '/carlos/olis/import',
-            'data-already-stored': ALREADY_STORED, 'data-left-out': 'FAKE left out: {0}.'}),
+            'data-already-stored': ALREADY_STORED, 'data-left-out': 'FAKE left out: {0}.',
+            'data-merged-into': 'FAKE see chart {0}.'}),
         olisDemographicNo: new FakeElement({}, '1001'),
         olisImportBtn: new FakeElement(),
         olisStatusBanner: new FakeElement(),
@@ -86,6 +87,13 @@ test('says how many results were left out because they name another patient', as
     assert.match(banner.className, /alert-warning/);
 });
 
+test('names the chart that got the results when the open one was merged into it', async () => {
+    const banner = await bannerAfterImport({ok: true, imported: [imported(1009)], otherPatients: 0, mergedInto: 1099});
+    assert.equal(banner.textContent, 'Imported OLIS result into chart and inbox (Lab #1009). FAKE see chart 1099.');
+    const same = await bannerAfterImport({ok: true, imported: [imported(1009)], otherPatients: 0, mergedInto: 0});
+    assert.equal(same.textContent, 'Imported OLIS result into chart and inbox (Lab #1009).');
+});
+
 const NOT_CONFIRMED = {ok: false, errorCode: 'PATIENT_NOT_CONFIRMED', message: 'FAKE last name differs.'};
 
 test('imports after a question when the chart cannot confirm the patient', async () => {
@@ -109,7 +117,7 @@ test('takes no second click before the server has answered', async () => {
     assert.equal(page.button.disabled, false, 'after the last answer');
 });
 
-for (const name of ['already-stored', 'left-out']) {
+for (const name of ['already-stored', 'left-out', 'merged-into']) {
     test(`has the text ${name} in every language of the page`, () => {
         const page = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/olis/search.jsp'), 'utf8');
         const key = new RegExp(`data-${name}="<fmt:message key="([\\w.]+)"/>"`).exec(page)?.[1];

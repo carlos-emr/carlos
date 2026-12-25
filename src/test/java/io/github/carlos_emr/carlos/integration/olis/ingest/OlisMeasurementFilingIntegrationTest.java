@@ -682,6 +682,25 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         assertThat(onChart(remainingChart)).containsExactly("7.7");
     }
 
+    /** Somebody searches OLIS in a chart that was merged into another one, and imports what was found. */
+    @Test
+    void shouldFileInTheRemainingChart_whenTheMergedOneIsOpen() {
+        mergeTheChart();
+        String first = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "5.4", "final")))
+                .replace("1980-01-03", "1980-01-02");
+        String corrected = forPatient(copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "7.7", "corrected")))
+                .replace("1980-01-03", "1980-01-02");
+        importCopy(null, first);
+        assertThat(onChart(remainingChart)).containsExactly("5.4");
+
+        var imported = importCopy(patient, corrected);
+
+        assertThat(imported.matchedDemographicNo()).isEqualTo(remainingChart);
+        assertThat(charts(imported.labNumber())).containsExactly(remainingChart);
+        assertThat(onChart(remainingChart)).containsExactly("7.7");
+        assertThat(onChart()).isEmpty();
+    }
+
     @Test
     void shouldAddOneInboxEntry_whenTheSameImportIsSentTwiceAtOnce() throws Exception {
         String bundle = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));

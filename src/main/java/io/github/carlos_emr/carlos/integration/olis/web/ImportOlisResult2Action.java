@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionSer
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity.Element;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
@@ -75,6 +76,7 @@ public class ImportOlisResult2Action extends ActionSupport {
     private final transient OlisInboxIngestionService ingestionService;
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
     private final transient DemographicDao demographicDao;
+    private final transient OlisPatientResolver patientResolver;
 
     /**
      * Constructs the OLIS result import action.
@@ -85,6 +87,7 @@ public class ImportOlisResult2Action extends ActionSupport {
      * @param ingestionService    OlisInboxIngestionService OSCAR 19 inbox ingestion service
      * @param consentCoordinator  OlisConsentOverrideCoordinator server-side consent override verifier
      * @param demographicDao      DemographicDao patient chart DAO
+     * @param patientResolver     OlisPatientResolver follows a merged chart to the one that remains
      */
     public ImportOlisResult2Action(
             SecurityInfoManager securityInfoManager,
@@ -92,18 +95,21 @@ public class ImportOlisResult2Action extends ActionSupport {
             OlisConfigDao configDao,
             OlisInboxIngestionService ingestionService,
             OlisConsentOverrideCoordinator consentCoordinator,
-            DemographicDao demographicDao) {
+            DemographicDao demographicDao,
+            OlisPatientResolver patientResolver) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.ingestionService = Objects.requireNonNull(ingestionService, "ingestionService");
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
         this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
+        this.patientResolver = Objects.requireNonNull(patientResolver, "patientResolver");
     }
 
     /**
      * Persists the results of a search that CARLOS keeps for this session into the patient chart and
-     * clinician inbox after verifying any consent override server-side. A result that names another
+     * clinician inbox after verifying any consent override server-side. When the chart was merged into
+     * another one, they go into the chart that remains. A result that names another
      * patient than the chart is left out. One that the chart cannot confirm waits for the user's
      * confirmation, which is recorded.
      *
@@ -141,6 +147,13 @@ public class ImportOlisResult2Action extends ActionSupport {
                             "errorCode", "CHART_NOT_FOUND",
                             "message", LocaleUtils.getMessage(request, "olis.search.import.noChart")));
             return NONE;
+        }
+
+        // The results go into the chart that remains after a merge.
+        Integer remainingChart = demographicNo == null ? null : patientResolver.remainingChart(demographicNo);
+        boolean merged = !Objects.equals(remainingChart, demographicNo);
+        if (merged) {
+            OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "w", remainingChart);
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -227,7 +240,8 @@ public class ImportOlisResult2Action extends ActionSupport {
         }
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK,
-                Map.of("ok", true, "imported", items, "otherPatients", otherPatients));
+                Map.of("ok", true, "imported", items, "otherPatients", otherPatients,
+                        "mergedInto", merged ? remainingChart : 0));
         return NONE;
     }
 

@@ -103,6 +103,8 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
 
         assertThat(resolver.resolve(patient(HEALTH_NUMBER, "FAKE-ALPHA", "1985-01-02", "F")))
                 .isEqualTo(new Match(remaining, "999997"));
+        assertThat(resolver.remainingChart(merged)).isEqualTo(remaining);
+        assertThat(resolver.remainingChart(remaining)).isEqualTo(remaining);
     }
 
     @Test
@@ -115,6 +117,8 @@ class OlisPatientResolverIntegrationTest extends CarlosTestBase {
         merge(first, second);
         merge(second, first);
         assertThat(resolver.resolve(patient)).isEqualTo(Match.NONE);
+        // Whoever has a chart open has chosen it.
+        assertThat(resolver.remainingChart(first)).isEqualTo(first);
     }
 
     private void merge(int chart, int into) {

@@ -154,7 +154,7 @@
     }
 
     /** Says which results are new in the chart, which CARLOS already had and how many name somebody else. */
-    function showImported(results, otherPatients) {
+    function showImported(results, otherPatients, mergedInto) {
         function labNumbers(alreadyStored) {
             return results.filter(function (result) {
                 return (result.status === 'DUPLICATE_SKIPPED') === alreadyStored;
@@ -173,6 +173,10 @@
         }
         if (otherPatients) {
             messages.push(pageText('left-out').replace('{0}', otherPatients));
+        }
+        if (mergedInto) {
+            // The open chart does not list them.
+            messages.push(pageText('merged-into').replace('{0}', mergedInto));
         }
         showStatus(otherPatients ? 'warning' : added || !stored ? 'success' : 'info', messages.join(' '));
     }
@@ -1196,7 +1200,7 @@
                     patientConfirmed: patientConfirmed
                 }).then(function (resp) {
                     if (resp.ok) {
-                        showImported(resp.imported || [], resp.otherPatients);
+                        showImported(resp.imported || [], resp.otherPatients, resp.mergedInto);
                     } else if (resp.noAnswer) {
                         // Reports are stored one by one, so any number of them can be in the chart by now.
                         showStatus('danger', pageText('import-unknown'));

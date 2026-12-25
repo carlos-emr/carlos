@@ -70,6 +70,7 @@
       data-already-stored="<fmt:message key="olis.search.import.alreadyStored"/>"
       data-import-unknown="<fmt:message key="olis.search.import.unknown"/>"
       data-left-out="<fmt:message key="olis.search.import.leftOut"/>"
+      data-merged-into="<fmt:message key="olis.search.import.mergedInto"/>"
       data-no-answer="<fmt:message key="olis.search.noAnswer"/>"
       data-consent-cancelled="<fmt:message key="olis.search.consent.result.cancelled"/>"
       data-consent-failed="<fmt:message key="olis.search.consent.result.failed"/>"
