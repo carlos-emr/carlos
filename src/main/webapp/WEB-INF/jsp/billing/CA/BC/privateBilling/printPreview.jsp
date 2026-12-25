@@ -142,10 +142,8 @@
                     <th scope="col">Invoice</th>
                     <th scope="col">Date</th>
                     <th scope="col">Practitioner</th>
-                    <th scope="col">GST #</th>
                     <th scope="col">Service Code</th>
                     <th scope="col">Description</th>
-                    <th scope="col" class="text-end">GST Amount</th>
                     <th scope="col" class="text-end">Amount</th>
                     <th scope="col" class="text-end">Received</th>
                 </tr>
@@ -156,10 +154,8 @@
                         <td>${carlos:forHtml(item.billingNo())}</td>
                         <td>${carlos:forHtml(item.billingDate())}</td>
                         <td>${carlos:forHtml(item.practitionerName())}</td>
-                        <td>${carlos:forHtml(item.gstNo())}</td>
                         <td>${carlos:forHtml(item.serviceCode())}</td>
                         <td>${carlos:forHtml(item.description())}</td>
-                        <td class="text-end"><fmt:formatNumber value="${item.gstAmount()}" type="currency"/></td>
                         <td class="text-end"><fmt:formatNumber value="${item.amount()}" type="currency"/></td>
                         <td class="text-end"><fmt:formatNumber value="${item.received()}" type="currency"/></td>
                     </tr>
@@ -197,14 +193,6 @@
                     <table class="table table-sm table-borderless mb-0">
                         <tbody>
                         <tr>
-                            <th scope="row" class="text-end">Subtotal:</th>
-                            <td class="text-end"><fmt:formatNumber value="${statement.totals().subtotal()}" type="currency"/></td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="text-end">Total GST:</th>
-                            <td class="text-end"><fmt:formatNumber value="${statement.totals().totalGst()}" type="currency"/></td>
-                        </tr>
-                        <tr>
                             <th scope="row" class="text-end">Total:</th>
                             <td class="text-end"><fmt:formatNumber value="${statement.totals().grandTotal()}" type="currency"/></td>
                         </tr>
@@ -222,6 +210,9 @@
                         </tr>
                         </tbody>
                     </table>
+                    <%-- GST is added to the stored amount of a taxable service and is not kept apart from it, so
+                         the statement can only say that it is included. --%>
+                    <div class="small text-end"><fmt:message key="billing.bc.privateStatement.amountsIncludeGst"/></div>
                 </div>
             </div>
 

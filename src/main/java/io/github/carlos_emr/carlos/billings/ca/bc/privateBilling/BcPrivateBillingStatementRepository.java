@@ -269,6 +269,8 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
             if (row == null || row.length < 8) {
                 continue;
             }
+            // billingmaster stores neither a GST amount nor a registration number: the tax of a taxable
+            // service is part of bill_amount, and the printed statement says so.
             items.add(new BcPrivateBillingLineItem(
                     asInt(row[0]),
                     asInt(row[1]),
