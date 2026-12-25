@@ -4,10 +4,17 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all;
 
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -16,6 +23,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static java.util.stream.Collectors.joining;
@@ -205,6 +215,90 @@ class LabViewerAndPreviewJspIntegrationTest {
             assertThat(page.select("td:matchesOwn(^4\\.1$)")).hasSize(1);
             assertThat(page.text()).contains("FAKE request comment");
         }
+    }
+
+    /**
+     * A radiology report of MEDITECH or Interior Health is a list of text rows without a name. The order may
+     * come without a name of its own (OBR-4); it is then listed under a heading that stands in for it.
+     */
+    @ParameterizedTest
+    @MethodSource("narrativeReports")
+    void shouldShowEveryLineOnce_inANarrativeReport(String type, String application, String order) throws Exception {
+        int lab = pages.store(type, narrative(application, order)
+                + "OBX|1|TX|||FAKE FINDINGS: 3 cm mass < left hilum.||||||F|||20261001110000\r"
+                + "NTE|1|L|FAKE comment on the line\r"
+                + "OBX|2|TX|||||||||F|||20261001110000\r"
+                + "OBX|3|TX|||FAKE IMPRESSION: urgent follow-up.||||||F|||20261001110000\r");
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(report(page)).containsOnlyOnce("FAKE FINDINGS: 3 cm mass < left hilum.")
+                    .containsOnlyOnce("FAKE comment on the line").containsOnlyOnce("FAKE IMPRESSION: urgent follow-up.")
+                    .containsOnlyOnce("FAKE request comment").doesNotContain("Unnamed test");
+        }
+    }
+
+    /** Imaging and pathology systems send measured results too, and lines of text can stand around them. */
+    @ParameterizedTest
+    @MethodSource("narrativeReports")
+    void shouldShowNameFlagRangeAndUnitOfAResult_amongLinesOfText(String type, String application, String order)
+            throws Exception {
+        int lab = pages.store(type, narrative(application, order)
+                + "OBX|1|TX|||FAKE opening line.||||||F|||20261001110000\r"
+                + "OBX|2|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F|||20261001110000\r"
+                + "OBX|3|TX|||FAKE closing line.||||||F|||20261001110000\r");
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(IntStream.rangeClosed(2, 5).mapToObj(column -> cell(page, "Potassium", column)))
+                    .containsExactly("6.9", "HH", "3.5-5.0", "mmol/L");
+            assertThat(page.select("tr:has(> td:eq(0) > a:matchesOwn(^Potassium$))").first().hasClass("AbnormalRes")).isTrue();
+            assertThat(report(page)).containsOnlyOnce("FAKE opening line.").containsOnlyOnce("FAKE closing line.");
+        }
+    }
+
+    /** The sample reports of both feeds: every result and every line of text stands in both pages. */
+    @ParameterizedTest
+    @CsvSource({"MEDITECH, 27", "IHAPOI, 12"})
+    void shouldShowEveryResultValue_ofTheSampleReports(String type, int reports) throws Exception {
+        int read = 0;
+        try (ZipFile samples = new ZipFile("src/test/resources/" + type + "_test_data.zip")) {
+            for (ZipEntry sample : samples.stream().filter(entry -> entry.getName().endsWith(".txt")).toList()) {
+                String hl7 = new String(samples.getInputStream(sample).readAllBytes(), StandardCharsets.UTF_8);
+                MessageHandler handler = Factory.getHandler(type, hl7);
+                int lab = pages.store(type, hl7);
+                for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+                    String shown = report(page).replaceAll("\\s+", "");
+                    for (int i = 0; i < handler.getOBRCount(); i++) {
+                        for (int j = 0; j < handler.getOBXCount(i); j++) {
+                            assertThat(shown).as(sample.getName())
+                                    .contains(handler.getOBXResult(i, j).replaceAll("(?i)<br\\s*/?>|\\s+", ""));
+                        }
+                    }
+                }
+                read++;
+            }
+        }
+        assertThat(read).isEqualTo(reports);
+    }
+
+    static List<Arguments> narrativeReports() {
+        return Stream.of("MEDITECH", "IHAPOI").flatMap(type -> Stream.of("ITS", "PTH", "LAB").flatMap(application ->
+                Stream.of("CHEST^CHEST 2 VIEWS", "").map(order -> Arguments.of(type, application, order)))).toList();
+    }
+
+    /** The head of a report; OBR-20 names the order that OBR-4 leaves out. */
+    private static String narrative(String application, String order) {
+        return "MSH|^~\\&|" + application + "|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE6|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-6|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-6|" + order + "|R|20261001100000|20261001100000|||||||20261001100000"
+                + "||99999^FAKE-ORDERING^DOC||||FAKE-RAD||20261001110000|||F\r"
+                + "NTE|1|L|FAKE request comment\r";
+    }
+
+    /** What the page says without the received message that it can unfold at its end. */
+    private static String report(Document page) {
+        Document copy = page.clone();
+        copy.select("pre[id^=rawhl7]").remove();
+        return copy.text();
     }
 
     /** The text of one cell, counted from 1, in the row of the named test. */

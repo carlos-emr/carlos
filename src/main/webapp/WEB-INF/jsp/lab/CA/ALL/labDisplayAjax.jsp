@@ -1082,11 +1082,14 @@
                                     isAllowedDuplicate = true;
                                 }
                             }
-                            boolean b2 = !obxName.equals(""), b3 = handler.getObservationHeader(j, k).equals(headers.get(i));
+                            boolean b2 = !obxName.equals(""), b3 = headers.get(i).equals(MessageHandler.headingOf(handler, j, k));
+                            // MEDITECH sends imaging and pathology reports as lines of text without a name.
+                            boolean narrativeLine = handler instanceof MEDITECHHandler && obxName.isEmpty()
+                                    && (!handler.getOBXResult(j, k).isBlank() || handler.getOBXCommentCount(j, k) > 0);
                             if (handler.getMsgType().equals("EPSILON")) {
                                 b2 = true;
                                 b3 = true;
-                            } else if (handler.getMsgType().equals("HHSEMR")) {
+                            } else if (handler.getMsgType().equals("HHSEMR") || narrativeLine) {
                                 b2 = true;
                             }
 
@@ -1280,7 +1283,15 @@
                         }
                     }//end of isUnstructuredDoc
 
-                    else {//if it isn't a PATHL7 doc
+                    else if (narrativeLine) { %>
+                    <td align="left" colspan="5"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
+                    </td>
+                    <td align="center"><carlos:encode value='<%= handler.getTimeStamp(j, k) %>' context="html"/>
+                    </td>
+                    <td align="center"><carlos:encode value='<%= handler.getOBXResultStatus(j, k) %>' context="html"/>
+                    </td>
+                    <%
+                    } else {//if it isn't a PATHL7 doc
                         //if there are duplicate FT/TX obxNames, only display the first (only if handler is PATHL7)
                         if (handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount > 1) && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))) {
                     %>
@@ -1369,7 +1380,7 @@
                     //}
 
                     //for ( j=0; j< OBRCount; j++){
-                        if (headers.get(i).equals(handler.getObservationHeader(j, 0))) {
+                        if (headers.get(i).equals(MessageHandler.headingOf(handler, j, 0))) {
                 %>
                 <%
                     for (k = 0; k < handler.getOBRCommentCount(j); k++) {
@@ -1392,7 +1403,8 @@
                         <pre style="margin:0px 0px 0px 100px;"><carlos:encode value='<%= handler.getOBRComment(j, k) %>' context="htmlWithBreakMarkers"/></pre>
                     </td>
                 </tr>
-                <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")) {
+                <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")
+                        && !handler.getMsgType().equals("MEDITECH")) { // its lines of text stand above, each once
                     if (MessageHandler.displayName(handler, j, k, "unnamed").isEmpty()) {
                         String result = handler.getOBXResult(j, k);%>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>">

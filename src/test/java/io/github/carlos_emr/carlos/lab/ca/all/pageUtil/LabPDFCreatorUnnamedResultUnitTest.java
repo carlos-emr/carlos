@@ -101,6 +101,19 @@ class LabPDFCreatorUnnamedResultUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** A report that begins with a line of text is printed as text only when it holds nothing else. */
+    @ParameterizedTest
+    @ValueSource(strings = {"MEDITECH", "IHAPOI"})
+    void shouldPrintNameFlagRangeAndUnit_whenTheReportBeginsWithALineOfText(String type) throws Exception {
+        String hl7 = LabReportPages.unnamedResults(type);
+        int results = hl7.indexOf("OBX|");
+        List<String> lines = print(type, hl7.substring(0, results) + "OBX|1|TX|||FAKE opening line.||||||F\r"
+                + "OBX|2|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F\rOBX|3|TX|||FAKE closing line.||||||F\r");
+
+        assertThat(lines).anyMatch(line -> line.startsWith("Potassium 6.9 HH 3.5-5.0 mmol/L"))
+                .containsOnlyOnce("FAKE opening line.", "FAKE closing line.");
+    }
+
     /** Text rows that belong to one test show its name once; without a code only the name tells two tests apart. */
     @ParameterizedTest
     @ValueSource(strings = {"HL7", "CLS"})

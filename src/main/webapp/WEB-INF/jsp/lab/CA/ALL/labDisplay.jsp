@@ -2433,7 +2433,7 @@ input[id^='acklabel_']{
 
 
                 if (handler.getMsgType().equals("MEDITECH")) {
-                    isUnstructuredDoc = ((MEDITECHHandler) handler).isUnstructured();
+                    isUnstructuredDoc = ((MEDITECHHandler) handler).isNarrative(headers.get(i));
                 } %>
 
         <table style="page-break-inside:avoid; width:100%;">
@@ -2452,8 +2452,7 @@ input[id^='acklabel_']{
                 <td>&nbsp;</td>
             </tr>
         </table>
-        <% if ((handler.getMsgType().equals("MEDITECH") && isUnstructuredDoc) ||
-                (handler.getMsgType().equals("MEDITECH") && ((MEDITECHHandler) handler).isReportData())) { %>
+        <% if (handler.getMsgType().equals("MEDITECH") && isUnstructuredDoc) { %>
         <table style="width:100%;border-collapse:collapse; border-color:#9966FF;"
                id="tblDiscs2">
             <tr>
@@ -2567,9 +2566,7 @@ input[id^='acklabel_']{
                         try {
                             b1 = !handler.getOBXResultStatus(j, k).equals("DNS");
                             b2 = !obxName.equals("");
-                            String currheader = headers.get(i);
-                            String obsHeader = handler.getObservationHeader(j, k);
-                            b3 = handler.getObservationHeader(j, k).equals(headers.get(i));
+                            b3 = headers.get(i).equals(MessageHandler.headingOf(handler, j, k));
                             fail = false;
                         } catch (Exception e) {
                             //logger.info("ERROR :"+e);
@@ -2830,6 +2827,8 @@ input[id^='acklabel_']{
 
 
             } else if (!handler.getMsgType().equals("EPSILON")) {
+                // A line of text between the measured results of a MEDITECH report has nothing for the other columns.
+                boolean narrativeLine = handler instanceof MEDITECHHandler && obxName.isEmpty();
 
                 // A PDF or other binary ED row in an unstructured report (PATHL7 CELLPATH, MEDITECH
                 // narrative) takes the structured row below for its Download PDF link and preview;
@@ -2873,6 +2872,12 @@ input[id^='acklabel_']{
                 </td>
                     <%}
 
+                                       		} else if (narrativeLine) { %>
+            <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="NarrativeRes">
+                <td colspan="5" style="text-align:left">
+                    <span><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%></span>
+                </td>
+                    <%
                                        		} else {//if it isn't a PATHL7 doc %>
 
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="<%=lineClass%>">
@@ -2920,8 +2925,8 @@ input[id^='acklabel_']{
                                            } else { %>
                     <%
                                            	String align = "right";
-                                          	//for pathl7, if it is an SG/CDC result greater than 100 characters, left justify it
-                                           	if((handler.getOBXResult(j, k) != null && handler.getOBXResult(j, k).length() > 100) && (isSGorCDC)){
+                                          	//for pathl7, if it is an SG/CDC result greater than 100 characters, left justify it; so is long text of MEDITECH
+                                           	if((handler.getOBXResult(j, k) != null && handler.getOBXResult(j, k).length() > 100) && (isSGorCDC || handler instanceof MEDITECHHandler)){
                                            		align="left";
                                            	}
                                            	if(handler instanceof PATHL7Handler && "FT".equals(handler.getOBXValueType(j, k))) {
@@ -2942,23 +2947,6 @@ input[id^='acklabel_']{
 
                     <%
                                            		}
-
-                                           		else if(embeddedDocument == null && handler.getMsgType().equals("MEDITECH")  && isUnstructuredDoc ) {
-                                           	%>
-
-                <pre> <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%>
-					                             		</pre>
-
-                    <% } else if(embeddedDocument == null && handler.getMsgType().equals("MEDITECH")  && ((MEDITECHHandler) handler).isReportData() ) { %>
-            <tr>
-                <td>
-                    <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
-                    <%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%>
-                </td>
-            </tr>
-
-            <%
-                }
                 // else {
             %>
 
@@ -3069,7 +3057,7 @@ input[id^='acklabel_']{
             }
 
 
-                if (headers.get(i).equals(handler.getObservationHeader(j, 0))) {
+                if (headers.get(i).equals(MessageHandler.headingOf(handler, j, 0))) {
             %>
             <%
                 for (k = 0; k < handler.getOBRCommentCount(j); k++) {
@@ -3093,7 +3081,8 @@ input[id^='acklabel_']{
                     <pre style="margin:0px 0px 0px 0px;"><carlos:encode value='<%= handler.getOBRComment(j, k) %>' context="htmlWithBreakMarkers"/></pre>
                 </td>
             </tr>
-            <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")) {
+            <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")
+                    && !handler.getMsgType().equals("MEDITECH")) { // its lines of text stand above, each once
                 if (MessageHandler.displayName(handler, j, k, "unnamed").isEmpty()) {
                     String result = handler.getOBXResult(j, k);%>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;">

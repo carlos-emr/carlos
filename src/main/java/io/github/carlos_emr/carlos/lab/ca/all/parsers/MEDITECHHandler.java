@@ -482,9 +482,8 @@ public class MEDITECHHandler implements MessageHandler {
      * {@link #getObservationHeader(int, int)}, or the OBR name when that is empty. A heading two
      * OBRs share is listed once.
      *
-     * <p>The lab viewer lists a result line under the heading equal to its OBR's
-     * {@link #getObservationHeader(int, int)}, the lab PDF under {@link #getHeading(int)}, and each shows an
-     * OBR's comments under that same heading, so a heading must never combine two OBRs. An OBR without result
+     * <p>The lab viewer, the inbox preview and the lab PDF list a result line, and the comments of its OBR, under
+     * {@link #getHeading(int)}, so a heading must never combine two OBRs. An OBR without result
      * lines (for example the first exam of a two-exam radiology report) keeps its own heading, as in OSCAR 19;
      * joining it to the next OBR's heading ("A/B") left every result line of the report without a matching
      * heading, and the viewer showed none of them.
@@ -501,8 +500,8 @@ public class MEDITECHHandler implements MessageHandler {
 
     /**
      * The heading OBR {@code obr} is listed under in {@link #getHeaders()}: its
-     * {@link #getObservationHeader(int, int)}, or its OBR name when that is empty. The lab PDF prints an OBR's
-     * results, report text and comments only under this heading, so a report with two headings does not print
+     * {@link #getObservationHeader(int, int)}, or its OBR name when that is empty. The report views show an OBR's
+     * results, report text and comments only under this heading, so a report with two headings does not show
      * them twice.
      *
      * @param obr the OBR's index
@@ -511,6 +510,22 @@ public class MEDITECHHandler implements MessageHandler {
     public String getHeading(int obr) {
         String header = getObservationHeader(obr, 0);
         return header.isEmpty() ? getOBRName(obr) : header;
+    }
+
+    /**
+     * Whether everything listed under a heading is narrative text or an embedded document. Only then can the report
+     * views do without the columns for name, flag, range and unit: imaging and pathology systems, and reports that
+     * begin with a line of text, also send measured results.
+     */
+    public boolean isNarrative(String heading) {
+        boolean narrative = isUnstructured();
+        for (int i = 0; i < getOBRCount(); i++) {
+            for (int j = 0; heading.equals(getHeading(i)) && j < getOBXCount(i); j++) {
+                narrative = getOBXName(i, j).isBlank() && isOBXNameWithheld(i, j) || isOBXEmbeddedDocument(i, j);
+                if (!narrative) return false;
+            }
+        }
+        return narrative;
     }
 
     @Override

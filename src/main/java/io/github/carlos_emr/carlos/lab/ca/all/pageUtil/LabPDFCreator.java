@@ -347,7 +347,8 @@ public class LabPDFCreator extends PdfPageEventHelper {
         float[] mainTableWidths;
         PdfPTable table = null;
 
-        if ((handler instanceof MEDITECHHandler && ((MEDITECHHandler) handler).isReportData())
+        this.isReportData = Boolean.FALSE;
+        if ((handler instanceof MEDITECHHandler meditech && meditech.isReportData() && meditech.isNarrative(header))
                 || (handler instanceof PATHL7Handler && ((PATHL7Handler) handler).isReportData())) {
 
             // The last column holds only the date beside the first line of the report.
@@ -559,7 +560,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 					// The sections of an Epsilon report are its test codes. DNS is only needed for MDS messages.
 					if (!obxName.isEmpty() && (handler.getMsgType().equals("EPSILON")
 							? header.equals(handler.getOBXIdentifier(j, k))
-							: !handler.getOBXResultStatus(j, k).equals("DNS") && header.equals(headingOf(handler, j, k)))) {
+							: !handler.getOBXResultStatus(j, k).equals("DNS") && header.equals(MessageHandler.headingOf(handler, j, k)))) {
 						String obrName = handler.getOBRName(j);
 						// add the obrname if necessary
 
@@ -874,7 +875,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                     // Only under this OBR's own heading: a two-exam report has a heading per exam, and
                                     // the report text printed once under each of them.
                                     || (handler.getMsgType().equals("MEDITECH") && obxName.isEmpty()
-                                        && header.equals(headingOf(handler, j, k)))
+                                        && header.equals(MessageHandler.headingOf(handler, j, k)))
                     ) {
 
                         cell.setBorder(Rectangle.NO_BORDER);
@@ -896,7 +897,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 				}
 
 				// add obr comments
-				if (header.equals(headingOf(handler, j, 0))) {
+				if (header.equals(MessageHandler.headingOf(handler, j, 0))) {
 					// Every comment row spans the whole results table. The span is fixed here and
 					// set again on every pass: reading it back from the shared cell shrank it by
 					// one column per comment, so later comments shared rows and drifted.
@@ -957,16 +958,6 @@ public class LabPDFCreator extends PdfPageEventHelper {
         table.completeRow();
         document.add(table);
 
-    }
-
-
-    /**
-     * The heading an observation is printed under. A MEDITECH order without a name of its own is listed under a
-     * heading that stands in for it, which {@link MessageHandler#getObservationHeader} does not know.
-     */
-    private static String headingOf(MessageHandler handler, int order, int observation) {
-        return handler instanceof MEDITECHHandler meditech
-                ? meditech.getHeading(order) : handler.getObservationHeader(order, observation);
     }
 
     /** Style the effective flag while leaving the full OBX-8 text available for display. */

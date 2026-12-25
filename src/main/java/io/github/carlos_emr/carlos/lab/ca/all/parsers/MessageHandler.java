@@ -415,6 +415,15 @@ public interface MessageHandler {
         return says ? org.apache.commons.lang3.StringUtils.defaultIfBlank(handler.getOBXCode(i, j), unnamed) : "";
     }
 
+    /**
+     * The entry of {@link #getHeaders} under which the report views list an observation. A MEDITECH order without a
+     * name of its own is listed under a heading that stands in for it, which {@link #getObservationHeader} leaves
+     * blank; compared with that, all its results would disappear.
+     */
+    static String headingOf(MessageHandler handler, int i, int j) {
+        return handler instanceof MEDITECHHandler meditech ? meditech.getHeading(i) : handler.getObservationHeader(i, j);
+    }
+
     public String getOBXNameLong(int i, int j);
 
     /**
