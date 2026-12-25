@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 330,
+    "executableLines": 331,
     "lines": 90.9090909090909,
     "instructions": 86.03192702394527,
     "branches": 70.44534412955466,
-    "sourceBlob": "f4f791bab52f3b70f13417afd6be476759542631"
+    "sourceBlob": "aa94088bd3e3eb34f68f1068b29fe137062eb599"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ec8a1ee4827ae64bb7132a6b7c574d1e81ea2abe052a2da5ddfa2d0b1e42bdcb"
 }

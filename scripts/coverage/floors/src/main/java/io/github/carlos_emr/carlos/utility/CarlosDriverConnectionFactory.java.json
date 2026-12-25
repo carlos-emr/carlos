@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 91.66666666666667,
+    "instructions": 79.16666666666667,
+    "branches": 50.0,
+    "sourceBlob": "6ca60e319982407be4ce30ddd82273972434e7fb"
+  },
+  "evidenceSha256": "ec8a1ee4827ae64bb7132a6b7c574d1e81ea2abe052a2da5ddfa2d0b1e42bdcb"
+}

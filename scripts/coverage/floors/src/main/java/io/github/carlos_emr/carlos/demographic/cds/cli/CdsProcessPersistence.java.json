@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistence.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 53,
+    "executableLines": 50,
     "lines": 98.11320754716981,
     "instructions": 98.02371541501977,
     "branches": 60.0,
-    "sourceBlob": "007e8aba14c6bcced8ebc33d6f7b10a5a675ca39"
+    "sourceBlob": "ab19ac34a187884a1145a5454898ff7719e64112"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ec8a1ee4827ae64bb7132a6b7c574d1e81ea2abe052a2da5ddfa2d0b1e42bdcb"
 }
