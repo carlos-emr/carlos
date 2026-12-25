@@ -94,3 +94,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/lab/CA/ALL/ViewInsideLabUpload',800,1000)" class="nav-link"><fmt:message key="admin.admin.hl7LabUpload"/></a>
 <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/oscarMDS/ViewCreateLab',800,1000)" class="nav-link"><fmt:message key="global.createLab" /></a>
 <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/oscarMDS/ForwardingRules?providerNo=${carlos:forJavaScript(carlos:forUriComponent(providerNo))}',800,1000);" class="nav-link"><fmt:message key="inboxhub.topbar.forwardingRules"/></a>
+<c:if test="${hrmOpenAlertCount gt 0}">
+    <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/admin/ViewHrmConfig',800,1000);" class="nav-link text-danger hrm-open-alerts"><fmt:message key="hrm.admin.nav.openAlerts"><fmt:param value="${hrmOpenAlertCount}"/></fmt:message></a>
+</c:if>

@@ -974,6 +974,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<h2 class="accordion-header">
 			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseHrmAdmin" aria-expanded="false" aria-controls="collapseHrmAdmin">
 			<fmt:message key="hrm.admin.nav.title"/>
+			<c:if test="${hrmOpenAlertCount gt 0}"><span class="badge text-bg-danger ms-2 hrm-open-alerts"><fmt:message key="hrm.admin.nav.openAlerts"><fmt:param value="${hrmOpenAlertCount}"/></fmt:message></span></c:if>
 			</button>
 			</h2>
 			<div id="collapseHrmAdmin" class="accordion-collapse collapse" data-bs-parent="#adminNav">

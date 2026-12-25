@@ -50,6 +50,12 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
                     + "WHERE r.remoteFilenameSha256 = i.remoteFilenameSha256 "
                     + "AND r.outcome IN (:laterOutcomes) AND r.id > i.id) ";
 
+    /** A file was not stored, and that had not happened to it up to the run {@code :earlierRunId}. */
+    private static final String NEWLY_FAILED =
+            notStored("i") + " AND NOT EXISTS (SELECT e.id FROM HrmPollItem e"
+                    + " WHERE e.remoteFilenameSha256 = i.remoteFilenameSha256"
+                    + " AND e.pollRunId <= :earlierRunId AND " + notStored("e") + ")";
+
     /**
      * Constructs the DAO bound to {@link HrmPollItem}.
      */
@@ -109,6 +115,51 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
                 "SELECT f FROM HrmPollItem f WHERE f.remoteDeleted = false "
                         + "AND f.id IN (SELECT MAX(i.id) FROM HrmPollItem i GROUP BY i.remoteFilenameSha256)",
                 HrmPollItem.class).getResultList();
+    }
+
+    /**
+     * Whether a run failed to store a file that had caused no trouble up to an earlier run. Counts only files that
+     * are fetched again at every poll.
+     *
+     * @param pollRunId    Long the run
+     * @param earlierRunId Long the earlier run; a file that failed in it or before does not count
+     * @param times        int  how many times the file must have failed by now
+     * @return boolean whether there is such a file
+     */
+    public boolean hasFileFailingSince(Long pollRunId, Long earlierRunId, int times) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(i) FROM HrmPollItem i WHERE i.pollRunId = :pollRunId AND " + NEWLY_FAILED
+                                + " AND (SELECT COUNT(f) FROM HrmPollItem f"
+                                + " WHERE f.remoteFilenameSha256 = i.remoteFilenameSha256"
+                                + " AND " + notStored("f") + ") >= :times", Long.class)
+                .setParameter("pollRunId", pollRunId)
+                .setParameter("earlierRunId", earlierRunId)
+                .setParameter("times", (long) times)
+                .getSingleResult() > 0;
+    }
+
+    /**
+     * Counts the runs of a period that failed to store a file which had caused no trouble up to an earlier run.
+     *
+     * @param afterRunId   long the last run before the period
+     * @param untilRunId   long the last run of the period
+     * @param earlierRunId long the earlier run; a file that failed in it or before does not count
+     * @return long number of such runs
+     */
+    public long countRunsWithNewFailure(long afterRunId, long untilRunId, long earlierRunId) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(DISTINCT i.pollRunId) FROM HrmPollItem i WHERE i.pollRunId > :afterRunId"
+                                + " AND i.pollRunId <= :untilRunId AND " + NEWLY_FAILED, Long.class)
+                .setParameter("afterRunId", afterRunId)
+                .setParameter("untilRunId", untilRunId)
+                .setParameter("earlierRunId", earlierRunId)
+                .getSingleResult();
+    }
+
+    /** Failures that are not blamed on the file itself; those raise an alert of their own. */
+    private static String notStored(String item) {
+        return ("(%1$s.outcome IN ('STORAGE_FAILED', 'PERSIST_FAILED') AND (%1$s.errorCode IS NULL"
+                + " OR %1$s.errorCode NOT IN ('FILE_TOO_LARGE', 'INVALID_FILENAME')))").formatted(item);
     }
 
     /**

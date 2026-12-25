@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -42,6 +43,8 @@ import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidator;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel;
+import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -54,6 +57,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,8 +74,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
@@ -103,7 +111,23 @@ class HrmSkippedReportRetryIntegrationTest {
     private final Map<String, String> server = new TreeMap<>();
     /** Files that the server lists with a size and time of their own. */
     private final Map<String, HrmRemoteFile> listed = new HashMap<>();
-    private final Clock clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC);
+    private Instant time = Instant.parse("2026-12-24T12:00:00Z");
+    private final Clock clock = new Clock() {
+        @Override
+        public Instant instant() {
+            return time;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    };
 
     private IsolatedJpaTestDatabase database;
     private LocalContainerEntityManagerFactoryBean factoryBean;
@@ -118,6 +142,8 @@ class HrmSkippedReportRetryIntegrationTest {
     private Runnable duringNextFile = () -> { };
     private int maximumSize = 25 * MEGABYTE;
     private boolean deleteRemote = true;
+    /** Why the server cannot be reached, or null. */
+    private HrmSftpException.Category unreachable;
     /** What the server answers when CARLOS deletes a file. */
     private boolean refusesToDelete;
     private int refusedDeletes;
@@ -435,6 +461,27 @@ class HrmSkippedReportRetryIntegrationTest {
     }
 
     @Test
+    void shouldCountThePollsSkippedMeanwhile_whenARunNeverFinishedAfterAnAcknowledgedOutage() {
+        saveKey(RIGHT_KEY);
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 3);
+        openAlerts().forEach(this::acknowledge);
+        unreachable = null;
+        orchestrator.runScheduledPoll();
+
+        time = time.plus(Duration.ofMinutes(30));
+        unfinishedRun(time);
+        leaseOfAnotherServer(Duration.ofMinutes(10));
+        orchestrator.runScheduledPoll();
+        orchestrator.runScheduledPoll();
+        assertThat(openAlerts()).isEmpty();
+        leaseOfAnotherServer(Duration.ofMinutes(-1));
+        orchestrator.runScheduledPoll();
+
+        assertThat(openAlerts()).singleElement()
+                .satisfies(alert -> assertThat(alert.getMessage()).contains("INTERRUPTED"));
+    }
+
+    @Test
     void shouldFetchANewReport_behindFilesTheServerWillNotDelete() {
         saveKey(RIGHT_KEY);
         refusesToDelete = true;
@@ -555,6 +602,288 @@ class HrmSkippedReportRetryIntegrationTest {
         assertThat(server).doesNotContainKey("b_new.enc");
     }
 
+    @ParameterizedTest
+    @EnumSource(value = HrmSftpException.Category.class, names = {"CONNECTION_FAILED", "HOST_KEY_MISMATCH"})
+    void shouldKeepOneAlertOfAKind_whilePollsKeepFailing(HrmSftpException.Category reason) {
+        saveKey(RIGHT_KEY);
+        List<HrmPollRun> runs = failingPolls(reason, 7);
+
+        List<HrmAlertEvent> outage = openAlerts("SFTP_OUTAGE");
+        assertThat(outage).singleElement().satisfies(alert -> {
+            assertThat(alert.getMessage()).as("the present state").contains("7").contains(reason.name());
+            assertThat(alert.getPollRunId()).isEqualTo(runs.get(6).getId());
+            assertThat(alert.getCreatedAt()).as("since when").isEqualTo(runs.get(2).getStartedAt());
+        });
+        assertThat(openAlerts("HOST_KEY_MISMATCH"))
+                .hasSize(reason == HrmSftpException.Category.HOST_KEY_MISMATCH ? 1 : 0);
+    }
+
+    @Test
+    void shouldKeepOneOutageAlert_whenEveryReportFails() {
+        saveKey(RIGHT_KEY);
+        server.put("report_1.enc", NOT_STORED);
+        for (int poll = 0; poll < 5; poll++) {
+            orchestrator.runScheduledPoll();
+        }
+
+        assertThat(openAlerts("SFTP_OUTAGE")).singleElement()
+                .satisfies(alert -> assertThat(alert.getMessage()).contains("5"));
+    }
+
+    @Test
+    void shouldStaySilentForThatOutage_onceItsAlertIsAcknowledged() {
+        saveKey(RIGHT_KEY);
+        failingPolls(HrmSftpException.Category.HOST_KEY_MISMATCH, 4);
+        openAlerts().forEach(this::acknowledge);
+
+        failingPolls(HrmSftpException.Category.HOST_KEY_MISMATCH, 4);
+        assertThat(openAlerts()).isEmpty();
+
+        unreachable = null;
+        orchestrator.runScheduledPoll();
+        failingPolls(HrmSftpException.Category.HOST_KEY_MISMATCH, 4);
+
+        assertThat(openAlerts()).as("another outage").extracting(HrmAlertEvent::getAlertType)
+                .containsExactlyInAnyOrder("SFTP_OUTAGE", "HOST_KEY_MISMATCH");
+    }
+
+    @Test
+    void shouldDateTheAlertAnew_whenAnotherOutageFollowsAnUnacknowledgedOne() {
+        saveKey(RIGHT_KEY);
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 4);
+        unreachable = null;
+        orchestrator.runScheduledPoll();
+
+        List<HrmPollRun> runs = failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 4);
+
+        assertThat(openAlerts("SFTP_OUTAGE")).singleElement().satisfies(alert ->
+                assertThat(alert.getCreatedAt()).isEqualTo(runs.get(2).getStartedAt()));
+        openAlerts().forEach(this::acknowledge);
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 1);
+        assertThat(openAlerts()).isEmpty();
+    }
+
+    /** One file that can never be stored keeps the failures from ending, although all other reports arrive. */
+    @ParameterizedTest
+    @EnumSource(value = HrmSftpException.Category.class, names = {"CONNECTION_FAILED", "HOST_KEY_MISMATCH"})
+    void shouldTellOfALaterOutage_afterTheAlertAboutOneFileWasAcknowledged(HrmSftpException.Category reason) {
+        pollUntilTheAlertAboutOneFileIsAcknowledged();
+
+        for (int outage = 1; outage <= 2; outage++) {
+            pollsWithANewReport("FAKE report", 3);
+            assertThat(openAlerts()).as("that file is known").isEmpty();
+
+            failingPolls(reason, 2);
+            assertThat(openAlerts("SFTP_OUTAGE")).as("fewer than the clinic's threshold").isEmpty();
+            List<HrmPollRun> runs = failingPolls(reason, 2);
+
+            assertThat(openAlerts("SFTP_OUTAGE")).as("outage %d", outage).singleElement().satisfies(alert -> {
+                assertThat(alert.getMessage()).contains(reason.name());
+                assertThat(alert.getCreatedAt()).isEqualTo(runs.get(0).getStartedAt());
+            });
+            assertThat(openAlerts("HOST_KEY_MISMATCH"))
+                    .hasSize(reason == HrmSftpException.Category.HOST_KEY_MISMATCH ? 1 : 0);
+            openAlerts().forEach(this::acknowledge);
+            failingPolls(reason, 4);
+            assertThat(openAlerts()).as("acknowledged").isEmpty();
+            unreachable = null;
+        }
+    }
+
+    @ParameterizedTest(name = "the known file: {0}, later reports: {1}")
+    @CsvSource({
+            NOT_STORED + "," + NOT_STORED,
+            TOO_MUCH_MEMORY + "," + NOT_STORED,
+            NOT_STORED + "," + TOO_MUCH_MEMORY,
+            TOO_MUCH_MEMORY + "," + TOO_MUCH_MEMORY})
+    void shouldTellThatNothingIsStoredAnyMore_afterTheAlertAboutOneFileWasAcknowledged(String known, String later) {
+        pollUntilTheAlertAboutOneFileIsAcknowledged(known);
+
+        for (int outage = 1; outage <= 2; outage++) {
+            pollsWithANewReport(later, 2);
+            assertThat(openAlerts()).as("fewer than the clinic's threshold").isEmpty();
+            pollsWithANewReport(later, 1);
+            assertThat(openAlerts("SFTP_OUTAGE")).as("outage %d", outage).hasSize(1);
+
+            pollThatMayBreakOff();
+            openAlerts().forEach(this::acknowledge);
+            pollsWithANewReport(later, 4);
+            assertThat(openAlerts()).as("more reports of the same outage").isEmpty();
+
+            server.replaceAll((name, content) -> "a_bad.enc".equals(name) ? known : "FAKE report");
+            pollsWithANewReport("FAKE report", 3);
+            assertThat(openAlerts()).as("only that file is left, which is known").isEmpty();
+        }
+    }
+
+    @Test
+    void shouldTellAtOnceOfAFailedFetchByHand_afterTheAlertAboutOneFileWasAcknowledged() {
+        pollUntilTheAlertAboutOneFileIsAcknowledged();
+        assertThat(pollByHand().getStatus()).isEqualTo(RunStatus.FAILED.name());
+        assertThat(openAlerts()).as("that file is known").isEmpty();
+
+        unreachable = HrmSftpException.Category.CONNECTION_FAILED;
+        pollByHand();
+
+        assertThat(openAlerts("SFTP_OUTAGE")).hasSize(1);
+    }
+
+    @Test
+    void shouldTellTheNewReasonOnce_whenAnAcknowledgedOutageGoesOnForAnother() {
+        saveKey(RIGHT_KEY);
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 4);
+        openAlerts().forEach(this::acknowledge);
+
+        failingPolls(HrmSftpException.Category.AUTH_FAILED, 2);
+
+        assertThat(openAlerts()).singleElement()
+                .satisfies(alert -> assertThat(alert.getMessage()).contains("AUTH_FAILED"));
+        openAlerts().forEach(this::acknowledge);
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 2);
+        failingPolls(HrmSftpException.Category.AUTH_FAILED, 2);
+        assertThat(openAlerts()).as("both reasons are known").isEmpty();
+    }
+
+    @Test
+    void shouldTellOfALaterOutage_whenTheAcknowledgedAlertIsDatedInTheFuture() {
+        saveKey(RIGHT_KEY);
+        Instant right = time;
+        time = right.plus(Duration.ofDays(30));
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 3);
+        openAlerts().forEach(this::acknowledge);
+        time = right;
+        unreachable = null;
+        orchestrator.runScheduledPoll();
+
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 3);
+
+        assertThat(openAlerts("SFTP_OUTAGE")).hasSize(1);
+    }
+
+    @Test
+    void shouldStaySilentForThatOutage_whenTheLastSuccessIsDatedInTheFuture() {
+        saveKey(RIGHT_KEY);
+        Instant right = time;
+        time = right.plus(Duration.ofDays(30));
+        orchestrator.runScheduledPoll();
+        time = right;
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 3);
+        openAlerts().forEach(this::acknowledge);
+
+        failingPolls(HrmSftpException.Category.CONNECTION_FAILED, 3);
+
+        assertThat(openAlerts()).isEmpty();
+    }
+
+    /** Alerts that were raised before one alert followed the trouble; none of them names a file. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SFTP_OUTAGE", "HOST_KEY_MISMATCH", "ACK_FAILURE"})
+    void shouldCloseTheRepeatedAlertsOfAKind_withOneAcknowledgement(String type) {
+        HrmAlertEvent file = alert("FILE_REFUSED");
+        alert(type);
+        alert(type);
+        HrmAlertEvent last = alert(type);
+
+        acknowledge(last);
+
+        assertThat(openAlerts()).extracting(HrmAlertEvent::getId).containsExactly(file.getId());
+    }
+
+    @Test
+    void shouldReachEveryAlert_throughThePagesOfTheConfiguration() throws Exception {
+        for (int number = 0; number < 120; number++) {
+            alert("DECRYPT_FAILURE");
+        }
+
+        List<Long> seen = new ArrayList<>();
+        for (int page = 1; page <= 3; page++) {
+            configuration(String.valueOf(page)).openAlerts().forEach(alert -> seen.add(alert.id()));
+        }
+
+        assertThat(seen).hasSize(120).doesNotHaveDuplicates();
+        for (String beyond : List.of("4", "99999999999", "0", "-1", "FAKE", "")) {
+            assertThat(configuration(beyond).openAlerts()).as("page " + beyond).isNotEmpty();
+        }
+    }
+
+    private HrmAdminConfigViewModel configuration(String alertsPage) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/ViewHrmConfig");
+        request.setParameter("alertsPage", alertsPage);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), admin);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), anyString(), isNull())).thenReturn(true);
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            new ViewHrmConfig2Action(security, new HrmFeatureAvailability(() -> "ON"), null, runDao, alertDao).execute();
+        }
+        return (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR);
+    }
+
+    /** Polls every half hour while the server cannot be reached. */
+    private List<HrmPollRun> failingPolls(HrmSftpException.Category reason, int polls) {
+        unreachable = reason;
+        List<HrmPollRun> runs = new ArrayList<>();
+        for (int poll = 0; poll < polls; poll++) {
+            time = time.plus(Duration.ofMinutes(30));
+            runs.add(orchestrator.runScheduledPoll());
+        }
+        time = time.plus(Duration.ofMinutes(30));
+        return runs;
+    }
+
+    /** One file fails at every poll, so that no poll is a success any more. */
+    private void pollUntilTheAlertAboutOneFileIsAcknowledged() {
+        pollUntilTheAlertAboutOneFileIsAcknowledged(NOT_STORED);
+    }
+
+    private void pollUntilTheAlertAboutOneFileIsAcknowledged(String content) {
+        saveKey(RIGHT_KEY);
+        server.put("a_bad.enc", content);
+        pollsWithANewReport("FAKE report", 4);
+        assertThat(openAlerts()).extracting(HrmAlertEvent::getAlertType).containsExactly("SFTP_OUTAGE");
+        openAlerts().forEach(this::acknowledge);
+    }
+
+    private void pollsWithANewReport(String content, int polls) {
+        for (int poll = 0; poll < polls; poll++) {
+            time = time.plus(Duration.ofMinutes(30));
+            server.put("b_" + time.getEpochSecond() + ".enc", content);
+            pollThatMayBreakOff();
+        }
+    }
+
+    private void pollThatMayBreakOff() {
+        try {
+            orchestrator.runScheduledPoll();
+        } catch (OutOfMemoryError broken) {
+            assertThat(server).containsValue(TOO_MUCH_MEMORY);
+        }
+    }
+
+    private HrmAlertEvent alert(String type) {
+        return transaction.execute(ignored -> {
+            HrmAlertEvent alert = new HrmAlertEvent();
+            alert.setAlertType(type);
+            alert.setSeverity("WARNING");
+            alert.setMessage("FAKE alert");
+            alert.setCreatedAt(time);
+            alert.setLastUpdateDate(time);
+            entities.persist(alert);
+            return alert;
+        });
+    }
+
+    private void acknowledge(HrmAlertEvent alert) {
+        try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
+            assertThat(orchestrator.acknowledgeAlert(admin, alert.getId())).isTrue();
+        }
+    }
+
+    private List<HrmAlertEvent> openAlerts(String type) {
+        return openAlerts().stream().filter(alert -> type.equals(alert.getAlertType())).toList();
+    }
+
     /** What a server leaves behind that stops in the middle of a poll. */
     private void unfinishedRun(Instant started) {
         transaction.executeWithoutResult(ignored -> {
@@ -620,6 +949,9 @@ class HrmSkippedReportRetryIntegrationTest {
     private HrmSftpClient connection() {
         HrmSftpClient client = mock(HrmSftpClient.class);
         try {
+            if (unreachable != null) {
+                doThrow(new HrmSftpException(unreachable, "FAKE unreachable")).when(client).connect(any());
+            }
             when(client.listFiles(anyString(), anyInt()))
                     .thenAnswer(call -> listing(call.getArgument(1), file -> false));
             when(client.listFiles(anyString(), anyInt(), any()))

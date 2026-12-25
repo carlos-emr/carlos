@@ -96,7 +96,9 @@ public class AcknowledgeHrmAlert2Action extends ActionSupport {
 
         boolean acknowledged = pollingOrchestrator.acknowledgeAlert(loggedInInfo, alertId);
         String outcome = acknowledged ? "ALERT_ACKED" : "ALERT_NOT_FOUND";
-        HrmAdminSupport.redirectSeeOther(request, response, "/admin/ViewHrmConfig?outcome=" + outcome);
+        Long alertsPage = HrmAdminSupport.parsePositiveLong(request.getParameter("alertsPage"));
+        HrmAdminSupport.redirectSeeOther(request, response, "/admin/ViewHrmConfig?outcome=" + outcome
+                + (alertsPage == null || alertsPage == 1 ? "" : "&alertsPage=" + alertsPage));
         return NONE;
     }
 }

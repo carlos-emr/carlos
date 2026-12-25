@@ -64,6 +64,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -84,6 +85,8 @@ public class HrmSftpPollingOrchestrator {
     private static final String SYSTEM_AUDIT_USER = "SYSTEM";
     private static final Duration DEFAULT_LEASE_DURATION = Duration.ofMinutes(15);
     private static final int MAX_LEASE_TOKEN_LENGTH = 128;
+    /** The same trouble with files, without and with other reports that arrive in the same poll. */
+    private static final Set<String> FILES_FAILED = Set.of("INGESTION_FAILED", "PARTIAL_INGESTION_FAILURE");
     /** Deletions that the server refused before and that one poll tries again. */
     private static final int MAX_DELETE_RETRIES_PER_POLL = 50;
     private static final String LEASE_HELD = "LEASE_HELD";
@@ -547,7 +550,7 @@ public class HrmSftpPollingOrchestrator {
             }
         }
         if (failures > 0 && failures >= cfg.getOutageAlertThreshold()) {
-            raiseOutageAlert(unfinished.getLast().getId(), failures, INTERRUPTED, now, auditUser);
+            raiseOutageAlert(cfg, unfinished.getLast().getId(), failures, INTERRUPTED, now, auditUser);
         }
     }
 
@@ -836,18 +839,10 @@ public class HrmSftpPollingOrchestrator {
                     cfg.setLastSuccessAt(completedAt);
                     cfg.setLastFailureCategory(null);
                 } else {
-                    int failures = cfg.getConsecutiveFailureCount() + 1;
-                    cfg.setConsecutiveFailureCount(failures);
-                    cfg.setLastFailureAt(completedAt);
-                    cfg.setLastFailureCategory(finalErrorCategory);
+                    int failures = countFailedPoll(cfg, finalErrorCategory, completedAt, auditUser);
                     if (failures >= cfg.getOutageAlertThreshold()) {
-                        persistAlert(
-                                AlertType.SFTP_OUTAGE,
-                                Severity.CRITICAL,
-                                managedRun.getId(),
-                                "HRM SFTP polling reached " + failures + " consecutive failed/partial runs",
-                                auditUser,
-                                completedAt);
+                        raiseOutageAlert(
+                                cfg, managedRun.getId(), failures, finalErrorCategory, completedAt, auditUser);
                     }
                 }
                 cfg.setLastUpdateUser(auditUser);
@@ -884,16 +879,16 @@ public class HrmSftpPollingOrchestrator {
             }
 
             if (hostKeyMismatch) {
-                persistAlert(
+                keepOneAlert(
                         AlertType.HOST_KEY_MISMATCH,
-                        Severity.CRITICAL,
+                        cfg,
                         managedRun.getId(),
                         "HRM SFTP server SSH host key failed pinned verification; polling halted fail-closed",
                         auditUser,
                         completedAt);
             }
             if (failures >= threshold) {
-                raiseOutageAlert(managedRun.getId(), failures, errorCategory, completedAt, auditUser);
+                raiseOutageAlert(cfg, managedRun.getId(), failures, errorCategory, completedAt, auditUser);
             }
             return managedRun;
         });
@@ -909,7 +904,7 @@ public class HrmSftpPollingOrchestrator {
             if (cfg != null) {
                 int failures = countFailedPoll(cfg, LEASE_HELD, now, auditUser);
                 if (failures >= Math.max(2, cfg.getOutageAlertThreshold())) {
-                    raiseOutageAlert(pollRunId, failures, LEASE_HELD, now, auditUser);
+                    raiseOutageAlert(cfg, pollRunId, failures, LEASE_HELD, now, auditUser);
                 }
             }
             return null;
@@ -929,14 +924,78 @@ public class HrmSftpPollingOrchestrator {
     }
 
     private void raiseOutageAlert(
-            Long pollRunId, int failures, String errorCategory, Instant now, String auditUser) {
-        persistAlert(
+            HrmSftpConfig cfg, Long pollRunId, int failures, String errorCategory, Instant now, String auditUser) {
+        keepOneAlert(
                 AlertType.SFTP_OUTAGE,
-                Severity.CRITICAL,
+                cfg,
                 pollRunId,
                 "HRM SFTP polling failed " + failures + " consecutive times (category=" + errorCategory + ")",
                 auditUser,
                 now);
+    }
+
+    /**
+     * An alert for each failed poll would bury the alerts about single reports, so one alert follows the outage. An
+     * administrator who has acknowledged it wants to hear no more of that outage.
+     */
+    private void keepOneAlert(
+            AlertType type, HrmSftpConfig cfg, Long pollRunId, String message, String auditUser, Instant now) {
+        HrmAlertEvent last = alertEventDao.findLastForUpdate(type).orElse(null);
+        if (last == null || (last.getAcknowledgedAt() != null && isNewTrouble(type, cfg, pollRunId))) {
+            persistAlert(type, Severity.CRITICAL, pollRunId, message, auditUser, now);
+        } else if (last.getAcknowledgedAt() == null) {
+            Instant lastSuccess = cfg == null ? null : cfg.getLastSuccessAt();
+            if (lastSuccess != null && !last.getCreatedAt().isAfter(lastSuccess)) {
+                last.setCreatedAt(now);
+            }
+            last.setPollRunId(pollRunId);
+            last.setMessage(message);
+            last.setLastUpdateUser(auditUser);
+            last.setLastUpdateDate(now);
+            alertEventDao.merge(last);
+        }
+    }
+
+    /**
+     * Whether the acknowledged alerts do not cover what is wrong now. It takes more than a look at the last success:
+     * a single file that can never be stored keeps polls from succeeding while all other reports arrive, and must not
+     * hide that the server is down or that nothing is stored any more. Goes by the order of the runs, because the
+     * clock may have been wrong at any of them.
+     */
+    private boolean isNewTrouble(AlertType type, HrmSftpConfig cfg, Long pollRunId) {
+        HrmPollRun run = pollRunDao.findById(pollRunId).orElse(null);
+        if (run == null || run.getErrorCategory() == null) {
+            return true;
+        }
+        int failuresToTell = type == AlertType.HOST_KEY_MISMATCH ? 1 : failuresToTell(
+                run, cfg == null ? HrmSftpConfig.DEFAULT_OUTAGE_ALERT_THRESHOLD : cfg.getOutageAlertThreshold());
+        boolean filesFailed = FILES_FAILED.contains(run.getErrorCategory());
+        long lastGood = run.getFilesDiscovered() > 0
+                ? pollRunDao.findLastWithoutFailure()
+                : pollRunDao.findLastThatReachedServer();
+        long told = alertEventDao.findLastRunTold(
+                type, filesFailed ? FILES_FAILED : Set.of(run.getErrorCategory()));
+        if (told <= lastGood) {
+            return pollRunDao.countFailuresAfter(lastGood) >= failuresToTell;
+        }
+        if (!filesFailed) {
+            return false;
+        }
+        // Further files may have failed between the last stored report and the acknowledged alert. Nothing is stored
+        // any more then, and each report that fails after it is part of the same outage.
+        long lastStored = pollRunDao.findLastWithReports();
+        if (pollItemDao.countRunsWithNewFailure(lastStored, told, lastStored) > 0) {
+            return false;
+        }
+        // One file that keeps failing while others are stored, or nothing stored in several polls: each of these may
+        // have ended at another file.
+        return pollItemDao.hasFileFailingSince(pollRunId, told, failuresToTell)
+                || pollItemDao.countRunsWithNewFailure(Math.max(told, lastStored), pollRunId, told) >= failuresToTell;
+    }
+
+    /** Somebody waits for the reports of a poll started by hand, so its failure is told at once (HRM03.02). */
+    private static int failuresToTell(HrmPollRun run, int threshold) {
+        return TriggerType.MANUAL.name().equals(run.getTriggerType()) ? 1 : threshold;
     }
 
     private void persistAlert(

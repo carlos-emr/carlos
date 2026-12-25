@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
+import static io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel.ALERTS_PER_PAGE;
+
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmVaultStatus;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao;
@@ -64,7 +66,6 @@ public class ViewHrmConfig2Action extends ActionSupport {
     public static final String VIEW_MODEL_ATTR = "hrmAdminConfig";
 
     private static final int RECENT_RUNS_LIMIT = 20;
-    private static final int OPEN_ALERTS_LIMIT = 50;
 
     private static final Set<String> ALLOWED_OUTCOMES = Set.of(
             "SAVED", "POLL_COMPLETED", "ALERT_ACKED", "ALERT_NOT_FOUND", "INVALID_ALERT");
@@ -126,7 +127,8 @@ public class ViewHrmConfig2Action extends ActionSupport {
         String outcomeCode = allowlisted(request.getParameter("outcome"), ALLOWED_OUTCOMES);
         String pollStatusCode = allowlisted(request.getParameter("pollStatus"), ALLOWED_POLL_STATUSES);
 
-        HrmAdminConfigViewModel model = assembleModel(loggedInInfo, canWrite, outcomeCode, pollStatusCode, List.of());
+        HrmAdminConfigViewModel model = assembleModel(loggedInInfo, canWrite, outcomeCode, pollStatusCode, List.of(),
+                HrmAdminSupport.parsePositiveLong(request.getParameter("alertsPage")));
         HrmAdminSupport.applyNoStoreHeaders(response);
         request.setAttribute(VIEW_MODEL_ATTR, model);
         return SUCCESS;
@@ -137,8 +139,11 @@ public class ViewHrmConfig2Action extends ActionSupport {
             boolean canWrite,
             String outcomeCode,
             String pollStatusCode,
-            List<String> errors) {
+            List<String> errors,
+            Long requestedAlertsPage) {
         boolean schemaReadable = true;
+        long openAlertCount = 0;
+        int alertsPage = 1;
         HrmVaultStatus status;
         List<PollRunSummary> runSummaries = new ArrayList<>();
         List<AlertSummary> alertSummaries = new ArrayList<>();
@@ -170,7 +175,12 @@ public class ViewHrmConfig2Action extends ActionSupport {
                 }
             }
             if (alertEventDao != null) {
-                List<HrmAlertEvent> alerts = alertEventDao.findUnacknowledged(OPEN_ALERTS_LIMIT);
+                openAlertCount = alertEventDao.countUnacknowledged();
+                // Acknowledging the last alert of the last page leaves that page empty.
+                long lastPage = Math.max(1, (openAlertCount + ALERTS_PER_PAGE - 1) / ALERTS_PER_PAGE);
+                alertsPage = (int) Math.min(lastPage, requestedAlertsPage == null ? 1 : requestedAlertsPage);
+                List<HrmAlertEvent> alerts = alertEventDao.findUnacknowledged(
+                        (alertsPage - 1) * ALERTS_PER_PAGE, ALERTS_PER_PAGE);
                 if (alerts != null) {
                     for (HrmAlertEvent alert : alerts) {
                         if (alert == null) {
@@ -199,7 +209,9 @@ public class ViewHrmConfig2Action extends ActionSupport {
                 errors,
                 status,
                 runSummaries,
-                alertSummaries);
+                alertSummaries,
+                openAlertCount,
+                alertsPage);
     }
 
     private static HrmVaultStatus defaultEmptyStatus() {

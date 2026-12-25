@@ -187,8 +187,15 @@
 
             <c:if test="${not empty model.openAlerts()}">
                 <section class="card mb-3 border-danger" aria-labelledby="hrmAlertsHeading">
-                    <div class="card-header bg-danger text-white">
+                    <div class="card-header bg-danger text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <h2 id="hrmAlertsHeading" class="h6 mb-0"><fmt:message key="hrm.admin.config.alertsHeading"/></h2>
+                        <span id="hrmAlertsShown">
+                            <fmt:message key="dhdr.audit.pager.summary">
+                                <fmt:param value="${model.firstAlertShown()}"/>
+                                <fmt:param value="${model.lastAlertShown()}"/>
+                                <fmt:param value="${model.openAlertCount()}"/>
+                            </fmt:message>
+                        </span>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -213,6 +220,7 @@
                                                 <c:if test="${model.canWrite()}">
                                                     <form method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/AcknowledgeHrmAlert" class="d-inline">
                                                         <input type="hidden" name="alertId" value="${carlos:forHtmlAttribute(alert.id())}"/>
+                                                        <input type="hidden" name="alertsPage" value="${carlos:forHtmlAttribute(model.alertsPage())}"/>
                                                         <button type="submit" class="btn btn-xs btn-sm btn-outline-danger">
                                                             <fmt:message key="hrm.admin.config.alert.acknowledge"/>
                                                         </button>
@@ -225,6 +233,20 @@
                             </table>
                         </div>
                     </div>
+                    <c:if test="${model.openAlertCount() gt model.openAlerts().size()}">
+                        <nav id="hrmAlertsPager" class="card-footer d-flex gap-2" aria-label="<fmt:message key='dhdr.audit.pager.label'/>">
+                            <c:if test="${model.alertsPage() gt 1}">
+                                <a class="btn btn-sm btn-outline-secondary" rel="prev" href="${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmConfig?alertsPage=${carlos:forUriComponent(model.alertsPage() - 1)}">
+                                    <fmt:message key="dhdr.audit.pager.previous"/>
+                                </a>
+                            </c:if>
+                            <c:if test="${model.lastAlertShown() lt model.openAlertCount()}">
+                                <a class="btn btn-sm btn-outline-secondary" rel="next" href="${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmConfig?alertsPage=${carlos:forUriComponent(model.alertsPage() + 1)}">
+                                    <fmt:message key="dhdr.audit.pager.next"/>
+                                </a>
+                            </c:if>
+                        </nav>
+                    </c:if>
                 </section>
             </c:if>
 

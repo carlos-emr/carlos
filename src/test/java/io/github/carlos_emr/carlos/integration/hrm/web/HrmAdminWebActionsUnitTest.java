@@ -212,7 +212,8 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         alert.setSeverity("CRITICAL");
         alert.setMessage("FAKE-Outage alert");
         alert.setCreatedAt(Instant.parse("2026-12-20T10:05:00Z"));
-        when(alertEventDao.findUnacknowledged(50)).thenReturn(List.of(alert));
+        when(alertEventDao.countUnacknowledged()).thenReturn(1L);
+        when(alertEventDao.findUnacknowledged(0, 50)).thenReturn(List.of(alert));
 
         ViewHrmConfig2Action onAction = new ViewHrmConfig2Action(
                 securityInfoManager, ontarioAvailable, vaultService, pollRunDao, alertEventDao);
@@ -281,6 +282,33 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/ViewHrmConfig?outcome=ALERT_ACKED");
+
+        // The administrator stays on the page of alerts he is working through
+        resetResponse();
+        request.setParameter("alertsPage", "3");
+        new AcknowledgeHrmAlert2Action(securityInfoManager, ontarioAvailable, orchestrator).execute();
+        assertThat(response.getHeader("Location"))
+                .isEqualTo("/carlos/admin/ViewHrmConfig?outcome=ALERT_ACKED&alertsPage=3");
+    }
+
+    @Test
+    void shouldCountOpenAlerts_forHrmAdministratorsOnly() {
+        when(alertEventDao.countUnacknowledged()).thenReturn(7L);
+
+        assertThat(openAlertCount(ontarioAvailable)).as("no HRM administrator").isNull();
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.hrm", "r", null)).thenReturn(true);
+        assertThat(openAlertCount(nonOntario)).as("another province").isNull();
+        verify(alertEventDao, never()).countUnacknowledged();
+        assertThat(openAlertCount(ontarioAvailable)).isEqualTo(7L);
+
+        when(alertEventDao.countUnacknowledged()).thenThrow(new IllegalStateException("FAKE no table"));
+        assertThat(openAlertCount(ontarioAvailable)).as("the page opens all the same").isNull();
+    }
+
+    private Object openAlertCount(HrmFeatureAvailability availability) {
+        MockHttpServletRequest page = new MockHttpServletRequest();
+        new HrmOpenAlertLoader(securityInfoManager, availability, alertEventDao).load(page, loggedInInfo);
+        return page.getAttribute(HrmOpenAlertLoader.COUNT_ATTR);
     }
 
     @Test

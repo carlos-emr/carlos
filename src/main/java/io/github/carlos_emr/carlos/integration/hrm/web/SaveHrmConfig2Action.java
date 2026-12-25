@@ -123,7 +123,7 @@ public class SaveHrmConfig2Action extends ActionSupport {
         // Re-render configuration page with safe non-secret model and validation errors.
         ViewHrmConfig2Action viewAction = new ViewHrmConfig2Action(
                 securityInfoManager, featureAvailability, credentialVaultService, pollRunDao, alertEventDao);
-        HrmAdminConfigViewModel model = viewAction.assembleModel(loggedInInfo, true, "", "", errors);
+        HrmAdminConfigViewModel model = viewAction.assembleModel(loggedInInfo, true, "", "", errors, null);
         HrmAdminSupport.applyNoStoreHeaders(response);
         request.setAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR, model);
         return INPUT;

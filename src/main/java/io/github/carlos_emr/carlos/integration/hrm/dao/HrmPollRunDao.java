@@ -70,6 +70,40 @@ public class HrmPollRunDao extends AbstractDaoImpl<HrmPollRun> {
         return query.getResultList();
     }
 
+    /** @return long ID of the last run in which the server answered, or 0 */
+    public long findLastThatReachedServer() {
+        return findLastId("r.status IN ('SUCCESS', 'PARTIAL') OR r.filesDiscovered > 0");
+    }
+
+    /** @return long ID of the last completed run in which no report failed, or 0 */
+    public long findLastWithoutFailure() {
+        return findLastId("r.status IN ('SUCCESS', 'PARTIAL') AND r.filesFailed = 0");
+    }
+
+    /** @return long ID of the last run that received a report, or 0 */
+    public long findLastWithReports() {
+        return findLastId("r.filesIngested > 0 OR r.filesDuplicate > 0");
+    }
+
+    private long findLastId(String condition) {
+        return entityManager.createQuery(
+                        "SELECT r.id FROM HrmPollRun r WHERE " + condition + " ORDER BY r.id DESC", Long.class)
+                .setMaxResults(1).getResultStream().findFirst().orElse(0L);
+    }
+
+    /**
+     * @param runId Long run ID
+     * @return long number of later runs that failed, wholly or in part, or that the schedule had to skip
+     */
+    public long countFailuresAfter(Long runId) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(r) FROM HrmPollRun r WHERE r.id > :runId"
+                                + " AND (r.status = 'FAILED' OR (r.status = 'PARTIAL' AND r.filesFailed > 0)"
+                                + " OR (r.status = 'SKIPPED_LOCKED' AND r.triggerType = 'SCHEDULED'))", Long.class)
+                .setParameter("runId", runId)
+                .getSingleResult();
+    }
+
     /**
      * @param status RunStatus state of the runs wanted
      * @return List of {@link HrmPollRun} rows in that state, oldest first
