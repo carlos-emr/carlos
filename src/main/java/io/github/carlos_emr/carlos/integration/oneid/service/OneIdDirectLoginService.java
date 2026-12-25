@@ -889,9 +889,8 @@ public class OneIdDirectLoginService {
             String remoteIp) {
         String deploymentId = config.getDeploymentIdAsString();
         Instant now = clock.instant();
-        Optional<PendingGrantContext> ctxOpt = resolvePendingGrant(request, config);
-        if (ctxOpt.isEmpty() || !GRANT_STATUS_PENDING_UAO.equals(ctxOpt.get().grant().getStatus())
-                || ctxOpt.get().grant().getSelectedUaoUpi() == null) {
+        Optional<PendingGrantContext> ctxOpt = resolveGrantAwaitingOrganisation(request, config);
+        if (ctxOpt.isEmpty() || ctxOpt.get().grant().getSelectedUaoUpi() == null) {
             return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "UAO_NOT_BOUND", null);
         }
         OneIdBrowserGrant grant = ctxOpt.get().grant();
@@ -1275,6 +1274,25 @@ public class OneIdDirectLoginService {
                     security.getSecurityNo(), e.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /**
+     * Finds the pending sign-in of this session that waits for an organisation: its local proof is
+     * done, and it is neither ended nor past one of its limits.
+     *
+     * @param request HttpServletRequest current pre-auth request
+     * @param config  OneIdProfileConfig active config
+     * @return Optional&lt;OneIdBrowserGrant&gt; the grant; empty when the organisation picker has nothing to serve
+     */
+    public Optional<OneIdBrowserGrant> findGrantAwaitingOrganisation(
+            HttpServletRequest request, OneIdProfileConfig config) {
+        return resolveGrantAwaitingOrganisation(request, config).map(PendingGrantContext::grant);
+    }
+
+    private Optional<PendingGrantContext> resolveGrantAwaitingOrganisation(
+            HttpServletRequest request, OneIdProfileConfig config) {
+        return resolvePendingGrant(request, config)
+                .filter(ctx -> GRANT_STATUS_PENDING_UAO.equals(ctx.grant().getStatus()));
     }
 
     private Optional<PendingGrantContext> resolvePendingGrant(
