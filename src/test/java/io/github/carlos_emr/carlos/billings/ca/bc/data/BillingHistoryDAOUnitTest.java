@@ -21,8 +21,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
@@ -211,6 +214,46 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
         assertThat(archived.getValue().getBillingMasterNo()).isEqualTo(41);
         assertThat(archived.getValue().getAmountReceived()).isEqualTo("12.5");
         assertThat(archived.getValue().getPaymentTypeId()).isEqualTo(3);
+    }
+
+    /** The packaged server cuts text that is too long for its column without an error, and the balance is then wrong. */
+    @ParameterizedTest
+    @CsvSource({"-1234.56, -1234.56", "-99999.99, -99999.99", "99999.99, 99999.99", "-0.01, -0.01"})
+    void shouldArchiveAnAmountTheColumnHolds_forEveryClaimAmount(double amount, String stored) throws Exception {
+        when(mockBillingmasterDao.findCurrentBillState("41"))
+                .thenReturn(new BillingmasterDAO.BillStateRow("999998", "Pri", "P", "27.90", "0"));
+
+        new BillingHistoryDAO().createBillingHistoryArchive("41", amount, "10");
+
+        var archived = ArgumentCaptor.forClass(BillingHistory.class);
+        verify(mockBillingHistoryDao).persist(archived.capture());
+        assertThat(archived.getValue().getAmountReceived()).isEqualTo(stored)
+                .hasSizeLessThanOrEqualTo(amountReceivedWidth());
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {-1234567.25, 12345678.25, -1.23456789E8})
+    void shouldRefuseAnAmount_thatTheColumnWouldCut(double amount) {
+        when(mockBillingmasterDao.findCurrentBillState("41"))
+                .thenReturn(new BillingmasterDAO.BillStateRow("999998", "Pri", "P", "27.90", "0"));
+        var history = new BillingHistoryDAO();
+
+        assertThatThrownBy(() -> history.createBillingHistoryArchive("41", amount, "10"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verify(mockBillingHistoryDao, never()).persist(any());
+    }
+
+    /** The width of {@code billing_history.amount_received} that the BC migrations end in. */
+    private static int amountReceivedWidth() throws Exception {
+        var columns = new ObjectMapper().readTree(Files.readString(Path.of("database/mysql/schema-contract/bc.json")))
+                .path("schema").path("columns");
+        for (var column : columns) {
+            if ("billing_history".equals(column.path(0).asText()) && "amount_received".equals(column.path(1).asText())) {
+                return Integer.parseInt(column.path(2).asText().replaceAll("^varchar\\((\\d+)\\)$", "$1"));
+            }
+        }
+        throw new AssertionError("billing_history.amount_received is not in the BC schema contract");
     }
 
     @Test

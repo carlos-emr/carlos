@@ -180,6 +180,17 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(dao.findBcPrivatePayments("BC54", "81234", "BC54", "", "")).isEmpty();
     }
 
+    /** The packaged server cuts an overlong value without an error, so the column has to hold the sign as well. */
+    @Test
+    void shouldKeepEveryCharacter_ofALargeDebit() {
+        var history = new BillingHistoryDAO();
+        history.createBillingHistoryArchive(String.valueOf(MASTER), -1234.56, MSPReconcile.PAYTYPE_IA);
+        history.createBillingHistoryArchive(String.valueOf(MASTER), -99999.99, MSPReconcile.PAYTYPE_IA);
+        entityManager.flush();
+        assertThat(jdbc.queryForList("SELECT amount_received FROM billing_history WHERE billingmaster_no=? ORDER BY id",
+                String.class, MASTER)).containsExactly("-1234.56", "-99999.99");
+    }
+
     private void remittance(String paid, String paymentDate) {
         jdbc.update("insert into teleplanS00 (s21_id, t_officeno, t_practitionerno, t_payeeno, t_payment, t_paidamt, t_dataseq) values (?, ?, ?, ?, ?, ?, ?)",
                 95546, String.valueOf(MASTER), "91234", "81234", paymentDate, paid, "0000042");

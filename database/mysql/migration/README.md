@@ -161,6 +161,7 @@ migration/
            V1.0.59.70__seed_bc_billing_reference_data.sql
            V1.0.59.84__align_wcb_provider_no.sql
            V1.0.59.95__bc_performance_indexes_round2.sql
+           V1.0.59.97__preserve_bc_history_payment_amount.sql
            V1.0.59.99__grant_system_provider_ticklers.sql
 ```
 
@@ -220,6 +221,8 @@ Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (C
 `on/V1.0.59.91` (Track 2 hardening). Performance index round 3 (common) and round 2 (ON/BC) occupy `common/V1.0.59.93`, `on/V1.0.59.94`, and `bc/V1.0.59.95`.
 `common/V1.0.59.96` widens the field name of a stored eForm answer (`eform_values.var_name`) from 30 to 255
 characters, so that a longer name is no longer cut (#6913); names that were cut before stay cut.
+`bc/V1.0.59.97` widens the payment column of the BC billing history to ten characters, so that a debit or refund
+keeps its cents beside the minus sign.
 `on/V1.0.59.116` adds the column that keeps the appointments a partner
 reports for an eReferral. `on/V1.0.59.117` records the size and time of HRM files, to notice a replaced file.
 `common/V1.0.59.118` marks an HRM report that shares its number with a different report of the patient, in

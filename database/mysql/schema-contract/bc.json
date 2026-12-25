@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "6d96da04d11c06e6582c52833853ab5b03c9aa101a329d609467b0b6f132051b",
+ "migration_sha256": "ef9a1c8b662a60b9a5ce71164922d17473d9d4cd529605a007bd93801f8c951e",
  "province": "bc",
  "schema": {
   "checks": [
@@ -9824,7 +9824,7 @@
    [
     "billing_history",
     "amount_received",
-    "varchar(7)",
+    "varchar(10)",
     "NO",
     "''",
     "",

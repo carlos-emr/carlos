@@ -1276,6 +1276,8 @@ def feed_schema_file(schema: Schema, f: Path) -> None:
                            "usingMfa TINYINT(1) NULL DEFAULT NULL")
     elif f.name == "V1.0.59.36__preserve_bc_history_amount.sql":
         schema.apply_alter("billing_history", "MODIFY COLUMN amount VARCHAR(9) NOT NULL DEFAULT ''")
+    elif f.name == "V1.0.59.97__preserve_bc_history_payment_amount.sql":
+        widen_varchar(schema, "billing_history", "amount_received", 10)
     elif f.name in ("V1.0.59.8.1__cds_import_ledger.sql",
                     "V1.0.59.15__cds_file_verification_epoch.sql"):
         # Of these migrations' guarded widenings, residentialCity's is the
