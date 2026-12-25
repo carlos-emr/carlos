@@ -772,3 +772,164 @@ test('sidebar overflow uses the height when its last module reports after a wind
   assert.deepEqual(adjustments, [[loader.arrLeftDivs, loader.leftDivs * 3, loader.leftDivs * 3 - 4]]);
 });
 
+test('navBarLoader skips preference-hidden sidebar panels before creating divs or firing POSTs', () => {
+  const { elements, element } = makeDom();
+  const requests = [];
+  const context = {
+    window: {},
+    document: { getElementById: id => elements[id], createElement: () => element() },
+    $: id => elements[id],
+    Element: { remove: el => { delete elements[el.id]; } },
+    Colour: new Proxy({}, { get: () => '#fff' }),
+    ctx: '/carlos',
+    echartDoctorPanels: [],
+    providerNo: '9',
+    demographicNo: '2',
+    appointmentNo: 0,
+    famHistoryLabel: 'Family',
+    oMedsLabel: 'Other',
+    riskFactorsLabel: 'Risk',
+    encounter: {
+      enable: 'on',
+      preventionsDisplay: '',
+      dxRegistryDisplay: '',
+      formsDisplay: 'on',
+      eformsDisplay: '',
+      documentsDisplay: 'on',
+      labsDisplay: 'on',
+      measurementsDisplay: '',
+      consultationsDisplay: '',
+      hrmDisplay: '',
+      allergiesDisplay: 'on',
+      medicationsDisplay: 'on',
+      otherMedsDisplay: '',
+      riskFactorsDisplay: '',
+      familyHxDisplay: '',
+      unresolvedIssuesDisplay: '',
+      resolvedIssuesDisplay: '',
+      episodesDisplay: '',
+    },
+    console: { error() {} },
+    setTimeout() {},
+    CarlosAjax: {
+      request(url, options) {
+        requests.push({ url, options });
+        return { timeout: 0, addEventListener() {} };
+      },
+    },
+  };
+  context.chartContext = '';
+  vm.createContext(context);
+  vm.runInContext(chartHelper + script, context);
+  const loader = new context.navBarLoader();
+  loader.load();
+
+  const modules = Object.keys(context.window.carlosNavbarLoadState.modules);
+  // Hidden panels must never be created or requested.
+  for (const hidden of ['preventions', 'Dx', 'eforms', 'measurements', 'consultation', 'HRM',
+    'OMeds', 'RiskFactors', 'FamHistory', 'unresolvedIssues', 'resolvedIssues', 'episode']) {
+    assert.equal(elements[hidden], undefined, hidden + ' should not have a DOM container');
+    assert.ok(!modules.includes(hidden), hidden + ' should not be in carlosNavbarLoadState');
+  }
+  // Visible + always-shown panels must still be scheduled.
+  for (const visible of ['tickler', 'msgs', 'docs', 'labs', 'forms', 'allergies', 'Rx', 'Guidelines', 'clinicalPrograms', 'pregnancy', 'contacts']) {
+    assert.ok(elements[visible], visible + ' should have a DOM container');
+    assert.ok(modules.includes(visible), visible + ' should be scheduled in carlosNavbarLoadState');
+  }
+  assert.equal(requests.length, modules.length);
+});
+
+test('reloadNav ignores hidden panels and missing reloadUrl values without calling popColumn', () => {
+  const reloadStart = chartLayout.indexOf('function reloadNav(');
+  const reloadEnd = chartLayout.indexOf('function announceChartChange(', reloadStart);
+  const reloadCode = chartLayout.slice(reloadStart, reloadEnd);
+  const popCalls = [];
+  const announced = [];
+  const elements = {
+    emptyPanel: {},
+    validPanel: { reloadUrl: '/carlos/encounter/displayLabs' },
+  };
+  const ctx = vm.createContext({
+    chartSpaceNotesOnly: false,
+    announceChartChange: name => announced.push(name),
+    document: { getElementById: id => elements[id] || null },
+    jQuery: selector => ({
+      val: () => {
+        const match = /^#(\w+) input\[name='reloadUrl'\]$/.exec(selector);
+        return match && elements[match[1]] ? elements[match[1]].reloadUrl : undefined;
+      },
+    }),
+    popColumn: (...args) => popCalls.push(args),
+  });
+  vm.runInContext(reloadCode, ctx);
+
+  ctx.reloadNav('hiddenPanel');
+  ctx.reloadNav('emptyPanel');
+  ctx.reloadNav('validPanel');
+
+  assert.deepEqual(announced, ['hiddenPanel', 'emptyPanel', 'validPanel']);
+  assert.deepEqual(popCalls, [['/carlos/encounter/displayLabs', 'validPanel', 'validPanel', null, null]]);
+});
+
+test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isolates failed panels', () => {
+  const batchStart = source.indexOf('    function loadCppPanelsBatch(');
+  const batchEnd = source.indexOf('    // --- Notes pagination state ---', batchStart);
+  assert.ok(batchStart > 0 && batchEnd > batchStart);
+  const batchScript = source.slice(batchStart, batchEnd);
+
+  const { elements, element } = makeDom();
+  for (const id of ['divR1I1', 'divR1I2', 'divR2I1', 'divR2I2']) elements[id] = element(id);
+  const requests = [];
+  const errors = [];
+  const notified = [];
+
+  const ctx = vm.createContext({
+    ctx: '/carlos',
+    chartContext: 'tok1',
+    providerNo: '9',
+    demographicNo: '101',
+    appointmentNo: 42,
+    socHistoryLabel: 'encounter.socHistory.title',
+    medHistoryLabel: 'encounter.medHistory.title',
+    onGoingLabel: 'encounter.onGoing.title',
+    remindersLabel: 'encounter.reminders.title',
+    $: id => elements[id],
+    notifyDivLoaded: id => notified.push(id),
+    showChartLoadError: (id, status) => errors.push([id, status]),
+    CarlosAjax: {
+      request(url, options) {
+        requests.push({ url, options });
+        return {};
+      },
+    },
+  });
+  vm.runInContext(chartHelper + batchScript, ctx);
+  ctx.showIssueNotes();
+
+  assert.equal(requests.length, 1);
+  const batchUrl = new URL(requests[0].url, 'https://example.invalid');
+  assert.equal(batchUrl.pathname, '/carlos/CaseManagementView');
+  assert.equal(batchUrl.searchParams.get('method'), 'listNotesBatch');
+  assert.equal(batchUrl.searchParams.get('chartContext'), 'tok1');
+  const params = new URLSearchParams(requests[0].options.postBody);
+  assert.deepEqual(params.getAll('panelId'), ['divR1I1', 'divR1I2', 'divR2I1', 'divR2I2']);
+  assert.deepEqual(params.getAll('panelIssueCode'), ['SocHistory', 'MedHistory', 'Concerns', 'Reminders']);
+
+  requests[0].options.onSuccess({
+    status: 200,
+    responseText: JSON.stringify({
+      panels: [
+        { id: 'divR1I1', status: 200, html: '<p>Soc</p>' },
+        { id: 'divR1I2', status: 403 },
+        { id: 'divR2I1', status: 500 },
+        { id: 'divR2I2', status: 200, html: '<p>Rem</p>' },
+      ],
+    }),
+  });
+
+  assert.equal(elements.divR1I1.html, '<p>Soc</p>');
+  assert.equal(elements.divR2I2.html, '<p>Rem</p>');
+  assert.deepEqual(notified, ['divR1I1', 'divR2I2']);
+  assert.deepEqual(errors, [['divR1I2', 403], ['divR2I1', 500]]);
+});
+

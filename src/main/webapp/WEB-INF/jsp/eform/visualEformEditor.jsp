@@ -98,8 +98,7 @@ FOR STAND ALONE USE
         $.uiBackCompat = true;
     </script>
 	<script src="<%= request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-    <link href="<%= request.getContextPath() %>/library/jquery/jquery-ui.theme-1.14.2.min.css" rel="stylesheet" type="text/css">
-    <link href="<%= request.getContextPath() %>/library/jquery/jquery-ui.structure-1.14.2.min.css" rel="stylesheet" type="text/css">
+    <link href="<%= request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet" type="text/css">
 
     <!-- signature_pad.min.js (Szymon Nowak) for wet-signature canvas widgets. -->
     <script src="<%= request.getContextPath() %>/share/javascript/signature_pad.min.js"></script>

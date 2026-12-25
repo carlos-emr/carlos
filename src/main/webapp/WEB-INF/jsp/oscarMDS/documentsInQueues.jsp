@@ -92,9 +92,7 @@
     <title><fmt:message key="inboxmanager.documentsInQueues"/></title>
 
     <link rel="stylesheet" type="text/css"
-          href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.theme-1.14.2.min.css"/>
-    <link rel="stylesheet" type="text/css"
-          href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.structure-1.14.2.min.css"/>
+          href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui-1.14.2.min.css"/>
     <link rel="stylesheet" type="text/css" href="${pageContext.servletContext.contextPath}/css/showDocument.css"/>
     <link rel="stylesheet" type="text/css" media="all"
           href="${pageContext.servletContext.contextPath}/share/css/oscarMDSIndex.css"/>

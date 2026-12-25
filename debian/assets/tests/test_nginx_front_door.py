@@ -982,12 +982,23 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             "/carlos/library/fullcalendar/7.2.0/locales/fr/global.js",
             "/carlos/library/fullcalendar/7.2.0/skeleton.css",
             "/carlos/library/bootstrap/5.3.8/css/bootstrap.min.css",
+            "/carlos/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js",
+            "/carlos/library/DataTables/Responsive-2.4.1/css/responsive.bootstrap5.min.css",
+            "/carlos/library/jquery/jquery-3.7.1.min.js",
+            "/carlos/library/jquery/jquery-ui-1.14.2.min.css",
+            "/carlos/library/flatpickr/flatpickr.min.js",
             "/carlos/js/schedule-workspace/workspace-calendar.js",
+            "/carlos/js/newEncounterLayout.js",
+            "/carlos/js/encounterLayout.js",
             "/carlos/css/schedule-workspace.css",
+            "/carlos/css/encounterStyles.css",
             "/carlos/css/fontawesome-all.min.css",
             "/carlos/share/javascript/mainMenu.js",
             "/carlos/share/javascript/csrfTokenFetch.js",
             "/carlos/share/javascript/csrfTokenReady.js",
+            "/carlos/share/javascript/select.js",
+            "/carlos/share/css/global.css",
+            "/carlos/share/calendar/calendar.js",
         )
         for path in should_gzip:
             with self.subTest(gzip=path):
@@ -1001,7 +1012,11 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             "/carlos/provider/providercontrol",
             "/carlos/webfonts/fa-solid-900.woff2",
             "/carlos/css/font/Roboto/Roboto-Regular.woff2",
+            "/carlos/images/carlos-logo.png",
+            "/carlos/images/cal.gif",
             "/carlos/js/checkPassword.js.jsp",
+            "/carlos/js/newCaseManagementView.js.jsp",
+            "/carlos/js/validation_example.html",
             "/carlos/js/schedule-workspace/evil.jsp",
             "/carlos/css/evil;x=1.css",
             "/carlos/login",
@@ -1023,6 +1038,9 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
                          "the map must read the key that the cases below build")
 
         for uri in ("/carlos/js/schedule-workspace/workspace-calendar.js", "/carlos/css/schedule-workspace.css",
+                    "/carlos/js/newEncounterLayout.js", "/carlos/js/encounterLayout.js",
+                    "/carlos/js/noteFormatToolbar.js", "/carlos/css/encounterStyles.css",
+                    "/carlos/share/javascript/select.js",
                     "/carlos/share/javascript/mainMenu.js", "/carlos/css/topnav.css"):
             for status in ("200", "304"):
                 with self.subTest(uri=uri, status=status):
@@ -1032,17 +1050,21 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
                         self.assertEqual(self._cache_headers("GET", status, uri, "abcdef0123", build), no_store)
 
         # The header by itself makes nothing cacheable.
-        for uri in ("/carlos/schedule/workspace/events", "/carlos/js/checkPassword.js.jsp", "/carlos/login"):
+        for uri in ("/carlos/schedule/workspace/events", "/carlos/js/checkPassword.js.jsp",
+                    "/carlos/js/newCaseManagementView.js.jsp", "/carlos/login"):
             with self.subTest(uri=uri):
                 self.assertEqual(self._cache_headers("GET", "200", uri, "abcdef0123", "current"), no_store)
 
-        hidden = [args for name, args, _ in parse(tokenize(PROXY_PARAMS.read_text(encoding="utf-8")))[0]
-                  if name == "proxy_hide_header"]
+        proxy_directives = parse(tokenize(PROXY_PARAMS.read_text(encoding="utf-8")))[0]
+        hidden = [args for name, args, _ in proxy_directives if name == "proxy_hide_header"]
         self.assertIn(["X-Carlos-Asset-Build"], hidden)
+        temp_sizes = [args for name, args, _ in proxy_directives if name == "proxy_max_temp_file_size"]
+        self.assertEqual(temp_sizes, [["0"]],
+                         "proxy-params.conf must set proxy_max_temp_file_size 0 to prevent PHI disk spill")
 
     def test_cache_control_map_fails_closed_for_dynamic_errors_and_unversioned_assets(self):
         immutable = ("private, max-age=31536000, immutable", "")
-        webfonts = ("private, max-age=86400", "")
+        day_private = ("private, max-age=86400", "")
         no_store = ("no-store", "no-cache")
 
         for method in ("GET", "HEAD"):
@@ -1051,17 +1073,36 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
                     ("/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js", "", immutable),
                     ("/carlos/library/fullcalendar/7.2.0/themes/classic/theme.css", "", immutable),
                     ("/carlos/library/bootstrap/5.3.8/css/bootstrap.min.css", "", immutable),
+                    ("/carlos/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js", "", immutable),
+                    ("/carlos/library/DataTables/Responsive-2.4.1/css/responsive.bootstrap5.min.css", "", immutable),
+                    ("/carlos/library/jquery/jquery-3.7.1.min.js", "", immutable),
+                    ("/carlos/library/jquery/jquery-ui-1.14.2.min.js", "", immutable),
+                    ("/carlos/library/jquery/jquery-ui-1.14.2.min.css", "", immutable),
+                    ("/carlos/library/jquery/jquery-ui.structure-1.14.2.min.css", "", immutable),
+                    ("/carlos/library/jquery/jquery-ui.theme-1.14.2.min.css", "", immutable),
+                    ("/carlos/library/jquery/jquery.validate-1.21.0.min.js", "", immutable),
                     ("/carlos/js/schedule-workspace/workspace-calendar.js", "a1b2c3d4e5", immutable),
+                    ("/carlos/js/newEncounterLayout.js", "a1b2c3d4e5", immutable),
+                    ("/carlos/js/encounterLayout.js", "a1b2c3d4e5", immutable),
+                    ("/carlos/js/noteFormatToolbar.js", "a1b2c3d4e5", immutable),
                     ("/carlos/css/schedule-workspace.css", "0123456789", immutable),
+                    ("/carlos/css/encounterStyles.css", "0123456789", immutable),
                     ("/carlos/share/javascript/mainMenu.js", "abcdef0123", immutable),
                     ("/carlos/share/javascript/csrfTokenFetch.js", "abcdef0123", immutable),
                     ("/carlos/share/javascript/csrfTokenReady.js", "abcdef0123", immutable),
+                    ("/carlos/share/javascript/select.js", "abcdef0123", immutable),
                     ("/carlos/css/fontawesome-all.min.css", "abcdef0123", immutable),
                     ("/carlos/css/topnav.css", "abcdef0123", immutable),
                     ("/carlos/css/helpdetails.css", "abcdef0123", immutable),
                     ("/carlos/css/receptionistapptstyle.css", "abcdef0123", immutable),
-                    ("/carlos/webfonts/fa-solid-900.woff2", "", webfonts),
-                    ("/carlos/css/font/Roboto/Roboto-Regular.ttf", "", webfonts),
+                    ("/carlos/webfonts/fa-solid-900.woff2", "", day_private),
+                    ("/carlos/css/font/Roboto/Roboto-Regular.ttf", "", day_private),
+                    ("/carlos/library/flatpickr/flatpickr.min.js", "", day_private),
+                    ("/carlos/library/flatpickr/flatpickr.min.css", "", day_private),
+                    ("/carlos/share/calendar/calendar.js", "", day_private),
+                    ("/carlos/share/css/global.css", "", day_private),
+                    ("/carlos/images/carlos-logo.png", "", day_private),
+                    ("/carlos/images/favicon.ico", "", day_private),
                 ):
                     with self.subTest(method=method, status=status, uri=uri, arg_v=arg_v):
                         self.assertEqual(self._cache_headers(method, status, uri, arg_v), expected)
@@ -1077,12 +1118,20 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
                     self._cache_headers("GET", status, "/carlos/js/schedule-workspace/workspace-calendar.js", "abcdef0123"),
                     no_store,
                 )
+                self.assertEqual(
+                    self._cache_headers("GET", status, "/carlos/library/jquery/jquery-3.7.1.min.js", ""),
+                    no_store,
+                )
 
         # Mutating methods stay no-store even on 200.
         for method in ("POST", "PUT", "DELETE", "PATCH"):
             with self.subTest(method=method):
                 self.assertEqual(
                     self._cache_headers(method, "200", "/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js", ""),
+                    no_store,
+                )
+                self.assertEqual(
+                    self._cache_headers(method, "200", "/carlos/images/carlos-logo.png", ""),
                     no_store,
                 )
 
@@ -1092,13 +1141,25 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             ("/carlos/js/schedule-workspace/workspace-calendar.js", "short"),
             ("/carlos/js/schedule-workspace/workspace-calendar.js", "ABCDEF0123"),
             ("/carlos/js/schedule-workspace/workspace-calendar.js", "01234567890"),
+            ("/carlos/js/newEncounterLayout.js", ""),
+            ("/carlos/js/encounterLayout.js", ""),
+            ("/carlos/css/encounterStyles.css", ""),
             ("/carlos/share/javascript/mainMenu.js", ""),
+            ("/carlos/share/javascript/select.js", ""),
             ("/carlos/css/fontawesome-all.min.css", ""),
             ("/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js", "abcdef0123"),
             ("/carlos/library/fullcalendar/latest/fullcalendar.global.js", ""),
             ("/carlos/library/fullcalendar/7.2.0/evil;x=1.js", ""),
             ("/carlos/library/fullcalendar/7.2.0/evil.jsp", ""),
+            ("/carlos/library/DataTables/i18n/fr.json", ""),
+            ("/carlos/library/DataTables/latest/jquery.dataTables.min.js", ""),
+            ("/carlos/library/jquery/jquery-compat.js", ""),
+            ("/carlos/library/jquery/jquery-3.7.1.min.js", "abcdef0123"),
+            ("/carlos/library/flatpickr/flatpickr.min.js", "abcdef0123"),
+            ("/carlos/images/evil.jsp", ""),
+            ("/carlos/images/evil;x=1.png", ""),
             ("/carlos/js/checkPassword.js.jsp", "abcdef0123"),
+            ("/carlos/js/newCaseManagementView.js.jsp", "abcdef0123"),
             ("/carlos/schedule/workspace", ""),
             ("/carlos/schedule/workspace/events", ""),
             ("/carlos/provider/providercontrol", ""),

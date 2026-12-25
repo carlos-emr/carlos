@@ -138,7 +138,9 @@ function removeNavDiv(name) {
 function reloadNav(name) {
     announceChartChange(name);
     if (chartSpaceNotesOnly) return;
+    if (!name || !document.getElementById(name)) return;
     var url = jQuery("#" + name + " input[name='reloadUrl']").val();
+    if (!url) return;
     popColumn(url, name, name, null, null);
 
 }
@@ -185,7 +187,6 @@ function addPrintOption(name, bean) {
         type: 'POST',
         url: ctx + "/casemgmt/ExtPrintRegistry",
         data: {method: 'register', name: name, bean: bean},
-        async: false,
         success: function () {
             var fieldId = "extPrint" + name;
             if (document.getElementById(fieldId)) return;

@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
 import org.owasp.encoder.Encode;
@@ -82,6 +83,8 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -249,6 +252,8 @@ public class CaseManagementView2Action extends ActionSupport {
             return viewNote();
         } else if ("listNotes".equals(method)) {
             return listNotes();
+        } else if ("listNotesBatch".equals(method)) {
+            return listNotesBatch();
         } else if ("search".equals(method)) {
             return search();
         } else if ("addToDx".equals(method)) {
@@ -1300,6 +1305,212 @@ public class CaseManagementView2Action extends ActionSupport {
         }
 
         return "listNotes";
+    }
+
+    /**
+     * Loads and renders multiple CPP note panels in a single HTTP POST request while preserving
+     * per-quadrant authorization, collation checks, request-attribute isolation, and failure
+     * boundaries.
+     *
+     * <p>Each panel is authorized independently via {@link #canReadIssueCode(LoggedInInfo, String, String)}
+     * and rendered through {@code /WEB-INF/jsp/casemgmt/viewNotes.jsp} inside a scoped parameter
+     * overlay and buffered response wrapper so a single forbidden or failing quadrant never causes
+     * sibling quadrants to fail or receive another panel's attributes.
+     *
+     * @return String {@link #NONE} after writing a JSON payload with per-panel status and HTML
+     * @throws Exception if an unrecoverable servlet I/O error occurs while writing the response
+     * @since 2026-12-25
+     */
+    public String listNotesBatch() throws Exception {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        String demoNo = requestPatientOrBadRequest();
+        if (demoNo == null) {
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+
+        String providerNo;
+        try {
+            providerNo = getProviderNo(request);
+        } catch (IllegalArgumentException invalidProvider) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
+        String[] panelIds = request.getParameterValues("panelId");
+        String[] panelIssueCodes = request.getParameterValues("panelIssueCode");
+        String[] panelTitles = request.getParameterValues("panelTitle");
+        String[] panelHcs = request.getParameterValues("panelHc");
+
+        if (panelIds == null || panelIds.length == 0
+                || panelIds.length > CppBatchPanelSupport.MAX_BATCH_PANELS
+                || panelIssueCodes == null || panelIssueCodes.length != panelIds.length
+                || panelTitles == null || panelTitles.length != panelIds.length
+                || panelHcs == null || panelHcs.length != panelIds.length) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
+        for (int i = 0; i < panelIds.length; i++) {
+            if (!CppBatchPanelSupport.isValidPanelId(panelIds[i])
+                    || StringUtils.isBlank(panelIssueCodes[i])
+                    || !CppBatchPanelSupport.isValidPanelTitle(panelTitles[i])
+                    || !CppBatchPanelSupport.isValidPanelHc(panelHcs[i])) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+        }
+
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
+
+        String appointmentNo = request.getParameter("appointment_no");
+        String chartToken = ChartProgramContext.token(request);
+        String addUrl = request.getContextPath() + "/CaseManagementEntry?method=issueNoteSave"
+                + (chartToken == null ? "" : "&chartContext=" + chartToken)
+                + "&providerNo=" + providerNo + "&demographicNo=" + demoNo
+                + "&appointmentNo=" + appointmentNo + "&noteId=";
+        String programId = ChartProgramContext.resolve(request);
+        if (programId == null || programId.isEmpty()) {
+            programId = "0";
+        }
+
+        String[] scopedAttributes = {"identUrl", "addUrl", "cppIssue", "issueIds", "NoteExts", "Notes", "ctx"};
+        Map<String, Object> priorAttributes = new HashMap<>();
+        for (String attr : scopedAttributes) {
+            priorAttributes.put(attr, request.getAttribute(attr));
+        }
+
+        ObjectNode payload = objectMapper.createObjectNode();
+        ArrayNode panelsArray = payload.putArray("panels");
+
+        try {
+            for (int i = 0; i < panelIds.length; i++) {
+                String panelId = panelIds[i];
+                String issueCode = panelIssueCodes[i];
+                String title = panelTitles[i];
+                String hc = panelHcs[i];
+                ObjectNode panelNode = panelsArray.addObject();
+                panelNode.put("id", panelId);
+
+                try {
+                    clearBatchPanelAttributes();
+                    if (!canReadIssueCode(loggedInInfo, demoNo, issueCode)) {
+                        panelNode.put("status", HttpServletResponse.SC_FORBIDDEN);
+                        continue;
+                    }
+
+                    Set<String> checkedCodes = new HashSet<>();
+                    checkedCodes.add(issueCode);
+                    List<Issue> issues = caseManagementMgr.getIssueInfoByCode(providerNo, new String[]{issueCode});
+                    StringBuilder cppIssues = new StringBuilder();
+                    String[] issueIds = new String[issues.size()];
+                    boolean forbidden = false;
+                    int idx = 0;
+                    for (Issue issue : issues) {
+                        String resolvedCode = issue.getCode();
+                        if (checkedCodes.add(resolvedCode) && !canReadIssueCode(loggedInInfo, demoNo, resolvedCode)) {
+                            forbidden = true;
+                            break;
+                        }
+                        if (idx > 0) {
+                            cppIssues.append(";");
+                        }
+                        cppIssues.append(issue.getId()).append(";")
+                                .append(io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(resolvedCode)).append(";")
+                                .append(io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(issue.getDescription()));
+                        issueIds[idx] = String.valueOf(issue.getId());
+                        idx++;
+                    }
+                    if (forbidden) {
+                        panelNode.put("status", HttpServletResponse.SC_FORBIDDEN);
+                        continue;
+                    }
+
+                    Collection<CaseManagementNote> notes = caseManagementMgr.getActiveNotes(demoNo, issueIds);
+                    notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
+                    this.caseManagementMgr.getEditors(notes);
+
+                    List<CaseManagementNoteExt> lcme = new ArrayList<>();
+                    for (CaseManagementNote cmn : notes) {
+                        lcme.addAll(caseManagementMgr.getExtByNote(cmn.getId()));
+                    }
+
+                    String identUrl = CppBatchPanelSupport.buildIdentUrl(
+                            hc, chartToken, providerNo, demoNo, issueCode, title, panelId, appointmentNo);
+                    request.setAttribute("identUrl", identUrl);
+                    request.setAttribute("addUrl", addUrl);
+                    request.setAttribute("cppIssue", cppIssues.toString());
+                    request.setAttribute("issueIds", StringUtils.join(issueIds, ","));
+                    request.setAttribute("NoteExts", lcme);
+                    request.setAttribute("Notes", notes);
+
+                    Map<String, String> overrides = new LinkedHashMap<>();
+                    overrides.put("hc", hc);
+                    overrides.put("cmd", panelId);
+                    overrides.put("title", title);
+                    overrides.put("issue_code", issueCode);
+                    overrides.put("demographicNo", demoNo);
+                    if (appointmentNo != null) {
+                        overrides.put("appointment_no", appointmentNo);
+                    }
+
+                    RequestDispatcher dispatcher = request.getRequestDispatcher("/WEB-INF/jsp/casemgmt/viewNotes.jsp");
+                    if (dispatcher == null) {
+                        panelNode.put("status", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                        continue;
+                    }
+
+                    CppBatchPanelSupport.ScopedPanelRequestWrapper panelRequest =
+                            new CppBatchPanelSupport.ScopedPanelRequestWrapper(request, overrides, identUrl);
+                    CppBatchPanelSupport.BufferingPanelResponseWrapper panelResponse =
+                            new CppBatchPanelSupport.BufferingPanelResponseWrapper(response);
+                    dispatcher.include(panelRequest, panelResponse);
+
+                    if (panelResponse.isRedirected()
+                            || panelResponse.getCapturedStatus() == HttpServletResponse.SC_FORBIDDEN) {
+                        panelNode.put("status", HttpServletResponse.SC_FORBIDDEN);
+                    } else if (panelResponse.getCapturedStatus() >= HttpServletResponse.SC_BAD_REQUEST) {
+                        panelNode.put("status", panelResponse.getCapturedStatus());
+                    } else {
+                        panelNode.put("status", HttpServletResponse.SC_OK);
+                        panelNode.put("html", panelResponse.getCapturedContent());
+                    }
+                } catch (RuntimeException | ServletException | IOException e) {
+                    logger.error("Failed to render batched CPP panel {}", LogSafe.sanitize(panelId), e);
+                    panelNode.put("status", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                } finally {
+                    clearBatchPanelAttributes();
+                }
+            }
+        } finally {
+            for (String attr : scopedAttributes) {
+                Object previous = priorAttributes.get(attr);
+                if (previous == null) {
+                    request.removeAttribute(attr);
+                } else {
+                    request.setAttribute(attr, previous);
+                }
+            }
+        }
+
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.getWriter().write(payload.toString());
+        return NONE;
+    }
+
+    private void clearBatchPanelAttributes() {
+        request.removeAttribute("identUrl");
+        request.removeAttribute("addUrl");
+        request.removeAttribute("cppIssue");
+        request.removeAttribute("issueIds");
+        request.removeAttribute("NoteExts");
+        request.removeAttribute("Notes");
     }
 
     private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {

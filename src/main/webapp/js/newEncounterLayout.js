@@ -1,46 +1,35 @@
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%--
+/*
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for
+ * Centre for Research on Inner City Health, St. Michael's Hospital,
+ * Toronto, Ontario, Canada
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
-
-    Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
-    This software is published under the GPL GNU General Public License.
-    This program is free software; you can redistribute it and/or
-    modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 3
-    of the License, or (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program; if not, write to the Free Software
-    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-
-    This software was written for
-    Centre for Research on Inner City Health, St. Michael's Hospital,
-    Toronto, Ontario, Canada
-
-
-    Now maintained by the CARLOS EMR Project (2026+).
-    https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
-
---%>
-    <%@page contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8"%>
-    <%@ taglib uri="jakarta.tags.core" prefix="c"%>
-    <%@ taglib uri="jakarta.tags.fmt" prefix="fmt"%>
-    <%@ taglib uri="carlos" prefix="carlos"%>
-    <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
-<fmt:setBundle basename="oscarResources"/>
-    <c:set var="ctx" value="${pageContext.request.contextPath}"	scope="request" />
-    <%-- This file is served as text/javascript, but it is still a JSP, so its user-facing
-         strings resolve from the browser locale through <fmt:message> like any other page.
-         Each one is captured into a var and written through carlos:forJavaScript, because a
-         translation lands inside a JS string literal here, not in markup. --%>
-    <fmt:message key="encounter.templateSearch.overlayPlaceholder" var="templateSearchPlaceholder"/>
-    <fmt:message key="encounter.templateSearch.noMatches" var="templateSearchNoMatches"/>
+// Localized UI labels are passed via data-* attributes on the <script> element in newEncounterLayout.jsp
+// so this script stays static, SRI-pinned, and cacheable by build hash.
+var newEncounterLayoutScript = document.currentScript;
+var templateSearchPlaceholder = (newEncounterLayoutScript && newEncounterLayoutScript.dataset.templateSearchPlaceholder) || '';
+var templateSearchNoMatches = (newEncounterLayoutScript && newEncounterLayoutScript.dataset.templateSearchNoMatches) || '';
 
 // global message
     var msg;
@@ -532,7 +521,7 @@
 
             var searchInput = document.createElement('input');
             searchInput.type = 'text';
-            searchInput.placeholder = '${carlos:forJavaScript(templateSearchPlaceholder)}';
+            searchInput.placeholder = templateSearchPlaceholder;
             searchInput.setAttribute('aria-label', searchInput.placeholder);
             searchInput.style.cssText = 'padding:10px 14px;border:none;border-bottom:1px solid #dee2e6;font-size:14px;outline:none;border-radius:8px 8px 0 0;width:100%;box-sizing:border-box;';
 
@@ -597,7 +586,7 @@
                 var emptyEl = document.createElement('div');
                 emptyEl.className = 'templateShortcutEmpty';
                 emptyEl.style.cssText = 'padding:12px 14px;color:#6c757d;font-size:13px;';
-                emptyEl.textContent = '${carlos:forJavaScript(templateSearchNoMatches)}';
+                emptyEl.textContent = templateSearchNoMatches;
                 listEl.appendChild(emptyEl);
                 return;
             }

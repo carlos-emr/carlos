@@ -104,7 +104,7 @@
              can tell them apart. oscar:nameage encodes the text for HTML. --%>
         <title><fmt:message key="encounter.Index.windowTitle"/> - <oscar:nameage demographicNo="${demographicNo}"/></title>
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=<%= System.currentTimeMillis() %>" type="text/css">
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=${carlos:forUriComponent(carlos:assetVersion())}" type="text/css">
         <%-- The note editor's formatting bar (#4349): Markdown marks in the note text, offered only
              when formatting is on for this provider (noteFormattingShown above). --%>
         <c:if test="${noteFormattingShown}">
@@ -116,7 +116,7 @@
         <fmt:message key="encounter.noteFormat.numbers" var="noteFormat_numbers"/>
         <fmt:message key="encounter.noteFormat.link" var="noteFormat_link"/>
         <fmt:message key="encounter.noteFormat.linkText" var="noteFormat_linkText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-9A5Z/POiP0+HBhv6cBAPD7hSdqzMNRsfEVb2qgtgLO51t2rloMJPWJ8LzGRBNYIu"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-9A5Z/POiP0+HBhv6cBAPD7hSdqzMNRsfEVb2qgtgLO51t2rloMJPWJ8LzGRBNYIu"
                 data-toolbar="${carlos:forHtmlAttribute(noteFormat_toolbar)}"
                 data-bold="${carlos:forHtmlAttribute(noteFormat_bold)}"
                 data-italic="${carlos:forHtmlAttribute(noteFormat_italic)}"
@@ -149,7 +149,11 @@
              takes final precedence for automatic CSRF token injection -->
         <script src="${carlos:forHtmlAttribute(ctx)}/csrfguard"></script>
 
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/casemgmt/ViewNewEncounterLayoutJs?v=<%= System.currentTimeMillis() %>"></script>
+        <fmt:message key="encounter.templateSearch.overlayPlaceholder" var="templateSearchPlaceholder"/>
+        <fmt:message key="encounter.templateSearch.noMatches" var="templateSearchNoMatches"/>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newEncounterLayout.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-uoQU3EnZqCcIFIQo75I+DiueBmwPG7hBpbUDwnc5MvIO+95vXLM1uh5AzCX9/9Ch"
+                data-template-search-placeholder="${carlos:forHtmlAttribute(templateSearchPlaceholder)}"
+                data-template-search-no-matches="${carlos:forHtmlAttribute(templateSearchNoMatches)}"></script>
 
             <%-- for popup menu of forms --%>
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/popupmenu.js" integrity="sha384-4SP+6LqgYmgMih3k/ZwK/8VP8isiL7tK6njEUxw842g2AitBeTJNxMJ1ezDy8FVy" type="text/javascript"></script>
@@ -175,7 +179,7 @@
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js" integrity="sha384-ZNq08LPxRsneB3oQ8xpDmltLc8ZustkDo0WM62SSi4pRyD71nbGOjaFsAl90EAaR"></script>
 
         <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H"></script>
 
         <script src="${carlos:forHtmlAttribute(ctx)}/js/validateTextInputs.js" integrity="sha384-W/2ENEm5lBO+jpGgbH3tcFXyEK+zMDA3q91Z+GcQMU6njUtklP6CPBUnNgBmC6rj"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
@@ -282,7 +286,7 @@
         <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
         <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
         <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-1q5E0aFrzIreCkJTnU/EPieNEPOIQSh537SOrzKk2xr6ISptPy9uEtRkzOC3kzaU"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-NS6ihsepWAezMOdrxvGv4i18ludM3BauvdRmbHegPyVqZ1EBSFsO1Ez71Tgp1BDi"
                 data-context-path="${carlos:forHtmlAttribute(ctx)}"
                 data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
                 data-provider="${carlos:forHtmlAttribute(providerNo)}"

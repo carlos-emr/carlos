@@ -791,6 +791,83 @@
     /*
 	Loads issue notes: Social History, Medical History, Ongoing Concerns, Reminders
 */
+    function loadCppPanelsBatch(panels, limit) {
+        if (!panels || !panels.length) {
+            return;
+        }
+        if (panels.length === 1) {
+            loadDiv(panels[0].id, panels[0].url, limit);
+            return;
+        }
+        var apptParam = typeof appointmentNo === "undefined" || appointmentNo == null ? "0" : appointmentNo;
+        var parts = [
+            "demographicNo=" + encodeURIComponent(demographicNo),
+            "providerNo=" + encodeURIComponent(providerNo),
+            "appointmentNo=" + encodeURIComponent(apptParam),
+            "appointment_no=" + encodeURIComponent(apptParam)
+        ];
+        if (chartContext) {
+            parts.push("chartContext=" + encodeURIComponent(chartContext));
+        }
+        for (var i = 0; i < panels.length; i++) {
+            parts.push("panelId=" + encodeURIComponent(panels[i].id));
+            parts.push("panelIssueCode=" + encodeURIComponent(panels[i].issueCode));
+            parts.push("panelTitle=" + encodeURIComponent(panels[i].title || ""));
+            parts.push("panelHc=" + encodeURIComponent(panels[i].hc || "996633"));
+        }
+        var batchUrl = chartActionUrl("/CaseManagementView?method=listNotesBatch");
+        function failAll(status) {
+            for (var idx = 0; idx < panels.length; idx++) {
+                showChartLoadError(panels[idx].id, status);
+            }
+        }
+        try {
+            CarlosAjax.request(batchUrl, {
+                method: 'post',
+                postBody: parts.join("&"),
+                onSuccess: function (request) {
+                    var payload;
+                    try {
+                        payload = JSON.parse(request.responseText);
+                    } catch (parseErr) {
+                        failAll(request.status);
+                        return;
+                    }
+                    if (!payload || !Array.isArray(payload.panels)) {
+                        failAll(request.status);
+                        return;
+                    }
+                    var byId = {};
+                    for (var idx = 0; idx < payload.panels.length; idx++) {
+                        var item = payload.panels[idx];
+                        if (item && typeof item.id === "string") {
+                            byId[item.id] = item;
+                        }
+                    }
+                    for (var j = 0; j < panels.length; j++) {
+                        var panel = panels[j];
+                        var entry = byId[panel.id];
+                        if (entry && entry.status === 200 && typeof entry.html === "string") {
+                            var container = $(panel.id);
+                            if (container) {
+                                container.update(entry.html);
+                                if (typeof notifyDivLoaded === "function") notifyDivLoaded(container.id);
+                            }
+                        } else {
+                            showChartLoadError(panel.id, entry && entry.status ? entry.status : 500);
+                        }
+                    }
+                },
+                onFailure: function (request) {
+                    failAll(request.status);
+                }
+            });
+        } catch (error) {
+            failAll(0);
+            throw error;
+        }
+    }
+
     function showIssueNotes() {
         issueNoteUrls = {
             divR1I1: chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=SocHistory&title=" + socHistoryLabel + "&cmd=divR1I1",
@@ -799,10 +876,12 @@
             divR2I2: chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Reminders&title=" + remindersLabel + "&cmd=divR2I2"
         };
         var limit = 5;
-
-        for (idx in issueNoteUrls) {
-            loadDiv(idx, issueNoteUrls[idx], limit);
-        }
+        loadCppPanelsBatch([
+            {id: "divR1I1", issueCode: "SocHistory", title: socHistoryLabel, hc: "996633", url: issueNoteUrls.divR1I1},
+            {id: "divR1I2", issueCode: "MedHistory", title: medHistoryLabel, hc: "996633", url: issueNoteUrls.divR1I2},
+            {id: "divR2I1", issueCode: "Concerns", title: onGoingLabel, hc: "996633", url: issueNoteUrls.divR2I1},
+            {id: "divR2I2", issueCode: "Reminders", title: remindersLabel, hc: "996633", url: issueNoteUrls.divR2I2}
+        ], limit);
     }
 
     /*
@@ -810,26 +889,28 @@
 */
     function showCustomIssueNotes(socialHistoryPositon, medicalHistoryPosition, ongoingConcernsPosition, remindersPosition) {
         issueNoteUrls = {};
+        var panels = [];
 
         // If any position variable is empty, it means that the corresponding issue is hidden
         if (socialHistoryPositon) {
             issueNoteUrls[socialHistoryPositon] = chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=SocHistory&title=" + socHistoryLabel + "&cmd=div" + socialHistoryPositon;
+            panels.push({id: "div" + socialHistoryPositon, issueCode: "SocHistory", title: socHistoryLabel, hc: "996633", url: issueNoteUrls[socialHistoryPositon]});
         }
         if (medicalHistoryPosition) {
             issueNoteUrls[medicalHistoryPosition] = chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=MedHistory&title=" + medHistoryLabel + "&cmd=div" + medicalHistoryPosition;
+            panels.push({id: "div" + medicalHistoryPosition, issueCode: "MedHistory", title: medHistoryLabel, hc: "996633", url: issueNoteUrls[medicalHistoryPosition]});
         }
         if (ongoingConcernsPosition) {
             issueNoteUrls[ongoingConcernsPosition] = chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Concerns&title=" + onGoingLabel + "&cmd=div" + ongoingConcernsPosition;
+            panels.push({id: "div" + ongoingConcernsPosition, issueCode: "Concerns", title: onGoingLabel, hc: "996633", url: issueNoteUrls[ongoingConcernsPosition]});
         }
         if (remindersPosition) {
             issueNoteUrls[remindersPosition] = chartActionUrl("/CaseManagementView?hc=996633&method=listNotes&providerNo=") + providerNo + "&demographicNo=" + demographicNo + "&issue_code=Reminders&title=" + remindersLabel + "&cmd=div" + remindersPosition;
+            panels.push({id: "div" + remindersPosition, issueCode: "Reminders", title: remindersLabel, hc: "996633", url: issueNoteUrls[remindersPosition]});
         }
 
         var limit = 5;
-
-        for (idx in issueNoteUrls) {
-            loadDiv('div' + idx, issueNoteUrls[idx], limit);
-        }
+        loadCppPanelsBatch(panels, limit);
     }
 
     // --- Notes pagination state ---
@@ -1370,12 +1451,42 @@
             ];
 
             var rightNavBarTitles = ["Dx", "FamHistory", "allergies", "Rx", "OMeds", "RiskFactors", "unresolvedIssues", "resolvedIssues", "Guidelines", "episode", "clinicalPrograms", "pregnancy", "contacts"];
+            var hiddenPanels = {};
+            if (typeof encounter !== "undefined" && encounter && encounter.enable === "on") {
+                var panelDisplayPrefs = {
+                    preventions: encounter.preventionsDisplay,
+                    Dx: encounter.dxRegistryDisplay,
+                    forms: encounter.formsDisplay,
+                    eforms: encounter.eformsDisplay,
+                    docs: encounter.documentsDisplay,
+                    labs: encounter.labsDisplay,
+                    measurements: encounter.measurementsDisplay,
+                    consultation: encounter.consultationsDisplay,
+                    HRM: encounter.hrmDisplay,
+                    allergies: encounter.allergiesDisplay,
+                    Rx: encounter.medicationsDisplay,
+                    OMeds: encounter.otherMedsDisplay,
+                    RiskFactors: encounter.riskFactorsDisplay,
+                    FamHistory: encounter.familyHxDisplay,
+                    unresolvedIssues: encounter.unresolvedIssuesDisplay,
+                    resolvedIssues: encounter.resolvedIssuesDisplay,
+                    episode: encounter.episodesDisplay
+                };
+                Object.keys(panelDisplayPrefs).forEach(function (panelId) {
+                    if (!panelDisplayPrefs[panelId]) {
+                        hiddenPanels[panelId] = true;
+                    }
+                });
+            }
+
             try {
                 if (typeof BroadcastChannel !== "undefined" && !window._carlosClinicalProgramsBc) {
                     var selfNav = this;
                     window._carlosClinicalProgramsBc = new BroadcastChannel("carlos-clinical-programs");
                     window._carlosClinicalProgramsBc.onmessage = function (ev) {
-                        if (ev && ev.data && ev.data.type === "referral-updated" && String(ev.data.demographicNo) === String(demographicNo)) {
+                        if (ev && ev.data && ev.data.type === "referral-updated"
+                                && String(ev.data.demographicNo) === String(demographicNo)
+                                && document.getElementById("clinicalPrograms")) {
                             selfNav.popColumn(ctx + "/encounter/displayPrograms?hC=" + Colour.episode, "clinicalPrograms", "clinicalPrograms", "rightNavBar", selfNav);
                         }
                     };
@@ -1385,6 +1496,7 @@
 
             var navbar = "leftNavBar";
             for (var idx = 0; idx < leftNavBar.length; ++idx) {
+                if (hiddenPanels[leftNavBarTitles[idx]]) continue;
                 var div = document.getElementById(leftNavBarTitles[idx]) || document.createElement("div");
                 div.className = "leftBox";
                 // Note: develop had div.style.visiblity (typo) which never took effect.
@@ -1400,6 +1512,7 @@
 
             navbar = "rightNavBar";
             for (var idx = 0; idx < rightNavBar.length; ++idx) {
+                if (hiddenPanels[rightNavBarTitles[idx]]) continue;
                 var div = document.getElementById(rightNavBarTitles[idx]) || document.createElement("div");
                 div.className = "leftBox";
                 <%--div.style.display = "block";--%>
