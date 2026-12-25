@@ -31,7 +31,12 @@
 <%@page import="java.util.List" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Billing" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.BillingDao" %>
-<%@page import="org.apache.commons.lang3.StringUtils"%><table width="100%" border="2" valign="top">
+<%@page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BcInvoiceStatusLabel" %>
+<%@page import="org.apache.commons.lang3.StringUtils"%>
+<fmt:message key="billing.bc.report.unsettled" var="unsettledLabel"/>
+<fmt:message key="admin.admin.editInvoices" var="editInvoicesLabel"/>
+<p align="center"><font size="2" face="Arial, Helvetica, sans-serif"><fmt:message key="billing.bc.report.billedNote"><fmt:param value="${unsettledLabel}"/><fmt:param value="${editInvoicesLabel}"/></fmt:message></font></p>
+<table width="100%" border="2" valign="top">
 	<% 
  String dateBegin = StringUtils.trimToNull(request.getParameter("xml_vdate"));
    String dateEnd = StringUtils.trimToNull(request.getParameter("xml_appointment_date"));
@@ -42,7 +47,7 @@
 
   boolean bodd=false;
   nItems=0;
-  String apptDoctorNo="", apptNo="", demoNo = "", demoName="", userno="", apptDate="", apptTime="", reason="",  note="";
+  String apptDoctorNo="", apptNo="", demoNo = "", demoName="", userno="", apptDate="", apptTime="", note="";
   // An empty range shows the headings and the "no results" row below, like the Unbilled report (#4951).
   %>
 	<tr bgcolor="#CCCCFF">
@@ -69,7 +74,6 @@
       userno=b.getProviderNo();
       apptDate = ConversionUtils.toDateString(b.getBillingDate());
       apptTime = ConversionUtils.toTimeString(b.getBillingTime()); 
-      reason =b.getStatus();
       
       if ( apptDoctorNo == null || "none".compareTo(apptDoctorNo) == 0  || "".equals(apptDoctorNo)){
       note = "No Appt / INR";
@@ -82,12 +86,12 @@
       }
       }
       
-      if (reason.compareTo("N") == 0) reason="Do Not Bill ";
-           if (reason.compareTo("O") == 0) reason="Bill MSP ";
-                if (reason.compareTo("W") == 0) reason="Bill WCB ";
-                     if (reason.compareTo("H") == 0) reason="Capitated Bill ";
-                          if (reason.compareTo("P") == 0) reason="Bill Patient";
+      pageContext.setAttribute("invoiceStatus", b.getStatus());
+      pageContext.setAttribute("invoiceStatusKey", BcInvoiceStatusLabel.messageKey(b));
+      if (BcInvoiceStatusLabel.messageKey(b) != null) {
 %>
+	<fmt:message key="${invoiceStatusKey}" var="invoiceStatus"/>
+	<% } %>
 	<tr bgcolor="<%=bodd?"#EEEEFF":"white"%>">
 		<TD align="center" width="20%"><b><font size="2"
 			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= apptDate %>"/></font></b></TD>
@@ -96,12 +100,12 @@
 		<TD align="center" width="10%"><b><font size="2"
 			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= demoName %>"/></font></b></TD>
 		<TD align="center" width="20%"><b><font size="2"
-			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= reason %>"/>(<carlos:encode value="<%= note %>"/>) </font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value="${invoiceStatus}"/> (<carlos:encode value="<%= note %>"/>)</font></b></TD>
 		<TD align="center" width="10%"><b> <font size="2"
 			face="Arial, Helvetica, sans-serif"><a
 			href="javascript: function myFunction() {return false; }"
 			onClick='popupPage(700,720, "<%= request.getContextPath() %>/billing/CA/BC/billingView?billing_no=<%=b.getId()%>&dboperation=search_bill&hotclick=0")'
-			title="<carlos:encode value="<%= reason %>" context="htmlAttribute"/>"> <%=b.getId()%></a></font></b></TD>
+			title="<carlos:encode value="${invoiceStatus}" context="htmlAttribute"/>"> <%=b.getId()%></a></font></b></TD>
 	</tr>
 	<%  rowCount = rowCount + 1;
     }

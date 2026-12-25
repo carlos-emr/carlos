@@ -609,7 +609,7 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
     @Override
     @SuppressWarnings("unchecked")
     public List<Billing> search_unsettled_history_daterange(String providerNo, Date startDate, Date endDate) {
-        Query q = entityManager.createQuery("select b from Billing b where b.providerNo=?1 and b.billingDate >=?2 and b.billingDate<=?3 and (b.status='B') and b.demographicNo <> 0 order by b.billingDate desc, b.billingTime desc");
+        Query q = entityManager.createQuery("select b from Billing b where b.providerNo like ?1 and b.billingDate >=?2 and b.billingDate<=?3 and (b.status='B') and b.demographicNo <> 0 order by b.billingDate desc, b.billingTime desc");
         q.setParameter(1, providerNo);
         q.setParameter(2, startDate);
         q.setParameter(3, endDate);

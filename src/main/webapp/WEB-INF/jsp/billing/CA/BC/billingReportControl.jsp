@@ -174,13 +174,13 @@
                     type="radio" name="reportAction" value="unbilled"
                 <%=reportAction.equals("unbilled")?"checked":""%>> Unbilled <input
                     type="radio" name="reportAction" value="billed"
-                <%=reportAction.equals("billed")?"checked":""%>> Billed
-                <!--<input type="radio" name="reportAction" value="unsettled"  <%=reportAction.equals("unsettled")?"checked":""%>>
-        Unsettled
-        <input type="radio" name="reportAction" value="billob"  <%=reportAction.equals("billob")?"checked":""%>>
+                <%=reportAction.equals("billed")?"checked":""%>> <fmt:message key="billing.bc.report.billed"/> <input
+                    type="radio" name="reportAction" value="unsettled"
+                <%=reportAction.equals("unsettled")?"checked":""%>> <fmt:message key="billing.bc.report.unsettled"/></font>
+                <!--<input type="radio" name="reportAction" value="billob"  <%=reportAction.equals("billob")?"checked":""%>>
         OB
           <input type="radio" name="reportAction" value="flu" <%=reportAction.equals("flu")?"checked":""%>>
-        FLU</font>--></td>
+        FLU--></td>
             <td width="50%">
                 <div align="right"></div>
                 <div align="center"><font

@@ -496,6 +496,17 @@ public class BillingDaoIntegrationTest extends CarlosTestBase {
             assertThat(result.get(0).getProviderNo()).isEqualTo(PROVIDER_NO);
             assertThat(result.get(0).getDemographicNo()).isEqualTo(DEMO_NO);
         }
+
+        /** The Billed list of the same report already takes "%" as every provider. */
+        @Test
+        void shouldReturnSentInvoicesOfEveryProvider_whenAllProvidersAreAsked() {
+            createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+            createAndPersist(DEMO_NO, "998877", "B", today);
+            createAndPersist(DEMO_NO, "998877", "O", today);
+
+            assertThat(billingDao.search_unsettled_history_daterange("%", yesterday, nextWeek))
+                    .extracting(Billing::getProviderNo).containsExactlyInAnyOrder(PROVIDER_NO, "998877");
+        }
     }
 
     // ========================================================================
