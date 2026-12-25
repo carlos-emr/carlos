@@ -30,7 +30,9 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.Date;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 
@@ -65,6 +67,17 @@ public interface PartialDateDao extends AbstractDao<PartialDate>, CdsExportPatie
     void setPartialDate(Integer tableName, Integer tableId, Integer fieldName, String format);
 
     String getFormat(Integer tableName, Integer tableId, Integer fieldName);
+
+    /**
+     * Batch-loads the latest partial-date format per {@code tableId} for a given table and field,
+     * preserving {@link #getFormat(Integer, Integer, Integer)} precedence (highest {@code id} wins).
+     *
+     * @param tableName Integer the table identifier constant from {@link PartialDate}
+     * @param fieldName Integer the field identifier constant from {@link PartialDate}
+     * @param tableIds Collection&lt;Integer&gt; row IDs to resolve
+     * @return Map&lt;Integer, String&gt; keyed by {@code tableId}; rows without an entry are absent
+     */
+    Map<Integer, String> findFormatsByTableFieldAndIds(Integer tableName, Integer fieldName, Collection<Integer> tableIds);
 
     String getFormat(String dateValue);
 

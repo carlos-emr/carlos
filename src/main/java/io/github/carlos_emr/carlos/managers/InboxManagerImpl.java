@@ -135,14 +135,6 @@ public class InboxManagerImpl implements InboxManager {
             }
         }
 
-        List<QueueDocumentLink> qd = queueDocumentLinkDAO.getQueueDocLinks();
-        HashMap<String, String> docQueue = new HashMap<String, String>();
-        for (QueueDocumentLink qdl : qd) {
-            Integer i = qdl.getDocId();
-            Integer n = qdl.getQueueId();
-            docQueue.put(i.toString(), n.toString());
-        }
-
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean(InboxResultsDao.class);
         String patientFirstName = query.getPatientFirstName();
         String patientLastName = query.getPatientLastName();
@@ -157,11 +149,38 @@ public class InboxManagerImpl implements InboxManager {
             String statusFilter = ackStatus;
             Boolean abnormalFilter = isAbnormal;
             DocumentResultsDao documentResultsDao = SpringUtils.getBean(DocumentResultsDao.class);
+            HashMap<String, String> docQueue = new HashMap<String, String>();
+            java.util.Set<Integer> loadedQueueDocIds = new java.util.HashSet<>();
             HashMap<String, Boolean> queueReadCache = new HashMap<>();
-            InboxDocumentResults documents = visibleDocuments(page, pageSize, offset ->
-                    inboxResultsDao.readDocumentResults(providerFilter, demographicNo,
-                            patientFirstName, patientLastName, patientHealthNumber, statusFilter, true, offset, pageSize,
-                            mixLabsAndDocs, abnormalFilter, null, null, null), data -> {
+            InboxDocumentResults documents = visibleDocuments(page, pageSize, offset -> {
+                InboxDocumentResults batch = inboxResultsDao.readDocumentResults(providerFilter, demographicNo,
+                        patientFirstName, patientLastName, patientHealthNumber, statusFilter, true, offset, pageSize,
+                        mixLabsAndDocs, abnormalFilter, null, null, null);
+                java.util.LinkedHashSet<Integer> batchDocIds = new java.util.LinkedHashSet<>();
+                for (LabResultData row : batch.items()) {
+                    if (row == null) {
+                        continue;
+                    }
+                    String segId = row.getSegmentID();
+                    if (segId != null && IncomingDocumentCapacityResponse.positiveId(segId)) {
+                        Integer parsedDocId = Integer.valueOf(segId.trim());
+                        if (loadedQueueDocIds.add(parsedDocId)) {
+                            batchDocIds.add(parsedDocId);
+                        }
+                    }
+                }
+                if (!batchDocIds.isEmpty()) {
+                    List<QueueDocumentLink> links = queueDocumentLinkDAO.findQueueLinksByDocumentIds(batchDocIds);
+                    if (links != null) {
+                        for (QueueDocumentLink qdl : links) {
+                            if (qdl != null) {
+                                docQueue.put(Integer.toString(qdl.getDocId()), Integer.toString(qdl.getQueueId()));
+                            }
+                        }
+                    }
+                }
+                return batch;
+            }, data -> {
                 String docId = data.getSegmentID();
                 String queueId = docQueue.get(docId);
                 boolean allowed = documentResultsDao.isSentToProvider(docId, effectiveProviderNo);

@@ -40,7 +40,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
-import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -122,14 +121,20 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
             labs = getLatestLabVersions(labs);
             Collections.sort(labs);
 
+            List<String> segmentIds = new ArrayList<>(labs.size());
+            for (LabResultData lab : labs) {
+                if (lab != null && lab.segmentID != null) {
+                    segmentIds.add(lab.segmentID);
+                }
+            }
+            java.util.Set<String> readSegmentIds = segmentIds.isEmpty()
+                    ? Collections.emptySet()
+                    : oscarLogDao.findReadContentIds(getProviderNo(request), "lab", segmentIds);
+
             for (int j = 0; j < labs.size(); j++) {
                 result = labs.get(j);
                 Date date = getServiceDate(loggedInInfo, result);
                 String formattedDate = "";
-                if (date != null) {
-                    DateUtils.getDate(date, "dd-MMM-yyyy", request.getLocale());
-                }
-                // String formattedDate = DateUtils.getDate(date);
                 func = new StringBuilder("popupPage(700,960,'");
                 label = result.getLabel();
 
@@ -157,7 +162,7 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
                     url = request.getContextPath() + "/lab/CA/BC/ViewLabDisplay?demographicId=" + bean.demographicNo + "&segmentID=" + result.segmentID + "&providerNo=" + bean.providerNo + "&multiID=" + result.multiLabId;
                 }
                 String labRead = "";
-                if (!oscarLogDao.hasRead(getProviderNo(request), "lab", result.segmentID)) {
+                if (readSegmentIds == null || !readSegmentIds.contains(result.segmentID)) {
                     labRead = "*";
                 }
 
@@ -194,12 +199,31 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
     }
 
     public Date getServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
-        ServiceDateLoader loader = new ServiceDateLoader(labData);
-        Date resultDate = loader.determineResultDate(loggedInInfo);
+        Date resultDate = resolveCachedServiceDate(loggedInInfo, labData);
         if (resultDate != null) {
             return resultDate;
         }
         return labData.getDateObj();
+    }
+
+    private Date resolveCachedServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
+        if (labData == null || !LabResultData.HL7TEXT.equals(labData.labType)) {
+            return null;
+        }
+        ServiceDateLoader loader = new ServiceDateLoader(labData);
+        LabServiceDateCache serviceDateCache = resolveServiceDateCache();
+        if (serviceDateCache == null) {
+            return loader.determineResultDate(loggedInInfo);
+        }
+        return serviceDateCache.getOrLoad(labData.getSegmentID(), () -> loader.determineResultDate(loggedInInfo));
+    }
+
+    private static LabServiceDateCache resolveServiceDateCache() {
+        try {
+            return SpringUtils.getBean(LabServiceDateCache.class);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     public String getCmd() {
@@ -242,6 +266,7 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
 
                     simpleDateFormat.applyPattern(dateFormat[idx]);
                     result = simpleDateFormat.parse(serviceDate);
+                    break;
                 } catch (ParseException e) {
 
                 }

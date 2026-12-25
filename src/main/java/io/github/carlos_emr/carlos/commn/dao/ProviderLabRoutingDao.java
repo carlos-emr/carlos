@@ -221,4 +221,15 @@ public interface ProviderLabRoutingDao extends AbstractDao<ProviderLabRoutingMod
      * @return int number of rows transitioned out of {@code 'N'} ({@code 0} when {@code status == 'N'})
      */
     int transitionNewRoutingRows(int labNo, String labType, String providerNo, char status);
+
+    /**
+     * Batch-counts routing rows matching {@code labType} and {@code status} grouped by {@code labNo}.
+     *
+     * @param labNos  java.util.Collection of lab or document identifiers
+     * @param labType String lab type code
+     * @param status  String routing status code (e.g. {@code "A"})
+     * @return java.util.Map mapping each present {@code labNo} to its matching row count
+     */
+    java.util.Map<Integer, Integer> countByLabNosAndTypeAndStatus(
+            java.util.Collection<Integer> labNos, String labType, String status);
 }

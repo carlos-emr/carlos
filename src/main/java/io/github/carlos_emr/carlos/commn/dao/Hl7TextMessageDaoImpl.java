@@ -131,4 +131,17 @@ public class Hl7TextMessageDaoImpl extends AbstractDaoImpl<Hl7TextMessage> imple
 
         return results;
     }
+
+    @Override
+    public String findTypeById(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        List<String> results = entityManager.createQuery(
+                        "SELECT x.type FROM Hl7TextMessage x WHERE x.id = :id", String.class)
+                .setParameter("id", id)
+                .setMaxResults(1)
+                .getResultList();
+        return results.isEmpty() ? null : results.get(0);
+    }
 }

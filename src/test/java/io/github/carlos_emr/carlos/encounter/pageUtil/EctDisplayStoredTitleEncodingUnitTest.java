@@ -449,7 +449,8 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         var readLog = createAndRegisterMock(OscarLogDao.class);
-        when(readLog.hasRead("999998", "lab", "8")).thenReturn(true);
+        when(readLog.findReadContentIds(eq("999998"), eq("lab"), org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(java.util.Set.of("8"));
         var unread = mdsLab("7", label);
         var read = mdsLab("8", label);
         EctDisplayAction action = "EctDisplayLabAction2".equals(producer)

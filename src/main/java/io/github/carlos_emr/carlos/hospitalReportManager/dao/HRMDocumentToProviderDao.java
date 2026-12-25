@@ -248,6 +248,42 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
     }
 
     /**
+     * Batch-counts signed-off ({@code signedOff = 1}) routing rows grouped by {@code hrmDocumentId}.
+     *
+     * @param hrmDocumentIds java.util.Collection of HRM document IDs
+     * @return java.util.Map mapping each HRM document ID with signed rows to its signed count
+     */
+    public java.util.Map<Integer, Integer> countSignedByHrmDocumentIds(java.util.Collection<Integer> hrmDocumentIds) {
+        if (hrmDocumentIds == null || hrmDocumentIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Integer> distinctIds = hrmDocumentIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        java.util.Map<Integer, Integer> counts = new java.util.HashMap<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            List<Object[]> rows = resolveEntityManager().createQuery(
+                            "SELECT p.hrmDocumentId, COUNT(p.id) FROM HRMDocumentToProvider p "
+                                    + "WHERE p.hrmDocumentId IN :ids AND p.signedOff = 1 "
+                                    + "GROUP BY p.hrmDocumentId",
+                            Object[].class)
+                    .setParameter("ids", batch)
+                    .getResultList();
+            for (Object[] row : rows) {
+                Integer docId = (Integer) row[0];
+                Number count = (Number) row[1];
+                if (docId != null && count != null) {
+                    counts.put(docId, count.intValue());
+                }
+            }
+        }
+        return counts;
+    }
+
+    /**
      * Queries HRM provider routing rows for the clinical inbox with deterministic ordering
      * ({@code <dateColumn> DESC, d.id DESC, p.id DESC}) and canonical single-row-per-document
      * deduplication when {@code providerNo} is {@code "%"} (any-provider search).

@@ -100,4 +100,15 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
      */
     public List<Integer> findLabNosForDemographic(Integer demographicNo, String labType, Collection<Integer> labNos);
 
+    /**
+     * Batch-loads the first routed {@code demographicNo} per lab number for {@code labType},
+     * preserving {@link #findDemographics(String, Integer)} first-row semantics without hydrating
+     * full routing entities.
+     *
+     * @param labType String lab type code (e.g. {@link #HL7})
+     * @param labNos  Collection of lab numbers to look up
+     * @return java.util.Map mapping each found {@code labNo} to its first {@code demographicNo} (may contain {@code 0} or {@code null} values)
+     */
+    java.util.Map<Integer, Integer> findFirstDemographicNosByLabTypeAndLabNos(String labType, Collection<Integer> labNos);
+
 }

@@ -30,13 +30,23 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 
 public interface CaseManagementIssueNotesDao {
 
     public List<CaseManagementIssue> getNoteIssues(Integer noteId);
+
+    /**
+     * Batch-loads {@link CaseManagementIssue} associations for multiple note IDs.
+     *
+     * @param noteIds Collection&lt;Integer&gt; note identifiers
+     * @return Map&lt;Integer, List&lt;CaseManagementIssue&gt;&gt; keyed by note ID; notes without issues are absent
+     */
+    public Map<Integer, List<CaseManagementIssue>> getNoteIssuesByNoteIds(Collection<Integer> noteIds);
 
     public List<Integer> getNoteIdsWhichHaveIssues(String[] issueId);
 

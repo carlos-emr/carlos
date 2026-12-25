@@ -179,8 +179,8 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         pref.setValue("receivedCreated");
         when(prefDao.findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType))
                 .thenReturn(pref);
-        when(logDao.hasRead("999998", "lab", "101")).thenReturn(false);
-        when(logDao.hasRead("999998", "document", "202")).thenReturn(true);
+        when(logDao.findReadContentIds(eq("999998"), eq("lab"), any())).thenReturn(java.util.Set.of());
+        when(logDao.findReadContentIds(eq("999998"), eq("document"), any())).thenReturn(java.util.Set.of("202"));
 
         InboxViewModelAssembler assembler = new InboxViewModelAssembler(logDao, prefDao);
 

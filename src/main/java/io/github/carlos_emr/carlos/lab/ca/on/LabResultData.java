@@ -316,16 +316,12 @@ public class LabResultData implements Comparable<LabResultData> {
 	}
 
     public boolean isMatchedToPatient() {
-        //       if (EXCELLERIS.equals(this.labType)){
-        //          PathnetResultsData prd = new PathnetResultsData();
-        //          this.isMatchedToPatient = prd.isLabLinkedWithPatient(this.segmentID);
-        //       }
-        CommonLabResultData commonLabResultData = new CommonLabResultData();
         if (logger.isDebugEnabled()) {
             logger.debug("in isMatchedToPatient, segmentID={}, labType={}",
                     LogSafe.sanitize(this.segmentID), LogSafe.sanitize(this.labType));
         }
         if (this.isMatchedToPatient == null) {
+            CommonLabResultData commonLabResultData = new CommonLabResultData();
             if (this.labType.equals("DOC")) {
                 this.isMatchedToPatient = commonLabResultData.isDocLinkedWithPatient(this.segmentID, this.labType);
             } else if (this.labType.equals("HRM")) {
@@ -554,6 +550,16 @@ public class LabResultData implements Comparable<LabResultData> {
         this.ackCount = ackCount;
     }
 
+    /**
+     * Returns whether {@link #ackCount} has already been populated (e.g. by a batch loader or test)
+     * without triggering a lazy database lookup.
+     *
+     * @return boolean {@code true} when {@code ackCount} is non-null
+     */
+    public boolean hasPreloadedAckCount() {
+        return this.ackCount != null;
+    }
+
     public int getMultipleAckCount() {
         if (multiplAckCount == null) {
 
@@ -587,6 +593,25 @@ public class LabResultData implements Comparable<LabResultData> {
     public void setMultipleAckCount(Integer multipleAckCount) {
         this.multiplAckCount = multipleAckCount;
         this.multipleAckCountUnavailable = false;
+    }
+
+    /**
+     * Returns whether {@link #multiplAckCount} has already been populated (e.g. by a batch loader or
+     * test) without triggering a lazy database lookup.
+     *
+     * @return boolean {@code true} when {@code multiplAckCount} is non-null
+     */
+    public boolean hasPreloadedMultipleAckCount() {
+        return this.multiplAckCount != null;
+    }
+
+    /**
+     * Marks the aggregate acknowledgement count as unavailable when a CML version chain is
+     * incomplete, matching the lazy fallback in {@link #getMultipleAckCount()}.
+     */
+    public void markMultipleAckCountUnavailable() {
+        this.multipleAckCountUnavailable = true;
+        this.multiplAckCount = -1;
     }
 
     /** Display state only: preserve the existing JSON/XML acknowledgement-count contract. */

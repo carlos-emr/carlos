@@ -368,4 +368,36 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
                 .setParameter("labNo", labNo).setParameter("demographicNo", demographicNo).getResultList();
     }
 
+    @Override
+    public java.util.Map<Integer, Integer> findFirstDemographicNosByLabTypeAndLabNos(
+            String labType, Collection<Integer> labNos) {
+        if (labType == null || labNos == null || labNos.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Integer> distinctIds = labNos.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        java.util.Map<Integer, Integer> firstDemoByLabNo = new java.util.HashMap<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            List<Object[]> rows = entityManager.createQuery(
+                            "SELECT x.labNo, x.demographicNo FROM PatientLabRouting x "
+                                    + "WHERE x.labType = :labType AND x.labNo IN :labNos ORDER BY x.id ASC",
+                            Object[].class)
+                    .setParameter("labType", labType)
+                    .setParameter("labNos", batch)
+                    .getResultList();
+            for (Object[] row : rows) {
+                Integer labNo = (Integer) row[0];
+                Integer demoNo = (Integer) row[1];
+                if (labNo != null && !firstDemoByLabNo.containsKey(labNo)) {
+                    firstDemoByLabNo.put(labNo, demoNo);
+                }
+            }
+        }
+        return firstDemoByLabNo;
+    }
+
 }

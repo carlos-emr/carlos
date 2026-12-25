@@ -412,4 +412,41 @@ public class ProviderLabRoutingJpaDao
             return null;
         }
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Map<Integer, Integer> countByLabNosAndTypeAndStatus(
+            java.util.Collection<Integer> labNos, String labType, String status) {
+        if (labNos == null || labNos.isEmpty() || labType == null || status == null) {
+            return Collections.emptyMap();
+        }
+        List<Integer> distinctIds = labNos.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Integer, Integer> counts = new java.util.HashMap<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            List<Object[]> rows = entityManager.createQuery(
+                            "SELECT r.labNo, COUNT(r.id) FROM ProviderLabRoutingModel r "
+                                    + "WHERE r.labNo IN :labNos AND r.labType = :labType AND r.status = :status "
+                                    + "GROUP BY r.labNo",
+                            Object[].class)
+                    .setParameter("labNos", batch)
+                    .setParameter("labType", labType)
+                    .setParameter("status", status)
+                    .getResultList();
+            for (Object[] row : rows) {
+                Integer labNo = (Integer) row[0];
+                Number count = (Number) row[1];
+                if (labNo != null && count != null) {
+                    counts.put(labNo, count.intValue());
+                }
+            }
+        }
+        return counts;
+    }
 }

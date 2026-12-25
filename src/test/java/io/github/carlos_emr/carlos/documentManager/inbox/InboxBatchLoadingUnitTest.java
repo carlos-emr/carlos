@@ -1,0 +1,260 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.documentManager.inbox;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.managers.InboxManager;
+import io.github.carlos_emr.carlos.managers.InboxManagerImpl;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests verifying batched read-status, acknowledgement-count, queue-link, and HL7
+ * patient-match preloading in inbox assembly paths.
+ *
+ * @since 2026-12-25
+ */
+@Tag("unit")
+@Tag("lab")
+@Isolated("Replaces cached static HL7 DAO during test execution")
+@DisplayName("Inbox batch loading unit tests")
+class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
+
+    @BeforeEach
+    void registerStaticInitializerBeans() {
+        createAndRegisterMock(OscarLogDao.class);
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(ConsultDocsDao.class);
+        createAndRegisterMock(ConsultResponseDocDao.class);
+        createAndRegisterMock(Hl7TextInfoDao.class);
+        createAndRegisterMock(EFormDocsDao.class);
+    }
+
+    @Test
+    void shouldBatchReadStatusesAcrossAllThreeTypesAndPreloadAckCounts_whenBuildingPageViewModel() {
+        OscarLogDao logDao = createAndRegisterMock(OscarLogDao.class);
+        SystemPreferencesDao prefDao = createAndRegisterMock(SystemPreferencesDao.class);
+        ProviderLabRoutingDao routingDao = createAndRegisterMock(ProviderLabRoutingDao.class);
+        HRMDocumentToProviderDao hrmDao = createAndRegisterMock(HRMDocumentToProviderDao.class);
+
+        when(logDao.findReadContentIds(eq("999998"), eq("lab"), anyCollection())).thenReturn(Set.of("101"));
+        when(logDao.findReadContentIds(eq("999998"), eq("document"), anyCollection())).thenReturn(Set.of());
+        when(logDao.findReadContentIds(eq("999998"), eq("hrm"), anyCollection())).thenReturn(Set.of("301"));
+
+        when(hrmDao.countSignedByHrmDocumentIds(anyCollection())).thenReturn(Map.of(301, 2));
+        when(routingDao.countByLabNosAndTypeAndStatus(anyCollection(), eq(LabResultData.DOCUMENT), eq("A")))
+                .thenReturn(Map.of(201, 1));
+        when(routingDao.countByLabNosAndTypeAndStatus(anyCollection(), eq(LabResultData.HL7TEXT), eq("A")))
+                .thenReturn(Map.of(101, 1, 100, 3));
+
+        LabResultData hl7 = new LabResultData(LabResultData.HL7TEXT);
+        hl7.labType = LabResultData.HL7TEXT;
+        hl7.setSegmentID("101");
+        hl7.isMatchedToPatient = Boolean.TRUE;
+
+        LabResultData cmlBroken = new LabResultData(LabResultData.HL7TEXT);
+        cmlBroken.labType = LabResultData.HL7TEXT;
+        cmlBroken.setSegmentID("102");
+        cmlBroken.isMatchedToPatient = Boolean.TRUE;
+
+        LabResultData doc = new LabResultData(LabResultData.DOCUMENT);
+        doc.labType = LabResultData.DOCUMENT;
+        doc.setSegmentID("201");
+        doc.isMatchedToPatient = Boolean.TRUE;
+
+        LabResultData hrm = new LabResultData(LabResultData.HRM);
+        hrm.labType = LabResultData.HRM;
+        hrm.setSegmentID("301");
+        hrm.isMatchedToPatient = Boolean.TRUE;
+
+        InboxViewModelAssembler assembler = new InboxViewModelAssembler(logDao, prefDao);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        try (MockedConstruction<CommonLabResultData> commonMock = mockConstruction(CommonLabResultData.class,
+                (mockCommon, ctx) -> {
+                    when(mockCommon.getMatchingLabs("101", LabResultData.HL7TEXT)).thenReturn("100,101");
+                    when(mockCommon.getMatchingLabs("102", LabResultData.HL7TEXT))
+                            .thenThrow(mock(Hl7textResultsData.IncompleteCmlVersionChainException.class));
+                })) {
+            InboxPageViewModel vm = assembler.buildPageViewModel(
+                    request, List.of(hl7, cmlBroken, doc, hrm), 0, 20, "999998", "999998", "N", false, false);
+
+            assertThat(vm.rows()).hasSize(4);
+            assertThat(vm.rows().get(0).unreadMarker()).isEmpty();
+            assertThat(vm.rows().get(0).ackCount()).isEqualTo(1);
+            assertThat(vm.rows().get(0).multipleAckCount()).isEqualTo(4);
+            assertThat(vm.rows().get(0).multipleAckCountUnavailable()).isFalse();
+
+            assertThat(vm.rows().get(1).unreadMarker()).isEqualTo("*");
+            assertThat(vm.rows().get(1).ackCount()).isZero();
+            assertThat(vm.rows().get(1).multipleAckCount()).isEqualTo(-1);
+            assertThat(vm.rows().get(1).multipleAckCountUnavailable()).isTrue();
+
+            assertThat(vm.rows().get(2).unreadMarker()).isEqualTo("*");
+            assertThat(vm.rows().get(2).ackCount()).isEqualTo(1);
+            assertThat(vm.rows().get(2).multipleAckCount()).isEqualTo(-1);
+
+            assertThat(vm.rows().get(3).unreadMarker()).isEmpty();
+            assertThat(vm.rows().get(3).ackCount()).isEqualTo(2);
+            assertThat(vm.rows().get(3).multipleAckCount()).isEqualTo(-1);
+
+            verify(logDao, never()).hasRead(anyString(), anyString(), anyString());
+            verify(routingDao, never()).findByStatusANDLabNoType(any(), anyString(), anyString());
+            verify(hrmDao, never()).findSignedByHrmDocumentId(any());
+            assertThat(commonMock.constructed()).hasSize(1);
+        }
+    }
+
+    @Test
+    void shouldReturnEmptyUnreadMarkerForFailingContentType_withoutAffectingOtherTypes() {
+        OscarLogDao logDao = createAndRegisterMock(OscarLogDao.class);
+        SystemPreferencesDao prefDao = createAndRegisterMock(SystemPreferencesDao.class);
+
+        when(logDao.findReadContentIds(eq("999998"), eq("lab"), anyCollection()))
+                .thenThrow(new RuntimeException("log unavailable"));
+        when(logDao.findReadContentIds(eq("999998"), eq("document"), anyCollection()))
+                .thenReturn(Set.of());
+
+        LabResultData hl7 = new LabResultData(LabResultData.HL7TEXT);
+        hl7.labType = LabResultData.HL7TEXT;
+        hl7.setSegmentID("101");
+        hl7.isMatchedToPatient = Boolean.TRUE;
+        hl7.setAckCount(0);
+        hl7.setMultipleAckCount(-1);
+
+        LabResultData doc = new LabResultData(LabResultData.DOCUMENT);
+        doc.labType = LabResultData.DOCUMENT;
+        doc.setSegmentID("201");
+        doc.isMatchedToPatient = Boolean.TRUE;
+        doc.setAckCount(0);
+        doc.setMultipleAckCount(-1);
+
+        InboxViewModelAssembler assembler = new InboxViewModelAssembler(logDao, prefDao);
+        InboxPageViewModel vm = assembler.buildPageViewModel(
+                new MockHttpServletRequest(), List.of(hl7, doc), 0, 20, "999998", "999998", "N", false, false);
+
+        assertThat(vm.rows().get(0).unreadMarker()).isEmpty();
+        assertThat(vm.rows().get(1).unreadMarker()).isEqualTo("*");
+    }
+
+    @Test
+    void shouldSkipQueueDocumentLinkQueries_whenInboxViewIsLabsOrAbnormal() {
+        QueueDocumentLinkDao queueDao = mock(QueueDocumentLinkDao.class);
+        SecUserRoleDao roleDao = mock(SecUserRoleDao.class);
+        InboxResultsDao inboxResultsDao = createAndRegisterMock(InboxResultsDao.class);
+        when(roleDao.getUserRoles("999998")).thenReturn(List.of());
+
+        InboxManagerImpl manager = new InboxManagerImpl();
+        ReflectionTestUtils.setField(manager, "queueDocumentLinkDAO", queueDao);
+        ReflectionTestUtils.setField(manager, "secUserRoleDao", roleDao);
+
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+
+        for (String view : List.of(InboxManager.LABS, InboxManager.ABNORMAL)) {
+            InboxManagerQuery query = new InboxManagerQuery();
+            query.setView(view);
+            query.setPage(0);
+            query.setPageSize(20);
+            try (MockedConstruction<CommonLabResultData> labs = mockConstruction(CommonLabResultData.class,
+                         (reader, ctx) -> when(reader.populateLabResultsData(any(), anyString(), any(), any(), any(),
+                                 any(), anyString(), any(), eq(true), eq(0), eq(20), eq(false), any()))
+                                 .thenReturn(new java.util.ArrayList<>()));
+                 MockedConstruction<HRMResultsData> hrm = mockConstruction(HRMResultsData.class,
+                         (reader, ctx) -> when(reader.populateHRMdocumentsResultsData(any(), anyString(), anyString(),
+                                 any(), any(), eq(true), eq(0), eq(20))).thenReturn(List.of()))) {
+                manager.getInboxResults(info, query);
+            }
+        }
+
+        verifyNoInteractions(queueDao);
+        verifyNoInteractions(inboxResultsDao);
+    }
+
+    @Test
+    void shouldBatchPopulateIsMatchedToPatient_inPagedHl7ResultsData() {
+        Hl7TextInfoDao infoDao = createAndRegisterMock(Hl7TextInfoDao.class);
+        PatientLabRoutingDao patientRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
+
+        Object originalInfoDao = ReflectionTestUtils.getField(Hl7textResultsData.class, "hl7TxtInfoDao");
+        try {
+            ReflectionTestUtils.setField(Hl7textResultsData.class, "hl7TxtInfoDao", infoDao);
+            Object[] rowMatched = new Object[]{
+                    "CBC", 501, "F", "1234567890", "N", "2026-12-01 10:00:00", "R",
+                    "Dr. Ordering", "CHEM", "FAKE-Last", "FAKE-First", "F", "ACC-1", 1, "N"};
+            Object[] rowUnmatched = new Object[]{
+                    "BMP", 502, "M", "", "A", "2026-12-02 10:00:00", "S",
+                    "Dr. Ordering", "CHEM", "FAKE-Unmatched", "FAKE-Two", "F", "ACC-2", 1, "N"};
+            Object[] rowZeroDemo = new Object[]{
+                    "LIPID", 503, "M", "", "N", "2026-12-03 10:00:00", "R",
+                    "Dr. Ordering", "CHEM", "FAKE-Zero", "FAKE-Three", "F", "ACC-3", 1, "N"};
+            when(infoDao.findLabAndDocsViaMagic(anyString(), any(), anyString(), anyString(), anyString(),
+                    anyString(), eq(true), eq(0), eq(20), eq(true), any(), eq(true), eq(false), any(), any(), any()))
+                    .thenReturn(List.of(rowMatched, rowUnmatched, rowZeroDemo));
+            when(patientRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(
+                    eq(LabResultData.HL7TEXT), any(Collection.class)))
+                    .thenReturn(Map.of(501, 4242, 503, 0));
+
+            List<LabResultData> results = Hl7textResultsData.populateHl7ResultsData(
+                    "999998", null, "", "", "", "N", true, 0, 20, true, null, null, null, null);
+
+            assertThat(results).hasSize(3);
+            assertThat(results.get(0).isMatchedToPatient()).isTrue();
+            assertThat(results.get(1).isMatchedToPatient()).isFalse();
+            assertThat(results.get(2).isMatchedToPatient()).isFalse();
+            verify(patientRoutingDao).findFirstDemographicNosByLabTypeAndLabNos(
+                    eq(LabResultData.HL7TEXT), eq(List.of(501, 502, 503)));
+            verify(patientRoutingDao, never()).findDemographics(anyString(), any());
+        } finally {
+            ReflectionTestUtils.setField(Hl7textResultsData.class, "hl7TxtInfoDao", originalInfoDao);
+        }
+    }
+}

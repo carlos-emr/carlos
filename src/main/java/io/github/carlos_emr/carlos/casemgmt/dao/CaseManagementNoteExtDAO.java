@@ -31,6 +31,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -41,6 +42,15 @@ public interface CaseManagementNoteExtDAO extends io.github.carlos_emr.carlos.co
     public CaseManagementNoteExt getNoteExt(Long id);
 
     public List<CaseManagementNoteExt> getExtByNote(Long noteId);
+
+    /**
+     * Batch-loads all extensions for multiple notes, ordered by {@code id DESC} so newest-row
+     * tie-breaking per note matches {@link #getExtByNote(Long)}.
+     *
+     * @param noteIds Collection&lt;Long&gt; note identifiers
+     * @return List&lt;CaseManagementNoteExt&gt; matching extension rows ordered by {@code id DESC}
+     */
+    public List<CaseManagementNoteExt> getExtByNotes(Collection<Long> noteIds);
 
     /** Reads current extension rows and holds their locks until the caller's transaction completes. */
     List<CaseManagementNoteExt> getExtByNoteForUpdate(Long noteId);
