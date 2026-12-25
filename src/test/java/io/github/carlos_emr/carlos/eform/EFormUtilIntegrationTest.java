@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.eform;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.EForm;
+import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -123,6 +124,35 @@ class EFormUtilIntegrationTest extends CarlosTestBase {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("eForm " + form.getFormName() + " is not listed"))
                 .get("editorKind");
+    }
+
+    @Test
+    @DisplayName("should run an AP query whose literals carry backslash escapes")
+    void shouldReturnValues_whenApQueryUsesBackslashEscapeLiteral() throws Exception {
+        // A clinic's own AP field joins rows with '\n'. When the SQL safety gate in getValuesOrNull
+        // refuses that literal, the query never reaches JDBC and the eForm field stays empty.
+        EForm persistedForm = new EForm();
+        EntityDataGenerator.generateTestDataForModelClass(persistedForm);
+        persistedForm.setFormName("AP_BACKSLASH_LITERAL");
+        eFormDao.persist(persistedForm);
+        hibernateTemplate.flush();
+
+        ParameterizedSql query = new ParameterizedSql(
+                "SELECT CONCAT(form_name, '\\n') AS joinedName FROM eform WHERE fid = ?",
+                List.of(persistedForm.getId()));
+        List<String> values = EFormUtil.getValuesOrNull(List.of("joinedName"), query);
+
+        assertThat(values).as("a query the safety gate accepts").isNotNull().hasSize(1);
+        assertThat(values.get(0)).startsWith("AP_BACKSLASH_LITERAL");
+    }
+
+    @Test
+    @DisplayName("should refuse an AP query whose literal end depends on the sql_mode")
+    void shouldReturnNull_whenApQueryBackslashCanEscapeClosingQuote() {
+        ParameterizedSql query = new ParameterizedSql(
+                "SELECT 'x\\' AS joinedName FROM eform WHERE fid = ?", List.of(Integer.MAX_VALUE));
+
+        assertThat(EFormUtil.getValuesOrNull(List.of("joinedName"), query)).isNull();
     }
 
     @Test
