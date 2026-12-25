@@ -501,6 +501,7 @@ public class TicklerWebService extends AbstractServiceImpl {
         catch (NumberFormatException invalid) { throw new jakarta.ws.rs.BadRequestException("Invalid patient identifier"); }
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 getLoggedInInfo(), securityInfoManager, "_tickler", "r", patient);
+        io.github.carlos_emr.carlos.webserv.rest.util.RestAuditIdentifiers.patientOpened(patient);
     }
 
     @GET

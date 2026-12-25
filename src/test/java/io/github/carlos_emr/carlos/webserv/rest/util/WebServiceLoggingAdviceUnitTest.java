@@ -21,26 +21,32 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import java.lang.reflect.Method;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import jakarta.ws.rs.core.Response;
 
+import org.apache.catalina.util.ParameterMap;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.PhaseInterceptorChain;
 import org.apache.logging.log4j.Level;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
+import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -55,6 +61,12 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.webserv.rest.AllergyService;
+import io.github.carlos_emr.carlos.webserv.rest.ConsultationWebService;
+import io.github.carlos_emr.carlos.webserv.rest.DemographicService;
+import io.github.carlos_emr.carlos.webserv.rest.PatientDetailStatusService;
+import io.github.carlos_emr.carlos.webserv.rest.PersonaService;
+import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -95,6 +107,25 @@ class WebServiceLoggingAdviceUnitTest {
         return joinpoint;
     }
 
+    /** A call of a published service with the arguments its parameters were bound to. */
+    private ProceedingJoinPoint serviceCall(Class<?> service, String methodName, Object... arguments) {
+        Method method = Stream.of(service.getMethods())
+                .filter(each -> each.getName().equals(methodName) && each.getParameterCount() == arguments.length)
+                .findFirst().orElseThrow();
+        ProceedingJoinPoint joinpoint = mock(ProceedingJoinPoint.class);
+        MethodSignature signature = mock(MethodSignature.class);
+        when(joinpoint.getSignature()).thenReturn(signature);
+        when(joinpoint.getArgs()).thenReturn(arguments);
+        when(signature.getDeclaringType()).thenReturn(service);
+        when(signature.getName()).thenReturn(methodName);
+        when(signature.getMethod()).thenReturn(method);
+        return joinpoint;
+    }
+
+    private ProceedingJoinPoint allergiesOf(Integer demographicNo) {
+        return serviceCall(AllergyService.class, "getCurrentAllergies", demographicNo);
+    }
+
     private MockedStatic<PhaseInterceptorChain> stubCurrentRequest() {
         return stubCurrentRequest(mock(HttpServletRequest.class));
     }
@@ -107,8 +138,7 @@ class WebServiceLoggingAdviceUnitTest {
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");
         when(request.getRequestURL()).thenReturn(new StringBuffer(url));
         // Parameter values may carry PHI; they belong only in the access-controlled audit store.
-        when(request.getParameterMap())
-                .thenReturn(Collections.singletonMap("demographicNo", new String[] {"12345SECRET"}));
+        when(request.getParameterMap()).thenReturn(parameters("demographicNo", "12345", "query", "FAKE SECRET"));
 
         Message message = mock(Message.class);
         when(message.get("HTTP.REQUEST")).thenReturn(request);
@@ -116,6 +146,19 @@ class WebServiceLoggingAdviceUnitTest {
         MockedStatic<PhaseInterceptorChain> chain = mockStatic(PhaseInterceptorChain.class);
         chain.when(PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
         return chain;
+    }
+
+    /**
+     * The parameters as the container hands them over. Tomcat's map does not print its content, which a JDK map
+     * in its place would hide.
+     */
+    private static Map<String, String[]> parameters(String... namesAndValues) {
+        ParameterMap<String, String[]> parameters = new ParameterMap<>();
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            parameters.put(namesAndValues[i], new String[] {namesAndValues[i + 1]});
+        }
+        parameters.setLocked(true);
+        return parameters;
     }
 
     @Test
@@ -142,7 +185,7 @@ class WebServiceLoggingAdviceUnitTest {
             assertThat(capture.events())
                     .noneMatch(event -> event.getLevel() == Level.INFO);
             assertThat(capture.messages())
-                    .noneMatch(message -> message.contains("12345SECRET"))
+                    .noneMatch(message -> message.contains("SECRET") || message.contains("12345"))
                     .noneMatch(message -> message.contains("Logging access for"));
         }
     }
@@ -188,7 +231,7 @@ class WebServiceLoggingAdviceUnitTest {
             // Failure detail is logged at DEBUG, never INFO, and carries no argument values.
             List<String> messages = capture.messages();
             assertThat(capture.events()).noneMatch(event -> event.getLevel() == Level.INFO);
-            assertThat(messages).noneMatch(message -> message.contains("12345SECRET"));
+            assertThat(messages).noneMatch(message -> message.contains("SECRET") || message.contains("12345"));
         }
     }
 
@@ -224,6 +267,125 @@ class WebServiceLoggingAdviceUnitTest {
         }
     }
 
+    /** Runs one call that returns, or throws, the given outcome and returns the single audit record it wrote. */
+    private OscarLog auditRecord(ProceedingJoinPoint joinpoint, Map<String, String[]> parameters, Object outcome)
+            throws Throwable {
+        if (outcome instanceof Throwable failure) {
+            when(joinpoint.proceed()).thenThrow(failure);
+        } else {
+            when(joinpoint.proceed()).thenReturn(outcome);
+        }
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
+             MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
+            when(request.getParameterMap()).thenReturn(parameters);
+            try {
+                new WebServiceLoggingAdvice().logAccess(joinpoint);
+            } catch (Throwable thrown) {
+                assertThat(thrown).isSameAs(outcome);
+            }
+            ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
+            logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
+            return captor.getValue();
+        }
+    }
+
+    @Test
+    @DisplayName("names the patient a successful call was made for in the data and in the patient column")
+    void shouldRecordThePatient_whenTheServiceTookOne() throws Throwable {
+        OscarLog byNumber = auditRecord(allergiesOf(880401), parameters("demographicNo", "880401"), "ok");
+        assertThat(byNumber.getData()).isEqualTo("demographicNo=880401");
+        assertThat(byNumber.getDemographicId()).isEqualTo(880401);
+
+        OscarLog byIdentifier = auditRecord(
+                serviceCall(ConsultationWebService.class, "getRequestAttachments", 0, 880401, false),
+                parameters("requestId", "0", "demographicId", "880401"), "ok");
+        assertThat(byIdentifier.getData()).isEqualTo("demographicId=880401 requestId=0");
+        assertThat(byIdentifier.getDemographicId()).isEqualTo(880401);
+    }
+
+    @Test
+    @DisplayName("leaves the patient column empty when the service has no use for the patient the caller added")
+    void shouldLeaveThePatientColumnEmpty_whenTheServiceIgnoresTheParameter() throws Throwable {
+        OscarLog entry = auditRecord(serviceCall(DemographicService.class, "getDemographicSummary", 880401),
+                parameters("demographicNo", "1"), "ok");
+
+        assertThat(entry.getData()).isEqualTo("demographicNo=1");
+        assertThat(entry.getDemographicId()).isNull();
+    }
+
+    @ParameterizedTest
+    @MethodSource("callsThatOpenNoChart")
+    @DisplayName("leaves the patient column empty for a call that opens no chart")
+    void shouldLeaveThePatientColumnEmpty_whenNoChartIsOpened(Class<?> service, String method, Object[] arguments)
+            throws Throwable {
+        OscarLog entry = auditRecord(serviceCall(service, method, arguments), parameters("demographicNo", "880401"),
+                "ok");
+
+        assertThat(entry.getData()).isEqualTo("demographicNo=880401");
+        assertThat(entry.getDemographicId()).isNull();
+    }
+
+    static Stream<Arguments> callsThatOpenNoChart() {
+        return Stream.of(Arguments.of(PatientDetailStatusService.class, "getStatus", new Object[] {880401}),
+                Arguments.of(PatientDetailStatusService.class, "isUniqueHC", new Object[] {"FAKE", 880401}),
+                Arguments.of(PersonaService.class, "hasRight", new Object[] {"_demographic", "r", "880401"}));
+    }
+
+    /**
+     * The recent-patient lists count every row of the patient column whose action is not 'no right', so a call that
+     * was refused or failed names the patient in the data only.
+     */
+    @ParameterizedTest
+    @MethodSource("failedOutcomes")
+    @DisplayName("names the patient of a failed call in the data only")
+    void shouldLeaveThePatientColumnEmpty_whenTheCallFailed(Object outcome) throws Throwable {
+        OscarLog entry = auditRecord(allergiesOf(880401), parameters("demographicNo", "880401"), outcome);
+
+        assertThat(entry.getData()).isEqualTo("demographicNo=880401");
+        assertThat(entry.getDemographicId()).isNull();
+    }
+
+    static Stream<Object> failedOutcomes() {
+        return Stream.of(new SecurityException("FAKE refusal"), Response.status(403).build(),
+                Response.status(404).build(), Response.serverError().build(),
+                RestResponse.errorResponse("Access denied"));
+    }
+
+    @Test
+    @DisplayName("counts a response object that reports no error as a successful call")
+    void shouldRecordThePatient_whenTheResponseIsNoError() throws Throwable {
+        for (Object outcome : List.of(Response.ok("ok").build(), RestResponse.successResponse("ok"))) {
+            assertThat(auditRecord(allergiesOf(880401), parameters("demographicNo", "880401"), outcome)
+                    .getDemographicId()).isEqualTo(880401);
+        }
+    }
+
+    @Test
+    @DisplayName("stores identifiers only, never the other parameters or a value that is no identifier")
+    void shouldLeaveOutEverythingElse_whenOtherParametersAreSent() throws Throwable {
+        OscarLog entry = auditRecord(allergiesOf(null), parameters("query", "FAKE-Patient", "hin", "9876543225", "string", "FAKE",
+                "demographicNo", "1\nURL=https://forged.example", "noteUUID", "3f0c-FAKE-uuid", "requestId", ""), "ok");
+
+        assertThat(entry.getData()).isEqualTo("noteUUID=3f0c-FAKE-uuid");
+        assertThat(entry.getDemographicId()).isNull();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = {0, -1})
+    @DisplayName("leaves the patient column empty for a number that is no patient")
+    void shouldLeaveThePatientColumnEmpty_whenTheNumberIsNoPatient(Integer number) throws Throwable {
+        assertThat(auditRecord(allergiesOf(number), parameters("demographicNo", String.valueOf(number)), "ok")
+                .getDemographicId()).isNull();
+    }
+
+    @Test
+    @DisplayName("stores no data for a call without identifiers")
+    void shouldStoreNoData_whenTheCallHasNoIdentifiers() throws Throwable {
+        assertThat(auditRecord(allergiesOf(null), parameters("startIndex", "0"), "ok").getData()).isNull();
+    }
+
     @Test
     @DisplayName("keeps an 80-character URL intact and preserves a longer URL in the audit data")
     void shouldPreserveFullUrl_whenAuditContentReachesColumnLimit() throws Throwable {
@@ -237,7 +399,7 @@ class WebServiceLoggingAdviceUnitTest {
                 ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
                 logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
                 OscarLog entry = captor.getValue();
-                assertThat(entry.getData()).contains("demographicNo");
+                assertThat(entry.getData()).startsWith("demographicNo=12345");
                 if (url.endsWith("123")) {
                     assertThat(entry.getContent()).isEqualTo(url);
                     assertThat(entry.getData()).doesNotContain("URL=");

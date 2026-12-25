@@ -116,6 +116,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.FaxConfigTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.LetterheadTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProfessionalSpecialistTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestAuditIdentifiers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -1162,6 +1163,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
         }
+        // The audit row must name this patient; the parameter of the call can be another one.
+        RestAuditIdentifiers.patientOpened(demographicNo);
     }
 
     private void markAttachmentSaveFailure(List<ConsultationAttachmentTo1> attachments,

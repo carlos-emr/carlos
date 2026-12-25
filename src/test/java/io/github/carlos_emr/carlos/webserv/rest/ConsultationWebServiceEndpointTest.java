@@ -23,23 +23,35 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import jakarta.ws.rs.core.Response;
 
+import org.apache.cxf.jaxrs.client.WebClient;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -47,14 +59,21 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.ConsultationResponse;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSearchResult;
+import io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdvice;
 
 /**
  * CXF local-transport endpoint tests for {@link ConsultationWebService} using CXF local transport.
@@ -144,7 +163,11 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class),
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao.class)));
-        return service;
+        // Behind the access audit, as the application context publishes it.
+        AspectJProxyFactory published = new AspectJProxyFactory(service);
+        published.setProxyTargetClass(true);
+        published.addAspect(new WebServiceLoggingAdvice());
+        return published.getProxy();
     }
 
     /** Tests for POST /consults/searchRequests endpoint. */
@@ -259,6 +282,76 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(wireJson.at("/providerNo").textValue()).isEqualTo("999001");
             }
 
+        }
+    }
+
+    /** The audit row of a call that reads a stored consultation. */
+    @Nested
+    @DisplayName("access audit of a stored consultation")
+    class StoredConsultationAudit {
+
+        private static final int STORED_PATIENT = 880401;
+
+        @BeforeEach
+        void storeConsultation() {
+            ConsultationRequest stored = new ConsultationRequest();
+            stored.setDemographicId(STORED_PATIENT);
+            when(mockConsultationManager.getRequest(any(LoggedInInfo.class), eq(77))).thenReturn(stored);
+            ConsultationResponse answer = new ConsultationResponse();
+            answer.setDemographicNo(STORED_PATIENT);
+            when(mockConsultationManager.getResponse(any(LoggedInInfo.class), eq(77))).thenReturn(answer);
+            when(mockConsultationManager.getProfessionalSpecialist(any())).thenReturn(new ProfessionalSpecialist());
+            when(mockDemographicManager.getDemographicWithExt(any(LoggedInInfo.class), eq(STORED_PATIENT)))
+                    .thenReturn(new Demographic());
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999001");
+            when(mockClinicDAO.getClinic()).thenReturn(new Clinic());
+        }
+
+        /** Calls the service and returns the one audit row of the call. */
+        private OscarLog auditRow(String path, Map<String, Integer> parameters) {
+            WebClient call = request().path(path);
+            parameters.forEach((name, value) -> {
+                call.query(name, value);
+                mockServletRequest.addParameter(name, value.toString());
+            });
+            try (var properties = mockStatic(CarlosProperties.class)) {
+                properties.when(CarlosProperties::getInstance).thenReturn(mock(CarlosProperties.class));
+                assertThat(call.get().getStatus()).isEqualTo(200);
+            }
+            ArgumentCaptor<OscarLog> row = ArgumentCaptor.forClass(OscarLog.class);
+            logActionMock.verify(() -> LogAction.addLogSynchronousInNewTransaction(row.capture()));
+            return row.getValue();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"/consults/getRequest, requestId, demographicId",
+                "/consults/getRequestAttachments, requestId, demographicId",
+                "/consults/getResponse, responseId, demographicNo",
+                "/consults/getResponseAttachments, responseId, demographicNo"})
+        @DisplayName("names the patient of the record, not the patient the caller typed")
+        void shouldNameTheStoredPatient_whenTheParameterNamesAnother(String path, String record, String patient) {
+            OscarLog row = auditRow(path, new TreeMap<>(Map.of(record, 77, patient, 1)));
+
+            assertThat(row.getDemographicId()).isEqualTo(STORED_PATIENT);
+            assertThat(row.getData()).isEqualTo(patient + "=1 " + record + "=77");
+        }
+
+        @Test
+        @DisplayName("names the patient of the record when the caller names none")
+        void shouldNameTheStoredPatient_whenNoPatientIsGiven() {
+            OscarLog row = auditRow("/consults/getRequestAttachments", Map.of("requestId", 77));
+
+            assertThat(row.getDemographicId()).isEqualTo(STORED_PATIENT);
+            assertThat(row.getData()).isEqualTo("requestId=77");
+        }
+
+        @Test
+        @DisplayName("names the given patient while the consultation is not stored yet")
+        void shouldNameTheGivenPatient_whenTheConsultationIsNew() {
+            OscarLog row = auditRow("/consults/getRequestAttachments",
+                    new TreeMap<>(Map.of("requestId", 0, "demographicId", STORED_PATIENT)));
+
+            assertThat(row.getDemographicId()).isEqualTo(STORED_PATIENT);
         }
     }
 }

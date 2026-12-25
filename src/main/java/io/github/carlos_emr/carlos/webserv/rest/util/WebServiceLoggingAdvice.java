@@ -30,10 +30,12 @@ package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import jakarta.ws.rs.core.Response;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.rest.to.GenericRestResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.PhaseInterceptorChain;
@@ -138,13 +140,24 @@ public class WebServiceLoggingAdvice {
         } catch (Throwable t) {
             logger.debug("WS Failure", t);
 
-            logAccess("REST WS: FAILURE: " + getServiceCallDescription(joinpoint), request, providerNo);
+            logAccess(joinpoint, "REST WS: FAILURE: " + getServiceCallDescription(joinpoint), request, providerNo,
+                    false);
             throw t;
         }
         // Outside the try: by now the resource transaction has committed, so a problem writing the
         // success record must not be reported as a FAILURE of the call, let alone rethrown.
-        logAccess("REST WS: " + getServiceCallDescription(joinpoint), request, providerNo);
+        logAccess(joinpoint, "REST WS: " + getServiceCallDescription(joinpoint), request, providerNo,
+                answered(result));
         return result;
+    }
+
+    /** Resources report most refusals and failures in the result they return, not by throwing. */
+    private static boolean answered(Object result) {
+        if (result instanceof Response response) {
+            return response.getStatus() < Response.Status.BAD_REQUEST.getStatusCode();
+        }
+        return !(result instanceof GenericRestResponse<?, ?, ?> response)
+                || response.getStatus() != GenericRestResponse.ResponseStatus.ERROR;
     }
 
     private HttpServletRequest currentRequest() {
@@ -186,8 +199,13 @@ public class WebServiceLoggingAdvice {
     /**
      * Writes one audit record in a transaction of its own. Never throws: the outcome of the audited
      * call, whether its result or the exception it failed with, is what the client must receive.
+     *
+     * @param answered boolean whether the call gave the caller what it asked for. Only then does the record carry
+     *     the patient in its patient column: the recent-patient lists count each such record as an opened chart. The
+     *     record of a refused or failed call names the patient in its data.
      */
-    private void logAccess(String action, HttpServletRequest request, String providerNo) {
+    private void logAccess(ProceedingJoinPoint joinpoint, String action, HttpServletRequest request,
+                           String providerNo, boolean answered) {
         try {
             OscarLog log = new OscarLog();
             log.setAction(action);
@@ -195,16 +213,19 @@ public class WebServiceLoggingAdvice {
 
             log.setIp(request.getRemoteAddr());
             String url = request.getRequestURL().toString();
-            String parameters = request.getParameterMap().toString();
+            String identifiers = RestAuditIdentifiers.describe(request);
+            if (answered) {
+                log.setDemographicId(RestAuditIdentifiers.patient(joinpoint, request));
+            }
             if (url.codePointCount(0, url.length()) > CONTENT_LIMIT) {
                 // Keep the searchable prefix and put the complete URL (without the query)
                 // in the same audit row's TEXT column. Never split a surrogate pair.
                 String suffix = "...";
                 log.setContent(url.substring(0, url.offsetByCodePoints(0, CONTENT_LIMIT - suffix.length())) + suffix);
-                log.setData(parameters + "\nURL=" + url);
+                log.setData((identifiers == null ? "" : identifiers + "\n") + "URL=" + url);
             } else {
                 log.setContent(url);
-                log.setData(parameters);
+                log.setData(identifiers);
             }
 
             LogAction.addLogSynchronousInNewTransaction(log);

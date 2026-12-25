@@ -323,7 +323,23 @@ class WebServiceLoggingAdviceTransactionIntegrationTest extends CarlosRestTestBa
         assertThat(jdbc.queryForObject("SELECT content FROM log WHERE action = ?", String.class, READ_AUDIT))
                 .isEqualTo(url.substring(0, 77) + "...");
         assertThat(jdbc.queryForObject("SELECT data FROM log WHERE action = ?", String.class, READ_AUDIT))
-                .endsWith("\nURL=" + url);
+                .isEqualTo("URL=" + url);
+    }
+
+    @Test
+    @DisplayName("the tickler list of one patient names that patient in the patient column")
+    void shouldNameThePatient_whenTheTicklerListIsFilteredByOne() {
+        mockServletRequest.addParameter("count", "10");
+        mockServletRequest.addParameter("page", "1");
+        mockServletRequest.addParameter("demographicNo", "42");
+
+        try (Response response = request().path("/tickler/ticklers").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+
+        assertThat(jdbc.queryForMap("SELECT demographic_no, data FROM log WHERE action = ?",
+                "REST WS: TicklerWebService.getTicklerList")).containsEntry("DEMOGRAPHIC_NO", 42)
+                .containsEntry("DATA", "demographicNo=42");
     }
 
     @Test

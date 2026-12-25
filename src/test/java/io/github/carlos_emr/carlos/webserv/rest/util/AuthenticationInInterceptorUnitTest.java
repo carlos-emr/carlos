@@ -105,6 +105,21 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should name the patient an anonymous call asked for in the data, not in the patient column")
+    void shouldRecordRequestedIdentifiers_whenCallerIsAnonymous() {
+        MockHttpServletRequest request = anonymousRequest(REMOTE_IP);
+        request.addParameter("demographicNo", "880401");
+        request.addParameter("query", "FAKE-Patient");
+
+        interceptor.handleMessage(messageFor(request));
+
+        OscarLog row = auditRows(1).get(0);
+        assertThat(row.getData()).isEqualTo("demographicNo=880401");
+        // The recent-patient lists read that column; asking without a session opened nothing.
+        assertThat(row.getDemographicId()).isNull();
+    }
+
+    @Test
     @DisplayName("should admit a call whose session holds a signed-in provider, writing no audit row")
     void shouldAdmitCall_whenSessionHoldsProvider() {
         MockHttpServletRequest request = anonymousRequest(REMOTE_IP);
