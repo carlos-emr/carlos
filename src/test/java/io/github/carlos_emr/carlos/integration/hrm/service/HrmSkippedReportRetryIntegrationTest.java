@@ -139,6 +139,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private HrmCredentialVaultService vault;
     private HrmSftpPollingOrchestrator orchestrator;
     private LoggedInInfo admin;
+    private LoggedInInfo provider;
     private Runnable duringNextFile = () -> { };
     private int maximumSize = 25 * MEGABYTE;
     private boolean deleteRemote = true;
@@ -188,6 +189,10 @@ class HrmSkippedReportRetryIntegrationTest {
         when(admin.getLoggedInProviderNo()).thenReturn("999998");
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), eq("w"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(eq(admin), eq("_hrm"), eq("r"), isNull())).thenReturn(true);
+        provider = mock(LoggedInInfo.class);
+        when(provider.getLoggedInProviderNo()).thenReturn("999997");
+        when(security.hasPrivilege(eq(provider), eq("_hrm"), eq("r"), isNull())).thenReturn(true);
 
         alertDao = bind(new HrmAlertEventDao(), factory);
         runDao = bind(new HrmPollRunDao(), factory);
@@ -803,6 +808,72 @@ class HrmSkippedReportRetryIntegrationTest {
         assertThat(seen).hasSize(120).doesNotHaveDuplicates();
         for (String beyond : List.of("4", "99999999999", "0", "-1", "FAKE", "")) {
             assertThat(configuration(beyond).openAlerts()).as("page " + beyond).isNotEmpty();
+        }
+    }
+
+    @Test
+    void shouldFetchReports_forAProviderWithoutAdministrativeRights() {
+        saveKey(RIGHT_KEY);
+        server.put("report_1.enc", "FAKE report 1");
+
+        HrmPollRun run = fetchReports(provider);
+
+        assertThat(run.getFilesIngested()).isEqualTo(1);
+        assertThat(run.getTriggerType()).isEqualTo("MANUAL");
+        assertThat(run.getTriggeredByProvider()).isEqualTo("999997");
+        LoggedInInfo clerk = mock(LoggedInInfo.class);
+        assertThatThrownBy(() -> fetchReports(clerk)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_hrm)");
+    }
+
+    @Test
+    void shouldReturnTheLastFetch_whenAskedAgainWithinMinutes() {
+        saveKey(RIGHT_KEY);
+        orchestrator.runScheduledPoll();
+        HrmPollRun first = fetchReports(provider);
+        assertThat(first.getStatus()).as("a scheduled poll does not count").isEqualTo(RunStatus.SUCCESS.name());
+        server.put("report_1.enc", "FAKE report 1");
+
+        time = time.plus(Duration.ofMinutes(4));
+        assertThat(fetchReports(admin).getId()).as("one gap for everybody").isEqualTo(first.getId());
+        assertThat(server).hasSize(1);
+        assertThat(orchestrator.nextFetchAt()).hasValue(first.getStartedAt().plus(Duration.ofMinutes(5)));
+        assertThat(pollByHand().getFilesIngested()).as("an administrator who tests the settings").isEqualTo(1);
+
+        time = time.plus(Duration.ofMinutes(5));
+        assertThat(orchestrator.nextFetchAt()).isEmpty();
+        assertThat(fetchReports(provider).getId()).isNotEqualTo(first.getId());
+    }
+
+    @Test
+    void shouldFetchAtOnce_whenTheLastAttemptDidNotRun() {
+        saveKey(RIGHT_KEY);
+        leaseOfAnotherServer(Duration.ofMinutes(10));
+        assertThat(fetchReports(provider).getStatus()).isEqualTo(RunStatus.SKIPPED_LOCKED.name());
+        assertThat(orchestrator.nextFetchAt()).isEmpty();
+        leaseOfAnotherServer(Duration.ofMinutes(-1));
+
+        assertThat(fetchReports(provider).getStatus()).isEqualTo(RunStatus.SUCCESS.name());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAlertTheAdministratorAtOnce_whenAFetchByHandFails(boolean serverReached) {
+        saveKey(RIGHT_KEY);
+        if (serverReached) {
+            server.put("report_1.enc", NOT_STORED);
+        } else {
+            unreachable = HrmSftpException.Category.CONNECTION_FAILED;
+        }
+
+        assertThat(fetchReports(provider).getStatus()).isEqualTo(RunStatus.FAILED.name());
+
+        assertThat(openAlerts()).extracting(HrmAlertEvent::getAlertType).containsExactly("SFTP_OUTAGE");
+    }
+
+    private HrmPollRun fetchReports(LoggedInInfo user) {
+        try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
+            return orchestrator.fetchReports(user);
         }
     }
 

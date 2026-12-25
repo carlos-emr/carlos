@@ -214,6 +214,9 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
+                // Fetching hospital reports asks the HRM server and stores what is new. The hrm package
+                // is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
+                Arguments.of("io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReports2Action", "_hrm", "r"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
                 // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoice2Action's gate.
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action", "_billing", "r"),
@@ -1421,6 +1424,7 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
+                    "io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReports2Action",
                     // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action",
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action",

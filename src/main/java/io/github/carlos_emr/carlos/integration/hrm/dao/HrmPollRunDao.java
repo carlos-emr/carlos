@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.hrm.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import jakarta.persistence.TypedQuery;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -102,6 +103,25 @@ public class HrmPollRunDao extends AbstractDaoImpl<HrmPollRun> {
                                 + " OR (r.status = 'SKIPPED_LOCKED' AND r.triggerType = 'SCHEDULED'))", Long.class)
                 .setParameter("runId", runId)
                 .getSingleResult();
+    }
+
+    /**
+     * @param after Instant start of the period, not included
+     * @param until Instant end of the period, included
+     * @return Optional containing the last run started by hand in that period; an attempt that found polling
+     *         switched off or another poll at work does not count
+     */
+    public Optional<HrmPollRun> findLastManualBetween(Instant after, Instant until) {
+        return entityManager.createQuery(
+                        "SELECT r FROM HrmPollRun r WHERE r.startedAt > :after AND r.startedAt <= :until"
+                                + " AND r.triggerType = :manual AND r.status NOT IN (:idle)"
+                                + " ORDER BY r.startedAt DESC, r.id DESC", HrmPollRun.class)
+                .setParameter("after", after)
+                .setParameter("until", until)
+                .setParameter("manual", HrmPollRun.TriggerType.MANUAL.name())
+                .setParameter("idle", List.of(
+                        HrmPollRun.RunStatus.SKIPPED_LOCKED.name(), HrmPollRun.RunStatus.DISABLED.name()))
+                .setMaxResults(1).getResultStream().findFirst();
     }
 
     /**

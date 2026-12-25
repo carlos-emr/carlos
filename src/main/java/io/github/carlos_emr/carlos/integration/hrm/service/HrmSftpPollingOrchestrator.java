@@ -64,6 +64,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.apache.logging.log4j.Logger;
@@ -89,6 +90,8 @@ public class HrmSftpPollingOrchestrator {
     private static final Set<String> FILES_FAILED = Set.of("INGESTION_FAILED", "PARTIAL_INGESTION_FAILURE");
     /** Deletions that the server refused before and that one poll tries again. */
     private static final int MAX_DELETE_RETRIES_PER_POLL = 50;
+    /** Keeps a clinic full of users who wait for a report from asking the hospital server all the time. */
+    private static final Duration MANUAL_POLL_GAP = Duration.ofMinutes(5);
     private static final String LEASE_HELD = "LEASE_HELD";
     private static final String INTERRUPTED = "INTERRUPTED";
     private static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
@@ -235,6 +238,42 @@ public class HrmSftpPollingOrchestrator {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         LogAction.addLogSynchronous(loggedInInfo, "hrm.poll.manual", "trigger=MANUAL");
         return executePoll(TriggerType.MANUAL, providerNo);
+    }
+
+    /**
+     * Fetches reports at once for a user who may read them and needs no administrative rights for it (HRM01.02).
+     * Shortly after another fetch by hand nothing is asked of the server, and the result of that fetch is returned.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated user session
+     * @return HrmPollRun execution summary of this fetch, or of the one just before it
+     * @throws SecurityException if the caller may not read hospital reports
+     */
+    public HrmPollRun fetchReports(LoggedInInfo loggedInInfo) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
+            throw new SecurityException("missing required sec object (_hrm)");
+        }
+        Optional<HrmPollRun> justBefore = findLastFetchWithinGap();
+        if (justBefore.isPresent()) {
+            return justBefore.get();
+        }
+        LogAction.addLogSynchronous(loggedInInfo, "hrm.poll.manual", "trigger=MANUAL");
+        return executePoll(TriggerType.MANUAL, loggedInInfo.getLoggedInProviderNo());
+    }
+
+    /**
+     * @return Optional containing the time from which {@link #fetchReports} asks the server again, or empty when it
+     *         would do so now
+     */
+    public Optional<Instant> nextFetchAt() {
+        return findLastFetchWithinGap().map(run -> run.getStartedAt().plus(MANUAL_POLL_GAP));
+    }
+
+    private Optional<HrmPollRun> findLastFetchWithinGap() {
+        if (!featureAvailability.isOntarioDeployment()) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        return inNewReadOnlyTransaction(() -> pollRunDao.findLastManualBetween(now.minus(MANUAL_POLL_GAP), now));
     }
 
     /**
@@ -840,7 +879,7 @@ public class HrmSftpPollingOrchestrator {
                     cfg.setLastFailureCategory(null);
                 } else {
                     int failures = countFailedPoll(cfg, finalErrorCategory, completedAt, auditUser);
-                    if (failures >= cfg.getOutageAlertThreshold()) {
+                    if (isAlertDue(managedRun, failures, cfg.getOutageAlertThreshold())) {
                         raiseOutageAlert(
                                 cfg, managedRun.getId(), failures, finalErrorCategory, completedAt, auditUser);
                     }
@@ -887,7 +926,7 @@ public class HrmSftpPollingOrchestrator {
                         auditUser,
                         completedAt);
             }
-            if (failures >= threshold) {
+            if (isAlertDue(managedRun, failures, threshold)) {
                 raiseOutageAlert(cfg, managedRun.getId(), failures, errorCategory, completedAt, auditUser);
             }
             return managedRun;
@@ -911,7 +950,11 @@ public class HrmSftpPollingOrchestrator {
         });
     }
 
-    /** @return int number of polls in a row that brought no reports, this one included */
+    private static boolean isAlertDue(HrmPollRun run, int failures, int threshold) {
+        return failures >= failuresToTell(run, threshold);
+    }
+
+    /** @return int number of polls in a row without a success, this one included; other reports may have arrived */
     private int countFailedPoll(HrmSftpConfig cfg, String errorCategory, Instant now, String auditUser) {
         int failures = cfg.getConsecutiveFailureCount() + 1;
         cfg.setConsecutiveFailureCount(failures);
@@ -929,7 +972,8 @@ public class HrmSftpPollingOrchestrator {
                 AlertType.SFTP_OUTAGE,
                 cfg,
                 pollRunId,
-                "HRM SFTP polling failed " + failures + " consecutive times (category=" + errorCategory + ")",
+                "HRM SFTP polling failed " + (failures > 1 ? failures + " consecutive times " : "")
+                        + "(category=" + errorCategory + ")",
                 auditUser,
                 now);
     }

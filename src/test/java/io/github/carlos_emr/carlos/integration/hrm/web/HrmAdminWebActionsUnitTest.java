@@ -45,16 +45,20 @@ import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultServ
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmVaultStatus;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollRunDao;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmAlertEvent;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchReportsViewModel.Outcome;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.FilterChain;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -69,7 +73,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * BDD unit tests for all 8 OntarioMD HRM v4.3 administration actions enforcing HTTP method
+ * BDD unit tests for the OntarioMD HRM v4.3 administration and fetch actions enforcing HTTP method
  * discipline (POST-only 405 on mutators + {@link HttpMethodGuardFilter}), RBAC
  * ({@code _hrm.administrator} / {@code _admin.hrm}), Ontario-only gating, non-secret ViewModels,
  * and PRG redirects.
@@ -87,6 +91,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     private HrmSftpPollingOrchestrator orchestrator;
     private HrmPollRunDao pollRunDao;
     private HrmAlertEventDao alertEventDao;
+    private HrmSftpConfigDao configDao;
     private HRMCategoryDao categoryDao;
     private HrmFacilitySubClassRuleRepository subClassRuleRepository;
     private OscarLogDao oscarLogDao;
@@ -107,6 +112,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         orchestrator = mock(HrmSftpPollingOrchestrator.class);
         pollRunDao = mock(HrmPollRunDao.class);
         alertEventDao = mock(HrmAlertEventDao.class);
+        configDao = mock(HrmSftpConfigDao.class);
         categoryDao = mock(HRMCategoryDao.class);
         subClassRuleRepository = mock(HrmFacilitySubClassRuleRepository.class);
         oscarLogDao = mock(OscarLogDao.class);
@@ -134,7 +140,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectGetWith405_onAllSixHrmAdminMutatorActionsAndFilter() throws Exception {
+    void shouldRejectGetWith405_onAllHrmMutatorActionsAndFilter() throws Exception {
         request.setMethod("GET");
 
         new SaveHrmConfig2Action(securityInfoManager, ontarioAvailable, vaultService, pollRunDao, alertEventDao).execute();
@@ -161,11 +167,16 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         new DeleteHrmSubClassMapping2Action(securityInfoManager, ontarioAvailable, subClassRuleRepository).execute();
         assertThat(response.getStatus()).isEqualTo(405);
 
+        resetResponse();
+        new FetchHrmReports2Action(securityInfoManager, ontarioAvailable, orchestrator).execute();
+        assertThat(response.getStatus()).isEqualTo(405);
+
         // Verify HttpMethodGuardFilter also blocks GET on TriggerHrmPoll and AcknowledgeHrmAlert
         HttpMethodGuardFilter filter = new HttpMethodGuardFilter();
         filter.init(new MockFilterConfig());
         for (String uri : List.of("/carlos/admin/TriggerHrmPoll", "/carlos/admin/AcknowledgeHrmAlert",
-                "/carlos/admin/SaveHrmConfig", "/carlos/admin/DeleteHrmSubClassMapping")) {
+                "/carlos/admin/SaveHrmConfig", "/carlos/admin/DeleteHrmSubClassMapping",
+                "/carlos/hospitalReportManager/FetchReports")) {
             MockHttpServletRequest fReq = new MockHttpServletRequest("GET", uri);
             fReq.setContextPath("/carlos");
             MockHttpServletResponse fResp = new MockHttpServletResponse();
@@ -307,8 +318,118 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
 
     private Object openAlertCount(HrmFeatureAvailability availability) {
         MockHttpServletRequest page = new MockHttpServletRequest();
-        new HrmOpenAlertLoader(securityInfoManager, availability, alertEventDao).load(page, loggedInInfo);
-        return page.getAttribute(HrmOpenAlertLoader.COUNT_ATTR);
+        new HrmPageNoticeLoader(securityInfoManager, availability, alertEventDao, configDao)
+                .loadOpenAlerts(page, loggedInInfo);
+        return page.getAttribute(HrmPageNoticeLoader.COUNT_ATTR);
+    }
+
+    @Test
+    void shouldOfferTheFetch_toReadersOfHospitalReportsOnly() {
+        HrmSftpConfig config = new HrmSftpConfig();
+        config.setEnabled(true);
+        when(configDao.findSingleton()).thenReturn(Optional.of(config));
+
+        assertThat(fetchOffered(ontarioAvailable)).as("no right to hospital reports").isNull();
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        assertThat(fetchOffered(nonOntario)).as("another province").isNull();
+        assertThat(fetchOffered(ontarioAvailable)).isEqualTo(true);
+
+        config.setEnabled(false);
+        assertThat(fetchOffered(ontarioAvailable)).as("no reports through HRM").isEqualTo(false);
+        when(configDao.findSingleton()).thenThrow(new IllegalStateException("FAKE no table"));
+        assertThat(fetchOffered(ontarioAvailable)).as("the page opens all the same").isNull();
+    }
+
+    private Object fetchOffered(HrmFeatureAvailability availability) {
+        MockHttpServletRequest page = new MockHttpServletRequest();
+        new HrmPageNoticeLoader(securityInfoManager, availability, alertEventDao, configDao)
+                .loadFetchLink(page, loggedInInfo);
+        return page.getAttribute(HrmPageNoticeLoader.FETCH_ATTR);
+    }
+
+    @Test
+    void shouldLeadAProviderToTheResult_afterFetchingReports() throws Exception {
+        request.setMethod("POST");
+        assertThatThrownBy(() -> fetchReports(ontarioAvailable))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_hrm)");
+
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        fetchReports(nonOntario);
+        assertThat(response.getStatus()).isEqualTo(404);
+        verify(orchestrator, never()).fetchReports(any());
+
+        when(orchestrator.fetchReports(loggedInInfo)).thenReturn(manualRun("SUCCESS"));
+        assertThat(fetchReports(ontarioAvailable))
+                .isEqualTo("/carlos/hospitalReportManager/ViewFetchReports?run=42");
+
+        when(orchestrator.fetchReports(loggedInInfo)).thenThrow(new IllegalStateException("FAKE detail"));
+        assertThat(fetchReports(ontarioAvailable))
+                .isEqualTo("/carlos/hospitalReportManager/ViewFetchReports?failed=true");
+    }
+
+    private String fetchReports(HrmFeatureAvailability availability) throws Exception {
+        resetResponse();
+        assertThat(new FetchHrmReports2Action(securityInfoManager, availability, orchestrator).execute())
+                .isEqualTo(ActionSupport.NONE);
+        return response.getHeader("Location");
+    }
+
+    @Test
+    void shouldTellHowTheFetchEnded_toAProvider() throws Exception {
+        request.setMethod("GET");
+        assertThatThrownBy(this::fetchPage)
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_hrm)");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        when(orchestrator.nextFetchAt()).thenReturn(Optional.of(Instant.parse("2026-12-20T10:04:01Z")));
+
+        assertThat(fetchPage().outcome()).as("nothing fetched yet").isNull();
+        assertThat(fetchPage().nextFetchAt()).as("rounded up").endsWith(":05");
+        assertThat(outcomeOf("SUCCESS", null)).isEqualTo(Outcome.FETCHED);
+        assertThat(outcomeOf("PARTIAL", "ACK_DELETE_FAILED")).isEqualTo(Outcome.FETCHED);
+        assertThat(outcomeOf("PARTIAL", "PARTIAL_INGESTION_FAILURE")).isEqualTo(Outcome.INCOMPLETE);
+        assertThat(outcomeOf("PARTIAL", "LEASE_LOST")).isEqualTo(Outcome.INCOMPLETE);
+        assertThat(outcomeOf("FAILED", "CONNECTION_FAILED")).isEqualTo(Outcome.FAILED);
+        assertThat(outcomeOf("SKIPPED_LOCKED", null)).isEqualTo(Outcome.BUSY);
+        assertThat(outcomeOf("DISABLED", null)).isNull();
+
+        request.setParameter("failed", "true");
+        assertThat(fetchPage().outcome()).isEqualTo(Outcome.FAILED);
+    }
+
+    @Test
+    void shouldKeepScheduledPolls_fromThePageForProviders() throws Exception {
+        request.setMethod("GET");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        HrmPollRun scheduled = manualRun("SUCCESS");
+        scheduled.setTriggerType("SCHEDULED");
+        when(pollRunDao.findById(42L)).thenReturn(Optional.of(scheduled));
+        request.setParameter("run", "42");
+
+        assertThat(fetchPage().outcome()).isNull();
+    }
+
+    private Outcome outcomeOf(String status, String errorCategory) throws Exception {
+        HrmPollRun run = manualRun(status);
+        run.setErrorCategory(errorCategory);
+        when(pollRunDao.findById(42L)).thenReturn(Optional.of(run));
+        request.setParameter("run", "42");
+        return fetchPage().outcome();
+    }
+
+    private HrmFetchReportsViewModel fetchPage() throws Exception {
+        assertThat(new ViewFetchHrmReports2Action(
+                securityInfoManager, ontarioAvailable, orchestrator, pollRunDao, configDao).execute())
+                .isEqualTo(ActionSupport.SUCCESS);
+        return (HrmFetchReportsViewModel) request.getAttribute(ViewFetchHrmReports2Action.VIEW_MODEL_ATTR);
+    }
+
+    private static HrmPollRun manualRun(String status) {
+        HrmPollRun run = new HrmPollRun();
+        run.setId(42L);
+        run.setTriggerType("MANUAL");
+        run.setStatus(status);
+        run.setStartedAt(Instant.parse("2026-12-20T10:00:00Z"));
+        return run;
     }
 
     @Test

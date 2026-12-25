@@ -30,7 +30,7 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmOpenAlertLoader;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmPageNoticeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -157,7 +157,9 @@ public class ManageInboxhub2Action extends ActionSupport {
         request.setAttribute("totalHRMCount", totalCounts[2]);
         request.setAttribute("totalResultsCount", totalCounts[3]);
         request.setAttribute("categoryData", categoryData);
-        new HrmOpenAlertLoader(securityInfoManager).load(request, loggedInInfo);
+        HrmPageNoticeLoader hrm = new HrmPageNoticeLoader(securityInfoManager);
+        hrm.loadOpenAlerts(request, loggedInInfo);
+        hrm.loadFetchLink(request, loggedInInfo);
         return "success";
     }
 

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmVaultStatus;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchReportsViewModel.Outcome;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -20,7 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Renders the HRM transport settings page as an administrator sees it. */
+/** Renders the HRM transport settings page as an administrator sees it, and the fetch page of a provider. */
 @Tag("unit")
 @Tag("hrm")
 @DisplayName("HRM settings page")
@@ -78,6 +79,57 @@ class HrmAdminConfigPageUnitTest {
             assertThat(menu(server, page, null).select(".hrm-open-alerts")).isEmpty();
         } finally {
             CarlosProperties.getInstance().setProperty("billregion", billRegion == null ? "" : billRegion);
+        }
+    }
+
+    @Test
+    void shouldLeadToTheFetchPage_fromTheInbox() throws Exception {
+        String page = "/WEB-INF/jsp/web/inboxhub/InboxhubTopbar.jsp";
+        try (JspRenderServer server = JspRenderServer.builder(directory).jsp(page).start()) {
+            assertThat(server.render(page, request -> request.setAttribute("hrmFetchOffered", true)).assertOk()
+                    .document().select("#hrmFetchReports").attr("href"))
+                    .contains("/hospitalReportManager/ViewFetchReports'");
+            assertThat(server.render(page, request -> request.setAttribute("hrmFetchOffered", false)).assertOk()
+                    .document().select("#hrmFetchReports")).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldTellAProviderHowTheFetchEnded_inPlainWords() throws Exception {
+        Document page = fetchPage(null, 0, true, "");
+        assertThat(page.select("#hrmFetchOutcome")).isEmpty();
+        assertThat(page.select("form[method=post][action=/carlos/hospitalReportManager/FetchReports] button").text())
+                .isEqualTo("Fetch reports now");
+        assertThat(page.text()).contains("every 30 minutes", "Last fetched without an error: FAKE last");
+
+        assertThat(fetchOutcome(Outcome.FETCHED, 3)).startsWith("Fetched at FAKE time, new reports: 3.");
+        assertThat(fetchOutcome(Outcome.FETCHED, 0)).isEqualTo("Fetched at FAKE time. There are no new reports.");
+        assertThat(fetchOutcome(Outcome.INCOMPLETE, 2)).contains("new reports: 2", "were not received");
+        assertThat(fetchOutcome(Outcome.FAILED, 0)).contains("could not be fetched", "CARLOS administrator");
+        assertThat(fetchOutcome(Outcome.BUSY, 0)).contains("already fetching");
+    }
+
+    @Test
+    void shouldOfferNoFetch_whenNothingWouldBeFetched() throws Exception {
+        Document early = fetchPage(Outcome.FETCHED, 1, true, "FAKE next");
+        assertThat(early.select("form")).isEmpty();
+        assertThat(early.select("#hrmFetchNext").text()).isEqualTo("You can fetch reports again from FAKE next.");
+
+        Document off = fetchPage(null, 0, false, "");
+        assertThat(off.select("form")).isEmpty();
+        assertThat(off.select("#hrmFetchOff").text()).contains("switched off");
+    }
+
+    private String fetchOutcome(Outcome outcome, int newReports) throws Exception {
+        return fetchPage(outcome, newReports, true, "").select("#hrmFetchOutcome").text();
+    }
+
+    private Document fetchPage(Outcome outcome, int newReports, boolean enabled, String next) throws Exception {
+        String page = "/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp";
+        try (JspRenderServer server = JspRenderServer.builder(directory).jsp(page).start()) {
+            return server.render(page, request -> request.setAttribute(ViewFetchHrmReports2Action.VIEW_MODEL_ATTR,
+                    new HrmFetchReportsViewModel(outcome, newReports, "FAKE time", enabled, 30, "FAKE last", next)))
+                    .assertOk().document();
         }
     }
 

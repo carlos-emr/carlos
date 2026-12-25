@@ -391,6 +391,8 @@ Hospital report management and integration.
 | Action Name | Class Name | Description |
 |-------------|------------|-------------|
 | hospitalReportManager/Display | io.github.carlos_emr.carlos.hospitalReportManager.HRMDisplayReport2Action | Displays hospital reports |
+| hospitalReportManager/ViewFetchReports | io.github.carlos_emr.carlos.integration.hrm.web.ViewFetchHrmReports2Action | Page on which a user with `_hrm` read fetches hospital reports at once and sees how that ended (Ontario) |
+| hospitalReportManager/FetchReports | io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReports2Action | Fetches hospital reports (POST-only; five minutes between two fetches by hand), then redirects to `ViewFetchReports` |
 | hospitalReportManager/HRMDownloadFile | io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2Action | Downloads HRM files |
 | hospitalReportManager/hrmKeyUploader | io.github.carlos_emr.carlos.hospitalReportManager.HRMUploadKey2Action | Uploads HRM encryption keys |
 | hospitalReportManager/hrm | io.github.carlos_emr.carlos.hospitalReportManager.v2018.HRM2Action | Main HRM interface |

@@ -27,7 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmOpenAlertLoader;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmPageNoticeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -93,7 +93,7 @@ public final class ViewAdministrationIndex2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        new HrmOpenAlertLoader(securityInfoManager).load(request, loggedInInfo);
+        new HrmPageNoticeLoader(securityInfoManager).loadOpenAlerts(request, loggedInInfo);
         return SUCCESS;
     }
 }

@@ -151,7 +151,8 @@ public class HttpMethodGuardFilter implements Filter {
             "billinginvoiceprint",
             "billinginvoicelistprint",
             "billinginvoice",
-            // OntarioMD HRM v4.3 POST-only admin mutators whose names do not start with a generic verb prefix.
+            // OntarioMD HRM v4.3 POST-only mutators whose names do not start with a generic verb prefix.
+            "fetchreports",
             "triggerhrmpoll",
             "acknowledgehrmalert"
     );
