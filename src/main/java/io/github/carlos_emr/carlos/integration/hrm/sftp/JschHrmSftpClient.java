@@ -41,9 +41,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -360,8 +358,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
     public static String computeSha256Fingerprint(byte[] hostKeyBlob) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(hostKeyBlob);
-            return "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(digest);
+            return HrmHostKeyFingerprint.of(md.digest(hostKeyBlob));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 algorithm unavailable", e);
         }
@@ -396,27 +393,12 @@ public class JschHrmSftpClient implements HrmSftpClient {
         }
 
         static boolean matchesFingerprint(byte[] key, String configuredFingerprint) {
-            if (key == null || configuredFingerprint == null || configuredFingerprint.isBlank()) {
+            if (key == null) {
                 return false;
             }
-            String trimmed = configuredFingerprint.trim();
-            String openSshSha256 = computeSha256Fingerprint(key);
-            if (constantTimeEquals(openSshSha256, trimmed)) {
-                return true;
-            }
-            // Also support lowercase/uppercase hex SHA-256 (with or without colons or SHA256: prefix).
-            try {
-                byte[] digest = MessageDigest.getInstance("SHA-256").digest(key);
-                String hex = HexFormat.of().formatHex(digest);
-                String normalizedInput = trimmed;
-                if (normalizedInput.regionMatches(true, 0, "SHA256:", 0, 7)) {
-                    normalizedInput = normalizedInput.substring(7);
-                }
-                normalizedInput = normalizedInput.replace(":", "").toLowerCase(Locale.ROOT);
-                return normalizedInput.length() == 64 && constantTimeEquals(hex, normalizedInput);
-            } catch (NoSuchAlgorithmException e) {
-                throw new IllegalStateException("SHA-256 algorithm unavailable", e);
-            }
+            return HrmHostKeyFingerprint.canonical(configuredFingerprint)
+                    .filter(expected -> constantTimeEquals(expected, computeSha256Fingerprint(key)))
+                    .isPresent();
         }
 
         private static boolean constantTimeEquals(String a, String b) {

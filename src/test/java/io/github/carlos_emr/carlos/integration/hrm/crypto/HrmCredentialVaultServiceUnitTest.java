@@ -37,15 +37,19 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollItemDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.JschHrmSftpClient;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
@@ -71,6 +75,7 @@ class HrmCredentialVaultServiceUnitTest {
 
     private static final String FAKE_AES_HEX_KEY = "0123456789abcdef0123456789abcdef";
     private static final String FAKE_PASSPHRASE = "FAKE-passphrase-value";
+    private static final byte[] FAKE_SERVER_KEY = "FAKE server key".getBytes(StandardCharsets.UTF_8);
     private static String fakeSshPrivateKeyPem;
     private static String fakeEncryptedSshPrivateKeyPem;
 
@@ -243,6 +248,42 @@ class HrmCredentialVaultServiceUnitTest {
     }
 
     @Test
+    @DisplayName("every form of the server's SHA-256 fingerprint is stored as ssh-keygen prints it")
+    void shouldStoreOneFingerprintForm_forEveryAcceptedForm() throws Exception {
+        String printed = JschHrmSftpClient.computeSha256Fingerprint(FAKE_SERVER_KEY);
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(FAKE_SERVER_KEY);
+        String hex = HexFormat.of().formatHex(digest);
+        String colonHex = HexFormat.ofDelimiter(":").formatHex(digest);
+
+        for (String entered : new String[]{printed, " " + printed + " ", printed + "=", hex,
+                hex.toUpperCase(Locale.ROOT), colonHex, "SHA256:" + hex, "sha256:" + colonHex}) {
+            HrmConfigUpdateRequest request = validEnableRequest();
+            request.setHostKeyFingerprint(entered);
+
+            assertThat(service.saveConfigInternal(request, "999998").hostKeyFingerprint())
+                    .as(entered).isEqualTo(printed);
+        }
+    }
+
+    @Test
+    @DisplayName("a fingerprint that no server key can match is refused when it is entered")
+    void shouldRefuseAFingerprint_whichIsNotAWholeSha256Digest() throws Exception {
+        String printed = JschHrmSftpClient.computeSha256Fingerprint(FAKE_SERVER_KEY);
+        String md5 = HexFormat.ofDelimiter(":").formatHex(MessageDigest.getInstance("MD5").digest(FAKE_SERVER_KEY));
+        String sha1 = HexFormat.ofDelimiter(":").formatHex(MessageDigest.getInstance("SHA-1").digest(FAKE_SERVER_KEY));
+
+        for (String entered : new String[]{md5, "MD5:" + md5, sha1, printed.substring(0, 13),
+                printed.substring(0, printed.length() - 1), printed + "A", "SHA256:", "SHA256:" + md5}) {
+            HrmConfigUpdateRequest request = validEnableRequest();
+            request.setHostKeyFingerprint(entered);
+
+            assertThatThrownBy(() -> service.saveConfigInternal(request, "999998")).as(entered)
+                    .isInstanceOf(HrmCredentialVaultException.class)
+                    .hasMessageContaining("fingerprint");
+        }
+    }
+
+    @Test
     @DisplayName("secrets sealed with another application key are shown as unreadable and stop the enabling")
     void shouldAskForStoredSecretsAgain_whenTheApplicationKeyWasReplaced() {
         HrmConfigUpdateRequest request = validEnableRequest();
@@ -307,7 +348,7 @@ class HrmCredentialVaultServiceUnitTest {
         req.setSftpPort(22);
         req.setSftpUsername("FAKE-CLINIC");
         req.setRemoteDirectory("Test");
-        req.setHostKeyFingerprint("SHA256:FAKEHOSTKEYFINGERPRINT1234567890");
+        req.setHostKeyFingerprint(JschHrmSftpClient.computeSha256Fingerprint(FAKE_SERVER_KEY));
         req.setSshPrivateKeyPem(fakeSshPrivateKeyPem);
         req.setAesDecryptionKeyHex(FAKE_AES_HEX_KEY);
         req.setPollIntervalMinutes(30);

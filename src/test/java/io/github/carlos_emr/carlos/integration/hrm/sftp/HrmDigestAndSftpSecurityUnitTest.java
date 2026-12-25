@@ -34,6 +34,8 @@ import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDigestCalculator;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmReportDigests;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException.Category;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -147,6 +149,26 @@ class HrmDigestAndSftpSecurityUnitTest {
         assertThat(repo.check("hrm.example.invalid", fakeServerKey)).isEqualTo(HostKeyRepository.OK);
         assertThat(repo.check("hrm.example.invalid", "DIFFERENT-KEY".getBytes(StandardCharsets.UTF_8)))
                 .isEqualTo(HostKeyRepository.CHANGED);
+    }
+
+    @Test
+    @DisplayName("fingerprints stored in any accepted form match the server, others match nothing")
+    void shouldMatchTheServerKey_byEveryFormOfItsFingerprint() throws Exception {
+        byte[] serverKey = "FAKE-SSH-PUBLIC-KEY-BLOB".getBytes(StandardCharsets.UTF_8);
+        String printed = JschHrmSftpClient.computeSha256Fingerprint(serverKey);
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(serverKey);
+        String hex = HexFormat.of().formatHex(digest);
+        String colonHex = HexFormat.ofDelimiter(":").formatHex(digest);
+
+        for (String stored : new String[]{printed, printed + "=", hex, colonHex, "SHA256:" + hex, "SHA256:" + colonHex}) {
+            assertThat(new JschHrmSftpClient.PinnedFingerprintHostKeyRepository(null, stored)
+                    .check("hrm.example.invalid", serverKey)).as(stored).isEqualTo(HostKeyRepository.OK);
+        }
+        String md5 = HexFormat.ofDelimiter(":").formatHex(MessageDigest.getInstance("MD5").digest(serverKey));
+        for (String stored : new String[]{printed.substring(0, 13), printed + "A", md5, "SHA256:", "FAKE"}) {
+            assertThat(new JschHrmSftpClient.PinnedFingerprintHostKeyRepository(null, stored)
+                    .check("hrm.example.invalid", serverKey)).as(stored).isEqualTo(HostKeyRepository.CHANGED);
+        }
     }
 
     @Test

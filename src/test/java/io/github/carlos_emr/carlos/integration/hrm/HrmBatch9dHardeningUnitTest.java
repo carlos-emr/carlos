@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.integration.hrm.schedule.HrmSftpPollingSchedu
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.JschHrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel;
 import io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfig2Action;
 import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action;
@@ -408,7 +409,8 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         // Explicit clearKnownHosts=true clears stored known_hosts_entry
         HrmConfigUpdateRequest clearKnownHosts = baseUpdateRequest();
         clearKnownHosts.setClearKnownHosts(true);
-        clearKnownHosts.setHostKeyFingerprint("SHA256:FAKEFINGERPRINT");
+        clearKnownHosts.setHostKeyFingerprint(
+                JschHrmSftpClient.computeSha256Fingerprint("FAKE server key".getBytes(StandardCharsets.UTF_8)));
         clearKnownHosts.setEnabled(true);
         vault.saveConfigInternal(clearKnownHosts, "999998");
         assertThat(stored.get().getKnownHostsEntry()).isNull();

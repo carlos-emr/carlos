@@ -28,6 +28,7 @@ import com.jcraft.jsch.KeyPair;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollItemDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmHostKeyFingerprint;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidator;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -176,7 +177,7 @@ public class HrmCredentialVaultService {
         } else if (hasText(request.getKnownHostsEntry())) {
             config.setKnownHostsEntry(request.getKnownHostsEntry().trim());
         }
-        config.setHostKeyFingerprint(trimToNull(request.getHostKeyFingerprint()));
+        config.setHostKeyFingerprint(canonicalFingerprint(request.getHostKeyFingerprint()));
         config.setDeleteRemoteAfterCommit(request.isDeleteRemoteAfterCommit());
         config.setOutageAlertThreshold(request.getOutageAlertThreshold());
         config.setDemoMatchingMode(normalizeDemoMatchingMode(request.getDemoMatchingMode()));
@@ -318,20 +319,22 @@ public class HrmCredentialVaultService {
         if (user != null && (user.length() > 128 || containsControlOrWhitespace(user))) {
             throw new HrmCredentialVaultException("SFTP username contains invalid characters");
         }
-        String fingerprint = trimToNull(request.getHostKeyFingerprint());
-        if (fingerprint != null) {
-            if (fingerprint.length() > 128 || containsControlOrWhitespace(fingerprint)
-                    || !fingerprint.matches("^(?:SHA256:[A-Za-z0-9+/=_-]{6,120}|(?:[0-9a-fA-F]{2}:){15,31}[0-9a-fA-F]{2})$")) {
-                throw new HrmCredentialVaultException(
-                        "SFTP host-key fingerprint must be a valid SHA256 or colon-hex fingerprint (<= 128 chars)");
-            }
-        }
+        canonicalFingerprint(request.getHostKeyFingerprint());
         try {
             HrmRemoteFilenameValidator.normalizeRemoteDirectory(request.getRemoteDirectory());
         } catch (IllegalArgumentException e) {
             throw new HrmCredentialVaultException("Invalid SFTP remote directory", e);
         }
         normalizeDemoMatchingMode(request.getDemoMatchingMode());
+    }
+
+    private static String canonicalFingerprint(String entered) {
+        if (!hasText(entered)) {
+            return null;
+        }
+        return HrmHostKeyFingerprint.canonical(entered).orElseThrow(() -> new HrmCredentialVaultException(
+                "The host key fingerprint must be a complete SHA-256 fingerprint: SHA256: followed by 43 characters, "
+                        + "or 64 hexadecimal digits. MD5 fingerprints are not accepted"));
     }
 
     private static void validateReadyToEnable(HrmSftpConfig config) {
