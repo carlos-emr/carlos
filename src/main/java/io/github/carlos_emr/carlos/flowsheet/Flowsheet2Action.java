@@ -55,6 +55,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.xmlbeans.XmlOptions;
 import org.xml.sax.SAXException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -311,6 +312,17 @@ public class Flowsheet2Action extends ActionSupport {
         rule.setMinValue(validation.getMinValue() == null ? "" : validation.getMinValue().toString());
     }
 
+    /** Writes every part of a validation, so that the rule never carries one's name and another's limits. */
+    private static void describeValidation(ValidationRule rule, Validations validation) {
+        rule.setName(validation.getName());
+        applyBounds(rule, validation);
+        rule.setIsDate(validation.isDate() != null && validation.isDate() ? "1" : "");
+        rule.setIsNumeric(validation.isNumeric() != null && validation.isNumeric() ? "1" : "");
+        rule.setRegularExp(StringUtils.trimToEmpty(validation.getRegularExp()));
+        rule.setMaxLength(validation.getMaxLength() != null ? validation.getMaxLength().toString() : "");
+        rule.setMinLength(validation.getMinLength() != null ? validation.getMinLength().toString() : "");
+    }
+
     private void addMeasurement(FlowSheetUserCreated fsuc, MeasurementType measurementType) {
         FlowsheetDocument fd = null;
         Flowsheet flowsheet = null;
@@ -347,14 +359,7 @@ public class Flowsheet2Action extends ActionSupport {
             if (!StringUtils.isEmpty(measurementType.getValidation())) {
                 Validations v = validationsDao.find(Integer.parseInt(measurementType.getValidation()));
                 if (v != null) {
-                    ValidationRule vr = m.addNewValidationRule();
-                    vr.setName(v.getName());
-                    applyBounds(vr, v);
-                    vr.setIsDate(v.isDate() != null && v.isDate() ? "1" : "");
-                    vr.setIsNumeric(v.isNumeric() != null && v.isNumeric() ? "1" : "");
-                    vr.setRegularExp(StringUtils.trimToEmpty(v.getRegularExp()));
-                    vr.setMaxLength(v.getMaxLength() != null ? v.getMaxLength().toString() : "");
-                    vr.setMinLength(v.getMinLength() != null ? v.getMinLength().toString() : "");
+                    describeValidation(m.addNewValidationRule(), v);
                 }
             }
 
@@ -1130,62 +1135,58 @@ public class Flowsheet2Action extends ActionSupport {
 
     public String saveFlowsheetItem() throws IOException {
 
-        String flowsheetId = request.getParameter("flowsheetId");
-        String measurementType = request.getParameter("measurementType");
+        String measurementType = StringUtils.defaultString(request.getParameter("measurementType"));
 
-        FlowSheetUserCreated fsuc = flowsheetUserCreatedDao.find(Integer.parseInt(flowsheetId));
+        FlowSheetUserCreated fsuc = flowsheetUserCreatedDao.find(NumberUtils.toInt(request.getParameter("flowsheetId")));
+        if (fsuc == null) {
+            return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet not found");
+        }
 
-        FlowsheetDocument fd = null;
-        Flowsheet flowsheet = null;
+        FlowsheetDocument fd;
+        Item i;
+        try {
+            fd = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type,
+                    new StringReader(StringUtils.defaultString(fsuc.getXmlContent())));
+            i = findItem(fd.getFlowsheet(), measurementType);
+        } catch (Exception e) {
+            MiscUtils.getLogger().error("Error", e);
+            return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
+        }
+        if (i == null) {
+            return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet item not found");
+        }
 
+        i.setDisplayName(request.getParameter("displayName"));
+        i.setGuideline(request.getParameter("guideline"));
+        i.setGraphable(request.getParameter("graphable"));
 
-        if (fsuc != null) {
-            try {
-                fd = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type, new StringReader(fsuc.getXmlContent()));
-                flowsheet = fd.getFlowsheet();
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
-            }
-
-
-            Item i = findItem(flowsheet, measurementType);
-
-            i.setDisplayName(request.getParameter("displayName"));
-            i.setGuideline(request.getParameter("guideline"));
-            i.setGraphable(request.getParameter("graphable"));
-
-
-            Measurement m = findMeasurement(flowsheet, measurementType);
+        // The definition describes most items' measurements, but need not describe every one.
+        Measurement m = findMeasurement(fd.getFlowsheet(), measurementType);
+        if (m != null) {
             m.setMeasuringInstrc(request.getParameter("measuringInstruction"));
 
-            Validations v = validationsDao.find(Integer.parseInt(request.getParameter("validations")));
+            // Nothing chosen keeps the item's validation: the list has no entry for a rule it does not know.
+            Validations v = validationsDao.find(NumberUtils.toInt(StringUtils.trim(request.getParameter("validations"))));
             if (v != null) {
-                m.getValidationRule().setName(v.getName());
-            }
-
-            XmlOptions options = new XmlOptions();
-            options.setSavePrettyPrint();
-            options.setCharacterEncoding("UTF-8");
-            options.setUseDefaultNamespace();
-
-            Map<String, String> dnsMap = new java.util.HashMap<String, String>();
-            dnsMap.put("", "flowsheets.oscarehr.org");
-            options.setSaveImplicitNamespaces(dnsMap);
-
-            String data = null;
-            try {
-                StringWriter writer = new StringWriter();
-                fd.save(writer, options);
-                data = writer.toString();
-            } catch (IOException e) {
-                MiscUtils.getLogger().error("Error", e);
-            }
-
-            if (data != null) {
-                fsuc.setXmlContent("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + data.replaceAll("<flowsheet ", "<flowsheet xmlns=\"flowsheets.oscarehr.org\" "));
-                flowsheetUserCreatedDao.merge(fsuc);
+                ValidationRule rule = m.getValidationRule();
+                describeValidation(rule != null ? rule : m.addNewValidationRule(), v);
             }
         }
+
+        XmlOptions options = new XmlOptions();
+        options.setSavePrettyPrint();
+        options.setCharacterEncoding("UTF-8");
+        options.setUseDefaultNamespace();
+
+        Map<String, String> dnsMap = new java.util.HashMap<String, String>();
+        dnsMap.put("", "flowsheets.oscarehr.org");
+        options.setSaveImplicitNamespaces(dnsMap);
+
+        // Writes to memory: a failure here reaches the page as an error status, which it reports.
+        StringWriter writer = new StringWriter();
+        fd.save(writer, options);
+        fsuc.setXmlContent("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + writer.toString().replaceAll("<flowsheet ", "<flowsheet xmlns=\"flowsheets.oscarehr.org\" "));
+        flowsheetUserCreatedDao.merge(fsuc);
 
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
@@ -1218,12 +1219,12 @@ public class Flowsheet2Action extends ActionSupport {
 
         Measurement m = findMeasurement(flowsheet, measurementType);
 
-        obj.put("measuringInstruction", m.getMeasuringInstrc());
-        obj.put("type", m.getType());
-        obj.put("typeDesc", m.getTypeDesc());
-        obj.put("typeDisplayName", m.getTypeDisplayName());
+        obj.put("measuringInstruction", m == null ? null : m.getMeasuringInstrc());
+        obj.put("type", measurementType);
+        obj.put("typeDesc", m == null ? null : m.getTypeDesc());
+        obj.put("typeDisplayName", m == null ? null : m.getTypeDisplayName());
 
-        if (m.getValidationRule() != null) {
+        if (m != null && m.getValidationRule() != null) {
             obj.put("validation", m.getValidationRule().getName());
 
 

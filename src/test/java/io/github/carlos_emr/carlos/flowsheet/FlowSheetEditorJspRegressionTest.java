@@ -101,7 +101,7 @@ class FlowSheetEditorJspRegressionTest {
 
     @Test
     void shouldTellTheAdministrator_whenAFlowsheetOrItemCouldNotBeSaved() throws IOException {
-        for (String page : new String[] {"FlowsheetAdd.jsp"}) {
+        for (String page : new String[] {"FlowsheetAdd.jsp", "FlowsheetItemEditor.jsp"}) {
             assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling(page), StandardCharsets.UTF_8)).as(page)
                     .containsSubsequence(".fail(function", "getElementById('save-error').hidden = false",
                             "id=\"save-error\" role=\"alert\" hidden");

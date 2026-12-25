@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -463,6 +464,113 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         Path file = Files.createTempFile("flowsheet", ".xml");
         file.toFile().deleteOnExit();
         return file;
+    }
+
+    private static final String WEIGHT_RULE = "<validationRule name=\"Numeric Value: 0 to 300\" maxValue=\"300.0\""
+            + " minValue=\"0.0\" isDate=\"\" isNumeric=\"1\" regularExp=\"\" maxLength=\"\" minLength=\"\"/>";
+
+    @Test
+    void shouldStoreTheWholeValidation_whenAnotherOneIsChosen() throws Exception {
+        when(mockValidationsDao.find(2)).thenReturn(zeroToTen());
+
+        String stored = saveItem(WEIGHT_RULE, "2");
+
+        assertZeroToTen(stored);
+    }
+
+    @Test
+    void shouldAddTheValidationRule_whenTheItemHasNone() throws Exception {
+        when(mockValidationsDao.find(2)).thenReturn(zeroToTen());
+
+        String stored = saveItem("", "2");
+
+        assertZeroToTen(stored);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  ", "FAKE"})
+    void shouldKeepTheValidation_whenNoneIsChosen(String chosen) throws Exception {
+        String stored = saveItem(WEIGHT_RULE, chosen);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
+        assertThat(stored).contains("display_name=\"FAKE weight\"").contains("name=\"Numeric Value: 0 to 300\"")
+                .contains("maxValue=\"300.0\"").contains("isNumeric=\"1\"");
+    }
+
+    @Test
+    void shouldSaveTheItem_whenItsMeasurementIsNotDescribed() throws Exception {
+        // A flowsheet copied from a template can name an item its measurement list leaves out.
+        String stored = saveItem(null, "");
+
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
+        assertThat(stored).contains("display_name=\"FAKE weight\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing flowsheet", "no content", "unreadable", "other item"})
+    void shouldReportTheFailure_whenTheItemCannotBeSaved(String fault) throws Exception {
+        var flowsheet = new FlowSheetUserCreated();
+        flowsheet.setXmlContent(switch (fault) {
+            case "no content" -> null;
+            case "unreadable" -> "<flowsheet";
+            default -> "<flowsheet xmlns=\"flowsheets.oscarehr.org\" name=\"synthetic\"><header display_name=\"General\">"
+                    + "<item measurement_type=\"BP\"/></header></flowsheet>";
+        });
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn("missing flowsheet".equals(fault) ? null : flowsheet);
+
+        postItem("");
+
+        assertThat(mockResponse.getStatus()).isIn(400, 404);
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":false");
+        verify(mockFlowSheetUserCreatedDao, never()).merge(any());
+    }
+
+    /** Saves the weight item of a stored flowsheet; {@code rule} null leaves its measurement out. */
+    private String saveItem(String rule, String validations) throws Exception {
+        var flowsheet = new FlowSheetUserCreated();
+        flowsheet.setXmlContent("<flowsheet xmlns=\"flowsheets.oscarehr.org\" name=\"synthetic\">"
+                + "<header display_name=\"General\"><item measurement_type=\"WT\" display_name=\"Weight\"/></header>"
+                + (rule == null ? "" : "<measurement type=\"WT\" measuringInstrc=\"in kg\">" + rule + "</measurement>")
+                + "</flowsheet>");
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(flowsheet);
+        postItem(validations);
+        verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
+        return flowsheet.getXmlContent();
+    }
+
+    private void postItem(String validations) throws Exception {
+        addRequestParameters(Map.of("method", "saveFlowsheetItem", "flowsheetId", "1", "measurementType", "WT",
+                "displayName", "FAKE weight", "guideline", "", "graphable", "yes", "measuringInstruction", "in kg"));
+        if (validations != null) {
+            addRequestParameter("validations", validations);
+        }
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+    }
+
+    private static Validations zeroToTen() {
+        var validation = new Validations();
+        validation.setName("Numeric Value: 0 to 10");
+        validation.setMinValue(0.0);
+        validation.setMaxValue(10.0);
+        // The table holds no length limit for it; a new object starts with 0.
+        validation.setMaxLength(null);
+        validation.setNumeric(true);
+        return validation;
+    }
+
+    private static void assertZeroToTen(String stored) throws Exception {
+        var rule = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type, new StringReader(stored))
+                .getFlowsheet().getMeasurementArray(0).getValidationRule();
+        assertThat(rule.getName()).isEqualTo("Numeric Value: 0 to 10");
+        assertThat(rule.getMinValue()).isEqualTo("0.0");
+        assertThat(rule.getMaxValue()).isEqualTo("10.0");
+        assertThat(rule.getIsNumeric()).isEqualTo("1");
+        assertThat(rule.getIsDate()).isEmpty();
+        assertThat(rule.getRegularExp()).isEmpty();
+        assertThat(rule.getMaxLength()).isEmpty();
+        assertThat(rule.getMinLength()).isEmpty();
     }
 
     @Test
