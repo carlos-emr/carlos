@@ -68,11 +68,15 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
+import jdk.jfr.Recording;
+import jdk.jfr.consumer.RecordedEvent;
+import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -132,6 +136,32 @@ class HrmIngestionPipelineServiceUnitTest {
         Clock fixedClock = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
         HrmDocumentStorageHelper storageHelper = new HrmDocumentStorageHelper(() -> tempDocDir.toFile(), fixedClock);
         pipeline = pipelineWith(routingService, storageHelper, fixedClock);
+    }
+
+    @Test
+    @DisplayName("the report and its directory entry are on disk before the database and the hospital's copy change")
+    void shouldForceReportAndDirectoryToDisk_beforeReturningTheStoredFile() throws Exception {
+        HrmDocumentStorageHelper storage = new HrmDocumentStorageHelper(tempDocDir::toFile, Clock.systemUTC());
+        Path recorded = Files.createTempFile("hrm-forced", ".jfr");
+        List<Path> forced = new ArrayList<>();
+        try (Recording recording = new Recording()) {
+            recording.enable("jdk.FileForce").withoutThreshold();
+            recording.start();
+            storage.writeValidatedXmlAtomically("<OmdCds>FAKE</OmdCds>".getBytes(StandardCharsets.UTF_8));
+            recording.stop();
+            recording.dump(recorded);
+            RecordingFile.readAllEvents(recorded).stream()
+                    .filter(event -> event.getEventType().getName().equals("jdk.FileForce"))
+                    .filter(event -> event.getString("path").startsWith(tempDocDir.toString()))
+                    .sorted(Comparator.comparing(RecordedEvent::getStartTime))
+                    .forEach(event -> forced.add(Path.of(event.getString("path"))));
+        } finally {
+            Files.delete(recorded);
+        }
+
+        assertThat(forced).hasSize(2);
+        assertThat(forced.get(0).getParent()).as("first the contents").isEqualTo(tempDocDir);
+        assertThat(forced.get(1)).as("then the name").isEqualTo(tempDocDir);
     }
 
     private HrmIngestionPipelineService pipelineWith(

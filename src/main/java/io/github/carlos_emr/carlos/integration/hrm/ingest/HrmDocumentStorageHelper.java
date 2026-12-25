@@ -27,10 +27,13 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -80,7 +83,8 @@ public class HrmDocumentStorageHelper {
 
     /**
      * Writes validated plaintext HRM XML bytes atomically into {@code DOCUMENT_DIR} under a
-     * collision-safe basename ending in {@code .xml}.
+     * collision-safe basename ending in {@code .xml}. When this returns, the file and its name are on
+     * disk: the caller deletes the hospital's copy next.
      *
      * @param validatedXmlBytes byte[] validated UTF-8 XML payload bytes
      * @return File destination file inside {@code DOCUMENT_DIR} (callers persist only {@link File#getName()})
@@ -100,7 +104,7 @@ public class HrmDocumentStorageHelper {
         try {
             stagingPath = Files.createTempFile(docDir.toPath(), ".hrm-stage-", ".tmp");
             PathValidationUtils.validateChildPath(stagingPath.toFile(), docDir);
-            Files.write(stagingPath, validatedXmlBytes);
+            writeAndForce(stagingPath, validatedXmlBytes);
             try {
                 Files.move(
                         stagingPath,
@@ -111,6 +115,7 @@ public class HrmDocumentStorageHelper {
                 Files.move(stagingPath, destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             stagingPath = null;
+            forceDirectoryOrDiscard(destination.toPath());
             return destination;
         } finally {
             if (stagingPath != null) {
@@ -120,6 +125,30 @@ public class HrmDocumentStorageHelper {
                     logger.warn("Unable to remove temporary HRM staging file after failed write");
                 }
             }
+        }
+    }
+
+    private static void writeAndForce(Path path, byte[] contents) throws IOException {
+        try (FileChannel channel = FileChannel.open(path, StandardOpenOption.WRITE)) {
+            ByteBuffer remaining = ByteBuffer.wrap(contents);
+            while (remaining.hasRemaining()) {
+                channel.write(remaining);
+            }
+            channel.force(true);
+        }
+    }
+
+    /** The name of a new file is kept by its directory, so it survives a power failure only once that is on disk. */
+    private static void forceDirectoryOrDiscard(Path storedFile) throws IOException {
+        try (FileChannel directory = FileChannel.open(storedFile.getParent(), StandardOpenOption.READ)) {
+            directory.force(true);
+        } catch (IOException e) {
+            try {
+                Files.deleteIfExists(storedFile);
+            } catch (IOException cleanupEx) {
+                e.addSuppressed(cleanupEx);
+            }
+            throw e;
         }
     }
 
