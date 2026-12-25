@@ -378,7 +378,7 @@
         <br/>
         <label for="providerDrop" class="fields">Send to Provider:</label>
         <select onchange="javascript:addProviderToPost(this);" id="providerDrop" name="providerDrop">
-            <option value="-2" <%=("-2".equals(provider) ? " selected" : "")%> >None</option>
+            <option value="<%= CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO %>" selected>None</option>
             <%
                 for (int i = 0; i < providers.size(); i++) {
                     Map h = (Map) providers.get(i);

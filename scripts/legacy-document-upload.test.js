@@ -23,7 +23,7 @@ function uploadPage() {
     .replace(/<%\s*for \(int i[\s\S]*?<%}%>/, '<option value="101">FAKE-Alpha</option>')
     .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '').replace(/<%=queueId%>/g, '1')
     .replace(/<carlos:encode value='<%= provider %>'[^>]*\/>/g, '0')
-    .replace(/<%=\("-?\d+"\.equals\(provider\)[^%]*%>/g, '')
+    .replace(/<%= CommonLabResultData\.NOT_ASSIGNED_PROVIDER_NO %>/g, '0')
     .replace(/<fmt:[^>]*\/>/g, '').replace(/\$\{pageContext\.request\.contextPath\}/g, '')
     .replace(/<%[^=][\s\S]*?%>/g, '');
   assert.doesNotMatch(html, /<%|\$\{|<\/?(?:security|fmt|carlos):/, 'Unrendered JSP in the browser fixture');
@@ -39,6 +39,7 @@ after(async () => { await browser?.close(); });
  * A real server, because Chromium sends no upload events for an intercepted request.
  */
 async function withUploadPage(answers, steps) {
+  const html = uploadPage();
   const sent = [];
   const errors = [];
   const server = http.createServer(async (request, response) => {
@@ -60,7 +61,7 @@ async function withUploadPage(answers, steps) {
       if (broken) return request.socket.destroy();
       return response.writeHead(status, reason ? { oscar_error: reason } : {}).end();
     }
-    if (pathname === PAGE) return response.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' }).end(uploadPage());
+    if (pathname === PAGE) return response.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' }).end(html);
     const file = path.join(WEBAPP, path.normalize(pathname));
     if (!pathname.startsWith('/share/') || !fs.existsSync(file)) return response.writeHead(404).end();
     return response.writeHead(200, { 'Content-Type': file.endsWith('.css') ? 'text/css' : 'application/javascript' })
@@ -180,3 +181,17 @@ test('does not send a waiting file that is removed during the upload', () => {
     assert.deepEqual(await uploader.listed(), []);
   });
 });
+
+test('sends a file to Unassigned when the provider is changed back to None', () => withUploadPage({}, async (uploader) => {
+  const send = async (name) => {
+    await uploader.choose(name);
+    await uploader.upload();
+    await uploader.ready();
+  };
+  await send('FAKE-untouched.pdf');
+  await uploader.page.selectOption('#providerDrop', { label: 'FAKE-Alpha' });
+  await send('FAKE-alpha.pdf');
+  await uploader.page.selectOption('#providerDrop', { label: 'None' });
+  await send('FAKE-none.pdf');
+  assert.deepEqual(uploader.sent.map(({ providers }) => providers), ['0', '101', '0']);
+}));
