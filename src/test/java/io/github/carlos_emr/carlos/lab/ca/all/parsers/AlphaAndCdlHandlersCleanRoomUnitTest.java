@@ -172,7 +172,7 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
         assertThat(handler.getHomePhone()).isEqualTo("416-555-0100, 416-555-0101");
         assertThat(handler.getWorkPhone()).isEqualTo("905-555-0200");
         assertThat(handler.getPatientLocation()).isEqualTo("CDL-LAB");
-        assertThat(handler.getServiceDate()).isEqualTo("20261015100000");
+        assertThat(handler.getServiceDate()).as("the collection time, not the admission").isEqualTo("2026-10-15 09:15:00");
         assertThat(handler.getClientRef()).isEqualTo("DOC1");
         assertThat(handler.getDocName()).isEqualTo("FAKE-LAST,FAKE-FIRST");
         assertThat(handler.getCCDocs()).isEqualTo("FAKE-CCLAST,FAKE-CCFIRST");
@@ -218,6 +218,26 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
         assertThat(alpha.getOBXCommentCount(0, 0)).isEqualTo(2);
         assertThat(alpha.getOBXComment(0, 0, 0)).isEqualTo(alphaText.replace('~', '\n'));
         assertThat(alpha.getOBXComment(0, 0, 1)).isEqualTo("Second note");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"20261014080000,20261015091500,20261013,2026-10-14 08:00:00", "'',20261015091500,20261013,2026-10-15 09:15:00",
+            "unknown,202610150915,20261013,2026-10-15 09:15", "'','',20261013073000,2026-10-13 07:30:00",
+            "'','',20261013,2026-10-13", "'','','',''"})
+    @DisplayName("The date of a CDL report is the first collection time; the admission time only stands in for a missing one")
+    void shouldDateTheReport_byTheFirstOrderWithACollectionTime(String first, String second, String admitted, String expected)
+            throws Exception {
+        CDLHandler cdl = new CDLHandler();
+        cdl.init(String.join("\r",
+                "MSH|^~\\&|LAB|FAC|CARLOS|CLINIC|20261016103000||ORU^R01|FAKEDATE|P|2.3",
+                "PID|1||FAKE-CLI-9||FAKE-SMITH^FAKE-ALEX||19800510|M",
+                "PV1|1|O" + "|".repeat(42) + admitted,
+                "OBR|1|PL1|ACC-9|PNL^Chemistry Panel|||" + first,
+                "OBX|1|NM|K^Potassium^Serum K||6.2|mmol/L|3.5-5.0|H|||F",
+                "OBR|2|PL1|ACC-9|HEM^Haematology Panel|||" + second,
+                "OBX|1|NM|HGB^Hemoglobin^Hemoglobin||140|g/L|120-160||||F") + "\r");
+
+        assertThat(cdl.getServiceDate()).isEqualTo(expected);
     }
 
     @ParameterizedTest

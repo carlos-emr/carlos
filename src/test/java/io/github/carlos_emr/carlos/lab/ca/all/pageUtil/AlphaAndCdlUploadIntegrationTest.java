@@ -4,12 +4,15 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import java.util.List;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -85,5 +88,25 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
                 "OBX|1|NM|K^Potassium||4.1|mmol/L|^3.5-5.0||||F"))).isEqualTo("COMPLETED");
 
         assertThat(stored().getObrDate()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldLinkTheCorrectedReportToTheFirstOne_whenAnAdmissionTimeIsSent() throws Exception {
+        for (String potassium : List.of("6.5", "3.9")) {
+            assertThat(upload("CDL", report("2.3", "PV1|1|O" + "|".repeat(17) + fileName + "|".repeat(25) + "20260301073000",
+                    "OBR|1||FAKE1|CHEM^Synthetic panel^^CHEMISTRY|||20260309081500",
+                    "OBX|1|NM|K^Potassium||" + potassium + "|mmol/L|3.5-5.0||||F"))).isEqualTo("COMPLETED");
+        }
+
+        List<Integer> versions = storedMessages().stream().map(message -> message.getId()).sorted().toList();
+        assertThat(versions).hasSize(2);
+        List<String> dates = tx.execute(status -> em.createQuery(
+                        "select i.obrDate from Hl7TextInfo i where i.labNumber in :labs", String.class)
+                .setParameter("labs", versions).getResultList());
+        assertThat(dates).as("the collection time, not the admission").hasSize(2).containsOnly("2026-03-09 08:15:00");
+        for (Integer version : versions) {
+            String linked = tx.execute(status -> Hl7textResultsData.getMatchingLabs(version.toString()));
+            assertThat(linked).isEqualTo(versions.get(0) + "," + versions.get(1));
+        }
     }
 }

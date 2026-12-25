@@ -568,9 +568,22 @@ public class CDLHandler extends DefaultGenericHandler {
         return typedMsg == null ? "" : getString(typedMsg.getMSH().getSendingApplication().getNamespaceID().getValue());
     }
 
+    /**
+     * Returns the formatted {@code OBR-7} of the first order that has one. {@code PV1-44}, when the
+     * patient was admitted, only stands in when no order has a collection time.
+     *
+     * @return String formatted service date/time or {@code ""}
+     */
     @Override
     public String getServiceDate() {
-        return getString(getRawField(getPv1Segment(), 44, 0, 1, 1));
+        int obrCount = getOBRCount();
+        for (int i = 0; i < obrCount; i++) {
+            String collected = getTimeStamp(i, 0);
+            if (!collected.isEmpty()) {
+                return collected;
+            }
+        }
+        return safeFormatDateTime(getRawField(getPv1Segment(), 44, 0, 1, 1));
     }
 
     @Override
