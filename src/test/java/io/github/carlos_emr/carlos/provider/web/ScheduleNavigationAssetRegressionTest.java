@@ -426,6 +426,10 @@ class ScheduleNavigationAssetRegressionTest {
                 linkingWithoutPatient.add(page);
             }
         }
-        assertThat(linkingWithoutPatient).isEmpty();
+        // The page on the way to eConsult and its script add the patient number of the open launch in code
+        // (EConsultLaunchPageJspIntegrationTest, scripts/econsult-resume.test.js).
+        assertThat(linkingWithoutPatient).containsExactlyInAnyOrder(
+                Path.of("src", "main", "webapp", "WEB-INF", "jsp", "launch", "econsultResume.jsp"),
+                Path.of("src", "main", "webapp", "share", "javascript", "econsult-resume.js"));
     }
 }

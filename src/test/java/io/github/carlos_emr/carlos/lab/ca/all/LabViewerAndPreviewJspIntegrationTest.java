@@ -6,9 +6,11 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
@@ -247,6 +249,23 @@ class LabViewerAndPreviewJspIntegrationTest {
 
         assertThat(pages.viewer(lab).select("tr.NarrativeRes").eachText().stream().map(row -> row.replaceAll(" 2026.*", "")))
                 .containsExactly("FAKE culture", "FAKE line one", "FAKE line two");
+    }
+
+    /** A PDF of a MEDITECH report may come without a name; it must not be taken for one of the lines of text. */
+    @ParameterizedTest
+    @MethodSource("narrativeReports")
+    void shouldOfferTheEmbeddedPdf_amongLinesOfText(String type, String application, String order) throws Exception {
+        String pdf = Base64.getEncoder().encodeToString(PathL7EmbeddedDocumentMessage.PDF);
+        for (String result : List.of("", "OBX|3|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F|||20261001110000\r")) {
+            int lab = pages.store(type, narrative(application, order)
+                    + "OBX|1|TX|||FAKE opening line.||||||F|||20261001110000\r"
+                    + "OBX|2|ED|||^TEXT^PDF^Base64^" + pdf + "||||||F|||20261001110000\r" + result);
+
+            for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+                assertThat(page.select("a.lab-embedded-pdf-download")).as(result).hasSize(1);
+                assertThat(report(page)).containsOnlyOnce("FAKE opening line.").doesNotContain(pdf.substring(0, 20));
+            }
+        }
     }
 
     /** Imaging and pathology systems send measured results too, and lines of text can stand around them. */

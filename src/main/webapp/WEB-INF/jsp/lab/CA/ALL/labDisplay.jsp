@@ -2828,7 +2828,7 @@ input[id^='acklabel_']{
 
             } else if (!handler.getMsgType().equals("EPSILON")) {
                 // A line of text between the measured results of a MEDITECH report has nothing for the other columns.
-                boolean narrativeLine = handler instanceof MEDITECHHandler && obxName.isEmpty();
+                boolean narrativeLine = embeddedDocument == null && handler instanceof MEDITECHHandler && obxName.isEmpty();
 
                 // A PDF or other binary ED row in an unstructured report (PATHL7 CELLPATH, MEDITECH
                 // narrative) takes the structured row below for its Download PDF link and preview;
