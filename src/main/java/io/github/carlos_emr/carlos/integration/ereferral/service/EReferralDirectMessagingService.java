@@ -324,8 +324,8 @@ public class EReferralDirectMessagingService {
      *
      * @param serviceRequestId String FHIR id of the referral
      * @param receivedAt       LocalDateTime when the correction the clinician saw arrived
-     * @param contentAppliedAt LocalDateTime when the values the clinician saw as the present ones were taken over, or
-     *                         {@code null} when the referral does not know it
+     * @param contentAppliedAt LocalDateTime the time the referral kept for the values the clinician saw as the present
+     *                         ones, or {@code null} when it knows none
      * @param accept           boolean whether to take the correction over
      * @param providerNo       String the deciding clinician
      * @return boolean false when that correction does not wait (any more), for example because a newer one replaced it,
@@ -345,8 +345,14 @@ public class EReferralDirectMessagingService {
         String actor = truncate(providerNo, MAX_ACTOR_LEN);
         if (accept) {
             Bundle bundle = EReferralMessageBundleBuilder.parseBundle(entity.getPendingCorrectionJson());
-            entity.setStatus(EReferralCorrectionLoader.statusAfterAccepting(entity));
-            applyContent(entity, entity.getPendingCorrectionJson(), now);
+            String status = EReferralCorrectionLoader.statusAfterAccepting(entity);
+            if (!Objects.equals(entity.getStatus(), status)) {
+                // It counts from its arrival, not from the decision. Without another status the time stays as it is:
+                // moving it would read as if the requester had only now completed a completed referral.
+                entity.setStatus(status);
+                entity.setContentAppliedAt(entity.getPendingCorrectionAt());
+            }
+            entity.setPayloadJson(entity.getPendingCorrectionJson());
             persistBundleQuestionnaireResponses(bundle, entity, actor, now);
         }
         entity.setPendingCorrectionJson(null);

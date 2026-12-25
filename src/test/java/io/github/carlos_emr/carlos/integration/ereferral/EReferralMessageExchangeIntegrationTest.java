@@ -685,7 +685,8 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(decide("accept", stored().getPendingCorrectionAt(), null).getStatus()).isEqualTo(303);
 
         assertThat(stored().getPayloadJson()).contains("FAKE corrected reason");
-        assertThat(stored().getContentAppliedAt()).isEqualTo(LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+        assertThat(stored().getContentAppliedAt())
+                .as("a data correction does not say when the requester reported the status").isNull();
     }
 
     @Test
@@ -2449,6 +2450,70 @@ class EReferralMessageExchangeIntegrationTest {
 
         stored().setContentAppliedAt(null);
         assertThat(workqueue(false)).as("stored before CARLOS kept the time").containsExactly(SR);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldKeepConsultOpen_whenDataCorrectionIsAccepted(boolean convertedHere, boolean timeKnown) throws Exception {
+        receiveReferral();
+        receiveUpdate("mh-done", "FAKE first reason", ServiceRequest.ServiceRequestStatus.COMPLETED);
+        now = now.plus(Duration.ofDays(1));
+        finishConsultToBeSeen(convertedHere);
+        if (!timeKnown) {
+            stored().setContentAppliedAt(null);
+        }
+        now = now.plus(Duration.ofDays(1));
+        receiveCorrection();
+        now = now.plus(Duration.ofHours(1));
+
+        assertThat(statusShownAsChange()).isEmpty();
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+
+        assertThat(stored().getPayloadJson()).contains("FAKE corrected reason");
+        assertThat(stored().getStatus()).isEqualTo("completed");
+        assertThat(workqueue(false)).as("the patient still has to be seen").containsExactly(SR);
+        assertThat(workqueue(true)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldCountAcceptedCompletion_fromItsArrival(boolean convertedHere, boolean arrivedBefore) throws Exception {
+        receiveReferral();
+        if (!arrivedBefore) {
+            finishConsultToBeSeen(convertedHere);
+            now = now.plus(Duration.ofDays(1));
+        }
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-done",
+                referral("FAKE second reason").setStatus(ServiceRequest.ServiceRequestStatus.COMPLETED), jane(UNKNOWN_HCN));
+        now = now.plus(Duration.ofDays(1));
+        if (arrivedBefore) {
+            finishConsultToBeSeen(convertedHere);
+            now = now.plus(Duration.ofDays(1));
+        }
+
+        assertThat(statusShownAsChange()).extracting(ChangedValue::current, ChangedValue::proposed)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("active", "completed"));
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+
+        assertThat(stored().getStatus()).isEqualTo("completed");
+        assertThat(workqueue(!arrivedBefore)).as("completed before somebody has to act: still open").containsExactly(SR);
+        assertThat(workqueue(arrivedBefore)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCloseConsultCompletedBefore_whenSpecialistReportsProgress(boolean convertedHere) throws Exception {
+        receiveReferral();
+        receiveUpdate("mh-done", "FAKE first reason", ServiceRequest.ServiceRequestStatus.COMPLETED);
+        now = now.plus(Duration.ofDays(1));
+        finishConsultToBeSeen(convertedHere);
+        now = now.plus(Duration.ofDays(1));
+
+        receive(taskOf("mh-progress", Task.TaskStatus.INPROGRESS, "2027-01-06T12:00:00Z", null));
+
+        assertThat(workqueue(true)).as("the specialist acts on it, and the requester had completed it")
+                .containsExactly(SR);
+        assertThat(workqueue(false)).isEmpty();
     }
 
     @ParameterizedTest

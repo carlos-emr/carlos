@@ -68,7 +68,11 @@ partner system sends one.
   An eConsult that the specialist completed with the answer that the patient needs to be seen in
   person stays on the list as well, and so does one that a clinician here turned into a referral. It
   leaves the list when the specialist later reports it as finished without that answer, when the
-  one who asked then reports it as completed, or when it is revoked.
+  one who asked then reports it as completed, or when it is revoked. If the one who asked had
+  already reported it as completed, any later report of the specialist without that answer takes it
+  off the list. Accepting a change that waits for a decision does so only when it is an update that
+  brings the new status `completed` and arrived after the answer or after the clinician here turned
+  the consult into a referral. Accepting a data correction never does.
 - The patient's name, date of birth and chart number, from the CARLOS chart, on every row. They are
   also at the top of the details page and in the question asked before a referral is revoked. A
   dash stands for a value the chart does not have. Revoking erases the referral, not the chart, so

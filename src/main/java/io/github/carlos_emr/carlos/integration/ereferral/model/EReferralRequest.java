@@ -128,8 +128,11 @@ public class EReferralRequest extends AbstractModel<Long> {
     private LocalDateTime pendingCorrectionAt;
 
     /**
-     * When the present {@link #payloadJson} was taken over, by the clock of this server. A waiting correction that is
-     * older would put back what a later update replaced. {@code null} for a referral stored before CARLOS kept it.
+     * When the requester's last referral or update was applied, by the clock of this server. A waiting correction that
+     * is older would put back what a later update replaced. For a completed referral it also tells whether the requester
+     * completed it before or after the performer's answer. So a change that a clinician accepts sets it only when it
+     * brings another status, and then to the time that change arrived. {@code null} for a referral stored before CARLOS
+     * kept it.
      */
     @Column(name = "content_applied_at")
     private LocalDateTime contentAppliedAt;
