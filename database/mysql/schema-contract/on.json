@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "50315646d9fc8f59f7d12f925665cb9373dfd7afa321748ec048e7b7ddb9dda0",
+ "migration_sha256": "8cbec524ae4ab3ad541bddcdb000cae2ac8d17f7b4b8d8ddae90b1caaedc2fa6",
  "province": "on",
  "schema": {
   "checks": [
@@ -139280,28 +139280,6 @@
     0,
     1,
     "id",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "HRMDocument",
-    "idx_HRMDocument_parentReport",
-    1,
-    1,
-    "parentReport",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "HRMDocument",
-    "idx_HRMDocument_reportHash",
-    1,
-    1,
-    "reportHash",
     "A",
     null,
     "BTREE",

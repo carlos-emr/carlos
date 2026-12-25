@@ -403,9 +403,13 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
         String sql = "";
         try {
 
-            boolean exactProvider = !providerNo.isEmpty() && providerNo.indexOf('%') < 0 && providerNo.indexOf('_') < 0;
+            boolean exactProvider = !providerNo.isEmpty()
+                    && providerNo.indexOf('%') < 0
+                    && providerNo.indexOf('_') < 0
+                    && providerNo.indexOf('\\') < 0
+                    && !providerNo.endsWith(" ");
             String providerClause = providerNo.isEmpty()
-                    ? "(p.providerNo is not null or p.providerNo=:unassigned)"
+                    ? "p.providerNo is not null"
                     : (exactProvider ? "(p.providerNo = :providerNo or p.providerNo=:unassigned)"
                     : "(p.providerNo like :providerNo or p.providerNo=:unassigned)");
             if (demographicNo == null) {
@@ -420,8 +424,8 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
             bindStatusParameter(query, status);
             if (!providerNo.isEmpty()) {
                 query.setParameter("providerNo", providerNo);
+                query.setParameter("unassigned", CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO);
             }
-            query.setParameter("unassigned", CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO);
             @SuppressWarnings("unchecked")
             List<Document> result = query.getResultList();
             java.util.Map<Integer, Demographic> demographicsByDocNo = loadDemographicsByDocumentNos(result);
@@ -515,11 +519,19 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
         return labResults;
     }
 
+    private static boolean isExactSingleCharStatus(String status) {
+        if (status.length() != 1) {
+            return false;
+        }
+        char c = status.charAt(0);
+        return c != '%' && c != '_' && c != '\\' && c != ' ';
+    }
+
     private static String statusPredicate(String status) {
         if (status.isEmpty()) {
             return "p.status is not null";
         }
-        if (status.length() == 1 && !status.equals("%") && !status.equals("_")) {
+        if (isExactSingleCharStatus(status)) {
             return "p.status = :status";
         }
         return "p.status like :status";
@@ -529,7 +541,7 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
         if (status.isEmpty()) {
             return;
         }
-        if (status.length() == 1 && !status.equals("%") && !status.equals("_")) {
+        if (isExactSingleCharStatus(status)) {
             query.setParameter("status", status);
         } else {
             query.setParameter("status", "%" + status + "%");
@@ -538,16 +550,14 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
 
     private java.util.Map<Integer, Demographic> loadDemographicsByDocumentNos(List<Document> documents) {
         java.util.Map<Integer, Demographic> byDocNo = new java.util.HashMap<>();
-        if (documents == null || documents.isEmpty()) {
+        if (documents.isEmpty()) {
             return byDocNo;
         }
-        java.util.List<Integer> docNos = new java.util.ArrayList<>(documents.size());
-        java.util.Set<Integer> seen = new java.util.HashSet<>(documents.size() * 2);
+        java.util.Set<Integer> uniqueDocNos = new java.util.LinkedHashSet<>(documents.size() * 2);
         for (Document doc : documents) {
-            if (doc != null && doc.getDocumentNo() != null && seen.add(doc.getDocumentNo())) {
-                docNos.add(doc.getDocumentNo());
-            }
+            uniqueDocNos.add(doc.getDocumentNo());
         }
+        java.util.List<Integer> docNos = new java.util.ArrayList<>(uniqueDocNos);
         final int batchSize = 500;
         for (int start = 0; start < docNos.size(); start += batchSize) {
             List<Integer> batch = docNos.subList(start, Math.min(start + batchSize, docNos.size()));
@@ -559,11 +569,7 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
                     .setParameter("docNos", batch)
                     .getResultList();
             for (Object[] row : rows) {
-                Integer docNo = (Integer) row[0];
-                Demographic demo = (Demographic) row[1];
-                if (docNo != null && demo != null) {
-                    byDocNo.putIfAbsent(docNo, demo);
-                }
+                byDocNo.putIfAbsent((Integer) row[0], (Demographic) row[1]);
             }
         }
         return byDocNo;

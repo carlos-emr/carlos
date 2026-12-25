@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "c6b246fbca40869d03fd7f429dc7d3a28c44cb47c1cbace98eddad9451a95bed",
+ "migration_sha256": "6734b41f89ca407ede635bd0b220fb329829c3c6d1e91175ff103eafdb5ba351",
  "province": "bc",
  "schema": {
   "checks": [
@@ -183315,10 +183315,10 @@
    ],
    [
     "HRMDocument",
-    "idx_HRMDocument_parentReport",
+    "idx_HRMDocument_reportLessDemoHash",
     1,
     1,
-    "parentReport",
+    "reportLessDemographicInfoHash",
     "A",
     null,
     "BTREE",
@@ -183326,7 +183326,7 @@
    ],
    [
     "HRMDocument",
-    "idx_HRMDocument_reportHash",
+    "idx_hrm_doc_hash",
     1,
     1,
     "reportHash",
@@ -183337,10 +183337,10 @@
    ],
    [
     "HRMDocument",
-    "idx_HRMDocument_reportLessDemoHash",
+    "idx_hrm_doc_parent",
     1,
     1,
-    "reportLessDemographicInfoHash",
+    "parentReport",
     "A",
     null,
     "BTREE",

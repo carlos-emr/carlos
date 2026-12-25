@@ -485,21 +485,21 @@ public class BillingmasterDAO {
         return query.getResultList();
     }
 
-    private static String appendServiceDateBound(StringBuilder sb, boolean present, String rawDate, boolean lowerBound) {
+    static String appendServiceDateBound(StringBuilder sb, boolean present, String rawDate, boolean lowerBound) {
         if (!present) {
             return null;
         }
         String ymd = toYyyyMmDdOrNull(rawDate);
-        if (lowerBound) {
-            sb.append(ymd != null
+        if (ymd != null) {
+            sb.append(lowerBound
                     ? " and bm.service_date > :startDate "
-                    : " and ( to_days(service_date) > to_days(:startDate)) ");
-        } else {
-            sb.append(ymd != null
-                    ? " and bm.service_date >= '00010101' and bm.service_date < :endDate "
-                    : " and ( to_days(service_date) < to_days(:endDate)) ");
+                    : " and bm.service_date >= '00010101' and bm.service_date < :endDate ");
+            return ymd;
         }
-        return ymd != null ? ymd : rawDate.trim();
+        sb.append(lowerBound
+                ? " and ( to_days(service_date) > to_days(:startDate)) "
+                : " and ( to_days(service_date) < to_days(:endDate)) ");
+        return rawDate.trim();
     }
 
     // Use the same form on display and save. The explicit link can predate the invoice
@@ -770,7 +770,7 @@ public class BillingmasterDAO {
 
     // FindSecBugs IMPROPER_UNICODE: the legacy ALL report sentinel is case-insensitive, not an authorization decision.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive legacy ALL report sentinel; not an authorization decision")
-    private String createBcCriteriaString(String account, String payeeNo, String providerNo, String startDate, String endDate, boolean excludeWCB, boolean excludeMSP, boolean excludePrivate, boolean exludeICBC, String repType, String dateFieldOption, List<Object> criteriaParams) {
+    String createBcCriteriaString(String account, String payeeNo, String providerNo, String startDate, String endDate, boolean excludeWCB, boolean excludeMSP, boolean excludePrivate, boolean exludeICBC, String repType, String dateFieldOption, List<Object> criteriaParams) {
         String criteriaQry = "";
         String dateField = BcBillingConstants.REP_PAYREF.equals(repType) ? "t_payment" : "service_date";
 
@@ -807,12 +807,11 @@ public class BillingmasterDAO {
         }
         if (startDate != null && !startDate.trim().equalsIgnoreCase("")) {
             java.time.LocalDate parsed = parseLocalDateOrNull(startDate);
-            if (parsed != null && ("service_date".equals(dateField) || "t_payment".equals(dateField))) {
+            if (parsed != null) {
                 criteriaQry += " and " + dateField + " >= ? ";
-                criteriaParams.add(formatYyyyMmDd(parsed));
-            } else if (parsed != null && "creation_date".equals(dateField)) {
-                criteriaQry += " and " + dateField + " >= ? ";
-                criteriaParams.add(java.sql.Timestamp.valueOf(parsed.atStartOfDay()));
+                criteriaParams.add("creation_date".equals(dateField)
+                        ? java.sql.Timestamp.valueOf(parsed.atStartOfDay())
+                        : formatYyyyMmDd(parsed));
             } else {
                 criteriaQry += " and ( to_days(" + dateField + ") >= to_days(?)) ";
                 criteriaParams.add(startDate);
@@ -821,12 +820,14 @@ public class BillingmasterDAO {
 
         if (endDate != null && !endDate.trim().equalsIgnoreCase("")) {
             java.time.LocalDate parsed = parseLocalDateOrNull(endDate);
-            if (parsed != null && ("service_date".equals(dateField) || "t_payment".equals(dateField))) {
-                criteriaQry += " and " + dateField + " >= '00010101' and " + dateField + " <= ? ";
-                criteriaParams.add(formatYyyyMmDd(parsed));
-            } else if (parsed != null && "creation_date".equals(dateField)) {
-                criteriaQry += " and " + dateField + " >= '0001-01-01 00:00:00' and " + dateField + " < ? ";
-                criteriaParams.add(java.sql.Timestamp.valueOf(parsed.plusDays(1).atStartOfDay()));
+            if (parsed != null && (!"creation_date".equals(dateField) || parsed.isBefore(MAX_MYSQL_DATE))) {
+                if ("creation_date".equals(dateField)) {
+                    criteriaQry += " and " + dateField + " >= '0001-01-01 00:00:00' and " + dateField + " < ? ";
+                    criteriaParams.add(java.sql.Timestamp.valueOf(parsed.plusDays(1).atStartOfDay()));
+                } else {
+                    criteriaQry += " and " + dateField + " >= '00010101' and " + dateField + " <= ? ";
+                    criteriaParams.add(formatYyyyMmDd(parsed));
+                }
             } else {
                 criteriaQry += " and ( to_days(" + dateField + ") <= to_days(?)) ";
                 criteriaParams.add(endDate);
@@ -964,32 +965,48 @@ public class BillingmasterDAO {
                 rs.getString("t_dataseq")));
     }
 
-    private static java.time.LocalDate parseLocalDateOrNull(String raw) {
+    private static final java.time.LocalDate MAX_MYSQL_DATE = java.time.LocalDate.of(9999, 12, 31);
+
+    static java.time.LocalDate parseLocalDateOrNull(String raw) {
         if (raw == null) {
             return null;
         }
         String trimmed = raw.trim();
         try {
+            java.time.LocalDate parsed = null;
             if (trimmed.length() == 10 && trimmed.charAt(4) == '-' && trimmed.charAt(7) == '-') {
-                return java.time.LocalDate.parse(trimmed);
-            }
-            if (trimmed.length() == 8 && trimmed.chars().allMatch(Character::isDigit)) {
-                return java.time.LocalDate.of(
+                parsed = java.time.LocalDate.parse(trimmed);
+            } else if (trimmed.length() == 8 && isAsciiDigits(trimmed)) {
+                parsed = java.time.LocalDate.of(
                         Integer.parseInt(trimmed.substring(0, 4)),
                         Integer.parseInt(trimmed.substring(4, 6)),
                         Integer.parseInt(trimmed.substring(6, 8)));
             }
-        } catch (java.time.DateTimeException | NumberFormatException ignored) {
+            if (parsed != null && parsed.getYear() >= 1) {
+                return parsed;
+            }
+        } catch (java.time.DateTimeException ignored) {
             return null;
         }
         return null;
     }
 
-    private static String formatYyyyMmDd(java.time.LocalDate date) {
-        return String.format("%04d%02d%02d", date.getYear(), date.getMonthValue(), date.getDayOfMonth());
+    private static boolean isAsciiDigits(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
-    private static String toYyyyMmDdOrNull(String raw) {
+    static String formatYyyyMmDd(java.time.LocalDate date) {
+        return String.format(java.util.Locale.ROOT, "%04d%02d%02d",
+                date.getYear(), date.getMonthValue(), date.getDayOfMonth());
+    }
+
+    static String toYyyyMmDdOrNull(String raw) {
         java.time.LocalDate parsed = parseLocalDateOrNull(raw);
         return parsed == null ? null : formatYyyyMmDd(parsed);
     }

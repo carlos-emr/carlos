@@ -2980,10 +2980,9 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             }
         }
 
-        if ("regexp".equals(regularexp) && searchRequest.getMode() != SEARCHMODE.DOB
-                && searchRequest.getMode() != SEARCHMODE.Phone) {
-            Object kwObj = params.get(PARAM_KEYWORD);
-            if (kwObj instanceof String kw && isAnchoredLiteralRegex(kw)) {
+        if ("regexp".equals(regularexp)) {
+            String kw = (String) params.get(PARAM_KEYWORD);
+            if (isAnchoredLiteralRegex(kw)) {
                 regularexp = "like";
                 params.put(PARAM_KEYWORD, kw.substring(1) + "%");
             }
@@ -3044,7 +3043,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
      * no regex or SQL LIKE metacharacters, so {@code LIKE 'prefix%'} is semantically equivalent and
      * allows MariaDB to use B-tree indexes.
      */
-    private static boolean isAnchoredLiteralRegex(String pattern) {
+    static boolean isAnchoredLiteralRegex(String pattern) {
         if (pattern == null || pattern.length() < 2 || pattern.charAt(0) != '^') {
             return false;
         }

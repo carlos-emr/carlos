@@ -309,18 +309,18 @@ public class ProviderLabRoutingJpaDao
                         + "WHERE plr.lab_type = 'MDS'");
 
         Map<String, Object> params = new LinkedHashMap<>();
-        if (status != null && !status.isEmpty()) {
-            if (status.length() == 1 && !"%".equals(status) && !"_".equals(status)) {
+        if (status != null && !status.isEmpty() && !"%".equals(status)) {
+            if (isExactSingleCharStatus(status)) {
                 sql.append(" AND plr.status = :status");
                 params.put("status", status);
-            } else if (!"%".equals(status)) {
+            } else {
                 sql.append(" AND COALESCE(plr.status, '') LIKE :status");
                 params.put("status", "%" + status + "%");
             }
         }
         if (providerNo == null || providerNo.isBlank() || "%".equals(providerNo)) {
             sql.append(" AND plr.provider_no IS NOT NULL");
-        } else if (providerNo.indexOf('%') == -1 && providerNo.indexOf('_') == -1) {
+        } else if (isLiteralProviderNo(providerNo)) {
             sql.append(" AND plr.provider_no = :providerNo");
             params.put("providerNo", providerNo);
         } else {
@@ -409,6 +409,21 @@ public class ProviderLabRoutingJpaDao
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter("demographicNo", parsedDemoNo);
         return query.getResultList();
+    }
+
+    private static boolean isExactSingleCharStatus(String status) {
+        if (status.length() != 1) {
+            return false;
+        }
+        char c = status.charAt(0);
+        return c != '_' && c != '\\' && c != ' ';
+    }
+
+    private static boolean isLiteralProviderNo(String providerNo) {
+        return providerNo.indexOf('%') == -1
+                && providerNo.indexOf('_') == -1
+                && providerNo.indexOf('\\') == -1
+                && !providerNo.endsWith(" ");
     }
 
     private static Integer parsePositiveInt(String raw) {

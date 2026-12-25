@@ -147,9 +147,9 @@ CREATE INDEX IF NOT EXISTS `idx_faxes_filename` ON `faxes` (`filename`);
 CREATE INDEX IF NOT EXISTS `idx_faxes_status_faxline_jobId` ON `faxes` (`status`, `faxline`, `jobId`);
 CALL carlos_drop_shadow_index_1_0_59_93('faxes', 'faxstatus', 'status');
 
-CREATE INDEX IF NOT EXISTS `idx_HRMDocument_reportHash` ON `HRMDocument` (`reportHash`);
+CREATE INDEX IF NOT EXISTS `idx_hrm_doc_hash` ON `HRMDocument` (`reportHash`);
 CREATE INDEX IF NOT EXISTS `idx_HRMDocument_reportLessDemoHash` ON `HRMDocument` (`reportLessDemographicInfoHash`);
-CREATE INDEX IF NOT EXISTS `idx_HRMDocument_parentReport` ON `HRMDocument` (`parentReport`);
+CREATE INDEX IF NOT EXISTS `idx_hrm_doc_parent` ON `HRMDocument` (`parentReport`);
 CREATE INDEX IF NOT EXISTS `idx_HRMDocumentToProvider_providerNo_signedOff` ON `HRMDocumentToProvider` (`providerNo`, `signedOff`);
 
 -- ==== TIER 3: Unindexed clinical/join tables & pre-existing redundant shadow drops ====

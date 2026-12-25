@@ -149,6 +149,9 @@ public class TicklersDaoImpl extends AbstractDaoImpl<Tickler> implements Tickler
                     parameters.add("assignees", Arrays.asList(ticklerQuery.getAssignees()));
                 }
             }
+            if (selectCountOnly) {
+                return sql;
+            }
             String sort = ticklerQuery.getSort();
             if (!StringUtils.equalsIgnoreCase(sort, "asc") && !StringUtils.equalsIgnoreCase(sort, "desc")) {
                 MiscUtils.getLogger().warn("invalid sort parameter passwd for ticklers: " + sort);

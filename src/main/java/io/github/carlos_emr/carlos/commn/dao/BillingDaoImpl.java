@@ -661,27 +661,39 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
 
     }
 
-    private static String toYyyyMmDdOrNull(String raw) {
+    static String toYyyyMmDdOrNull(String raw) {
         if (raw == null) {
             return null;
         }
         String trimmed = raw.trim();
         try {
+            java.time.LocalDate parsed = null;
             if (trimmed.length() == 10 && trimmed.charAt(4) == '-' && trimmed.charAt(7) == '-') {
-                java.time.LocalDate parsed = java.time.LocalDate.parse(trimmed);
-                return String.format("%04d%02d%02d", parsed.getYear(), parsed.getMonthValue(), parsed.getDayOfMonth());
-            }
-            if (trimmed.length() == 8 && trimmed.chars().allMatch(Character::isDigit)) {
-                java.time.LocalDate parsed = java.time.LocalDate.of(
+                parsed = java.time.LocalDate.parse(trimmed);
+            } else if (trimmed.length() == 8 && isAsciiDigits(trimmed)) {
+                parsed = java.time.LocalDate.of(
                         Integer.parseInt(trimmed.substring(0, 4)),
                         Integer.parseInt(trimmed.substring(4, 6)),
                         Integer.parseInt(trimmed.substring(6, 8)));
-                return String.format("%04d%02d%02d", parsed.getYear(), parsed.getMonthValue(), parsed.getDayOfMonth());
             }
-        } catch (java.time.DateTimeException | NumberFormatException ignored) {
+            if (parsed != null && parsed.getYear() >= 1) {
+                return String.format(java.util.Locale.ROOT, "%04d%02d%02d",
+                        parsed.getYear(), parsed.getMonthValue(), parsed.getDayOfMonth());
+            }
+        } catch (java.time.DateTimeException ignored) {
             return null;
         }
         return null;
+    }
+
+    private static boolean isAsciiDigits(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String value(Object value) {
