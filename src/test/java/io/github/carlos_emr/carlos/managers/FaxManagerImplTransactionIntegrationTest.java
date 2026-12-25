@@ -84,7 +84,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
 
     private static final String SENDER_FAX_LINE = "5559990001";
-    private static final int LOGGED_DOCUMENT = 987_654;
+    private static final int LOGGED_RECORD = 987_654;
 
     @Autowired
     private FaxManager faxManager;
@@ -132,7 +132,7 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
         transactionTemplate.executeWithoutResult(status -> {
             // The manager's rollback removes the FaxJob rows; the committed seed rows are ours.
             faxJobDao.getReadyToSendFaxes(SENDER_FAX_LINE).forEach(faxJobDao::remove);
-            faxClientLogDao.findClientLogbyRequestId(LOGGED_DOCUMENT)
+            faxClientLogDao.findClientLogbyRequestId(LOGGED_RECORD)
                     .forEach(log -> faxClientLogDao.remove((Object) log.getId()));
             if (seededFaxId != null) faxJobDao.remove((Object) seededFaxId);
             if (seededConfigId != null) {
@@ -300,13 +300,13 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
         }
     }
 
-    private void seedDocumentLog() {
+    private void seedLog(String type) {
         transactionTemplate.executeWithoutResult(status -> {
             FaxClientLog log = new FaxClientLog();
             log.setFaxId(seededFaxId);
             log.setProviderNo("111111");
-            log.setRequestId(LOGGED_DOCUMENT);
-            log.setTransactionType("DOCUMENT");
+            log.setRequestId(LOGGED_RECORD);
+            log.setTransactionType(type);
             log.setStartTime(new java.util.Date(0));
             log.setEndTime(new java.util.Date(1000));
             log.setResult("ERROR");
@@ -319,7 +319,7 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
     @DisplayName("should log the resent copy under the type and record of the fax it repeats")
     void shouldLogResentCopy_withTypeAndRecordOfTheOriginal() {
         seedFailedInternationalFax();
-        seedDocumentLog();
+        seedLog("DOCUMENT");
 
         assertThat(faxManager.resendFax(loggedInProvider(), seededFaxId.toString(), null)).isTrue();
 
@@ -327,7 +327,7 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
         FaxClientLog copied = faxClientLogDao.findClientLogbyFaxId(copy);
         assertThat(copied).isNotNull();
         assertThat(copied.getTransactionType()).isEqualTo("DOCUMENT");
-        assertThat(copied.getRequestId()).isEqualTo(LOGGED_DOCUMENT);
+        assertThat(copied.getRequestId()).isEqualTo(LOGGED_RECORD);
         // Who sent it, when and with which result belong to the copy, not to the first attempt.
         assertThat(copied.getProviderNo()).isEqualTo("999998");
         assertThat(copied.getStartTime()).isAfter(new java.util.Date(1000));
@@ -340,10 +340,26 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should list a resent consultation fax, with its new number, in the consultation's fax history")
+    void shouldListTheResentFax_inTheConsultationHistory() {
+        seedFailedInternationalFax();
+        seedLog("CONSULTATION");
+
+        assertThat(faxManager.resendFax(loggedInProvider(), seededFaxId.toString(), "+44 20 7946 0101")).isTrue();
+
+        assertThat(faxClientLogDao.findConsultationFaxRows(LOGGED_RECORD))
+                .extracting(row -> row.status(), row -> row.destination())
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(FaxJob.STATUS.WAITING, "+442079460101"),
+                        org.assertj.core.groups.Tuple.tuple(FaxJob.STATUS.RESENT, "+442079460100"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("should roll back the cloned fax and its log when recording the source resend state fails")
     void shouldRollbackResendClone_whenSourceUpdateFails() {
         seedFailedInternationalFax();
-        seedDocumentLog();
+        seedLog("DOCUMENT");
         var jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
         // Test-only H2 constraint injects a failure on the second write, not input validation.
         jdbc.execute("ALTER TABLE faxes ADD CONSTRAINT test_resend_source_failure CHECK(status <> 'RESENT')");
@@ -352,7 +368,7 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
                     .isInstanceOf(RuntimeException.class);
             assertThat(faxJobDao.getReadyToSendFaxes(SENDER_FAX_LINE)).isEmpty();
             assertThat(faxJobDao.find(seededFaxId).getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
-            assertThat(faxClientLogDao.findClientLogbyRequestId(LOGGED_DOCUMENT)).hasSize(1);
+            assertThat(faxClientLogDao.findClientLogbyRequestId(LOGGED_RECORD)).hasSize(1);
         } finally {
             jdbc.execute("ALTER TABLE faxes DROP CONSTRAINT test_resend_source_failure");
         }
