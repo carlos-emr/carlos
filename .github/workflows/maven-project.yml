@@ -523,6 +523,8 @@ jobs:
           for province in on bc; do
             "$RUNNER_TEMP/native-form-venv/bin/python" scripts/ci/native-form-databases.py verify \
               "$province" "target/native-form-databases/$province"
+            test -s "target/native-form-databases/$province/jacoco.exec"
+            test -s "target/native-form-databases/$province/coverage/jacoco.xml"
           done
 
       - name: Verify DAO integration with packaged legacy JDBC URLs
@@ -557,6 +559,8 @@ jobs:
             ${{ runner.temp }}/mariadb-dao-test-summary.txt
             target/coverage-mariadb/**/jacoco.xml
             target/jacoco-mariadb-*.exec
+            target/native-form-databases/*/coverage/jacoco.xml
+            target/native-form-databases/*/jacoco.exec
           if-no-files-found: ignore
           retention-days: 14
 

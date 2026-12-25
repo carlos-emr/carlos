@@ -178,5 +178,17 @@ class NativeFormDatabasesTest(unittest.TestCase):
                 started.assert_not_called()
 
 
+    def test_workflow_checks_and_uploads_native_form_database_jacoco_artifacts(self):
+        workflow = (LANE.ROOT / '.github/workflows/maven-project.yml').read_text()
+        blocks = re.split(r'(?m)^      - name: ', workflow)
+        verify_step = next(block for block in blocks if block.startswith('Verify native form storage against new Ontario and BC databases\n'))
+        self.assertIn('for province in on bc; do', verify_step)
+        self.assertIn('test -s "target/native-form-databases/$province/jacoco.exec"', verify_step)
+        self.assertIn('test -s "target/native-form-databases/$province/coverage/jacoco.xml"', verify_step)
+        upload_step = next(block for block in blocks if block.startswith('Preserve sanitized MariaDB test results\n'))
+        self.assertIn('target/native-form-databases/*/coverage/jacoco.xml', upload_step)
+        self.assertIn('target/native-form-databases/*/jacoco.exec', upload_step)
+
+
 if __name__ == '__main__':
     unittest.main()
