@@ -202,11 +202,13 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         } else {
             manager.addDemographic(mockLoggedInInfo, demographic);
         }
-        var data = org.mockito.ArgumentCaptor.forClass(String.class);
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<String>> data = org.mockito.ArgumentCaptor.forClass(List.class);
         String action = "DemographicManager." + operation + "Demographic ext";
-        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogsSynchronous(
                 eq(mockLoggedInInfo), eq(action), data.capture()));
-        assertThat(data.getValue()).contains("id=65", "key=FAKE_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE", "null");
+        assertThat(data.getValue()).singleElement().asString()
+                .contains("id=65", "key=FAKE_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE", "null");
     }
 
     @Test
@@ -217,10 +219,13 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         when(mockDemographicExtDao.getDemographicExtByDemographicNo(TEST_DEMO_NO)).thenReturn(List.of(ext));
         when(mockDemographicExtDao.find(ext.getId())).thenReturn(ext);
         manager.deleteDemographic(mockLoggedInInfo, demographic);
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<String>> batchData = org.mockito.ArgumentCaptor.forClass(List.class);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogsSynchronous(
+                eq(mockLoggedInInfo), eq("DemographicManager.deleteDemographic ext"), batchData.capture()));
+        assertThat(batchData.getValue()).singleElement().asString()
+                .contains("id=77", "key=FAKE_REMOVED_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE");
         var data = org.mockito.ArgumentCaptor.forClass(String.class);
-        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
-                eq(mockLoggedInInfo), eq("DemographicManager.deleteDemographic ext"), data.capture()));
-        assertThat(data.getValue()).contains("id=77", "key=FAKE_REMOVED_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE");
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
                 eq(mockLoggedInInfo), eq("DemographicManager.removeDemographicExt"), data.capture()));
         assertThat(data.getValue()).contains("id=77", "key=FAKE_REMOVED_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE");

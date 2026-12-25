@@ -489,7 +489,10 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES,                      allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES,             allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS,          allEntries = true)
     })
     @Override
     public void updateProvider(Provider provider) {
@@ -499,7 +502,10 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES,                      allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES,             allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS,          allEntries = true)
     })
     @Override
     public void saveProvider(Provider provider) {

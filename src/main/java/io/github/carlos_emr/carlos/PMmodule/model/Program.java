@@ -1349,4 +1349,80 @@ public class Program extends AbstractModel<Integer> {
         this.vacancyTemplateName = vacancyTemplateName;
     }
 
+    /**
+     * Returns a detached deep copy of {@code source} (preserving raw stored phone/fax columns and
+     * cloning mutable {@link Date} fields), or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Program the instance to copy
+     * @return Program detached copy safe for cache isolation
+     * @since 2026-12-25
+     */
+    public static Program copyOf(Program source) {
+        if (source == null) {
+            return null;
+        }
+        Program unproxied = org.hibernate.Hibernate.unproxy(source, Program.class);
+        Program copy = new Program();
+        copy.id = unproxied.id;
+        copy.userDefined = unproxied.userDefined;
+        copy.numOfMembers = unproxied.numOfMembers;
+        copy.numOfIntakes = unproxied.numOfIntakes;
+        copy.queueSize = unproxied.queueSize;
+        copy.maxAllowed = unproxied.maxAllowed;
+        copy.type = unproxied.type;
+        copy.description = unproxied.description;
+        copy.functionalCentreId = unproxied.functionalCentreId;
+        copy.address = unproxied.address;
+        copy.phone = unproxied.phone;
+        copy.fax = unproxied.fax;
+        copy.url = unproxied.url;
+        copy.email = unproxied.email;
+        copy.emergencyNumber = unproxied.emergencyNumber;
+        copy.location = unproxied.location;
+        copy.name = unproxied.name;
+        copy.holdingTank = unproxied.holdingTank;
+        copy.allowBatchAdmission = unproxied.allowBatchAdmission;
+        copy.allowBatchDischarge = unproxied.allowBatchDischarge;
+        copy.hic = unproxied.hic;
+        copy.programStatus = unproxied.programStatus;
+        copy.intakeProgram = unproxied.intakeProgram;
+        copy.manOrWoman = unproxied.manOrWoman;
+        copy.genderDesc = unproxied.genderDesc;
+        copy.transgender = unproxied.transgender;
+        copy.firstNation = unproxied.firstNation;
+        copy.alcohol = unproxied.alcohol;
+        copy.abstinenceSupport = unproxied.abstinenceSupport;
+        copy.physicalHealth = unproxied.physicalHealth;
+        copy.mentalHealth = unproxied.mentalHealth;
+        copy.housing = unproxied.housing;
+        copy.exclusiveView = unproxied.exclusiveView;
+        copy.ageMin = unproxied.ageMin;
+        copy.ageMax = unproxied.ageMax;
+        copy.maximumServiceRestrictionDays = unproxied.maximumServiceRestrictionDays;
+        copy.defaultServiceRestrictionDays = unproxied.defaultServiceRestrictionDays;
+        copy.shelterId = unproxied.shelterId;
+        copy.facilityId = unproxied.facilityId;
+        copy.facilityDesc = unproxied.facilityDesc;
+        copy.orgCd = unproxied.orgCd;
+        copy.capacity_funding = unproxied.capacity_funding;
+        copy.capacity_space = unproxied.capacity_space;
+        copy.capacity_actual = unproxied.capacity_actual;
+        copy.lastUpdateUser = unproxied.lastUpdateUser;
+        copy.lastUpdateDate = unproxied.lastUpdateDate == null ? null : new Date(unproxied.lastUpdateDate.getTime());
+        copy.shelter = unproxied.shelter;
+        copy.siteSpecificField = unproxied.siteSpecificField;
+        copy.enableEncounterTime = unproxied.enableEncounterTime;
+        copy.enableEncounterTransportationTime = unproxied.enableEncounterTransportationTime;
+        copy.emailNotificationAddressesCsv = unproxied.emailNotificationAddressesCsv;
+        copy.lastReferralNotification = unproxied.lastReferralNotification == null
+                ? null : new Date(unproxied.lastReferralNotification.getTime());
+        copy.noOfVacancy = unproxied.noOfVacancy;
+        copy.vacancyName = unproxied.vacancyName;
+        copy.dateCreated = unproxied.dateCreated;
+        copy.matches = unproxied.matches;
+        copy.vacancyId = unproxied.vacancyId;
+        copy.vacancyTemplateName = unproxied.vacancyTemplateName;
+        return copy;
+    }
+
 }

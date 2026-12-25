@@ -146,14 +146,17 @@ public class HRMDocument extends AbstractModel<Integer> {
     @Transient
     private String displayName;
 
+    @org.hibernate.annotations.BatchSize(size = 50)
     @OneToMany(fetch = FetchType.EAGER)
     @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
     private Set<HRMDocumentSubClass> accompanyingSubClasses = new LinkedHashSet<>();
 
+    @org.hibernate.annotations.BatchSize(size = 50)
     @OneToMany(fetch = FetchType.EAGER)
     @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
     private Set<HRMDocumentToDemographic> matchedDemographics = new LinkedHashSet<>();
 
+    @org.hibernate.annotations.BatchSize(size = 50)
     @OneToMany(fetch = FetchType.EAGER)
     @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
     private Set<HRMDocumentToProvider> matchedProviders = new LinkedHashSet<>();

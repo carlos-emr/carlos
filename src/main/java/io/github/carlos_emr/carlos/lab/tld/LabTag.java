@@ -52,7 +52,7 @@ public class LabTag extends TagSupport {
     public int doStartTag() throws JspException {
         ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
 
-        numNewLabs = dao.findByProviderNo(providerNo, "N").size();
+        numNewLabs = Math.toIntExact(dao.countByProviderNoAndStatus(providerNo, "N"));
         try {
             JspWriter out = super.pageContext.getOut();
             if (numNewLabs > 0) {

@@ -73,7 +73,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     public int replaceUnassignedReporterRole(int roleId) {
         if (roleId <= 0) throw new IllegalArgumentException("Invalid reporter role");
         return entityManager().createNativeQuery("UPDATE casemgmt_note SET reporter_caisi_role=?1 WHERE reporter_caisi_role='0'")
-                .setParameter(1, roleId).executeUpdate();
+                .setParameter(1, String.valueOf(roleId)).executeUpdate();
     }
 
     @Override
@@ -422,14 +422,14 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getNotesByDemographic(String demographic_no) {
-        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date";
+        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn2.uuid = cmn.uuid) order by cmn.observation_date";
         return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, demographic_no);
     }
 
     @Override
     public List<CaseManagementNote> getNotesByDemographicSince(String demographic_no, Date date) {
         if (demographic_no == null || date == null) return Collections.emptyList();
-        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.update_date > ?2 and cmn.locked = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date";
+        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.update_date > ?2 and cmn.locked = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn2.uuid = cmn.uuid) order by cmn.observation_date";
         return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, demographic_no, date);
     }
 
@@ -463,7 +463,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 from CaseManagementNote cmn
                 where cmn.demographic_no = ?1 and cmn.signed = ?2
                   and (cmn.uuid is null or trim(cmn.uuid) = ''
-                    or cmn.id = (select max(revision.id) from CaseManagementNote revision where revision.uuid = cmn.uuid))
+                    or cmn.id = (select max(revision.id) from CaseManagementNote revision where revision.demographic_no = cmn.demographic_no and revision.uuid = cmn.uuid))
                 order by cmn.update_date desc, cmn.id desc
                 """;
         return (List<Map<String, Object>>) JpqlQueryHelper.find(entityManager(), hql, demographic_no, false);
@@ -472,7 +472,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getNotesByDemographic(String demographic_no, Integer maxNotes) {
-        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date desc";
+        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn2.uuid = cmn.uuid) order by cmn.observation_date desc";
         return (List<CaseManagementNote>) JpqlQueryHelper.findWithLimit(entityManager(), hql, maxNotes, demographic_no);
     }
 
@@ -487,7 +487,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
         if (issues.length > 1) {
             List<Long> issueIdList = parseIssueIds(issues);
-            String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.archived = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid) ORDER BY cmn.position, cmn.observation_date desc";
+            String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.archived = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn.uuid = cmn2.uuid) ORDER BY cmn.position, cmn.observation_date desc";
             Map<String, Object> params = new HashMap<>();
             params.put("issueIds", issueIdList);
             params.put("demoNo", demographic_no);
@@ -524,7 +524,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         }
 
         List<Long> issueIdList = parseIssueIds(issueIds);
-        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid) order by cmn.observation_date desc";
+        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn.uuid = cmn2.uuid) order by cmn.observation_date desc";
         Map<String, Object> params = new HashMap<>();
         params.put("issueIds", issueIdList);
         params.put("demoNo", demographic_no);
@@ -539,7 +539,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         }
 
         List<Long> issueIdList = parseIssueIds(issueIds);
-        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid)";
+        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn.uuid = cmn2.uuid)";
         Map<String, Object> params = new HashMap<>();
         params.put("issueIds", issueIdList);
         params.put("demoNo", demographic_no);
@@ -549,36 +549,50 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     @Override
     public Collection<CaseManagementNote> findNotesByDemographicAndIssueCode(Integer demographic_no,
                                                                              String[] issueCodes) {
-        List<CaseManagementNote> notes = new ArrayList<CaseManagementNote>();
         StringBuilder sqlCommand = new StringBuilder(
                 "select distinct casemgmt_note.note_id from issue,casemgmt_issue,casemgmt_issue_notes,casemgmt_note " +
                 "where casemgmt_issue.issue_id=issue.issue_id and casemgmt_issue.demographic_no=:demographicNo ");
             
-            if (issueCodes != null && issueCodes.length > 0) {
-                sqlCommand.append("and issue.code in (:issueCodes) ");
-            }
+        if (issueCodes != null && issueCodes.length > 0) {
+            sqlCommand.append("and issue.code in (:issueCodes) ");
+        }
             
-            sqlCommand.append("and casemgmt_issue_notes.id=casemgmt_issue.id and casemgmt_issue_notes.note_id=casemgmt_note.note_id");
+        sqlCommand.append("and casemgmt_issue_notes.id=casemgmt_issue.id and casemgmt_issue_notes.note_id=casemgmt_note.note_id");
             
-            Query query = entityManager().createNativeQuery(sqlCommand.toString());
-            query.setParameter("demographicNo", demographic_no);
+        Query query = entityManager().createNativeQuery(sqlCommand.toString());
+        query.setParameter("demographicNo", demographic_no);
 
-            if (issueCodes != null && issueCodes.length > 0) {
-                // Hibernate 7 extension: setParameter with a List on a native query expands the collection
-                // into the IN clause — this is not guaranteed by the JPA spec but is supported by Hibernate
-                // as NativeQueryImplementor (replaces the pre-migration setParameterList() call).
-                query.setParameter("issueCodes", Arrays.asList(issueCodes));
-            }
+        if (issueCodes != null && issueCodes.length > 0) {
+            // Hibernate 7 extension: setParameter with a List on a native query expands the collection
+            // into the IN clause — this is not guaranteed by the JPA spec but is supported by Hibernate
+            // as NativeQueryImplementor (replaces the pre-migration setParameterList() call).
+            query.setParameter("issueCodes", Arrays.asList(issueCodes));
+        }
 
-            @SuppressWarnings("unchecked")
-            List<?> ids = query.getResultList();
-            for (Object id : ids) {
-                if (id instanceof Number) {
-                    notes.add(getNote(((Number) id).longValue()));
-                } else {
-                    log.warn("findNotesByDemographicAndIssueCode: unexpected non-Number id type: {}", id == null ? "null" : id.getClass().getName());
-                }
+        @SuppressWarnings("unchecked")
+        List<?> ids = query.getResultList();
+        List<Long> noteIds = new ArrayList<>(ids.size());
+        for (Object id : ids) {
+            if (id instanceof Number) {
+                noteIds.add(((Number) id).longValue());
+            } else {
+                log.warn("findNotesByDemographicAndIssueCode: unexpected non-Number id type: {}", id == null ? "null" : id.getClass().getName());
             }
+        }
+        if (noteIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<CaseManagementNote> notes = new ArrayList<>(noteIds.size());
+        for (int start = 0; start < noteIds.size(); start += TIMELINE_BATCH_SIZE) {
+            List<Long> chunk = noteIds.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, noteIds.size()));
+            List<CaseManagementNote> loaded = entityManager().createQuery(
+                    "select distinct n from CaseManagementNote n left join fetch n.issues where n.id in (:ids)",
+                    CaseManagementNote.class)
+                    .setParameter("ids", chunk)
+                    .getResultList();
+            notes.addAll(loaded);
+        }
 
         // Keep the newest revision per UUID; database timestamp precision can leave tied updates.
         HashMap<String, CaseManagementNote> uniqueForUuid = new HashMap<String, CaseManagementNote>();
@@ -850,11 +864,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         String hql = "select distinct cmn.uuid from CaseManagementNote cmn where cmn.appointmentNo = ?1";
         @SuppressWarnings("unchecked")
         List<String> tmp = (List<String>) JpqlQueryHelper.find(entityManager(), hql, appointmentNo);
-        List<CaseManagementNote> mostRecents = new ArrayList<CaseManagementNote>();
-        for (String uuid : tmp) {
-            mostRecents.add(this.getMostRecentNote(uuid));
-        }
-        return mostRecents;
+        return fetchMostRecentNotesByUuids(tmp);
     }
 
     @Override
@@ -863,9 +873,61 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         @SuppressWarnings("unchecked")
         List<String> tmp = (List<String>) JpqlQueryHelper.find(entityManager(), hql,
                 String.valueOf(demographicNo));
-        List<CaseManagementNote> mostRecents = new ArrayList<CaseManagementNote>();
-        for (String uuid : tmp) {
-            mostRecents.add(this.getMostRecentNote(uuid));
+        return fetchMostRecentNotesByUuids(tmp);
+    }
+
+    private List<CaseManagementNote> fetchMostRecentNotesByUuids(List<String> uuids) {
+        if (uuids == null || uuids.isEmpty()) {
+            return new ArrayList<CaseManagementNote>();
+        }
+        List<String> nonNullUuids = new ArrayList<>(uuids.size());
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String uuid : uuids) {
+            if (uuid != null && seen.add(uuid)) {
+                nonNullUuids.add(uuid);
+            }
+        }
+        Map<String, CaseManagementNote> byUuid = new HashMap<>();
+        for (int start = 0; start < nonNullUuids.size(); start += TIMELINE_BATCH_SIZE) {
+            List<String> chunk = nonNullUuids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, nonNullUuids.size()));
+            List<Object[]> maxRows = entityManager().createQuery(
+                    "select cmn.uuid, max(cmn.id) from CaseManagementNote cmn where cmn.uuid in (:uuids) group by cmn.uuid",
+                    Object[].class)
+                    .setParameter("uuids", chunk)
+                    .getResultList();
+            if (maxRows.isEmpty()) {
+                continue;
+            }
+            List<Long> maxIds = new ArrayList<>(maxRows.size());
+            for (Object[] row : maxRows) {
+                if (row[1] instanceof Number) {
+                    maxIds.add(((Number) row[1]).longValue());
+                }
+            }
+            if (maxIds.isEmpty()) {
+                continue;
+            }
+            List<CaseManagementNote> loaded = entityManager().createQuery(
+                    "select cmn from CaseManagementNote cmn where cmn.id in (:ids)",
+                    CaseManagementNote.class)
+                    .setParameter("ids", maxIds)
+                    .getResultList();
+            Map<Long, CaseManagementNote> byId = new HashMap<>(loaded.size());
+            for (CaseManagementNote note : loaded) {
+                byId.put(note.getId(), note);
+            }
+            for (Object[] row : maxRows) {
+                if (row[0] instanceof String uuidKey && row[1] instanceof Number idNum) {
+                    CaseManagementNote note = byId.get(idNum.longValue());
+                    if (note != null) {
+                        byUuid.put(uuidKey, note);
+                    }
+                }
+            }
+        }
+        List<CaseManagementNote> mostRecents = new ArrayList<CaseManagementNote>(uuids.size());
+        for (String uuid : uuids) {
+            mostRecents.add(uuid == null ? null : byUuid.get(uuid));
         }
         return mostRecents;
     }
@@ -894,7 +956,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             programIds.add(String.valueOf(p.getId()));
         }
 
-        String hql = "select distinct cmn.demographic_no from CaseManagementNote cmn where cmn.program_no in (:programIds) and cmn.update_date > :updateDate and cmn.locked = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date";
+        String hql = "select distinct cmn.demographic_no from CaseManagementNote cmn where cmn.program_no in (:programIds) and cmn.update_date > :updateDate and cmn.locked = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn2.uuid = cmn.uuid) order by cmn.observation_date";
         Map<String, Object> params = new HashMap<>();
         params.put("programIds", programIds);
         params.put("updateDate", date);
@@ -967,6 +1029,8 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     public EncounterCounts getDemographicEncounterCountsByProgramAndRoleId(Integer programId, int roleId,
                                                                            Date startDate, Date endDate) {
         EncounterCounts results = new EncounterCounts();
+        String roleIdParam = String.valueOf(roleId);
+        String programIdParam = programId == null ? null : String.valueOf(programId);
 
         // Broken down by encounter type
         String breakdownSql = String.join(" ",
@@ -977,18 +1041,18 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 // Select the latest revision before date/role/program filtering, so an older
                 // revision cannot reappear after the current note is moved or archived.
                 "and (n.uuid is null or n.uuid = '' or not exists (",
-                "select 1 from casemgmt_note newer where newer.uuid = n.uuid",
-                "and newer.note_id > n.note_id))",
+                "select 1 from casemgmt_note newer where newer.demographic_no = n.demographic_no",
+                "and newer.uuid = n.uuid and newer.note_id > n.note_id))",
                 "and observation_date >= :startDate",
                 "and observation_date < :endDate",
-                (programId == null ? "" : "and program_no = :programId"),
+                (programIdParam == null ? "" : "and program_no = :programId"),
                 "group by encounter_type");
 
         Query breakdownQuery = entityManager().createNativeQuery(breakdownSql);
-        breakdownQuery.setParameter("roleId", roleId);
+        breakdownQuery.setParameter("roleId", roleIdParam);
         breakdownQuery.setParameter("startDate", new Timestamp(startDate.getTime()));
         breakdownQuery.setParameter("endDate", new Timestamp(endDate.getTime()));
-        if (programId != null) breakdownQuery.setParameter("programId", programId);
+        if (programIdParam != null) breakdownQuery.setParameter("programId", programIdParam);
 
         @SuppressWarnings("unchecked")
         List<Object[]> breakdownRows = breakdownQuery.getResultList();
@@ -1008,17 +1072,17 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 // Select the latest revision before date/role/program filtering, so an older
                 // revision cannot reappear after the current note is moved or archived.
                 "and (n.uuid is null or n.uuid = '' or not exists (",
-                "select 1 from casemgmt_note newer where newer.uuid = n.uuid",
-                "and newer.note_id > n.note_id))",
+                "select 1 from casemgmt_note newer where newer.demographic_no = n.demographic_no",
+                "and newer.uuid = n.uuid and newer.note_id > n.note_id))",
                 "and observation_date >= :startDate",
                 "and observation_date < :endDate",
-                (programId == null ? "" : "and program_no = :programId"));
+                (programIdParam == null ? "" : "and program_no = :programId"));
 
         Query totalQuery = entityManager().createNativeQuery(totalSql);
-        totalQuery.setParameter("roleId", roleId);
+        totalQuery.setParameter("roleId", roleIdParam);
         totalQuery.setParameter("startDate", new Timestamp(startDate.getTime()));
         totalQuery.setParameter("endDate", new Timestamp(endDate.getTime()));
-        if (programId != null) totalQuery.setParameter("programId", programId);
+        if (programIdParam != null) totalQuery.setParameter("programId", programIdParam);
 
         results.totalUniqueCount = ((Number) totalQuery.getSingleResult()).intValue();
 

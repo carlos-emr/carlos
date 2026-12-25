@@ -53,6 +53,25 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
      */
     void persistInNewTransaction(OscarLog oscarLog);
 
+    /**
+     * Persists a batch of audit entries in the caller's transaction, collapsing N DAO round-trips
+     * into a single unit of work.
+     *
+     * @param oscarLogs List&lt;OscarLog&gt; the entries to persist
+     * @since 2026-12-25
+     */
+    void persistBatch(List<OscarLog> oscarLogs);
+
+    /**
+     * Persists a batch of audit entries in a single {@code REQUIRES_NEW} transaction, collapsing N
+     * independent connection checkouts and commit fsyncs into one (preserving #6995 read-only
+     * transaction safety).
+     *
+     * @param oscarLogs List&lt;OscarLog&gt; the entries to persist
+     * @since 2026-12-25
+     */
+    void persistBatchInNewTransaction(List<OscarLog> oscarLogs);
+
     public List<OscarLog> findByDemographicId(Integer demographicId);
 
     public List<OscarLog> findByProviderNo(String providerNo);

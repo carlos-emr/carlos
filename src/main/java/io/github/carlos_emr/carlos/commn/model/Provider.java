@@ -48,6 +48,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 @Entity
 @Table(name = "provider")
 @jakarta.persistence.Access(jakarta.persistence.AccessType.PROPERTY)
+@org.hibernate.annotations.BatchSize(size = 50)
 public class Provider extends AbstractModel<String> implements Comparable<Provider> {
 
     public static final String SYSTEM_PROVIDER_NO = "-1";
@@ -166,6 +167,28 @@ public class Provider extends AbstractModel<String> implements Comparable<Provid
         lastUpdateDate = provider.lastUpdateDate;
         supervisor = provider.supervisor;
 
+    }
+
+    /**
+     * Returns a detached deep copy of {@code source} (cloning mutable {@link Date} fields and
+     * preserving raw stored phone columns), or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Provider the instance to copy
+     * @return Provider detached copy safe for cache isolation
+     * @since 2026-12-25
+     */
+    public static Provider copyOf(Provider source) {
+        if (source == null) {
+            return null;
+        }
+        Provider unproxied = org.hibernate.Hibernate.unproxy(source, Provider.class);
+        Provider copy = new Provider(unproxied);
+        copy.dob = unproxied.dob == null ? null : new Date(unproxied.dob.getTime());
+        copy.signedConfidentiality = unproxied.signedConfidentiality == null
+                ? null : new Date(unproxied.signedConfidentiality.getTime());
+        copy.lastUpdateDate = unproxied.lastUpdateDate == null
+                ? null : new Date(unproxied.lastUpdateDate.getTime());
+        return copy;
     }
     @jakarta.persistence.Transient
 

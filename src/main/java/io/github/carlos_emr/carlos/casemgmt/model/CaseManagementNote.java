@@ -450,6 +450,7 @@ public class CaseManagementNote extends BaseObject {
     public void setIssues(Set issues) {
         this.issues = issues;
     }
+    @org.hibernate.annotations.BatchSize(size = 32)
     @jakarta.persistence.OneToMany(fetch = jakarta.persistence.FetchType.EAGER, targetEntity = CaseManagementNoteExt.class)
 
     @jakarta.persistence.JoinColumn(name = "note_id", updatable = false)

@@ -34,7 +34,10 @@ import java.util.List;
 
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -105,4 +108,55 @@ public class SecRoleDaoImpl extends AbstractDaoImpl<SecRole> implements SecRoleD
 
         return results;
     }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public SecRole saveEntity(SecRole entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersist(List<SecRole> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersist(List<SecRole> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemove(List<SecRole> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemove(List<SecRole> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public void batchPersistAtomically(List<SecRole> list) { super.batchPersistAtomically(list); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public void batchPersistAtomically(List<SecRole> list, int size) { super.batchPersistAtomically(list, size); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public void batchRemoveAtomically(List<SecRole> list) { super.batchRemoveAtomically(list); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
+    @Override public void batchRemoveAtomically(List<SecRole> list, int size) { super.batchRemoveAtomically(list, size); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SecRole> list) { super.batchPersistWithIndependentCommits(list); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SecRole> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SecRole> list) { super.batchRemoveWithIndependentCommits(list); }
+
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SecRole> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

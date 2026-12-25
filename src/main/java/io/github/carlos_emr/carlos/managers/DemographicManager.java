@@ -90,6 +90,22 @@ public interface DemographicManager {
     Map<Integer, String> getReadableDemographicFormattedNames(LoggedInInfo loggedInInfo,
                                                             Collection<Integer> demographicIds);
 
+    /**
+     * Bulk-loads the {@link Demographic} entities for those patients the caller may read, without
+     * triggering per-patient MRP or next-appointment enrichment queries.
+     *
+     * <p>Each patient's read access is evaluated via
+     * {@link SecurityInfoManager#getReadableDemographicIds(LoggedInInfo, Collection)}. Patients the
+     * caller may not read and non-positive / {@code null} IDs are omitted from the returned map.</p>
+     *
+     * @param loggedInInfo LoggedInInfo current user and session
+     * @param demographicIds Collection&lt;Integer&gt; patient IDs; {@code null} and non-positive IDs are ignored
+     * @return Map&lt;Integer, Demographic&gt; map keyed by {@code demographicNo} for readable patients that exist
+     * @since 2026-12-25
+     */
+    Map<Integer, Demographic> getReadableDemographicsByIds(LoggedInInfo loggedInInfo,
+                                                           Collection<Integer> demographicIds);
+
     public String getDemographicEmail(LoggedInInfo loggedInInfo, Integer demographicId);
 
 

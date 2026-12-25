@@ -31,23 +31,64 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.ReferenceDataCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @SuppressWarnings("unchecked")
 public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implements ProviderSiteDao {
 
+    private static final String BY_PROVIDER_PREFIX = "byProvider:";
+    private static final String ACTIVE_WITH_SITES_PREFIX = "activeWithSites:";
+    private static final String ACTIVE_SHARED_SITES_PREFIX = "activeSharedSites:";
+    private static final String PROVIDERS_BY_SITE_NAME_PREFIX = "providersBySiteName:";
+    private static final String BY_SITE_ID_PREFIX = "bySiteId:";
+
+    private CacheManager cacheManager;
+
     public ProviderSiteDaoImpl() {
         super(ProviderSite.class);
     }
 
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    @Transactional(readOnly = true)
     @Override
     public List<ProviderSite> findByProviderNo(String providerNo) {
+        Cache cache = cacheForRead();
+        if (cache != null && providerNo != null) {
+            String key = BY_PROVIDER_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return copyProviderSiteList((List<ProviderSite>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            String sql = "select x from ProviderSite x where x.id.providerNo=?1";
+            Query query = entityManager.createQuery(sql);
+            query.setParameter(1, providerNo);
+            List<ProviderSite> results = query.getResultList();
+            List<ProviderSite> snapshot = copyProviderSiteList(results);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            return copyProviderSiteList(snapshot);
+        }
         String sql = "select x from ProviderSite x where x.id.providerNo=?1";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, providerNo);
@@ -56,8 +97,26 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
         return results;
     }
 
+    @Transactional(readOnly = true)
     @Override
     public List<Provider> findActiveProvidersWithSites(String provider_no) {
+        Cache cache = cacheForRead();
+        if (cache != null && provider_no != null) {
+            String key = ACTIVE_WITH_SITES_PREFIX + provider_no;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return copyProviderList((List<Provider>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<Provider> results = queryActiveProvidersWithSites(provider_no);
+            List<Provider> snapshot = copyProviderList(results);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            return copyProviderList(snapshot);
+        }
+        return queryActiveProvidersWithSites(provider_no);
+    }
+
+    private List<Provider> queryActiveProvidersWithSites(String provider_no) {
         String sql = "FROM Provider p where p.status = '1' AND p.ohipNo != '' " +
                 "AND EXISTS( " +
                 "   FROM ProviderSite s WHERE p.providerNo = s.id.providerNo " +
@@ -71,8 +130,26 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
         return query.getResultList();
     }
 
+    @Transactional(readOnly = true)
     @Override
     public List<Provider> findActiveProvidersBySharedSites(String providerNo) {
+        Cache cache = cacheForRead();
+        if (cache != null && providerNo != null) {
+            String key = ACTIVE_SHARED_SITES_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return copyProviderList((List<Provider>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<Provider> results = queryActiveProvidersBySharedSites(providerNo);
+            List<Provider> snapshot = copyProviderList(results);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            return copyProviderList(snapshot);
+        }
+        return queryActiveProvidersBySharedSites(providerNo);
+    }
+
+    private List<Provider> queryActiveProvidersBySharedSites(String providerNo) {
         String sql = "FROM Provider p where p.status = '1' " +
                 "AND p.providerNo NOT LIKE '-%' " +
                 "AND EXISTS( " +
@@ -88,25 +165,181 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
         return query.getResultList();
     }
 
+    @Transactional(readOnly = true)
     @Override
     public List<String> findByProviderNoBySiteName(String siteName) {
+        Cache cache = cacheForRead();
+        if (cache != null && siteName != null) {
+            String key = PROVIDERS_BY_SITE_NAME_PREFIX + siteName;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return new ArrayList<>((List<String>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            String sql = "select x.id.providerNo from ProviderSite x, Site s where x.id.siteId=s.siteId and s.name=?1";
+            Query query = entityManager.createQuery(sql);
+            query.setParameter(1, siteName);
+            List<String> results = query.getResultList();
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(results), gen);
+            return new ArrayList<>(results);
+        }
         String sql = "select x.id.providerNo from ProviderSite x, Site s where x.id.siteId=s.siteId and s.name=?1";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, siteName);
 
-        @SuppressWarnings("unchecked")
         List<String> results = query.getResultList();
         return results;
     }
 
+    @Transactional(readOnly = true)
     @Override
     public List<ProviderSite> findBySiteId(Integer siteId) {
+        Cache cache = cacheForRead();
+        if (cache != null && siteId != null) {
+            String key = BY_SITE_ID_PREFIX + siteId;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return copyProviderSiteList((List<ProviderSite>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            String sql = "select x from ProviderSite x where x.id.siteId=?1";
+            Query query = entityManager.createQuery(sql);
+            query.setParameter(1, siteId);
+            List<ProviderSite> results = query.getResultList();
+            List<ProviderSite> snapshot = copyProviderSiteList(results);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            return copyProviderSiteList(snapshot);
+        }
         String sql = "select x from ProviderSite x where x.id.siteId=?1";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, siteId);
 
-        @SuppressWarnings("unchecked")
         List<ProviderSite> results = query.getResultList();
         return results;
     }
+
+    private Cache cacheForRead() {
+        if (!ReferenceDataCacheSupport.isCacheableReadContext()) {
+            return null;
+        }
+        return ReferenceDataCacheSupport.resolveCache(cacheManager, CacheConfig.PROVIDER_SITES);
+    }
+
+    private static List<ProviderSite> copyProviderSiteList(List<ProviderSite> source) {
+        List<ProviderSite> copies = new ArrayList<>(source.size());
+        for (ProviderSite item : source) {
+            copies.add(ProviderSite.copyOf(item));
+        }
+        return copies;
+    }
+
+    private static List<Provider> copyProviderList(List<Provider> source) {
+        List<Provider> copies = new ArrayList<>(source.size());
+        for (Provider item : source) {
+            copies.add(Provider.copyOf(item));
+        }
+        return copies;
+    }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public boolean remove(Object id) { return super.remove(id); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public ProviderSite saveEntity(ProviderSite entity) { return super.saveEntity(entity); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchPersist(List<ProviderSite> oList) { super.batchPersist(oList); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchPersist(List<ProviderSite> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchRemove(List<ProviderSite> oList) { super.batchRemove(oList); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchRemove(List<ProviderSite> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public void batchPersistAtomically(List<ProviderSite> list) { super.batchPersistAtomically(list); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public void batchPersistAtomically(List<ProviderSite> list, int size) { super.batchPersistAtomically(list, size); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public void batchRemoveAtomically(List<ProviderSite> list) { super.batchRemoveAtomically(list); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    })
+    @Override public void batchRemoveAtomically(List<ProviderSite> list, int size) { super.batchRemoveAtomically(list, size); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchPersistWithIndependentCommits(List<ProviderSite> list) { super.batchPersistWithIndependentCommits(list); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchPersistWithIndependentCommits(List<ProviderSite> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchRemoveWithIndependentCommits(List<ProviderSite> list) { super.batchRemoveWithIndependentCommits(list); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchRemoveWithIndependentCommits(List<ProviderSite> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

@@ -93,6 +93,28 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
     }
 
     @Override
+    public void persistBatch(List<OscarLog> oscarLogs) {
+        if (oscarLogs == null || oscarLogs.isEmpty()) {
+            return;
+        }
+        for (OscarLog oscarLog : oscarLogs) {
+            entityManager.persist(oscarLog);
+        }
+    }
+
+    // One REQUIRES_NEW transaction for the full batch collapses N checkouts and N commit fsyncs into one.
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void persistBatchInNewTransaction(List<OscarLog> oscarLogs) {
+        if (oscarLogs == null || oscarLogs.isEmpty()) {
+            return;
+        }
+        for (OscarLog oscarLog : oscarLogs) {
+            entityManager.persist(oscarLog);
+        }
+    }
+
+    @Override
     public List<OscarLog> findByDemographicId(Integer demographicId) {
 
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.demographicId=?1";

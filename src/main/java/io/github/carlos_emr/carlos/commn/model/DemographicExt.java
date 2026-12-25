@@ -88,8 +88,9 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
         cytolNum, wPhoneExt, hPhoneExt, demo_cell, phoneComment
     }
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "demographic_no", insertable = false, updatable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Demographic demographic;
 
     @PrePersist

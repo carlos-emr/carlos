@@ -113,6 +113,7 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     private Date lastUpdateDate = null;
 
     // This is a bi-directional relationship
+    @org.hibernate.annotations.BatchSize(size = 50)
     @OneToMany(mappedBy = "prevention", fetch = FetchType.EAGER)
     private List<PreventionExt> preventionExts;
 

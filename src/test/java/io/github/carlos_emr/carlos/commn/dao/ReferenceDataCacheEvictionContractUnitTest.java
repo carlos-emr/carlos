@@ -71,7 +71,10 @@ class ReferenceDataCacheEvictionContractUnitTest {
                 Arguments.of(MeasurementTypeDaoImpl.class, CacheConfig.MEASUREMENT_TYPES),
                 Arguments.of(LookupListDaoImpl.class, CacheConfig.LOOKUP_LISTS),
                 Arguments.of(AppointmentTypeDaoImpl.class, CacheConfig.APPOINTMENT_TYPES),
-                Arguments.of(ScheduleTemplateCodeDaoImpl.class, CacheConfig.SCHEDULE_TEMPLATE_CODES));
+                Arguments.of(ScheduleTemplateCodeDaoImpl.class, CacheConfig.SCHEDULE_TEMPLATE_CODES),
+                Arguments.of(ClinicLocationDaoImpl.class, CacheConfig.CLINIC_LOCATIONS),
+                Arguments.of(BillingPaymentTypeDaoImpl.class, CacheConfig.BILLING_PAYMENT_TYPES),
+                Arguments.of(ConsultationServiceDaoImpl.class, CacheConfig.CONSULTATION_SERVICE_NAMES));
     }
 
     @ParameterizedTest(name = "{0}")

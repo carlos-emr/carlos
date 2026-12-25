@@ -35,9 +35,11 @@ import java.util.List;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.config.CacheConfig;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 
@@ -91,6 +93,7 @@ public class SecroleDaoImpl extends AbstractJpaDao implements SecroleDao {
                 "schema gap: Secrole.userDefined is not present in the secRole schema or mapping; reconcile schema before reintroducing");
     }
 
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
     @Override
     public void save(Secrole secrole) {
         if (secrole == null) {

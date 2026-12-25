@@ -209,11 +209,10 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
     }
 
     public List<io.github.carlos_emr.carlos.billings.ca.on.dto.PrivateBillingCode> finAllPrivateCodes() {
-        // Private codes are prefixed with a literal "_". JPQL LIKE without an
-        // explicit ESCAPE clause is ambiguous across dialects (MySQL/MariaDB
-        // default-escape "\", H2 has none), so we match the leading underscore
-        // via SUBSTRING for portability.
-        String sql = "select new io.github.carlos_emr.carlos.billings.ca.on.dto.PrivateBillingCode(bs.serviceCode, bs.description) from BillingService bs where SUBSTRING(bs.serviceCode, 1, 1) = '_'";
+        // Private codes are prefixed with a literal "_". Explicit ESCAPE '!' avoids dialect
+        // ambiguity (MariaDB defaults to '\', H2 has no default escape) while keeping the
+        // leading-prefix predicate sargable on billingservice_service_code_index.
+        String sql = "select new io.github.carlos_emr.carlos.billings.ca.on.dto.PrivateBillingCode(bs.serviceCode, bs.description) from BillingService bs where bs.serviceCode like '!_%' escape '!'";
         jakarta.persistence.TypedQuery<io.github.carlos_emr.carlos.billings.ca.on.dto.PrivateBillingCode> query =
                 entityManager.createQuery(sql, io.github.carlos_emr.carlos.billings.ca.on.dto.PrivateBillingCode.class);
         return query.getResultList();

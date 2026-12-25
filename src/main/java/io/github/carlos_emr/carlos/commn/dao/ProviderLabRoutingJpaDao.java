@@ -196,6 +196,34 @@ public class ProviderLabRoutingJpaDao
      * {@inheritDoc}
      */
     @Override
+    public long countByProviderNoAndStatus(String providerNo, String status) {
+        TypedQuery<Long> query = entityManager.createQuery(
+                "SELECT COUNT(r) FROM ProviderLabRoutingModel r WHERE r.providerNo = :providerNo AND r.status = :status",
+                Long.class);
+        query.setParameter("providerNo", providerNo);
+        query.setParameter("status", status);
+        Long count = query.getSingleResult();
+        return count == null ? 0L : count;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean existsByProviderNoAndStatus(String providerNo, String status) {
+        TypedQuery<Integer> query = entityManager.createQuery(
+                "SELECT 1 FROM ProviderLabRoutingModel r WHERE r.providerNo = :providerNo AND r.status = :status",
+                Integer.class);
+        query.setParameter("providerNo", providerNo);
+        query.setParameter("status", status);
+        query.setMaxResults(1);
+        return !query.getResultList().isEmpty();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public List<ProviderLabRoutingModel> findByStatusANDLabNoType(
             Integer labNo, String labType, String status) {
         TypedQuery<ProviderLabRoutingModel> query = entityManager.createQuery(

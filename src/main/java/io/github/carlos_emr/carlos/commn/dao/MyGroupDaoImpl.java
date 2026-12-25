@@ -31,9 +31,12 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.config.CacheConfig;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey;
 
@@ -104,6 +107,7 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
         return dList;
     }
 
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
     @Override
     public void deleteGroupMember(String myGroupNo, String providerNo) {
         MyGroupPrimaryKey key = new MyGroupPrimaryKey();
@@ -183,5 +187,56 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
 
         return dList;
     }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public MyGroup saveEntity(MyGroup entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersist(List<MyGroup> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersist(List<MyGroup> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemove(List<MyGroup> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemove(List<MyGroup> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public void batchPersistAtomically(List<MyGroup> list) { super.batchPersistAtomically(list); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public void batchPersistAtomically(List<MyGroup> list, int size) { super.batchPersistAtomically(list, size); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<MyGroup> list) { super.batchRemoveAtomically(list); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<MyGroup> list, int size) { super.batchRemoveAtomically(list, size); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<MyGroup> list) { super.batchPersistWithIndependentCommits(list); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<MyGroup> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<MyGroup> list) { super.batchRemoveWithIndependentCommits(list); }
+
+    @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<MyGroup> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 
 }

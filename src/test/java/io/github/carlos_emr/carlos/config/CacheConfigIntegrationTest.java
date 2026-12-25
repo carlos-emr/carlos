@@ -69,7 +69,14 @@ class CacheConfigIntegrationTest extends CarlosTestBase {
             CacheConfig.LOOKUP_LISTS,
             CacheConfig.APPOINTMENT_TYPES,
             CacheConfig.SCHEDULE_TEMPLATE_CODES,
-            CacheConfig.FACILITIES
+            CacheConfig.FACILITIES,
+            CacheConfig.CLINIC_LOCATIONS,
+            CacheConfig.BILLING_PAYMENT_TYPES,
+            CacheConfig.CONSULTATION_SERVICE_NAMES,
+            CacheConfig.SITES,
+            CacheConfig.PROVIDER_SITES,
+            CacheConfig.PROGRAMS,
+            CacheConfig.PROGRAM_PROVIDERS
     };
 
     private static final String ROLLBACK_TEST_CACHE = CacheConfig.APPOINTMENT_STATUSES;
