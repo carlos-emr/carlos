@@ -290,6 +290,7 @@ public class HrmReportDisplayViewModelAssembler {
                 linkedDemographicName,
                 currentProviderSignedOff,
                 relatedSummary.notLatestVersion(),
+                hrmReport.getReportCount(),
                 previewKind,
                 !hrmReport.isBinary()
                         || HrmAttachmentFormat.isPrintable(hrmReport.getFileExtension(), hrmReport.getBinaryContent()),

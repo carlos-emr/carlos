@@ -31,6 +31,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
+import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PatientRecord;
+import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportContent;
+import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportsReceived;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -46,6 +50,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** What every page of a printed text report carries. All values are synthetic. */
 @Tag("unit")
@@ -135,8 +141,32 @@ class HRMPDFCreatorPagesUnitTest extends CarlosUnitTestBase {
         assertThat(pages.get(1)).contains("DOB: 1980-02-03 HCN: 1234567890 AB");
     }
 
+    /** The copy that is faxed or filed must not look complete when the file holds more reports. */
+    @ParameterizedTest(name = "{0} reports")
+    @ValueSource(ints = {1, 2})
+    void shouldSayThatTheFileHoldsMoreReports_whenOnlyTheFirstIsPrinted(int reports) throws Exception {
+        OmdCds file = new OmdCds();
+        file.setPatientRecord(new PatientRecord());
+        for (int number = 1; number <= reports; number++) {
+            ReportContent content = new ReportContent();
+            content.setTextContent("FAKE part " + number);
+            ReportsReceived received = new ReportsReceived();
+            received.setContent(content);
+            file.getPatientRecord().getReportsReceived().add(received);
+        }
+
+        String page = print(new HRMReport(file, null)).get(0);
+
+        assertThat(page).contains("FAKE part 1").doesNotContain("FAKE part 2");
+        assertThat(page.contains("holds 2 reports. Only the first one is printed here.")).isEqualTo(reports == 2);
+    }
+
     private List<String> print(String text) throws Exception {
         when(report.getFirstReportTextContent()).thenReturn(text);
+        return print(report);
+    }
+
+    private List<String> print(HRMReport report) throws Exception {
         HRMDocument stored = new HRMDocument();
         stored.setReportFile("FAKE-pages.xml");
         HRMDocumentDao dao = mock(HRMDocumentDao.class);

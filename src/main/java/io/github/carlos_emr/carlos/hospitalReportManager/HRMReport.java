@@ -65,6 +65,7 @@ public class HRMReport {
     private final String fileLocation;
     private final Demographics demographics;
     private final ReportsReceived firstReport;
+    private final int reportCount;
     private final TransactionInformation firstTransaction;
 
     /**
@@ -109,7 +110,8 @@ public class HRMReport {
         PatientRecord record = documentRoot == null ? null : documentRoot.getPatientRecord();
         this.demographics = record == null ? null : record.getDemographics();
         List<ReportsReceived> reports = record == null ? null : record.getReportsReceived();
-        this.firstReport = (reports == null || reports.isEmpty()) ? null : reports.get(0);
+        this.reportCount = reports == null ? 0 : reports.size();
+        this.firstReport = reportCount == 0 ? null : reports.get(0);
         List<TransactionInformation> transactions = record == null ? null : record.getTransactionInformation();
         this.firstTransaction = (transactions == null || transactions.isEmpty()) ? null : transactions.get(0);
     }
@@ -336,6 +338,16 @@ public class HRMReport {
         }
         ReportContent content = firstReport.getContent();
         return content != null && content.getMedia() != null && content.getTextContent() == null;
+    }
+
+    /**
+     * Counts the reports in the message. The HRM schema allows any number, while every accessor of
+     * this class reads the first one, so whoever shows the report must say when there are more.
+     *
+     * @return int number of {@code <ReportsReceived>} elements
+     */
+    public int getReportCount() {
+        return reportCount;
     }
 
     // --- Internal clean-room accessors for Batch 3b & Batch 7 ---

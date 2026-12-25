@@ -57,6 +57,7 @@ public record HrmReportDisplayViewModel(
         String linkedDemographicName,
         boolean currentProviderSignedOff,
         boolean notLatestVersion,
+        int reportCount,
         BinaryPreviewKind binaryPreviewKind,
         boolean printable,
         String fileExtension,
@@ -188,7 +189,7 @@ public record HrmReportDisplayViewModel(
                 true, false, inboxInline, inWindow, reportId,
                 "", "", "", "", "", "", "", "", "",
                 "", "", "", "", "", "", "",
-                false, "", "", false, false,
+                false, "", "", false, false, 0,
                 BinaryPreviewKind.NONE, false, "", "", "", "",
                 255, "", null, "", "", "", "", "", false,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
@@ -207,7 +208,7 @@ public record HrmReportDisplayViewModel(
                 false, true, inboxInline, inWindow, reportId,
                 "", "", "", "", "", "", "", "", "",
                 "", "", "", "", "", "", "",
-                false, "", "", false, false,
+                false, "", "", false, false, 0,
                 BinaryPreviewKind.NONE, false, "", "", "", "",
                 255, "", null, "", "", "", "", "", false,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());

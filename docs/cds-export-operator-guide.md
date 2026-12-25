@@ -286,8 +286,8 @@ stored file that is not a readable HRM message is attached exactly as stored (`x
 unusual link holds the patient: a link whose chart or report number is spelled other than
 CARLOS writes it (`CDS_EXPORT_HRM_REPORT_LINK_REQUIRES_REVIEW`) or a sign-off state CARLOS never
 writes (`CDS_EXPORT_HRM_SIGN_OFF_STATUS_REQUIRES_REVIEW`). A message that holds several reports
-is exported as one report for each (CARLOS shows the first; the Notes of each say which one it
-is). A report, document or embedded laboratory document whose comments and reviews are longer
+is exported as one report for each (CARLOS shows the first and says that the file holds more; the
+Notes of each say which one it is). A report, document or embedded laboratory document whose comments and reviews are longer
 than Notes can carry (32,000 characters) is exported with a second report beside it, subclass
 "CARLOS context of a report", that holds the complete text; the first report's Notes name the
 reference that both carry. HRM files are read from `DOCUMENT_DIR` under the

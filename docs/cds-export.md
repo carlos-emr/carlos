@@ -1359,7 +1359,7 @@ still stops the job.
 A message that holds several reports no longer holds the patient
 (`CDS_EXPORT_HRM_REPORT_MULTIPLE_REPORTS_REQUIRES_REVIEW` is gone). The HRM schema allows it
 (`ReportsReceived` is unbounded), the HRM intake stores such a message as any other, and the
-viewer shows its first report. Every report is exported
+viewer shows its first report and says how many the message holds. Every report is exported
 (`CdsExportHospitalReportMapper.map(source, parsed, part, ...)`): the first as the chart's
 record of the message, with everything above and a Notes statement of how many reports the
 message holds; each further one as its own Reports entry from its own message values (content,

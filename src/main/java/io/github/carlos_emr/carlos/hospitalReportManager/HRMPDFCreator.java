@@ -372,6 +372,13 @@ public class HRMPDFCreator {
         mainPage.addCell(separator);
         mainPage.addCell(space);
 
+        if (hrmReport.getReportCount() > 1) {
+            cell.setPhrase(PdfFonts.phrase("The file from the sending facility holds " + hrmReport.getReportCount()
+                    + " reports. Only the first one is printed here.", boldFont));
+            mainPage.addCell(cell);
+            mainPage.addCell(space);
+        }
+
         //If the report is binary, outputs a message letting the user know that there was an attachment
         if (hrmReport.isBinary()) {
             cell.setPhrase(PdfFonts.phrase("This report contains an attachment", font));

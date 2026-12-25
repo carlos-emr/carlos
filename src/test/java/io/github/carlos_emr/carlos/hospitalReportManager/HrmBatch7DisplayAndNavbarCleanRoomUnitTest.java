@@ -206,27 +206,70 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
     @CsvSource({".rtf, {\\rtf1 FAKE}, false", ".xyz, FAKE, false", ".xyz, %PDF-1.4 FAKE, true",
             ".pdf, %PDF-1.4 FAKE, true", "tiff, FAKE, true", ".html, FAKE, true"})
     void shouldTellThePageWhatCanBePrinted_fromTheAttachment(String extension, String content, boolean printable) {
-        var versions = org.mockito.Mockito.mock(HrmVersionService.class);
-        org.mockito.Mockito.when(versions.history(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(new HrmVersionService.History(List.of(), false));
-        var assembler = new HrmReportDisplayViewModelAssembler(org.mockito.Mockito.mock(HRMDocumentDao.class),
-                org.mockito.Mockito.mock(HRMDocumentToDemographicDao.class),
-                org.mockito.Mockito.mock(HRMDocumentToProviderDao.class), null, null, null, null, null, null,
-                versions, org.mockito.Mockito.mock(SecurityInfoManager.class));
-        var row = new HRMDocument();
-        row.setId(88);
         var report = org.mockito.Mockito.mock(HRMReport.class);
         org.mockito.Mockito.when(report.isBinary()).thenReturn(true);
         org.mockito.Mockito.when(report.getFileExtension()).thenReturn(extension);
         org.mockito.Mockito.when(report.getBinaryContent())
                 .thenReturn(content.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
 
-        HrmReportDisplayViewModel vm = assembler.assemble(org.mockito.Mockito.mock(LoggedInInfo.class),
-                new HrmReportDisplayRequest(88, null, null, false, true, "999998", "N"),
-                row, report, List.of(), java.util.Locale.ENGLISH);
+        assertThat(assembleFor(report, false).printable()).isEqualTo(printable);
+    }
 
-        assertThat(vm.printable()).isEqualTo(printable);
+    private static HrmReportDisplayViewModel assembleFor(HRMReport report, boolean inline) {
+        var versions = org.mockito.Mockito.mock(HrmVersionService.class);
+        org.mockito.Mockito.when(versions.history(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new HrmVersionService.History(List.of(), false));
+        var row = new HRMDocument();
+        row.setId(88);
+        return new HrmReportDisplayViewModelAssembler(org.mockito.Mockito.mock(HRMDocumentDao.class),
+                org.mockito.Mockito.mock(HRMDocumentToDemographicDao.class),
+                org.mockito.Mockito.mock(HRMDocumentToProviderDao.class), null, null, null, null, null, null,
+                versions, org.mockito.Mockito.mock(SecurityInfoManager.class))
+                .assemble(org.mockito.Mockito.mock(LoggedInInfo.class),
+                        new HrmReportDisplayRequest(88, null, null, inline, !inline, "999998", "N"),
+                        row, report, List.of(), java.util.Locale.ENGLISH);
+    }
+
+    /** The page shows and prints the first report only, so it must say when the file holds more. */
+    @ParameterizedTest(name = "{0} reports, in the inbox: {1}")
+    @CsvSource({"1, false", "2, false", "3, true"})
+    void shouldSayThatTheFileHoldsMoreReports_whenOnlyTheFirstIsShown(int reports, boolean inline, @TempDir Path tempDir)
+            throws Exception {
+        String first = "<ReportsReceived><Media>Download</Media><Format>Text</Format>"
+                + "<FileExtensionAndVersion>.txt</FileExtensionAndVersion>"
+                + "<Content><cdsd:TextContent>FAKE first part</cdsd:TextContent></Content>"
+                + "<Class>Medical Records Report</Class><ResultStatus>S</ResultStatus></ReportsReceived>";
+        var file = HRMReportParser.unmarshal(new java.io.ByteArrayInputStream(("<OmdCds xmlns=\"cds\" xmlns:cdsd=\"cds_dt\">"
+                + "<PatientRecord><Demographics><Names><cdsd:LegalName namePurpose=\"L\">"
+                + "<cdsd:FirstName><cdsd:Part>FAKE</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType></cdsd:FirstName>"
+                + "<cdsd:LastName><cdsd:Part>FAKE-Patient</cdsd:Part><cdsd:PartType>FAMC</cdsd:PartType></cdsd:LastName>"
+                + "</cdsd:LegalName></Names><DateOfBirth><cdsd:FullDate>1980-03-04</cdsd:FullDate></DateOfBirth>"
+                + "<Gender>M</Gender><UniqueVendorIdSequence>1</UniqueVendorIdSequence>"
+                + "<PersonStatusCode>A</PersonStatusCode></Demographics>" + first
+                + first.replace("first part", "critical potassium 7.1").repeat(reports - 1)
+                + "<TransactionInformation><MessageUniqueID>FAKE-uid-1</MessageUniqueID>"
+                + "<DeliverToUserID>D77123</DeliverToUserID><Provider><cdsd:FirstName>FAKE</cdsd:FirstName>"
+                + "<cdsd:LastName>FAKE-Doc</cdsd:LastName></Provider></TransactionInformation></PatientRecord></OmdCds>")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        HrmReportDisplayViewModel vm = assembleFor(new HRMReport(file, null), inline);
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            Document html = server.render(DISPLAY_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+            }).assertOk().document();
+
+            assertThat(html.select("#hrmReportContent .hrm-text-body").text()).isEqualTo("FAKE first part");
+            assertThat(html.select("#carlos-hrm-notice [role=alert]").eachText()).containsExactlyElementsOf(
+                    reports == 1 ? List.of() : List.of("The file from the sending facility holds " + reports
+                            + " reports. CARLOS shows and prints only the first one."
+                            + " Ask the sending facility for the rest before you sign off."));
+        }
     }
 
     /**
@@ -419,7 +462,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                 "FAKE-Patient, FAKE-One", "1980-01-01", "F", "1234567890", "AB",
                 "123 FAKE St", "555-0100",
                 linked, linked ? "4242" : "", linked ? "FAKE-Patient, FAKE-One" : "",
-                false, true,
+                false, true, 1,
                 kind, printable, kind == BinaryPreviewKind.PDF ? "pdf" : "", "hash-88",
                 "FAKE report text line 1\nFAKE report text line 2",
                 "FAKE discharge summary", 255, "Too long",

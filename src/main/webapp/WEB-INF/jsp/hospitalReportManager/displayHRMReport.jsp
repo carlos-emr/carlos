@@ -173,6 +173,12 @@
                         </c:when>
                     </c:choose>
                 </c:if>
+                <c:if test="${vm.reportCount() > 1}">
+                    <fmt:message key="hrm.moreReportsInFile" var="moreReportsText">
+                        <fmt:param value="${vm.reportCount()}"/>
+                    </fmt:message>
+                    <div class="alert alert-warning mb-2" role="alert">${carlos:forHtml(moreReportsText)}</div>
+                </c:if>
                 <c:if test="${vm.notLatestVersion()}">
                     <div class="alert alert-warning mb-2" role="alert">
                         This is not the most current version of this report.
