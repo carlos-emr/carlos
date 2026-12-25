@@ -95,7 +95,7 @@ class ComparatorTests(TestCase):
 
     def test_rejects_mislabelled_baselines(self):
         files = self.baseline(oscar=False)
-        with self.assertRaisesRegex(ValueError, 'NativeFormController.class'):
+        with self.assertRaisesRegex(ValueError, 'NativeForm2Action.class'):
             self.inspect(files, 'candidate')
         files[sources.CONTROLLER] = 'controller'
         with self.assertRaisesRegex(ValueError, 'candidate supplied as baseline'):
@@ -110,8 +110,8 @@ class ComparatorTests(TestCase):
 
     def test_rejects_incomplete_bundled_catalog(self):
         files = self.baseline(oscar=False)
-        for name in (sources.CONTROLLER, 'WEB-INF/jsp/form/structured/native.jsp',
-                     'WEB-INF/jsp/form/structured/specialized.jsp', 'js/native-forms/native.js'):
+        for name in (sources.CONTROLLER, 'WEB-INF/jsp/form/engine/form.jsp',
+                     'WEB-INF/jsp/form/engine/history.jsp', 'js/native-form/runtime.js'):
             files[name] = 'file'
         files[sources.CATALOG] = sources.BUNDLED.read_bytes()
         self.assertEqual(3, self.inspect(files, 'candidate'))

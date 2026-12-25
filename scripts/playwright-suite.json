@@ -20812,22 +20812,6 @@
       "notes": "#6878: Standalone Chromium verification of text-safe Flowsheet/eForm DOM builders (#6608), eval() removal & DOM iframe assembly (#6644), delegated immunization edit handlers (#6717), CSP sandbox & meta-refresh link behavior (#6631), and CalendarPopup bracketed write-back (#6631). FormPropertyEncoder rendering is checked against the installed pages by form-property-encoding."
     },
     {
-      "name": "structured-forms",
-      "script": "scripts/structured-forms-playwright-checks.js",
-      "tiers": [
-        "standalone"
-      ],
-      "assertsDatabase": false,
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 120,
-      "env": [
-        "CHROME_PATH"
-      ],
-      "notes": "Standalone native form layout validation, date bounds, mirrored inputs, historical guards, radio reset scope, local images and print."
-    },
-    {
       "name": "form-property-encoding",
       "script": "scripts/form-property-encoding-playwright-checks.js",
       "tiers": [

@@ -18,7 +18,7 @@ import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.FormBPMH;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
@@ -92,8 +92,6 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        var ledger = io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class;
-        registerMock(ledger, mock(ledger));
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
@@ -839,7 +837,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         posted.setReviewToken("reviewed");
         filled.setReviewToken("reviewed");
         action.setForm(posted);
-        when(handler.savePreparedHistory(any())).thenThrow(new RehabSubmission.Stale());
+        when(handler.savePreparedHistory(any())).thenThrow(new StaleFormRevisionException());
 
         assertThat(action.execute()).isEqualTo("submissionRefused");
 

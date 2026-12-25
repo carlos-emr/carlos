@@ -10,7 +10,6 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
-import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -48,9 +47,6 @@ class Rourke2017PersistenceIntegrationTest {
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
             when(patients.getDemographic(user, 999901)).thenReturn(patient);
             when(patient.getDemographicNo()).thenReturn(999901);
-            // No form of the engine is installed, and none ever wrote for this patient.
-            var ledger = mock(NativeFormLedger.class);
-            spring.when(() -> SpringUtils.getBean(NativeFormLedger.class)).thenReturn(ledger);
             when(patient.getFormattedName()).thenReturn("Example, Patient");
             when(patient.getYearOfBirth()).thenReturn("2025");
             when(patient.getMonthOfBirth()).thenReturn("01");

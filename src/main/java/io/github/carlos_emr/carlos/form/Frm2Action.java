@@ -46,10 +46,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
-import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -104,25 +100,6 @@ public final class Frm2Action extends ActionSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         int newID = -1;
-        if (request.getParameter("structuredEditor") != null || request.getParameter("nativePatch") != null) {
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, request.getParameter(PATIENT_PARAMETER),
-                    FORM_PRIVILEGE, "w");
-            try {
-                var saved = NativeFormController.submit(request, response, loggedInInfo);
-                if (saved.appended()) {
-                    LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD,
-                            request.getParameter(FORM_CLASS_PARAMETER), Integer.toString(saved.id()),
-                            request.getRemoteAddr(), Integer.toString(saved.patient()));
-                }
-                if (saved.responseWritten()) return NONE;
-                return completeStructuredSave(saved);
-            } catch (SecurityException denied) {
-                throw denied;
-            } catch (IOException | RuntimeException failure) {
-                NativeFormController.reject(request, response, failure);
-            }
-            return NONE;
-        }
         FrmRecord rec = null;
 
         /* submission of this form is a failure by default */
@@ -176,17 +153,13 @@ public final class Frm2Action extends ActionSupport {
         if (coverageWarning.isPresent()) {
             return sendLabCoverageConflict(coverageWarning.get());
         }
-        NativeFormController.LegacyWriter writer;
-        try {
-            if (rec instanceof FrmRourke2017Record) {
+        if (rec instanceof FrmRourke2017Record) {
+            try {
                 LegacyRourkeRevision.check2017Parameters(request::getParameterValues);
+            } catch (IllegalArgumentException invalid) {
+                LegacyFormRefusal.reject(request, response, invalid);
+                return NONE;
             }
-            writer = NativeFormController.checkLegacy(request, loggedInInfo, rec);
-        } catch (SecurityException denied) {
-            throw denied;
-        } catch (IOException | RuntimeException failure) {
-            if (!isExplained(failure, formClassName)) NativeFormController.reject(request, response, failure);
-            return NONE;
         }
         String id = request.getParameter("formId");
         Integer formId = null;
@@ -199,7 +172,7 @@ public final class Frm2Action extends ActionSupport {
             try {
                 formId = Integer.valueOf(id.trim());
             } catch (NumberFormatException invalidId) {
-                NativeFormController.reject(request, response, invalidId);
+                LegacyFormRefusal.reject(request, response, invalidId);
                 return NONE;
             }
         }
@@ -233,7 +206,7 @@ public final class Frm2Action extends ActionSupport {
 
                 if (rec instanceof JasperReportPdfPrint report) {
                     if (formId == null) {
-                        NativeFormController.reject(request, response, new IllegalArgumentException("Missing report ID"));
+                        LegacyFormRefusal.reject(request, response, new IllegalArgumentException("Missing report ID"));
                         return NONE;
                     }
                     List<Integer> pagesToPrint = jasperPages(formClassName, request.getParameterValues("__cfgfile"));
@@ -294,11 +267,11 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = writer.save(props);
+                newID = saveRecord(rec, loggedInInfo, props);
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
                         .getParameter(FORM_CLASS_PARAMETER), "" + newID, request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
             } else if ("autosaveAjax".equals(request.getParameter("submit"))) {
-                quickSaveForm(writer, request, response);
+                quickSaveForm(rec, loggedInInfo, request, response);
                 return null;
             } else {
                 boolean bMulPage = request.getParameter("c_lastVisited") != null;
@@ -342,7 +315,7 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = writer.save(props);
+                newID = saveRecord(rec, loggedInInfo, props);
                 log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
                 saveSuccess = Boolean.TRUE;
 
@@ -393,8 +366,11 @@ public final class Frm2Action extends ActionSupport {
                 savedFormId = newID;
             }
 
-        } catch (RehabSubmission.Stale | StorageUnavailable failure) {
-            NativeFormController.reject(request, response, failure);
+        } catch (StaleFormRevisionException stale) {
+            if (!isExplained(formClassName)) LegacyFormRefusal.reject(request, response, stale);
+            return NONE;
+        } catch (FormStorageUnavailableException unavailable) {
+            LegacyFormRefusal.reject(request, response, unavailable);
             return NONE;
         } catch (Exception ex) {
             MiscUtils.getLogger().error("Exception for form {} Save failed.", LogSafe.sanitize(formClassName), ex); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -405,6 +381,12 @@ public final class Frm2Action extends ActionSupport {
         request.setAttribute(SAVE_SUCCESS, saveSuccess);
 
         return actionForward;
+    }
+
+    private static int saveRecord(FrmRecord record, LoggedInInfo actor, Properties properties) throws SQLException {
+        int saved = record.saveFormRecord(actor, properties);
+        if (saved <= 0) throw new SQLException("Form writer returned no saved record ID");
+        return saved;
     }
 
     /**
@@ -503,24 +485,6 @@ public final class Frm2Action extends ActionSupport {
         return NONE;
     }
 
-    /** Acknowledge only a committed manual save or its exact replay. Other clients keep the document response. */
-    private String completeStructuredSave(NativeFormController.Saved saved) throws IOException {
-        if (wantsManualReceipt()) {
-            return writeManualReceipt(saved.id(), saved.patient(), saved.exit() ? null : structuredSaveUrl(saved));
-        }
-        if (saved.exit()) {
-            request.setAttribute(SAVE_SUCCESS, true);
-            return "exit";
-        }
-        sendForwardNameRedirect(structuredSaveUrl(saved));
-        return NONE;
-    }
-
-    private String structuredSaveUrl(NativeFormController.Saved saved) {
-        return forwardNameRedirectUrl(request.getContextPath(), saved.link(),
-                "save?demographic_no=" + saved.patient() + "&formId=" + saved.id() + saved.appointmentQuery());
-    }
-
     static String forwardNameRedirectUrl(String contextPath, String formLink, String actionForward) {
         if (actionForward == null || !actionForward.startsWith(SAVE_ACTION_PREFIX)) {
             throw new IllegalArgumentException("Form forward action must be a save action");
@@ -542,16 +506,16 @@ public final class Frm2Action extends ActionSupport {
         response.sendRedirect(redirectUrl);
     }
 
-    private void quickSaveForm(NativeFormController.LegacyWriter writer, HttpServletRequest request,
+    private void quickSaveForm(FrmRecord record, LoggedInInfo actor, HttpServletRequest request,
                                HttpServletResponse response) throws SQLException {
         Properties props = new Properties();
         for (Enumeration<String> varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
             String name = varEnum.nextElement();
             props.setProperty(name, request.getParameter(name));
         }
-        props.setProperty("provider_no", LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
-        int newFormId = writer.save(props);
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
+        props.setProperty("provider_no", actor.getLoggedInProviderNo());
+        int newFormId = saveRecord(record, actor, props);
+        LogAction.addLog(actor.getLoggedInProviderNo(),
                 LogConst.ADD, request.getParameter(FORM_CLASS_PARAMETER), String.valueOf(newFormId),
                 request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
 
@@ -571,12 +535,14 @@ public final class Frm2Action extends ActionSupport {
     }
 
     /** The form that took this page over was removed. What was typed is not saved, but still in the window. */
-    private boolean isExplained(Exception failure, String formClassName) {
-        if (!(failure instanceof IOException)) return false;
+    private boolean isExplained(String formClassName) {
         try {
-            return SpringUtils.getBean(RemovedForms.class).explainUnsaved(request, response, formClassName);
+            RemovedForms removed = SpringUtils.getBean(RemovedForms.class);
+            return removed != null && removed.explainUnsaved(request, response, formClassName);
         } catch (ServletException | IOException unsent) {
             log.error("Could not explain why a form was not saved", unsent);
+            return false;
+        } catch (RuntimeException unavailable) {
             return false;
         }
     }

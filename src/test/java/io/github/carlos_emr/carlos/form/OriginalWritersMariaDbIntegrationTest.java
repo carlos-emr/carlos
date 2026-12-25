@@ -56,8 +56,6 @@ import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
-import io.github.carlos_emr.carlos.form.structured.specialized.WcbSubmission;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -70,7 +68,6 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -280,7 +277,7 @@ class OriginalWritersMariaDbIntegrationTest {
                 case XML_FILE -> importer().importEntry(new ByteArrayInputStream(document()), name(writer.table, patient)) > 0;
                 case XML_ARCHIVE -> archive(patient, writer.table) == 1;
             };
-        } catch (RehabSubmission.Stale | FormXmlImportService.NotImportable _) {
+        } catch (StaleFormRevisionException | FormXmlImportService.NotImportable _) {
             return false;
         }
     }
@@ -324,10 +321,9 @@ class OriginalWritersMariaDbIntegrationTest {
         request.getSession().setAttribute("user", PROVIDER);
         request.setParameter("saveandbill", "FAKE");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        try (var servlet = mockStatic(ServletActionContext.class); var packages = mockStatic(WcbSubmission.class)) {
+        try (var servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            packages.when(() -> WcbSubmission.save(any(), any(), anyInt())).thenReturn(Optional.empty());
             var action = new WCBAction22Action();
             for (var setter : WCBAction22Action.class.getMethods()) {
                 if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");

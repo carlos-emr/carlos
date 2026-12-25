@@ -46,15 +46,10 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        scripts/VerifyNativeFormProfiles.java
        scripts/VerifyNativeForms.java
        scripts/bc-bill-saved-report.test.js
-       scripts/ci/NativeRourkeRoundTrip.java
        scripts/deployment-xml.test.js
        scripts/fixtures/nginx-proxy-params-legacy.conf
        scripts/form-bc-newborn-labels.test.js
        scripts/form-choice-history.test.js
-       scripts/lib/native-clinical-browser-checks.cjs
-       scripts/lib/native-form-browser-checks.cjs
-       scripts/lib/native-manual-save-browser-checks.cjs
-       scripts/lib/native-specialized-browser-checks.cjs
        scripts/migration/o19/fixtures/legacy-invoice.sql
        scripts/migration/o19/fixtures/oscar15-site/README.md
        scripts/migration/o19/fixtures/oscar15-site/reproduce.py
@@ -63,53 +58,41 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        scripts/native-chf-egfr.test.js
        scripts/native-form-age.test.js
        scripts/native-form-browser/*
-       scripts/native-form-chart-refresh.test.js
        scripts/native-form-dependencies.py
        scripts/native-form-expression.test.js
        scripts/native-form-fhir-example.py
-       scripts/native-form-fhir-schema.cjs
-       scripts/native-form-fhir-schema.test.js
        scripts/native-form-integrity.test.js
-       scripts/native-form-manual.test.js
        scripts/native-form-model.test.js
-       scripts/native-form-packages-playwright-checks.cjs
        scripts/native-form-pixel-check.py
        scripts/native-form-questionnaire.py
-       scripts/native-form-rules.test.js
        scripts/native-form-runtime.test.js
-       scripts/native-form-screen-checks.cjs
        scripts/native-form-specifications.py
        scripts/native-forms-acceptance.test.js
        scripts/native-forms-acceptance/*.py
        scripts/native-forms-check/README.md
        scripts/native-forms-check/StoredForms.java
-       scripts/native-forms-pilot-single-chart.test.js
-       scripts/native-forms-pilot/*.cjs
-       scripts/native-forms-pilot/*.java
-       scripts/native-forms-pilot/*.md
-       scripts/native-forms-pilot/*.patch
-       scripts/native-forms-pilot/*.py
-       scripts/native-forms-pilot/cds/*
-       scripts/native-forms-pilot/overlay/*
        scripts/native-forms-recovery/*
        scripts/native-forms/*
-       scripts/native-reference-links.test.js
-       scripts/native-rourke-roundtrip.sh
-       scripts/native-vascular-submission.test.js
        scripts/rourke-head-chart.test.js
-       scripts/structured-forms-playwright-checks.js
        scripts/test-native-form-history-migrations.py
        src/main/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecks.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java
+       src/main/java/io/github/carlos_emr/carlos/form/FormStorageUnavailableException.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyFormRefusal.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeks.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeAge.java
+       src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevision.java
        src/main/java/io/github/carlos_emr/carlos/form/NativeFormArchive.java
        src/main/java/io/github/carlos_emr/carlos/form/OriginalFormTable.java
        src/main/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistory.java
+       src/main/java/io/github/carlos_emr/carlos/form/RourkeDemographics.java
        src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java
        src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java
        src/main/java/io/github/carlos_emr/carlos/form/RourkeLegacyDisplay.java
+       src/main/java/io/github/carlos_emr/carlos/form/StaleFormRevisionException.java
        src/main/java/io/github/carlos_emr/carlos/form/engine/*
-       src/main/java/io/github/carlos_emr/carlos/form/structured/*.java
+       src/main/java/io/github/carlos_emr/carlos/form/util/BcarPdf.java
        src/main/java/io/github/carlos_emr/carlos/form/util/JasperContinuedText.java
        src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
@@ -117,13 +100,10 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/main/resources/native-forms/*
        src/main/resources/native-forms/pre-profile-manifests.sha256
        src/main/webapp/WEB-INF/jsp/form/engine/*
-       src/main/webapp/WEB-INF/jsp/form/structured/*.jsp
        src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag
        src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag
        src/main/webapp/css/native-form/*
-       src/main/webapp/css/native-forms/*.css
        src/main/webapp/js/native-form/*
-       src/main/webapp/js/native-forms/*.js
        src/main/webapp/share/javascript/forms/form-choice-history.js
        src/main/webapp/share/javascript/forms/form-revision-autosave.js
        src/main/webapp/share/javascript/forms/form-saved-revision.js
@@ -148,7 +128,11 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourkeGrowthJourneyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourkePdfDelegationUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LabRequisitionPagesJspIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeksUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeAgeUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevisionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/NativeGraphAssetUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/NativeQuestionnaireJspRegressionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/OriginalFormPagesUnitTest.java
@@ -156,6 +140,7 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersPolicyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistoryIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/RourkeDemographicsUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/RourkeGrowthPagesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/engine/*
        src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java
@@ -164,7 +149,8 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/GrowthChartWithheldUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/structured/*.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTextFitUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java
@@ -174,7 +160,6 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPersistenceUnitTest.java
-       src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features-questionnaire.json
        src/test/resources/native-forms/*
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-only

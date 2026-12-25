@@ -28,7 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
@@ -88,9 +88,9 @@ class BpmhForm2HandlerUnitTest {
         var handler = new BpmhForm2Handler();
         handler.setFormBPMHDao(dao);
         var originals = originals();
-        org.mockito.Mockito.doThrow(new RehabSubmission.Stale()).when(originals).requireWritable("formBPMH");
+        org.mockito.Mockito.doThrow(new StaleFormRevisionException()).when(originals).requireWritable("formBPMH");
 
-        assertThatThrownBy(() -> handler.savePreparedHistory(new FormBPMH())).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> handler.savePreparedHistory(new FormBPMH())).isInstanceOf(StaleFormRevisionException.class);
 
         verifyNoInteractions(dao);
     }

@@ -78,7 +78,7 @@ test('every pinned script and stylesheet of the application matches its shipped 
     }
   }
   // A pattern that stops finding the tags would pass without having compared anything.
-  for (const page of ['chartspace/chartSpace.jsp', 'demographic/edit.jsp', 'form/engine/form.jsp', 'form/structured/native.jsp']) {
+  for (const page of ['chartspace/chartSpace.jsp', 'demographic/edit.jsp', 'form/engine/form.jsp']) {
     assert.ok(pinned.has('WEB-INF/jsp/' + page), page + ' was not read');
   }
 });

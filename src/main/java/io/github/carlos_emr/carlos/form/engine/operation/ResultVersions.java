@@ -75,15 +75,18 @@ final class ResultVersions {
 
         /**
          * Conservatively compares two report timestamps in the given clinic timezone. Returns empty when chronological order
-         * cannot be guaranteed (mixing explicit offsets with offset-less timestamps, impossible spring-forward wall times, or
-         * offset-less timestamps whose possible UTC instants overlap across a DST fall-back transition).
+         * cannot be guaranteed (mixed explicit-offset and offset-less timestamps whose UTC ranges overlap, impossible
+         * spring-forward wall times, or offset-less timestamps whose possible UTC instants overlap across a DST fall-back
+         * transition).
          */
         static OptionalInt compare(SentTime first, SentTime second, ZoneId zone) {
             if (first == null || second == null) return OptionalInt.empty();
             if (first.hasOffset() && second.hasOffset()) {
                 return OptionalInt.of(first.local.toInstant(first.offset).compareTo(second.local.toInstant(second.offset)));
             }
-            if (first.hasOffset() != second.hasOffset()) return OptionalInt.empty();
+            if (first.hasOffset() != second.hasOffset()) {
+                return compareMixedOffset(first, second);
+            }
             var firstValid = validOffsets(first.local, zone);
             var secondValid = validOffsets(second.local, zone);
             if (firstValid.isEmpty() || secondValid.isEmpty()) return OptionalInt.empty();
@@ -95,6 +98,19 @@ final class ResultVersions {
             Instant firstMax = first.local.toInstant(firstValid.getLast());
             Instant secondMin = second.local.toInstant(secondValid.getFirst());
             Instant secondMax = second.local.toInstant(secondValid.getLast());
+            if (firstMax.isBefore(secondMin)) return OptionalInt.of(-1);
+            if (secondMax.isBefore(firstMin)) return OptionalInt.of(1);
+            return OptionalInt.empty();
+        }
+
+        private static OptionalInt compareMixedOffset(SentTime first, SentTime second) {
+            if (first.year() < 1900 || first.year() > 9999 || second.year() < 1900 || second.year() > 9999) {
+                return OptionalInt.empty();
+            }
+            Instant firstMin = first.hasOffset() ? first.local.toInstant(first.offset) : first.local.toInstant(ZoneOffset.MAX);
+            Instant firstMax = first.hasOffset() ? first.local.toInstant(first.offset) : first.local.toInstant(ZoneOffset.MIN);
+            Instant secondMin = second.hasOffset() ? second.local.toInstant(second.offset) : second.local.toInstant(ZoneOffset.MAX);
+            Instant secondMax = second.hasOffset() ? second.local.toInstant(second.offset) : second.local.toInstant(ZoneOffset.MIN);
             if (firstMax.isBefore(secondMin)) return OptionalInt.of(-1);
             if (secondMax.isBefore(firstMin)) return OptionalInt.of(1);
             return OptionalInt.empty();

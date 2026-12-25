@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.model;
 
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -106,7 +106,7 @@ class Rourke2017ChoicesUnitTest {
         for (boolean withClearList : new boolean[]{false, true}) {
             if (withClearList) post.setProperty(CLEARED, "");
             for (var old : List.of(absent, unanswered, zero, other)) {
-                assertThatThrownBy(() -> submitDiscussionChoice(old, post)).isInstanceOf(RehabSubmission.Stale.class);
+                assertThatThrownBy(() -> submitDiscussionChoice(old, post)).isInstanceOf(StaleFormRevisionException.class);
             }
             assertThat(submitDiscussionChoice(recorded, post).getBooleanValue(HINT)).isTrue();
         }
@@ -124,7 +124,7 @@ class Rourke2017ChoicesUnitTest {
         post.setProperty(ID, "5");
         post.setProperty(VERSION, "2");
         var old = source(HINT, null);
-        assertThatThrownBy(() -> submitDiscussionChoice(old, post)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> submitDiscussionChoice(old, post)).isInstanceOf(StaleFormRevisionException.class);
         post.setProperty(CLEARED, "");
         assertThat(submitDiscussionChoice(old, post).getBooleanValue(HINT)).isTrue();
         assertThat(old.getBooleanValue(HINT)).isNull();
@@ -139,7 +139,7 @@ class Rourke2017ChoicesUnitTest {
         assertThat(append(recorded, "5", "").getBooleanValue(NO)).isTrue();
         assertThat(append(recorded, "5", NO).getBooleanValueMap()).doesNotContainKey(NO);
         // A markerless omission alone cannot distinguish a deliberate clear from an unrendered choice.
-        assertThatThrownBy(() -> append(recorded, "5")).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> append(recorded, "5")).isInstanceOf(StaleFormRevisionException.class);
         assertThat(append(source(NO, 0), "5", "").getBooleanValue(NO)).isFalse();
         String hidden = "p1_alcoholNotDiscussed";
         assertThat(append(source(hidden, 1), "5", "").getBooleanValue(hidden)).isTrue();

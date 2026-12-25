@@ -142,7 +142,7 @@
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.form.structured.row.PregnancyRecord" %>
+<%@ page import="io.github.carlos_emr.carlos.form.LegacyPregnancyWeeks" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <html>
     <head>
@@ -263,7 +263,7 @@
 
                 if (h != null) {
                     // Completed weeks: calculateGestationAge() counts the week that is still running.
-                    String gestAge = PregnancyRecord.weeks(UtilDateUtilities.getToday("yyyy-MM-dd"),
+                    String gestAge = LegacyPregnancyWeeks.weeks(UtilDateUtilities.getToday("yyyy-MM-dd"),
                             UtilDateUtilities.DateToString((Date) h.get("completion_date")));
                     if (gestAge.isEmpty()) {
                         gestAge = "Unknown";

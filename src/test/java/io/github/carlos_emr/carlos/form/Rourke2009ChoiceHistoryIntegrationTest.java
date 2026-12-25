@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.AfterEach;
@@ -428,7 +427,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         keeper.commit();
 
         // Then retrying the original post refuses the now stale source, preserving the other clinician's edit.
-        assertThatThrownBy(() -> formRecord.saveFormRecord(post)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> formRecord.saveFormRecord(post)).isInstanceOf(StaleFormRevisionException.class);
         assertThat(jdbc.queryForMap(SELECT, 44)).containsEntry(NO, 1);
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(4);
     }
@@ -533,7 +532,7 @@ class Rourke2009ChoiceHistoryIntegrationTest {
 
     private void assertRejected(Properties post) {
         var form = new FrmRourke2009Record();
-        assertThatThrownBy(() -> form.saveFormRecord(post)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> form.saveFormRecord(post)).isInstanceOf(StaleFormRevisionException.class);
         assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
     }
 }

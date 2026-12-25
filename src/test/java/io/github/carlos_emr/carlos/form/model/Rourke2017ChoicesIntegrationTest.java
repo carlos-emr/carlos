@@ -23,7 +23,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Tag;
@@ -92,7 +92,7 @@ class Rourke2017ChoicesIntegrationTest {
             props.setProperty("p1_immunization1w", "Updated note");
             props.setProperty(hint, "on");
             session.beginTransaction();
-            assertThatThrownBy(() -> editor.saveFormRecord(props)).isInstanceOf(RehabSubmission.Stale.class);
+            assertThatThrownBy(() -> editor.saveFormRecord(props)).isInstanceOf(StaleFormRevisionException.class);
             session.getTransaction().commit();
             session.clear();
             assertThat(session.createQuery("select count(f) from FormRourke2017 f", Long.class)

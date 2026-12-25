@@ -5,18 +5,18 @@ import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.RehabStudyFormType.Prefill;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
-import io.github.carlos_emr.carlos.form.structured.service.RehabAdapter;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormScore;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSnapshot;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Properties;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -38,6 +38,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class RehabStudyFormService {
     private static final String NOT_ENROLLED = "N/A";
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("uuuu/MM/dd", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private final RehabStudyFormDao forms;
     private final DemographicManager demographics;
@@ -92,10 +94,9 @@ public class RehabStudyFormService {
                 String year = StringUtils.trimToEmpty(demographic.getYearOfBirth());
                 String month = StringUtils.trimToEmpty(demographic.getMonthOfBirth());
                 String day = StringUtils.trimToEmpty(demographic.getDateOfBirth());
-                // A malformed date must never roll into another day. Nullable DOB copies
-                // stay blank and the new-record adapter supplies a chart-correction warning.
+                // A malformed date must never roll into another day. Nullable DOB copies stay blank.
                 try {
-                    values.setProperty("dob", RehabSnapshot.birthDate(year, month, day));
+                    values.setProperty("dob", birthDate(year, month, day));
                 } catch (IllegalArgumentException _) {
                     values.setProperty("dob", "");
                     MiscUtils.getLogger().warn("Invalid chart birth date omitted from rehabilitation form prefill");
@@ -110,6 +111,17 @@ public class RehabStudyFormService {
         }
         values.setProperty("studyID", forms.findStudyId(patient).orElse(NOT_ENROLLED));
         return values;
+    }
+
+    private static String birthDate(String year, String month, String day) {
+        if (year.isEmpty() || month.isEmpty() || day.isEmpty()) return "";
+        try {
+            int y = Integer.parseInt(year);
+            if (y < 1 || y > 9999) throw new IllegalArgumentException("Invalid demographic birth year");
+            return LocalDate.of(y, Integer.parseInt(month), Integer.parseInt(day)).format(DAY);
+        } catch (DateTimeException | NumberFormatException _) {
+            throw new IllegalArgumentException("Invalid demographic birth date");
+        }
     }
 
     /**
@@ -149,41 +161,6 @@ public class RehabStudyFormService {
             Properties values) {
         require(actor, patient, "w");
         return insert(actor, type, patient, sourceId, values);
-    }
-
-    /** Load a reviewed native definition without the legacy HTML formatting or loss of SQL NULL. */
-    @Transactional
-    public RehabSnapshot openStructured(LoggedInInfo actor, Definition definition, int patient, int source) {
-        return snapshot(actor, RehabAdapter.type(definition), patient, source);
-    }
-
-    private <E extends RehabStudyAssessment> RehabSnapshot snapshot(LoggedInInfo actor, RehabStudyFormType<E> type,
-            int patient, int source) {
-        require(actor, patient, "r");
-        int latest = forms.latestId(type.entity(), patient);
-        return source == 0 ? RehabSnapshot.initial(type, patient, latest, loadValues(actor, type, patient, 0))
-                : RehabSnapshot.saved(type, patient, source, latest, requireVersion(type, patient, source));
-    }
-
-    /**
-     * Recheck access and the exact opening under the same patient lock that serializes legacy
-     * saves. A deliberate edit of a historical row remains possible, but an intervening save
-     * invalidates the opening. Retries can never append a second version from the same page.
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
-    public int saveStructured(LoggedInInfo actor, Definition definition, int patient, int source,
-            RehabSubmission submission) {
-        require(actor, patient, "w");
-        var type = RehabAdapter.type(definition);
-        Date now = FormXmlArchive.currentSecond();
-        Date edited = FormXmlArchive.nextEditTime(type.table(), patient, now,
-                forms.lockAndFindEditsSince(type.entity(), patient, now));
-        var baseline = submission.atOpening(snapshot(actor, type, patient, source));
-        var candidate = submission.validate(baseline, definition);
-        NativeFormScore.configured(definition).ifPresent(score -> score.validate(baseline, candidate));
-        var form = baseline.version(type, candidate);
-        form.setFormEdited(edited);
-        return persist(actor, type, patient, form, edited);
     }
 
     private <E extends RehabStudyAssessment> int insert(LoggedInInfo actor, RehabStudyFormType<E> type, int patient,

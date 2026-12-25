@@ -48,7 +48,6 @@ import java.util.Set;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 

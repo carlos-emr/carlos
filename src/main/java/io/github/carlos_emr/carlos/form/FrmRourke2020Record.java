@@ -38,10 +38,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
-import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -79,12 +75,6 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     }
 
     private Properties loadRecord(LoggedInInfo actor, int patient, int source, boolean editing) {
-        if (source > 0) {
-            var installed = RourkeAdapter.selected2020(actor, patient, source);
-            if (installed.isPresent()) {
-                return RourkeAdapter.report(actor, installed.get(), patient, source);
-            }
-        }
         // Keep the demographic read authorization for both historical and editable records.
         Demographic chart = demographicManager.getDemographic(actor, patient);
         if (source <= 0) return RourkeLegacyDisplay.newRecord(chart, patient);
@@ -131,9 +121,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     }
 
     /** Use the exact printed revision. The legacy editor refreshes demographics for editing only. */
-    private Properties savedGrowthRecord(LoggedInInfo actor, int patient, int revision) {
-        var release = RourkeAdapter.selected2020(actor, patient, revision);
-        if (release.isPresent()) return RourkeAdapter.report(actor, release.get(), patient, revision);
+    private Properties savedGrowthRecord(int patient, int revision) {
         return stored(SpringUtils.getBean(Rourke2020Dao.class), patient, revision).toProperties();
     }
 
@@ -156,7 +144,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         if (!lengthGraph && !HEAD_CIRCUMFERENCE_GRAPH.equals(requestedGraph)) {
             throw new IllegalArgumentException("Unknown growth graph");
         }
-        var saved = savedGrowthRecord(loggedInInfo, demographicNo, existingID);
+        var saved = savedGrowthRecord(demographicNo, existingID);
         LocalDate birth = RourkeGrowthHistory.addSnapshot(props, saved,
                 () -> demographicManager.getDemographic(loggedInInfo, demographicNo), demographicNo);
         RourkeGrowthHistory.addLatest(props, loggedInInfo, demographicNo);
@@ -259,17 +247,8 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
             throw new IllegalArgumentException("Missing record identity");
         }
         try {
-            if (formId > 0) {
-                var release = RourkeAdapter.selected2020(loggedInInfo, demographicNo, formId);
-                if (release.isPresent()) {
-                    var definition = release.get();
-                    RourkeReport.write(os, definition, RourkeAdapter.report(loggedInInfo, definition,
-                            demographicNo, formId), pagesToPrint);
-                    return;
-                }
-            }
             Rourke2020PdfReport.write(os, getFormRecord(loggedInInfo, demographicNo, formId), pagesToPrint);
-        } catch (JRException | java.io.IOException e) {
+        } catch (JRException e) {
             throw new IllegalStateException("Could not print the Rourke 2020 form", e);
         }
     }

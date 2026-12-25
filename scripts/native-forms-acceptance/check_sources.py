@@ -45,7 +45,7 @@ JSP = {
     'viewformwcb': 'billing/CA/BC/formwcb.jsp',
 }
 CLASSES = 'WEB-INF/classes/'
-CONTROLLER = CLASSES + 'io/github/carlos_emr/carlos/form/structured/controller/NativeFormController.class'
+CONTROLLER = CLASSES + 'io/github/carlos_emr/carlos/form/engine/web/NativeForm2Action.class'
 CATALOG = CLASSES + 'native-forms/catalog.json'
 
 
@@ -135,8 +135,8 @@ def inspect_war(archive, role, forms):
             check_class(name)
 
     if candidate:
-        for name in (CONTROLLER, 'WEB-INF/jsp/form/structured/native.jsp',
-                     'WEB-INF/jsp/form/structured/specialized.jsp', 'js/native-forms/native.js'):
+        for name in (CONTROLLER, 'WEB-INF/jsp/form/engine/form.jsp',
+                     'WEB-INF/jsp/form/engine/history.jsp', 'js/native-form/runtime.js'):
             check(name)
         if check(CATALOG):
             candidate_catalog = archive.read(CATALOG)

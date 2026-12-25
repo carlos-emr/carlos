@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -185,70 +184,17 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectAPatchWithoutItsEditor_beforeEnteringTheLegacyWriter() {
-        request.setMethod("POST");
-        request.setParameter("submit", "save");
-        request.setParameter("form_link", "formrourke2017p1.jsp");
-        request.setParameter("formCreated", "");
-        request.setParameter("studyID", "");
-        request.setParameter("confirmedIncomplete", "");
-        request.setParameter("nativePatch", "{}");
-
-        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(factories.constructed()).isEmpty();
-        logActionMock.verifyNoInteractions();
-    }
-
-    @Test
-    void shouldPropagateDenial_whenLegacyAccessIsRefused() {
-        request.setMethod("POST");
-        request.setParameter("submit", "save");
-        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-        var denied = new SecurityException("Legacy access denied");
-        try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.previousView(record)).thenReturn("formrourke2017p1.jsp");
-            registry.when(() -> NativeFormRegistry.authorizeLegacy(actor, "formrourke2017p1.jsp")).thenThrow(denied);
-
-            assertThatThrownBy(new Frm2Action()::execute).isSameAs(denied);
-        }
-        assertThat(response.isCommitted()).isFalse();
-        verifyNoInteractions(record);
-        logActionMock.verifyNoInteractions();
-    }
-
-    @Test
     void shouldExplainInsteadOfSaving_whenTheFormThatTookThePageOverWasRemoved() throws Exception {
         request.setMethod("POST");
         request.setParameter("submit", "save");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
+                .thenThrow(new StaleFormRevisionException());
         when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
-        try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.previousView(record)).thenReturn("formrourke2017p1.jsp");
-            registry.when(() -> NativeFormRegistry.resolve("formrourke2017p1.jsp", 1373, 0))
-                    .thenThrow(new IOException("Package unavailable"));
 
-            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
-        }
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+
         assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
-        verifyNoInteractions(record);
-        logActionMock.verifyNoInteractions();
-    }
-
-    @Test
-    void shouldStopBeforeSaving_whenLegacyRouteLookupFails() {
-        request.setMethod("POST");
-        request.setParameter("submit", "save");
-        try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.previousView(record)).thenReturn("formrourke2017p1.jsp");
-            registry.when(() -> NativeFormRegistry.resolve("formrourke2017p1.jsp", 1373, 0))
-                    .thenThrow(new IOException("Package unavailable"));
-
-            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
-        }
-        assertThat(response.getStatus()).isEqualTo(503);
-        assertThat(request.getAttribute("saveSuccess")).isNull();
-        verifyNoInteractions(record);
+        verify(removedForms).explainUnsaved(request, response, "Rourke2017");
         logActionMock.verifyNoInteractions();
     }
 

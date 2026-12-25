@@ -40,7 +40,7 @@ import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 
 import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
-import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
+import io.github.carlos_emr.carlos.form.LegacyRourkeRevision;
 import jakarta.persistence.Query;
 import java.util.ArrayList;
 import java.util.List;

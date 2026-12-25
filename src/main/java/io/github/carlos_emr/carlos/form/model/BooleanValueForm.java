@@ -30,7 +30,7 @@
 
 package io.github.carlos_emr.carlos.form.model;
 
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -94,7 +94,7 @@ public interface BooleanValueForm {
             String name = entry.getKey();
             if (!name.endsWith("NotDiscussed") || !Boolean.TRUE.equals(entry.getValue().getValue())) continue;
             var previous = stored.get(name);
-            if (previous == null || !Boolean.TRUE.equals(previous.getValue())) throw new RehabSubmission.Stale();
+            if (previous == null || !Boolean.TRUE.equals(previous.getValue())) throw new StaleFormRevisionException();
         }
     }
 
@@ -109,7 +109,7 @@ public interface BooleanValueForm {
         for (var entry : stored.entrySet()) {
             String key = entry.getKey();
             if (known.contains(key) && Boolean.TRUE.equals(entry.getValue().getValue()) && !submitted.containsKey(key)) {
-                throw new RehabSubmission.Stale();
+                throw new StaleFormRevisionException();
             }
         }
         return Set.of();

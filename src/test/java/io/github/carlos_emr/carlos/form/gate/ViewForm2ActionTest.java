@@ -14,7 +14,6 @@
 package io.github.carlos_emr.carlos.form.gate;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
@@ -26,10 +25,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.structured.WalkFixture;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
-import io.github.carlos_emr.carlos.form.structured.viewmodel.NativeFormPage;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -54,7 +49,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -90,7 +84,6 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
-        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(RemovedForms.class, removedForms);
 
@@ -165,64 +158,6 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
-    }
-
-    @Test
-    void installedNativeViewAddsItsScriptPolicyOnlyAfterThePatientAndVersionChecks() throws Exception {
-        ActionContext.of().withActionName("form/form2minwalk").bind();
-        var service = mock(RehabStudyFormService.class);
-        registerMock(RehabStudyFormService.class, service);
-        var definition = WalkFixture.definition();
-        when(mockRequest.getParameter("formId")).thenReturn("0");
-        when(mockRequest.getParameter("view")).thenReturn("1");
-        when(mockServletContext.getResourceAsStream("/WEB-INF/jsp/form/form2minwalk.jsp"))
-                .thenReturn(new ByteArrayInputStream(new byte[0]));
-        when(mockRequest.getRequestDispatcher(NativeFormController.VIEW)).thenReturn(mockDispatcher);
-        var snapshot = WalkFixture.display(123, 0);
-        when(service.openStructured(mockLoggedInInfo, definition, 123, 0)).thenReturn(snapshot);
-        try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.resolve("form2minwalk", 123, 0)).thenReturn(java.util.Optional.of(definition));
-            registry.when(() -> NativeFormRegistry.initialView(mockLoggedInInfo, definition, 123, 0))
-                    .thenReturn(definition);
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        }
-        var order = org.mockito.Mockito.inOrder(service, mockRequest, mockResponse, mockDispatcher);
-        order.verify(service).requireReadable(mockLoggedInInfo, RehabStudyForms.forView("form2minwalk").orElseThrow(), 123, 0);
-        order.verify(service).openStructured(mockLoggedInInfo, definition, 123, 0);
-        order.verify(mockRequest).setAttribute(eq("structuredForm"), any(NativeFormPage.class));
-        order.verify(mockResponse).addHeader("Content-Security-Policy", "script-src 'self'; script-src-attr 'none'");
-        order.verify(mockResponse).setHeader("Cache-Control", "no-store");
-        order.verify(mockDispatcher).forward(mockRequest, mockResponse);
-        verify(mockRequest, never()).getSession(false);
-    }
-
-    @Test
-    void chartReaderNeverReceivesAnEditorOrAutosaveEvenWhenViewFlagIsNotSet() throws Exception {
-        ActionContext.of().withActionName("form/form2minwalk").bind();
-        var service = mock(RehabStudyFormService.class);
-        registerMock(RehabStudyFormService.class, service);
-        var definition = WalkFixture.definition();
-        when(mockRequest.getParameter("formId")).thenReturn("0");
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", "123")).thenReturn(false);
-        when(mockServletContext.getResourceAsStream("/WEB-INF/jsp/form/form2minwalk.jsp"))
-                .thenReturn(new ByteArrayInputStream(new byte[0]));
-        when(mockRequest.getRequestDispatcher(NativeFormController.VIEW)).thenReturn(mockDispatcher);
-        var snapshot = WalkFixture.display(123, 0);
-        when(service.openStructured(mockLoggedInInfo, definition, 123, 0)).thenReturn(snapshot);
-        try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.resolve("form2minwalk", 123, 0)).thenReturn(java.util.Optional.of(definition));
-            registry.when(() -> NativeFormRegistry.initialView(mockLoggedInInfo, definition, 123, 0))
-                    .thenReturn(definition);
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        }
-        var order = org.mockito.Mockito.inOrder(service, mockRequest, mockResponse, mockDispatcher);
-        order.verify(service).requireReadable(mockLoggedInInfo, RehabStudyForms.forView("form2minwalk").orElseThrow(), 123, 0);
-        order.verify(service).openStructured(mockLoggedInInfo, definition, 123, 0);
-        order.verify(mockRequest).setAttribute(eq("structuredForm"), any(NativeFormPage.class));
-        order.verify(mockResponse).addHeader("Content-Security-Policy", "script-src 'self'; script-src-attr 'none'");
-        order.verify(mockResponse).setHeader("Cache-Control", "no-store");
-        order.verify(mockDispatcher).forward(mockRequest, mockResponse);
-        verify(mockRequest, never()).getSession(false);
     }
 
     @Test
@@ -392,23 +327,6 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
 
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         verifyNoInteractions(removedForms);
-    }
-
-    /** An error of the server stays one when no form was removed. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldExplainARecordWhoseFormWasRemoved_insteadOfAnError(boolean removed) throws Exception {
-        ActionContext.of().withActionName("form/formannual").bind();
-        when(mockRequest.getParameter("formId")).thenReturn("44");
-        when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(removed);
-        try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.resolve("formannual", 123, 44)).thenThrow(new IOException("FAKE missing package"));
-
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        }
-        if (removed) verify(mockResponse, never()).sendError(anyInt());
-        else verify(mockResponse).sendError(503);
-        verifyNoInteractions(mockDispatcher);
     }
 
     @Test

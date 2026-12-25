@@ -30,7 +30,6 @@ src/*/java/*/commn/model/*
 src/*/java/*/commn/dto/*
 # Historical charts select the native edition before composing the exported report. The form engine prints its own visits.
 src/*/java/*/form/engine/*
-src/*/java/*/form/structured/*
 src/main/resources/native-forms/*
 # Phone storage/display and standards adapters feed CDS clinical projections.
 src/*/java/*/phone/*

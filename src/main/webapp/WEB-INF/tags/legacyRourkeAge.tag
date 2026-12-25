@@ -22,7 +22,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ attribute name="birthDate" type="java.lang.String" required="true" %>
 <%@ attribute name="chooseByAge" type="java.lang.Boolean" required="true" %>
-<jsp:useBean id="ageDisplay" class="io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeAge" scope="page"/>
+<jsp:useBean id="ageDisplay" class="io.github.carlos_emr.carlos.form.LegacyRourkeAge" scope="page"/>
 <c:set var="completed" value="${ageDisplay.completed(birthDate)}"/>
 <script data-adaptive="${carlos:forHtmlAttribute(chooseByAge)}"
         data-day="${carlos:forHtmlAttribute(completed.day)}"

@@ -15,7 +15,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -134,7 +134,7 @@ class Rourke2020PersistenceIntegrationTest {
             String hint = "p1_breastFeeding1wNotDiscussed";
             post.setProperty(hint, "on");
             long inserts = factory.getStatistics().getEntityInsertCount();
-            assertThatThrownBy(() -> editor.saveFormRecord(post)).isInstanceOf(RehabSubmission.Stale.class);
+            assertThatThrownBy(() -> editor.saveFormRecord(post)).isInstanceOf(StaleFormRevisionException.class);
             session.flush();
             assertThat(factory.getStatistics().getEntityInsertCount()).isEqualTo(inserts);
             post.remove(hint);

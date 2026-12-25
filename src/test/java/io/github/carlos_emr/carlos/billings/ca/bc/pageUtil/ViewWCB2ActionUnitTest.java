@@ -22,22 +22,15 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import static jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
-import static jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-import static jakarta.servlet.http.HttpServletResponse.SC_SERVICE_UNAVAILABLE;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.io.IOException;
 import java.util.Date;
-import java.util.Optional;
 
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -47,29 +40,22 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.dao.DataAccessResourceFailureException;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBCodes;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
-import io.github.carlos_emr.carlos.form.structured.specialized.WcbFormAdapter;
-import io.github.carlos_emr.carlos.form.structured.specialized.WcbProjection;
-import io.github.carlos_emr.carlos.form.structured.viewmodel.NativeFormPage;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -87,7 +73,6 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String PATIENT = "42";
     private static final String PROVIDER = "97001";
-    private static final String BILLING_CODE = "19937";
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -98,7 +83,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     private ProviderDao providerDao;
 
     @BeforeEach
-    void wire() throws Exception {
+    void wire() {
         request = new MockHttpServletRequest();
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
@@ -114,7 +99,6 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), any())).thenReturn(true);
         demographics = createAndRegisterMock(DemographicManager.class);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         // The new-form branch asks BillingFormData for the Side list (empty here).
         createAndRegisterMock(DiagnosticCodeDao.class);
         createAndRegisterMock(BillingBCDao.class);
@@ -163,171 +147,16 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         return (WCBForm) form;
     }
 
-    private SpecializedForms.Binding selectNewForm(MockedStatic<SpecializedForms> forms) {
-        var binding = mock(SpecializedForms.Binding.class);
-        forms.when(() -> SpecializedForms.select(request, login, WcbFormAdapter.VIEW, 42, 0, "open"))
-                .thenReturn(Optional.of(binding));
-        return binding;
-    }
-
-    private void assertNoRenderedForm() {
-        assertThat(request.getAttribute("nativePage")).isNull();
-        assertThat(request.getAttribute("WCBForm")).isNull();
-    }
-
-    private void assertRejected(int expectedStatus) {
-        assertThat(new ViewWCB2Action().execute()).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(expectedStatus);
-        assertThat(response.isCommitted()).isTrue();
-        assertNoRenderedForm();
-    }
-
     @ParameterizedTest
     @CsvSource({"042,0", "42,07", "42,invalid", "invalid,0"})
-    void shouldRejectInvalidIdentifiers_beforeSelectingOrLoadingAForm(String patientNumber, String formId) {
+    void shouldRejectInvalidIdentifiers_beforeLoadingAForm(String patientNumber, String formId) {
         prepareRequest(formId);
         request.setParameter("demographic_no", patientNumber);
-        try (var forms = mockStatic(SpecializedForms.class)) {
-            assertRejected(SC_BAD_REQUEST);
-            forms.verifyNoInteractions();
-        }
+        assertThat(new ViewWCB2Action().execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(SC_BAD_REQUEST);
+        assertThat(response.isCommitted()).isTrue();
+        assertThat(request.getAttribute("WCBForm")).isNull();
         verifyNoInteractions(demographics, billingmasterDao, providerDao);
-    }
-
-    @Test
-    void shouldPropagateSelectionDenial_withoutLoadingTheChart() {
-        prepareRequest("0");
-        var denied = new SecurityException("Denied by form policy");
-        try (var forms = mockStatic(SpecializedForms.class)) {
-            forms.when(() -> SpecializedForms.select(request, login, WcbFormAdapter.VIEW, 42, 0, "open"))
-                    .thenThrow(denied);
-            assertThatThrownBy(new ViewWCB2Action()::execute).isSameAs(denied);
-        }
-        verifyNoInteractions(demographics, billingmasterDao, providerDao);
-        assertThat(response.isCommitted()).isFalse();
-        assertNoRenderedForm();
-    }
-
-    @Test
-    void shouldRejectUnavailablePackage_withoutFallingBackToTheLegacyPage() {
-        prepareRequest("0");
-        try (var forms = mockStatic(SpecializedForms.class)) {
-            forms.when(() -> SpecializedForms.select(request, login, WcbFormAdapter.VIEW, 42, 0, "open"))
-                    .thenThrow(new IOException("Package unavailable"));
-            assertRejected(SC_SERVICE_UNAVAILABLE);
-        }
-        verifyNoInteractions(demographics, billingmasterDao, providerDao);
-    }
-
-    @Test
-    void shouldRefuseInstalledForm_whenTheChartIsUnavailable() {
-        prepareRequest("0");
-        try (var forms = mockStatic(SpecializedForms.class);
-             var views = mockStatic(WcbProjection.class)) {
-            selectNewForm(forms);
-            assertThatThrownBy(new ViewWCB2Action()::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("WCB chart unavailable");
-            views.verifyNoInteractions();
-        }
-        verify(demographics).getDemographic(login, PATIENT);
-        verifyNoInteractions(providerDao, billingmasterDao);
-        assertNoRenderedForm();
-    }
-
-    @Test
-    void shouldRefuseAnotherPatientsHistory_beforeProjectingSavedAnswers() {
-        prepareRequest("7");
-        var otherPatient = new WCB();
-        otherPatient.setDemographic_no(43);
-        when(billingmasterDao.getWCBForm("7")).thenReturn(otherPatient);
-        try (var forms = mockStatic(SpecializedForms.class);
-             var views = mockStatic(WcbProjection.class)) {
-            var binding = mock(SpecializedForms.Binding.class);
-            forms.when(() -> SpecializedForms.select(request, login, WcbFormAdapter.VIEW, 42, 7, "open"))
-                    .thenReturn(Optional.of(binding));
-            assertThatThrownBy(new ViewWCB2Action()::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("WCB report unavailable for this patient");
-            views.verifyNoInteractions();
-        }
-        verify(billingmasterDao).getWCBForm("7");
-        verifyNoInteractions(demographics, providerDao);
-        assertNoRenderedForm();
-    }
-
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = "  ")
-    void shouldUseSessionProviderAndIgnoreHistoryOverride_forNewBillingForm(String provider) {
-        patient(null);
-        prepareRequest("0");
-        request.removeParameter("provNo");
-        if (provider != null) request.setParameter("provNo", provider);
-        request.setParameter("billingcode", BILLING_CODE);
-        request.setParameter("fromBilling", "true");
-        var page = mock(NativeFormPage.class);
-        var options = new WcbProjection.ViewOptions(true, false, false);
-        try (var policy = mockStatic(WCBCodes.class);
-             var forms = mockStatic(SpecializedForms.class);
-             var views = mockStatic(WcbProjection.class)) {
-            var binding = selectNewForm(forms);
-            views.when(() -> WcbProjection.project(eq(binding), argThat(form ->
-                            PROVIDER.equals(form.getProviderNo()) && "1".equals(form.getFormNeeded())),
-                    eq(PROVIDER), eq(options), eq(request.getLocale()))).thenReturn(page);
-            assertThat(new ViewWCB2Action().execute()).isEqualTo("specialized");
-            assertThat(request.getAttribute("nativePage")).isSameAs(page);
-            assertThat(request.getAttribute("WCBForm")).isNull();
-            assertThat(request.getAttribute("readonly")).isNull();
-            policy.verifyNoInteractions();
-        }
-        verify(providerDao).getProvider(PROVIDER);
-        verifyNoInteractions(billingmasterDao);
-    }
-
-    @Test
-    void shouldRejectUnavailableProvider_beforeProjectingAnInstalledForm() {
-        patient(null);
-        prepareRequest("0");
-        when(providerDao.getProvider(PROVIDER)).thenThrow(new DataAccessResourceFailureException("Provider unavailable"));
-        try (var forms = mockStatic(SpecializedForms.class);
-             var views = mockStatic(WcbProjection.class)) {
-            selectNewForm(forms);
-            assertRejected(SC_INTERNAL_SERVER_ERROR);
-            views.verifyNoInteractions();
-        }
-        verify(providerDao).getProvider(PROVIDER);
-        verifyNoInteractions(billingmasterDao);
-    }
-
-    @Test
-    void shouldPropagatePatientMismatch_withoutRenderingEitherPage() {
-        patient(null);
-        prepareRequest("0");
-        try (var forms = mockStatic(SpecializedForms.class)) {
-            when(selectNewForm(forms).patient()).thenReturn(43);
-            assertThatThrownBy(new ViewWCB2Action()::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("Patient or report mismatch");
-        }
-        assertThat(response.isCommitted()).isFalse();
-        assertNoRenderedForm();
-    }
-
-    @Test
-    void shouldRejectProjectionFailure_withoutRenderingTheLegacyPage() {
-        patient(null);
-        prepareRequest("0");
-        try (var forms = mockStatic(SpecializedForms.class);
-             var views = mockStatic(WcbProjection.class)) {
-            var binding = selectNewForm(forms);
-            views.when(() -> WcbProjection.project(eq(binding), any(WCBForm.class), eq(PROVIDER),
-                            eq(new WcbProjection.ViewOptions(false, false, false)), eq(request.getLocale())))
-                    .thenThrow(new IOException("View unavailable"));
-            assertRejected(SC_SERVICE_UNAVAILABLE);
-        }
-        verify(providerDao).getProvider(PROVIDER);
-        verifyNoInteractions(billingmasterDao);
     }
 
     @Test
@@ -384,39 +213,6 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(form.getW_payeeno()).isNullOrEmpty();
             assertThat(logs.messages()).containsExactly("Unable to retrieve WCB provider billing details");
             assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
-        }
-    }
-
-    @Test
-    @DisplayName("billing controls the initial report view without replacing a saved Form Needed flag")
-    void shouldExpandStoredReport_onlyForConfiguredBillingCodes() {
-        WCB saved = new WCB();
-        saved.setDemographic_no(Integer.parseInt(PATIENT));
-        saved.setFormCreated(new Date());
-        saved.setFormEdited(new Date());
-        saved.setFormNeeded(0);
-        when(billingmasterDao.getWCBForm("7")).thenReturn(saved);
-        prepareRequest("7");
-        request.setParameter("hideToBill", "true");
-        var binding = mock(SpecializedForms.Binding.class);
-        when(binding.source()).thenReturn(7);
-        var codes = mock(WCBCodes.class);
-        when(codes.isFormNeeded(BILLING_CODE)).thenReturn(true);
-        try (var policy = mockStatic(WCBCodes.class);
-             var forms = mockStatic(SpecializedForms.class);
-             var views = mockStatic(WcbProjection.class)) {
-            policy.when(WCBCodes::getInstance).thenReturn(codes);
-            forms.when(() -> SpecializedForms.select(eq(request), any(), eq("viewformwcb"), eq(42), eq(7), eq("open")))
-                    .thenReturn(Optional.of(binding));
-            for (String code : new String[]{null, "00000", BILLING_CODE}) {
-                if (code != null) request.setParameter("billingcode", code);
-                assertThat(new ViewWCB2Action().execute()).isEqualTo("specialized");
-                var options = new WcbProjection.ViewOptions(false, true, BILLING_CODE.equals(code));
-                views.verify(() -> WcbProjection.project(eq(binding), argThat(form -> "false".equals(form.getFormNeeded())),
-                        any(), eq(options), eq(request.getLocale())));
-                views.clearInvocations();
-                assertThat(saved.getFormNeeded()).isZero();
-            }
         }
     }
 

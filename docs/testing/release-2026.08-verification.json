@@ -143,8 +143,7 @@
         "java-cds-native",
         "java-cds-transfer-import",
         "java-cds-transfer-export",
-        "java-cds-transfer-shared",
-        "java-native-rourke"
+        "java-cds-transfer-shared"
       ]
     },
     {
@@ -195,8 +194,7 @@
         "packaged-full",
         "java-native-generated",
         "java-native-flyway",
-        "java-native-bc-flyway",
-        "java-native-forms"
+        "java-native-bc-flyway"
       ]
     },
     {
@@ -811,17 +809,7 @@
         "scripts/eform-visual-widgets.test.js",
         "docs/testing/eform-visual-widgets-inventory.md",
         "scripts/eform-large-html-roundtrip-playwright-checks.js",
-        "docs/native-forms/qualification-catalog.json",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapterTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPackageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/PregnancyRecordIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeInstalledPackageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabEditionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabWorkflowIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/SpecializedFormBindingIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/WcbInstalledReportIntegrationTest.java"
+        "docs/native-forms/qualification-catalog.json"
       ],
       "implementation": "Extend real save/reopen/print workflows for every changed form and eForm resource. Keep saved primary state distinct from failed email/PDF/fax/EDoc work and assert visible, retry-safe recovery.",
       "cases": "Unticked/checked/blank/long/multiline/quoted/Unicode data; autosave pending/error and multiple clicks; form version and refresh; editor toolbar/Bootstrap/jQuery aliases/AP values/calendar/signature; Mac ZIPs, bounded bulk export, path and collision attacks; actual expanded ZIP bytes/count and properties/retained-HTML budgets, exact-limit acceptance, rejection before publication and owned staging cleanup; primary save succeeds then secondary preparation fails; expired email draft. Native visual editor non-text controls: independent xBox/radio defaults, real grouping and local image/wet signature, exact saved/cleared markup and value rows, native history/reopen, actual PDF selected controls and image/ink pixels, same-template Update and revised new-instance layout. Explicit empty-field loss #5826 remains fatal.",
@@ -846,8 +834,6 @@
         "manual-forms-default-heading",
         "manual-demographic-converted-limits",
         "manual-eform-large-html-roundtrip",
-        "java-native-forms",
-        "java-native-rourke",
         "java-native-form-store-on",
         "java-native-form-store-bc"
       ]
@@ -1796,17 +1782,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
         "TeleplanExportMariaDbIntegrationTest": 36,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 7,
-        "BcarAdapterTest": 16,
-        "RourkeStorageIntegrationTest": 4,
-        "NativeRowPackageIntegrationTest": 1,
-        "PregnancyRecordIntegrationTest": 5,
-        "NativeFormCatalogIntegrationTest": 15,
-        "NativeInstalledPackageIntegrationTest": 2,
-        "NativeRehabEditionIntegrationTest": 6,
-        "NativeRehabWorkflowIntegrationTest": 16,
-        "SpecializedFormBindingIntegrationTest": 2,
-        "WcbInstalledReportIntegrationTest": 2
+        "CdsExportDataSummaryMariaDbIntegrationTest": 7
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -5864,560 +5840,6 @@
             }
           ]
         },
-        "io.github.carlos_emr.carlos.form.structured.bcar.BcarAdapterTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "everyPageAndBothChildTablesPreserveImportedValuesAndMetadata",
-              "container": ""
-            },
-            {
-              "name": "flagsBothConflictingImportedChoicesWithoutRepairingOrDiscardingEither",
-              "container": ""
-            },
-            {
-              "name": "importedContradictionsAndUnmappedChildrenSurviveUnrelatedEdits",
-              "container": ""
-            },
-            {
-              "name": "importedPagesShareTheDueDateButKeepVisitSignaturesAndEducationSeparate",
-              "container": ""
-            },
-            {
-              "name": "onlyActivePageCanBeEditedAndUnrepresentableChangesFailBeforeAppend",
-              "container": ""
-            },
-            {
-              "name": "routeOrderCannotSwapIndependentChecklists",
-              "container": ""
-            },
-            {
-              "name": "validateInteractionTargetsAndLeaveUntouchedInconsistentHistoryIntact",
-              "container": ""
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.rourke.RourkeStorageIntegrationTest": {
-          "check": "java-native-rourke",
-          "cases": [
-            {
-              "name": "importedRevisionAppendReadBackAndLateFailure",
-              "container": ""
-            },
-            {
-              "name": "allMarksUseTheSameLetterPageTransformAsTheBackground",
-              "container": ""
-            },
-            {
-              "name": "labelsDiscloseClinicalAnswersWithoutDisclosingValuesOrTransientSuggestions",
-              "container": ""
-            },
-            {
-              "name": "formulaFeedingAtTwoMonthsHasItsOwnCorrectlyPositionedMark",
-              "container": ""
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.row.NativeRowPackageIntegrationTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[1]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[2]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[3]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[4]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[5]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[6]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[7]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[8]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[9]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[10]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[11]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[12]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[13]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[14]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[15]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[16]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[17]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[18]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[19]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[20]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[21]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[22]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[23]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[24]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[25]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[26]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[27]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[28]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[29]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[30]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[31]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[32]",
-                  "container": ""
-                },
-                {
-                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[33]",
-                  "container": ""
-                }
-              ]
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.row.PregnancyRecordIntegrationTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "unlinkedImportedFormsNeverAcquireAnUnrelatedLaterPregnancy(boolean)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "unlinkedImportedFormsNeverAcquireAnUnrelatedLaterPregnancy(boolean)[1]",
-                  "container": ""
-                },
-                {
-                  "name": "unlinkedImportedFormsNeverAcquireAnUnrelatedLaterPregnancy(boolean)[2]",
-                  "container": ""
-                }
-              ]
-            },
-            {
-              "name": "completedWeeksChangeAtClinicDateBoundariesIncludingDaylightSaving",
-              "container": ""
-            },
-            {
-              "name": "injectionCannotFollowAClosureOrMoveToAnotherWorkflowBetweenValidationAndCommit",
-              "container": ""
-            },
-            {
-              "name": "newEntryAndLaterEditsShareRollbackAndUseTheLatestWorkflowBaseline",
-              "container": ""
-            },
-            {
-              "name": "invalidChoicesDatesAndCrossPatientRowsCannotBeCommitted",
-              "container": ""
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.service.NativeFormCatalogIntegrationTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "bundledRoutesPinQualifiedReleasesAndKeepWalkHistoryUnmarked",
-              "container": ""
-            },
-            {
-              "name": "walkKeepsVerifiedInstructionsSeparateFromUnmarkedObservations",
-              "container": ""
-            },
-            {
-              "name": "homeFastRetainsTheLightingCriteriaAndAllThreeAnswerStates",
-              "container": ""
-            },
-            {
-              "name": "internetLocationPromptKeepsItsTextBoxAndOriginalPunctuation",
-              "container": ""
-            },
-            {
-              "name": "riskAssessmentNeverInfersARecallPeriodFromSavedAnswers",
-              "container": ""
-            },
-            {
-              "name": "riskAssessmentRequiresTheExactEarlierManifestForMarkedOneMonthVisits",
-              "container": ""
-            },
-            {
-              "name": "sf36DistinguishesNewAndUnmarkedAnswersWithoutChangingTheStoredBindings",
-              "container": ""
-            },
-            {
-              "name": "archivedDigestCanReadHistoryButCannotStartNewRecords(Path)",
-              "container": ""
-            },
-            {
-              "name": "verifiedOriginSelectsWordingAndPreservesBoundColumns",
-              "container": ""
-            },
-            {
-              "name": "pageDestinationsUseOnlyOrderedHostRoutes",
-              "container": ""
-            },
-            {
-              "name": "disallowsAmbiguousHistoricalOriginAndBadPageOrder(Path)",
-              "container": ""
-            },
-            {
-              "name": "caregiverSf36KeepsItsOwnTableAndEmotionalPromptForUnmarkedHistory",
-              "container": ""
-            },
-            {
-              "name": "enforcesIndependentPolicyAndFourthFormWithoutCompiledEnrollment(Path)",
-              "container": ""
-            },
-            {
-              "name": "requiresApprovedActiveDigestAndPreservesLegacyPolicy(Path)",
-              "container": ""
-            },
-            {
-              "name": "removedOptionalPackageOnlyAllowsKnownUnpinnedHistory(Path)",
-              "container": ""
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.service.NativeInstalledPackageIntegrationTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "removedPackageAndSelfRehashedDefinitionAreRefused(Path)",
-              "container": ""
-            },
-            {
-              "name": "mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)[1]",
-                  "container": ""
-                },
-                {
-                  "name": "mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)[2]",
-                  "container": ""
-                },
-                {
-                  "name": "mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)[3]",
-                  "container": ""
-                }
-              ]
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.service.NativeRehabEditionIntegrationTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "untouchedImportedMultilineTextRetainsItsOriginalLineEndings(String, String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "untouchedImportedMultilineTextRetainsItsOriginalLineEndings(String, String)[1]",
-                  "container": ""
-                },
-                {
-                  "name": "untouchedImportedMultilineTextRetainsItsOriginalLineEndings(String, String)[2]",
-                  "container": ""
-                }
-              ]
-            },
-            {
-              "name": "everyPositiveItemReversesAndTamperedTotalsAreRejectedWithoutChangingHistory",
-              "container": ""
-            },
-            {
-              "name": "nullBirthDateIsPreservedAndInvalidCalendarDaysNeverRollOver",
-              "container": ""
-            },
-            {
-              "name": "historicalDemographicCopiesAreImmutableAndOnlySaveExitRequiresCompletion",
-              "container": ""
-            },
-            {
-              "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[1]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[2]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[3]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[4]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[5]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[6]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[7]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[8]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[9]",
-                  "container": ""
-                },
-                {
-                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[10]",
-                  "container": ""
-                }
-              ]
-            },
-            {
-              "name": "continuedOscarAssessmentPreservesOriginalAnswersAndUsesTheSameCompletionContract",
-              "container": ""
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.service.NativeRehabWorkflowIntegrationTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "requiresTheCalculateButtonAndItsMatchingScoreDefinition",
-              "container": ""
-            },
-            {
-              "name": "requiresAReviewedNegativeBeforeCountingAStoredUnrecognizedAnswerAsUnchecked",
-              "container": ""
-            },
-            {
-              "name": "matchesWorkflowIdentityAgainstTheContainingPackageAndChecksHistoricalStorage",
-              "container": ""
-            },
-            {
-              "name": "independentlyChecksRoundedMeansAndUntouchedHistoricalScores",
-              "container": ""
-            },
-            {
-              "name": "rejectsScoresThatWouldOverflowTheNativeIntegerColumn(String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "rejectsScoresThatWouldOverflowTheNativeIntegerColumn(String)[1]",
-                  "container": ""
-                },
-                {
-                  "name": "rejectsScoresThatWouldOverflowTheNativeIntegerColumn(String)[2]",
-                  "container": ""
-                }
-              ]
-            },
-            {
-              "name": "uncheckingEducationAppliesTheFallbackEvenForAnUntouchedHistoricalString",
-              "container": ""
-            },
-            {
-              "name": "verifiesTheConfiguredCesdScoreUnderThePatientLockBeforeWriting",
-              "container": ""
-            },
-            {
-              "name": "onlyExplicitRehabilitationActionsCanTriggerCompletion",
-              "container": ""
-            },
-            {
-              "name": "rejectsUnknownCalculationsBeforeAnyQuestionnaireIsOpened",
-              "container": ""
-            },
-            {
-              "name": "missingMeansUseAnEmptyLegacyValueAndNeverAnOversizedMarker",
-              "container": ""
-            },
-            {
-              "name": "rejectsFractionalIntegerColumnsAndIncorrectScoresOnEitherSideOfAChoice",
-              "container": ""
-            },
-            {
-              "name": "rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)[1]",
-                  "container": ""
-                },
-                {
-                  "name": "rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)[2]",
-                  "container": ""
-                },
-                {
-                  "name": "rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)[3]",
-                  "container": ""
-                }
-              ]
-            },
-            {
-              "name": "advisoryOverridesMustIdentifyTheExactChangedFields",
-              "container": ""
-            },
-            {
-              "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[1]",
-                  "container": ""
-                },
-                {
-                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[2]",
-                  "container": ""
-                },
-                {
-                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[3]",
-                  "container": ""
-                },
-                {
-                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[4]",
-                  "container": ""
-                },
-                {
-                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[5]",
-                  "container": ""
-                },
-                {
-                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[6]",
-                  "container": ""
-                },
-                {
-                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[7]",
-                  "container": ""
-                },
-                {
-                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[8]",
-                  "container": ""
-                }
-              ]
-            },
-            {
-              "name": "preservesAmbiguousHistoricalAnswersButNeverUsesThemForANewTotal",
-              "container": ""
-            },
-            {
-              "name": "rejectsUnreachableGuideStepsAndMissingTemporaryScoreSlots",
-              "container": ""
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.service.SpecializedFormBindingIntegrationTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "importedHistoryAndEditableDraftHaveDistinctControllerTickets",
-              "container": ""
-            },
-            {
-              "name": "shouldPreserveUnlinkedRhHistoryAndSupplyNeutralProviderLabels",
-              "container": ""
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.service.WcbInstalledReportIntegrationTest": {
-          "check": "java-native-forms",
-          "cases": [
-            {
-              "name": "importedReportReopensBoundToTheOriginalPatientAndCannotBeReposted(Path)",
-              "container": ""
-            }
-          ]
-        },
         "io.github.carlos_emr.carlos.form.BCAR2020FormSaveMariaDbIntegrationTest": {
           "check": "java-native-form-store-on",
           "cases": [
@@ -9180,6 +8602,18 @@
             {
               "name": "shouldRefuseWrite_withoutSuitableTransaction()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRecoverWritableWithoutCacheReset_afterTableEngineIsRepaired()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRecoverWritableWithoutCacheReset_afterTableEngineIsRepaired()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRecoverWritableWithoutCacheReset_afterTableEngineIsRepaired()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
             }
           ]
         },
@@ -9575,176 +9009,6 @@
             }
           ]
         },
-        "io.github.carlos_emr.carlos.form.structured.row.NativeRowMariaDbIntegrationTest": {
-          "check": "java-native-form-store-on",
-          "cases": [
-            {
-              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[1]",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[2]",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[3]",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[4]",
-              "container": ""
-            },
-            {
-              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[5]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_whenColumnIsWider",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[1]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[2]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[3]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[4]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[5]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[6]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[7]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[8]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[9]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[10]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[11]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[12]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[13]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[14]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[15]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[16]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[17]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[18]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[19]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[20]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[21]",
-              "container": "",
-              "check": "java-native-form-store-bc"
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[22]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[23]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[24]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[25]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[26]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[27]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[28]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[29]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[30]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[31]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[32]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[33]",
-              "container": ""
-            }
-          ]
-        },
         "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest": {
           "check": "java-native-form-store-on",
           "cases": [
@@ -9908,24 +9172,6 @@
             {
               "name": "shouldReadBackLongestTexts_throughTheOriginalQuestionnaire()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[3]"
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.row.NativePassportWorkflowIntegrationTest": {
-          "check": "java-native-form-store-on",
-          "cases": [
-            {
-              "name": "shouldWriteNoVaccine_whenNoStatusIsStored",
-              "container": ""
-            }
-          ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.specialized.RhFormIntegrationTest": {
-          "check": "java-native-form-store-on",
-          "cases": [
-            {
-              "name": "shouldNotSayGiven_whenNoStatusIsStored",
-              "container": ""
             }
           ]
         }
@@ -10466,47 +9712,6 @@
               ]
             }
           ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.row.NativeRowMariaDbIntegrationTest": {
-          "check": "java-native-form-store-bc",
-          "cases": [
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[1]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[2]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[3]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[10]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[11]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[12]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[18]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[19]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[21]",
-              "container": ""
-            }
-          ]
         }
       }
     },
@@ -10580,118 +9785,7 @@
               ]
             }
           ]
-        },
-        "io.github.carlos_emr.carlos.form.structured.row.NativeRowMariaDbIntegrationTest": {
-          "check": "java-native-form-store-on",
-          "cases": [
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[16]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[17]",
-              "container": ""
-            },
-            {
-              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[32]",
-              "container": ""
-            }
-          ]
         }
-      }
-    },
-    {
-      "id": "java-native-forms",
-      "kind": "junit",
-      "profiles": [
-        "all"
-      ],
-      "repetitions": 1,
-      "command": [
-        "mvn",
-        "-B",
-        "-ntp",
-        "test",
-        "jacoco:report",
-        "-Dtest=BcarAdapterTest,NativeRowPackageIntegrationTest,PregnancyRecordIntegrationTest,NativeFormCatalogIntegrationTest,NativeInstalledPackageIntegrationTest,NativeRehabEditionIntegrationTest,NativeRehabWorkflowIntegrationTest,SpecializedFormBindingIntegrationTest,WcbInstalledReportIntegrationTest",
-        "-Dcarlos.forms.test.root={formsRoot}",
-        "-Dtest.forkCount=1",
-        "-Dtest.reportsDirectory={run}/reports",
-        "-Djacoco.destFile={run}/jacoco.exec",
-        "-Djacoco.dataFile={run}/jacoco.exec",
-        "-Dtest.coverageDirectory={run}/coverage"
-      ],
-      "minimumCases": 120,
-      "requiredFamilies": {
-        "BcarAdapterTest": 16,
-        "NativeRowPackageIntegrationTest": 33,
-        "PregnancyRecordIntegrationTest": 6,
-        "NativeFormCatalogIntegrationTest": 15,
-        "NativeInstalledPackageIntegrationTest": 4,
-        "NativeRehabEditionIntegrationTest": 16,
-        "NativeRehabWorkflowIntegrationTest": 26,
-        "SpecializedFormBindingIntegrationTest": 2,
-        "WcbInstalledReportIntegrationTest": 2
-      },
-      "requiresEnvironment": [
-        "CARLOS_FORMS_TEST_ROOT"
-      ],
-      "environmentInputs": {
-        "formsRoot": "CARLOS_FORMS_TEST_ROOT"
-      },
-      "timeoutSeconds": 1200,
-      "requireCoverage": true,
-      "runtimeConstraints": {
-        "java": "25"
-      },
-      "requireClassIdentity": true
-    },
-    {
-      "id": "java-native-rourke",
-      "kind": "junit",
-      "profiles": [
-        "all"
-      ],
-      "repetitions": 1,
-      "command": [
-        "mvn",
-        "-B",
-        "-ntp",
-        "test",
-        "jacoco:report",
-        "-Dtest=RourkeStorageIntegrationTest",
-        "-Dcarlos.forms.root={rourkeRoot}",
-        "-Dcarlos.forms.catalog={root}/docs/native-forms/qualification-catalog.json",
-        "-Dtest.forkCount=1",
-        "-Dtest.reportsDirectory={run}/reports",
-        "-Djacoco.destFile={run}/jacoco.exec",
-        "-Djacoco.dataFile={run}/jacoco.exec",
-        "-Dtest.coverageDirectory={run}/coverage"
-      ],
-      "minimumCases": 4,
-      "requiredFamilies": {
-        "RourkeStorageIntegrationTest": 4
-      },
-      "requiresEnvironment": [
-        "CARLOS_RBR_TEST_ROOT",
-        "CARLOS_RBR_QA_DATABASE",
-        "CARLOS_RBR_QA_PASSWORD"
-      ],
-      "environmentInputs": {
-        "rourkeRoot": "CARLOS_RBR_TEST_ROOT",
-        "database": "CARLOS_RBR_QA_DATABASE",
-        "password": "CARLOS_RBR_QA_PASSWORD"
-      },
-      "timeoutSeconds": 1200,
-      "requireCoverage": true,
-      "runtimeConstraints": {
-        "java": "25"
-      },
-      "requireClassIdentity": true,
-      "environment": {
-        "RBR_QA_HOST": "127.0.0.1",
-        "RBR_QA_DATABASE": "{database}",
-        "RBR_QA_PASSWORD": "{password}"
       }
     },
     {
@@ -18056,14 +17150,12 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all",
-        "java-native-forms"
+        "node-all"
       ],
       "workstreams": [
         "T09",
@@ -18080,14 +17172,12 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all",
-        "java-native-forms"
+        "node-all"
       ],
       "workstreams": [
         "T09",
@@ -18104,14 +17194,12 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all",
-        "java-native-forms"
+        "node-all"
       ],
       "workstreams": [
         "T09",
@@ -18128,14 +17216,12 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all",
-        "java-native-forms"
+        "node-all"
       ],
       "workstreams": [
         "T09",
@@ -18152,14 +17238,12 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all",
-        "java-native-forms"
+        "node-all"
       ],
       "workstreams": [
         "T09",
@@ -28281,10 +27365,11 @@
     "database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql": {
       "reason": "The production ledger migration runs twice over an existing receipt. The test checks retained provenance, completion of missing note storage and rollback-safe retry.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedgerIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersMariaDbIntegrationTest.java"
       ],
       "checks": [
-        "java-all",
+        "java-native-form-store-on",
+        "java-native-form-store-bc",
         "java-native-flyway",
         "java-native-bc-flyway"
       ],
@@ -28297,13 +27382,10 @@
     "database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql": {
       "reason": "Ontario Flyway adds ten nullable 2007 requisition columns. The row package verifies the declared fields, the PDF checks both PSA funding choices, and the save test preserves the opening dates.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderWorkflowUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPackageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowTransactionIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java"
       ],
       "checks": [
         "java-all",
-        "java-native-forms",
         "java-native-flyway"
       ],
       "workstreams": [
@@ -28343,7 +27425,6 @@
     "src/main/java/io/github/carlos_emr/carlos/form/NativeFormArchive.java": {
       "reason": "Archive tests verify distinct reserved edit times, exact committed row copies, and no XML publication after rollback.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowArchiveIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/FormXmlArchiveUnitTest.java"
       ],
       "checks": [
@@ -28406,1376 +27487,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/assembler/NativeFormLabels.java": {
-      "reason": "Localization and edition tests verify explicit captions, fallback labels and neutral wording for earlier assessments without a known edition.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/assembler/NativeFormLabelsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabEditionIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27",
-        "T30"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/assembler/NativeFormPageAssembler.java": {
-      "reason": "The assembler supplies transient laboratory data to editable drafts, preserves historical displays and renders installed assessments in five locales.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/assembler/NativeFormPageAssemblerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeInstalledPackageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27",
-        "T30"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/assembler/NativeScreenSpecification.java": {
-      "reason": "Screen metadata resolves the recorded question and choice in the selected language without mutating the definition or requiring newer display aids for older packages.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/assembler/NativeScreenSpecificationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27",
-        "T30"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/assembler/StructuredFormViewModelAssembler.java": {
-      "reason": "The view-model preview exposes only the configured initial Rourke choices and respects the recorded response or explicit clear.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeInitialChoicesUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapter.java": {
-      "reason": "The installed BC-AR adapter accepts only registered routes and rejects unapproved cross-page actions and writes without the host transaction.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapterTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T06",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarImports.java": {
-      "reason": "BC-AR note import checks chart authorization and the authenticated provider\u2019s paste format while preserving access to permitted attachments.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarImportsUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T06",
-        "T23",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarInteractions.java": {
-      "reason": "Workflow tests reject unexpected operations and cross-screen targets and preserve the independent checklists in their original route order.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapterTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T06",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarLayout.java": {
-      "reason": "The antenatal screen and storage tests keep checklist identities and prevent a displayed copy from replacing the source key.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapterTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarRepositoryIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms",
-        "java-all"
-      ],
-      "workstreams": [
-        "T06",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarPdf.java": {
-      "reason": "BC-AR reports preserve recorded ultrasound gestational age, selected page order, attachments and the final privacy statement.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarPdfTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T06",
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarRepository.java": {
-      "reason": "Repository tests check the generated parent ID before either child batch, preserve hidden child answers and refuse stale replacements.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarRepositoryIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarRevisionIdentityUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T06",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarSnapshot.java": {
-      "reason": "The BC-AR snapshot retains conflicting imported choices, undated answers and unedited child values through an append.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapterTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarRepositoryIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms",
-        "java-all"
-      ],
-      "workstreams": [
-        "T06",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarWorkflow.java": {
-      "reason": "Antenatal workflow tests exercise authorized note imports, page operations and updates that retain unedited child records.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapterTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarImportsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarRepositoryIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms",
-        "java-all"
-      ],
-      "workstreams": [
-        "T06",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeEditors.java": {
-      "reason": "An editor opening supports retry after rollback but cannot be reused while in flight or after a committed save.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/controller/NativeLegacyReservationUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormController.java": {
-      "reason": "Controller tests distinguish stale saves, report refusals and configuration failures and reject malformed or unauthorized chart refreshes.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormChartRefreshUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormControllerUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T23",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/controller/SpecializedForms.java": {
-      "reason": "The installed specialized routes issue distinct historical and editable tickets and refuse a second submission of a reopened WCB report.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/SpecializedFormBindingIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/WcbInstalledReportIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T23",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/model/FieldValueRules.java": {
-      "reason": "Binding tests reject controls with incompatible field semantics and distinguish the two supported date actions.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormBindingParserUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/model/FormBindings.java": {
-      "reason": "Shared fields have one canonical binding across repeated pages. Validation refuses unknown mirrors, duplicate keys and partial groups.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormBindingParserUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormSubmissionValidatorUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/model/LegacyFormValues.java": {
-      "reason": "The legacy answer snapshot preserves nulls, explicit empty values and unexpected stored choice codes independently of initial defaults.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/LegacyHistoryServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/InitialRadioChoicesUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java": {
-      "reason": "Receipt tests check immutable digest bytes and recovery of the exact committed submission after restart.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedgerIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormReceiptUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedgerDao.java": {
-      "reason": "Database tests verify reading back committed submissions and reject reusing an editor with changed payload, source, route or release.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedgerIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/TransactionalFormTables.java": {
-      "reason": "Before writing, each participating table must resolve to exactly one transactional base table on the active connection.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/persistence/TransactionalFormTablesUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeRevision.java": {
-      "reason": "A legacy Rourke revision must identify the selected patient and an admissible draft. Archived 2020 revisions cannot become writable. The 2020 writer also retains undisplayed values from the locked visit and rejects user-supplied replacements. Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeRevisionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeAdapter.java": {
-      "reason": "Rourke adapter tests verify revision-specific reports, current-chart confirmation and initial or explicitly cleared answers. Keep all disclosures available and distinguish verified default choices from explicit answers on historical reprints.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourke2020IntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeChartRefreshIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeInitialChoicesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReprintUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeDemographics.java": {
-      "reason": "The opened chart and revision must still match during save. An invalid date or oversized identity remains visible for review.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeDemographicsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeChartRefreshIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T23",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeEdition.java": {
-      "reason": "Both editions recover appended visits in column order and keep table names and discriminators separate.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourke2020IntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStatementPlanIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReport.java": {
-      "reason": "Rourke report tests verify selected guides, complete notes, mark placement and the disclosure of answers omitted from the printed template. Keep all disclosures available and distinguish verified default choices from explicit answers on historical reprints.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourke2020IntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReprintUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeInitialChoicesUnitTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-rourke"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeSchema.java": {
-      "reason": "Rourke schema tests reject incomplete headers and retain the original parent and every distinct stored flag state.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourkeHistoryIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeAdapterTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-rourke"
-      ],
-      "workstreams": [
-        "T04",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeSnapshot.java": {
-      "reason": "Sparse updates preserve previously stored flag states. Explicit clears and alternative choices take precedence over initial selections.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourkeHistoryIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeAdapterTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeInitialChoicesUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStore.java": {
-      "reason": "A real MariaDB append and forced late failure check persistence and rollback. The statement-plan tests reopen both editions in source-column order. Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStatementPlanIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-rourke"
-      ],
-      "workstreams": [
-        "T04",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAnnualWorkflow.java": {
-      "reason": "The Annual form preserves untouched fixed-width answers and strips database padding only from edited values.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAnnualWorkflowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalColumns.java": {
-      "reason": "Antenatal catalogue and persistence tests check the accepted field inventory and preserve the difference between zero and null screening answers.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalStorageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPackageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalGraph.java": {
-      "reason": "Antenatal graph tests check civil-date coordinates and visible handling of invalid clinical values.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalPdf.java": {
-      "reason": "The antenatal preview rejects a missing page selection and retains invalid height and date values for review.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalScreening.java": {
-      "reason": "Screening tests distinguish unanswered EPDS items from recorded zeroes and verify that earlier scores survive an unrelated edit.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalStorageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalStamps.java": {
-      "reason": "Antenatal identity tests retain long names and missing parts without dangling separators or inserted null text.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalWorkflow.java": {
-      "reason": "The antenatal workflow validates visit height and dates while keeping historical screening answers intact.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalStorageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeBirthWorkflow.java": {
-      "reason": "Birth and newborn tests preserve shared findings and leave independent progress notes and signatures distinct.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowAdapterUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeGrowthPdf.java": {
-      "reason": "The growth chart PDF uses template coordinates and refuses out-of-scale measurements instead of plotting invented values.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeGrowthWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeGrowthWorkflow.java": {
-      "reason": "The growth workflow preserves the source version and multiple observations at one age when delegating to the existing infant service.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeGrowthStorageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeGrowthWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeInrLabs.java": {
-      "reason": "INR queries select the latest eligible final result for this patient and source. Missing, malformed or ambiguous results are surfaced.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeInrLabsIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T14",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeLetterheads.java": {
-      "reason": "Requisition tests respect the stored header preference and preserve order details when composing printed output.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T14",
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeMentalHealth.java": {
-      "reason": "The mental health stages apply the native role and provider restrictions while preserving the immutable header and earlier answers.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeMentalHealthLegacyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeMentalHealthUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T23",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornColumns.java": {
-      "reason": "Newborn layouts bind the intended fields across repeated pages and keep shared findings distinct from page-specific notes.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPackageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornWorkflow.java": {
-      "reason": "Newborn tests verify independent signatures, synchronization of only approved shared fields and preservation of older unrecognized values.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeObservationWorkflow.java": {
-      "reason": "The observation workflow preserves historical flags and doses on unrelated edits and verifies chart-specific linked actions.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeObservationWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T28"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderPdf.java": {
-      "reason": "Requisition PDF tests verify PSA selections at the appropriate print coordinates and reject conflicting clinical markers.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T14",
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderWorkflow.java": {
-      "reason": "Order tests keep named tests separate from free text and preserve both dates recorded at opening during a save.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderWorkflowUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowTransactionIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T14",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativePassportPdf.java": {
-      "reason": "Passport rendering verifies both pages and preserves medication order, reasons and recorded doses in the PDF.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativePassportWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativePassportWorkflow.java": {
-      "reason": "The passport counts performed immunizations, distinguishes an unknown dose from zero and reports unavailable sources.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativePassportWorkflowUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeReferenceLinks.java": {
-      "reason": "Only approved clinical topics and destinations are accepted. Missing, reordered and unknown references are rejected.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeReferenceLinksUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeReportContinuation.java": {
-      "reason": "Continuation tests preserve long narratives without lost or repeated lines and refuse text that cannot be printed safely.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalWorkflowUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPdfUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowAdapter.java": {
-      "reason": "The row adapter verifies each installed package against its registered pages and controls, then preserves stored headings when reopening history.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowAdapterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPackageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowContract.java": {
-      "reason": "Installed package tests verify route order, declared controls and workflow bindings against the host row contract.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPackageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowForm.java": {
-      "reason": "Each row descriptor must match the supported package, the host column order and the revision identity fields.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPackageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowStorageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms",
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPdf.java": {
-      "reason": "Report dispatch tests check the correct newborn and passport pages, continued narrative and omission of unrecorded marks. On both original BC Newborn continuations verify an X for a selected deferred test, a blank square for a clear or absent value and exactly one printed caption.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativePassportWorkflowUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPdfUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPrefill.java": {
-      "reason": "Prefill tests use the selected chart or exact referral directory entry for drafts and preserve historical clinical headings.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowAdapterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowReferralUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowReferral.java": {
-      "reason": "Missing or ambiguous referral selections cannot partially populate recipient data or exceed the receiving numeric column.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowReferralUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowSnapshot.java": {
-      "reason": "Historical answers are carried forward in a sparse append without replacing unrelated raw values or crossing a patient boundary.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalStorageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeObservationWorkflowUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowStorageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowStore.java": {
-      "reason": "The storage tests refuse incompatible layouts or detached transactions and publish an archive only after commit.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowArchiveIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowStorageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T25",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowTransaction.java": {
-      "reason": "Transaction tests retain the server day captured at opening across midnight for invoice and laboratory saves.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowTransactionIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitPdf.java": {
-      "reason": "The visit report renders only selected or combined templates and refuses overflow or invalid placement before returning a partial PDF.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitPdfUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowAdapter.java": {
-      "reason": "The visit adapter admits approved page aliases and preserves numeric visit controls, geometry and links when reopened.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitSnapshot.java": {
-      "reason": "Visit tests compare the same protected name in display, storage and the editor fingerprint, including supplementary characters.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitTable.java": {
-      "reason": "Visit persistence keeps page identifiers distinct and restricts access to the registered historical aliases.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/PregnancyRecord.java": {
-      "reason": "Pregnancy workflow tests cover rollback, the latest workflow baseline and refusal of injections after closure.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/PregnancyRecordIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/CivilAgeCalculator.java": {
-      "reason": "Initial age units use completed calendar months and validated thresholds on the Rourke guide.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourke2020IntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/CompletedWeeksCalculator.java": {
-      "reason": "A recorded gestation start yields the same completed weeks on the Rourke report. An invalid historical date stays unchanged and produces no invented gestational age.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourke2020IntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourkeHistoryIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-rourke"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/FormBindingParser.java": {
-      "reason": "The binding parser keeps repeated controls on one canonical field and rejects incompatible semantics.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormBindingParserUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/FormLifecycleService.java": {
-      "reason": "Opening and retry tests confirm that an identical request restores the original editor without substituting newer demographics.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormLifecycleServiceUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/FormSubmissionValidator.java": {
-      "reason": "Submission checks reject stale revisions, partial answer groups, duplicate fields and undeclared mirrors.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormSubmissionValidatorUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/InitialRadioChoices.java": {
-      "reason": "Initial radio choices apply only to eligible new groups and leave historical null, false or unrecognized answers untouched.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/InitialRadioChoicesUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/InstalledFormService.java": {
-      "reason": "Installation tests reject missing or oversized images, removed packages and locally rehashed definitions. Require the exact v1 profile for every current presentation. Restrict pre-profile compatibility to an explicitly requested, previously issued archive.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormImageInventoryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeInstalledPackageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormQuestionnaireUnitTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/LabCoverage.java": {
-      "reason": "Laboratory coverage checks expose every conflicting funding choice, keep other editions isolated and refuse undeclared answers.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/LabCoverageUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T14",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/LabOrderPresets.java": {
-      "reason": "The legacy preset suite verifies all 55 LabReq07 and LabReq10 shortcuts, including 209 flags and 119 text defaults.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T14",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/LegacyHistoryService.java": {
-      "reason": "History lookup returns the specified revision, retains null and empty answers and refuses a different patient or edition.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/LegacyHistoryServiceUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T23",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/LegacyPatchService.java": {
-      "reason": "Patch handling retains omitted historical values, applies only declared clears and rejects updates to an outdated revision.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormLifecycleServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormSubmissionValidatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/InitialRadioChoicesUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormAdapter.java": {
-      "reason": "Adapter route and storage tests reject unknown pages, surface storage refusal and keep the selected historical revision.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowArchiveIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalog.java": {
-      "reason": "The installed catalogue checks active and historical manifest digests and prevents a retired package from starting a new visit.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRegistry.java": {
-      "reason": "Registry tests distinguish an unmarked assessment from a new one, select pinned historical wording and reject unapproved package changes.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeInstalledPackageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabEditionIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRequirements.java": {
-      "reason": "Capability declarations must match the supported vocabulary, actual feature and bound fields before the package can run.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRequirementsUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRules.java": {
-      "reason": "Completion tests validate typed expressions, unreachable branches and depth and text limits on the server.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRulesUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormScore.java": {
-      "reason": "Rehabilitation tests verify the configured CES-D score under the chart lock and require a matching calculation action.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabWorkflowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeGeometry.java": {
-      "reason": "Layout validation checks page links, alternate geometry and complete bindings for images and actions.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormGeometryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormQuestionnaireUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeOpeningDate.java": {
-      "reason": "The saved opening day participates in snapshot comparison and malformed dates and digests are refused.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeOpeningDateUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeQuestionnaire.java": {
-      "reason": "Questionnaire tests reconstruct the controls and inline layout, verify the historical package inventory and reject an unbound alternate display. Require the exact v1 profile for every current presentation. Restrict pre-profile compatibility to an explicitly requested, previously issued archive.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormQuestionnaireUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormImageInventoryUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeReportIssue.java": {
-      "reason": "Report errors identify conflicting orders and rejected output without promising an unconfirmed save.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderWorkflowUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/LabCoverageUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T18",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/RehabAdapter.java": {
-      "reason": "The rehabilitation adapter reopens original data through both readers and continues the selected edition without replacing historical values.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabDaoIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabEditionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabFormUnitTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/RehabSnapshot.java": {
-      "reason": "Rehabilitation snapshot tests preserve each original answer and the stored demographic copy when continuing an assessment.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabDaoIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabEditionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabWorkflowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/RehabSubmission.java": {
-      "reason": "Submission tests distinguish selected clears from missing answers, enforce completion when exiting and append only the bound assessment.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormSubmissionValidatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeInstalledPackageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabEditionIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/RehabWorkflow.java": {
-      "reason": "Rehabilitation tests exercise the declared workflow, retain untouched blanks and reject unrecognized calculations.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabWorkflowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/SingleResultPrefill.java": {
-      "reason": "Prefill accepts one authorized match, leaves ambiguous or mismatched sources empty and reports unavailable lookups without identifying the patient.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/SingleResultPrefillUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T23",
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/SubmissionFingerprint.java": {
-      "reason": "Fingerprint tests keep replay attached to the original request and compare the protected name exactly across display and storage.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormLifecycleServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/service/VisitValidator.java": {
-      "reason": "Visit validation rejects inconsistent new measurements while protecting pre-existing anomalies on unrelated edits.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormSubmissionValidatorUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/MedicationReview.java": {
-      "reason": "The installed medication review binds the approved BPMH definition and projects patient-specific medication data.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/SpecializedFormBindingIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/ObservationForms.java": {
-      "reason": "Observation tests preserve unknown flags, dates and independent notes and distinguish an explicit clear from a negative answer.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/specialized/ObservationFormsUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T28"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/RhForm.java": {
-      "reason": "Rh reports distinguish linked and unlinked events, retain recorded provider labels and refuse an unknown administration status.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/specialized/RhFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/SpecializedFormBindingIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/SpecializedFormAdapter.java": {
-      "reason": "Specialized adapter routing separates read-only history from editable sessions and verifies the installed WCB definition.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/SpecializedFormBindingIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/WcbInstalledReportIntegrationTest.java"
-      ],
-      "checks": [
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/WcbFormAdapter.java": {
-      "reason": "WCB submissions require compatible chart data and reports are committed or rolled back with the caller.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/specialized/WcbSubmissionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/WcbInstalledReportIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/WcbProjection.java": {
-      "reason": "WCB projection reopens the original patient\u2019s report and retains stored values even when the display presents the recorded birth date differently.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/WcbInstalledReportIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/specialized/WcbSubmissionUnitTest.java"
-      ],
-      "checks": [
-        "java-native-forms",
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/WcbSubmission.java": {
-      "reason": "WCB submission tests reject contradictory choices or missing required answers and retain recorded answers on unrelated changes.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/specialized/WcbSubmissionUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/viewmodel/NativeFormPage.java": {
-      "reason": "The form view data carries separate editor tickets for live and historical requests and reaches the resolved internal form view.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/gate/ViewForm2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FormForwardNamed2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/SpecializedFormBindingIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-forms"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/viewmodel/StructuredFormViewModel.java": {
-      "reason": "Rourke control previews verify the exact visible initial selections and their behavior after explicit changes.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeInitialChoicesUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
     "src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java": {
       "reason": "Jasper layout tests reject truncated clinical values and enforce embedded Unicode fonts. BC-AR report tests cover the selected pages.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarPdfTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java"
       ],
       "checks": [
         "java-all"
@@ -29801,78 +27517,13 @@
     "src/main/resources/native-forms/catalog.json": {
       "reason": "The three optional bundled routes must match the qualification policy\u2019s active pins, accepted releases and unmarked history rules. An unmarked Walk must retain the original answers without assuming how many chair stands were requested. Separate sites may opt into additional routes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabWorkflowIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/FormEngineArchitectureUnitTest.java"
       ],
       "checks": [
-        "java-native-forms"
+        "java-all"
       ],
       "workstreams": [
         "T27"
-      ]
-    },
-    "src/main/webapp/WEB-INF/jsp/form/structured/specialized.jsp": {
-      "reason": "The specialized host must pin its assets in order and encode the title and heading. The vascular tracker test checks the billing warning within its guard. Check the worksheet completion helper and the recovery field for a changed encounter editor.",
-      "tests": [
-        "scripts/vt-form.test.js",
-        "scripts/native-form-integrity.test.js",
-        "scripts/native-vascular-submission.test.js"
-      ],
-      "checks": [
-        "node-all",
-        "jsp-compile"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/changes.js": {
-      "reason": "Both hosts must load js/native-forms/changes.js in the declared order and verify its integrity against the packaged resource. The vascular tracker tests keep failed edits until acceptance and preserve untouched details.",
-      "tests": [
-        "scripts/native-form-integrity.test.js",
-        "scripts/native-vascular-submission.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T28",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/observations.js": {
-      "reason": "The specialized host must load js/native-forms/observations.js in the declared order and verify its integrity against the packaged resource. The vascular tracker tests keep failed edits until acceptance and preserve untouched details. A stale or unconfirmed save must leave the plan visible. Prevent duplicate saves and show edits received during a request.",
-      "tests": [
-        "scripts/native-form-integrity.test.js",
-        "scripts/native-vascular-submission.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T28",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/tools.js": {
-      "reason": "Both hosts must load js/native-forms/tools.js?v=2 in the declared order and verify its integrity against the packaged resource. Tests cover save receipts, chart refresh choices, age units and reference links.",
-      "tests": [
-        "scripts/native-form-integrity.test.js",
-        "scripts/forms-timed-autosave.test.js",
-        "scripts/native-form-age.test.js",
-        "scripts/native-form-chart-refresh.test.js",
-        "scripts/native-form-manual.test.js",
-        "scripts/native-reference-links.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
       ]
     },
     "src/main/webapp/share/javascript/forms/form-choice-history.js": {
@@ -29902,20 +27553,6 @@
         "T40"
       ]
     },
-    "src/main/webapp/WEB-INF/jsp/form/structured/native.jsp": {
-      "reason": "The form host must use the approved asset order and matching integrity digests. The host tests check encoded headings, the application icon and the shared page header.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all",
-        "jsp-compile"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
     "src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag": {
       "reason": "The growth graph test checks both links for the active chart and saved revision at both positions on all eight Rourke pages. The revision tests also exercise when a saved graph becomes available.",
       "tests": [
@@ -29925,283 +27562,6 @@
       "checks": [
         "node-all",
         "jsp-compile"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/css/native-forms/geometry.css": {
-      "reason": "Both hosts must load css/native-forms/geometry.css in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/css/native-forms/medication-review.css": {
-      "reason": "The specialized host must load css/native-forms/medication-review.css in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/css/native-forms/navigation.css": {
-      "reason": "Both hosts must load css/native-forms/navigation.css in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/css/native-forms/observations.css": {
-      "reason": "The specialized host must load css/native-forms/observations.css in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/css/native-forms/pregnancy.css": {
-      "reason": "The specialized host must load css/native-forms/pregnancy.css in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/css/native-forms/rehab.css": {
-      "reason": "Both hosts must load css/native-forms/rehab.css in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/css/native-forms/screen.css": {
-      "reason": "Both hosts must load css/native-forms/screen.css in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/css/native-forms/wcb.css": {
-      "reason": "The specialized host must load css/native-forms/wcb.css in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/actions.js": {
-      "reason": "Both hosts must load js/native-forms/actions.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/calendar.js": {
-      "reason": "Both hosts must load js/native-forms/calendar.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/definition.js": {
-      "reason": "Both hosts must load js/native-forms/definition.js in the declared order and verify its integrity against the packaged resource. The tests exercise age units, page completion, layout limits and validation order.",
-      "tests": [
-        "scripts/native-form-integrity.test.js",
-        "scripts/native-form-age.test.js",
-        "scripts/native-form-rules.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/geometry.js": {
-      "reason": "Both hosts must load js/native-forms/geometry.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/medication-review.js": {
-      "reason": "The specialized host must load js/native-forms/medication-review.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/native.js": {
-      "reason": "The form host must load js/native-forms/native.js?v=5 in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/navigation.js": {
-      "reason": "Both hosts must load js/native-forms/navigation.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/pregnancy.js": {
-      "reason": "The specialized host must load js/native-forms/pregnancy.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/rehab.js": {
-      "reason": "Both hosts must load js/native-forms/rehab.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/rules.js": {
-      "reason": "Both hosts must load js/native-forms/rules.js in the declared order and verify its integrity against the packaged resource. Rule tests check typed values, expression limits and unvisited branches.",
-      "tests": [
-        "scripts/native-form-integrity.test.js",
-        "scripts/native-form-rules.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/specialized.js": {
-      "reason": "The specialized host must load js/native-forms/specialized.js in the declared order and verify its integrity against the packaged resource. Check the worksheet identity, returned action, validation errors and committed revision before leaving the editor.",
-      "tests": [
-        "scripts/native-form-integrity.test.js",
-        "scripts/native-vascular-submission.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/view.js": {
-      "reason": "Both hosts must load js/native-forms/view.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
-      ],
-      "workstreams": [
-        "T27",
-        "T40"
-      ]
-    },
-    "src/main/webapp/js/native-forms/wcb.js": {
-      "reason": "The specialized host must load js/native-forms/wcb.js in the declared order and verify its integrity against the packaged resource.",
-      "tests": [
-        "scripts/native-form-integrity.test.js"
-      ],
-      "checks": [
-        "node-all"
       ],
       "workstreams": [
         "T27",
@@ -30310,10 +27670,12 @@
     "src/main/resources/oscar/form/prop/bcNB2008PrintCfgPg1.txt": {
       "reason": "Render both 2008 BC Newborn report copies with each combination of checked and blank answers. Check each Yes and No mark against the printed Section 7 columns.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "node-all"
       ],
       "workstreams": [
         "T27"
@@ -30322,10 +27684,12 @@
     "src/main/resources/oscar/form/prop/bcnb2PrintCfgPg1.txt": {
       "reason": "Verify that a single marker maps the deferred test on this BC Newborn continuation and that a second caption cannot overwrite its selection.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "node-all"
       ],
       "workstreams": [
         "T27"
@@ -30334,10 +27698,12 @@
     "src/main/resources/oscar/form/prop/bcnb2PrintCfgPg2.txt": {
       "reason": "Verify that a single marker maps the deferred test on this BC Newborn continuation and that a second caption cannot overwrite its selection.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "node-all"
       ],
       "workstreams": [
         "T27"
@@ -30346,10 +27712,12 @@
     "src/main/resources/oscar/form/prop/bcnewborn2.pdf": {
       "reason": "Use the printed checkbox outline and caption in the original BC Newborn background in both PDF renderers.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "node-all"
       ],
       "workstreams": [
         "T27"
@@ -30398,18 +27766,6 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/model/FormRourke2020UnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeAge.java": {
-      "reason": "Calculate completed calendar units at the reference date and leave the age unavailable for invalid dates.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeAgeUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -30573,7 +27929,7 @@
       "reason": "Both legacy guides use completed calendar units and preserve the age cycle on all four pages.",
       "tests": [
         "scripts/native-form-age.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeAgeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeAgeUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -30588,12 +27944,10 @@
     "src/main/webapp/WEB-INF/jsp/form/form2minwalk.jsp": {
       "reason": "Keep the walking cue, chair stands, safety instruction and distance format separate from unidentified historical instructions.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java"
       ],
       "checks": [
         "java-all",
-        "java-native-forms",
         "jsp-compile"
       ],
       "workstreams": [
@@ -30604,13 +27958,11 @@
     "src/main/webapp/WEB-INF/jsp/form/formhomefalls.jsp": {
       "reason": "Keep the indoor and outdoor assessment and night lighting criterion distinct from unidentified prior wording.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/i18n/RawLabelPagesI18nKeysUnitTest.java"
       ],
       "checks": [
         "java-all",
-        "java-native-forms",
         "jsp-compile"
       ],
       "workstreams": [
@@ -30621,12 +27973,10 @@
     "src/main/webapp/WEB-INF/jsp/form/formInternetAccess.jsp": {
       "reason": "Retain the location text field with the restored punctuation in its prompt.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java"
       ],
       "checks": [
         "java-all",
-        "java-native-forms",
         "jsp-compile"
       ],
       "workstreams": [
@@ -30637,12 +27987,10 @@
     "src/main/webapp/WEB-INF/jsp/form/formselfadministered.jsp": {
       "reason": "Do not infer the risk questionnaire recall period from answers in an unmarked visit.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java"
       ],
       "checks": [
         "java-all",
-        "java-native-forms",
         "jsp-compile"
       ],
       "workstreams": [
@@ -30664,18 +28012,6 @@
       "workstreams": [
         "T27",
         "T40"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReprint.java": {
-      "reason": "Use only the reviewed print layout for a pinned visit. Preserve source fields and artwork and reject missing or incompatible repairs.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReprintUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReport.java": {
@@ -30810,8 +28146,7 @@
     "src/main/resources/native-forms/pre-profile-manifests.sha256": {
       "reason": "Require the exact v1 profile for every current presentation. Restrict pre-profile compatibility to an explicitly requested, previously issued archive.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormQuestionnaireUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormImageInventoryUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/FormEngineArchitectureUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -30872,6 +28207,112 @@
       "workstreams": [
         "T27",
         "T40"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FormStorageUnavailableException.java": {
+      "reason": "Refuses legacy Rourke saves with HTTP 503 storage advice when required tables are unavailable.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionPostGuardUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LegacyFormRefusal.java": {
+      "reason": "Maps legacy form save refusals to fixed HTTP statuses and headers without logging PHI.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionPostGuardUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeks.java": {
+      "reason": "Computes completed gestational weeks on the clinic calendar for legacy Rh Immune Globulin JSP pages.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeksUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/RhWorkflowPagesRegressionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeAge.java": {
+      "reason": "Computes civil calendar completed age units for the legacy Rourke 2017 and 2020 JSP tag.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeAgeUnitTest.java",
+        "scripts/native-form-age.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevision.java": {
+      "reason": "Enforces patient/revision locking, hidden-column preservation, and supplemental note storage on legacy Rourke saves.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevisionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/RourkeDemographics.java": {
+      "reason": "Computes authorized demographic identity refresh proposals and SHA-256 verification tokens for legacy Rourke editors.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/RourkeDemographicsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/StaleFormRevisionException.java": {
+      "reason": "Signals concurrent or retired-table legacy form write refusal so actions return HTTP 409 without mutating records.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/OriginalFormTableUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/util/BcarPdf.java": {
+      "reason": "Renders BC-AR 2020 selected pages and attachment continuation sheets with embedded Unicode fonts and text-fit protection.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTextFitUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T06",
+        "T27"
       ]
     }
   },

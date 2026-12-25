@@ -13,9 +13,6 @@
 package io.github.carlos_emr.carlos.form.gate;
 
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
-import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.io.IOException;
@@ -97,22 +94,6 @@ public class ViewForm2Action extends ActionSupport {
 
         String formId = request.getParameter("formId");
         if ((formId == null || formId.isBlank() || "0".equals(formId.trim())) && uninstalled(request, response, actionName)) return NONE;
-
-        try {
-            var result = RhForm.open(request, response, loggedInInfo, view, demographicNo);
-            if (result == RhForm.Response.JSON) return NONE;
-            if (result == RhForm.Response.VIEW) {
-                internalView = SpecializedForms.VIEW;
-            } else if (NativeFormController.open(request, response, loggedInInfo, view, demographicNo)) {
-                if (response.isCommitted()) return NONE;
-                internalView = NativeFormController.VIEW;
-            }
-        } catch (SecurityException denied) {
-            throw denied;
-        } catch (IOException | RuntimeException failure) {
-            if (!(failure instanceof IOException) || !uninstalled(request, response, actionName)) NativeFormController.reject(request, response, failure);
-            return NONE;
-        }
 
         dispatch(request, response, internalView);
         return NONE;

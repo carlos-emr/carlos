@@ -12,8 +12,6 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
-import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -25,7 +23,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import io.github.carlos_emr.carlos.form.gate.FormViewVersionValidator;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -114,31 +111,6 @@ public class FormForwardNamed2Action extends ActionSupport {
         if (internalView.endsWith(".jsp")) {
             String view = internalView.substring(internalView.lastIndexOf('/') + 1, internalView.lastIndexOf('.'));
             versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
-            boolean nativeView;
-            try {
-                var result = RhForm.open(request, response, loggedInInfo, view, demographicNo);
-                if (result == RhForm.Response.JSON) return NONE;
-                if (result == RhForm.Response.VIEW) {
-                    request.getRequestDispatcher(SpecializedForms.VIEW).forward(request, response);
-                    return NONE;
-                }
-                nativeView = NativeFormController.open(request, response, loggedInInfo, view, demographicNo);
-            } catch (SecurityException denied) {
-                throw denied;
-            } catch (IOException | RuntimeException failure) {
-                if (!(failure instanceof IOException)
-                        || !SpringUtils.getBean(RemovedForms.class).explainUninstalled(request, response, "/form/" + view)) {
-                    NativeFormController.reject(request, response, failure);
-                }
-                return NONE;
-            }
-            if (nativeView) {
-                // Keep the chart-refresh interstitial and the FORWARD CSRFGuard filters. The
-                // original request already has the patient parameter, so do not duplicate it.
-                if (response.isCommitted()) return NONE;
-                request.getRequestDispatcher(NativeFormController.VIEW).forward(request, response);
-                return NONE;
-            }
         }
         if (request.getServletContext().getResource(internalView) == null) {
             // The page can be gone because an installed form replaced it. The records are not.

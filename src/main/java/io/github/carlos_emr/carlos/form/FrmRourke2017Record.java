@@ -50,9 +50,6 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Date;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
 import java.util.List;
 import java.util.Properties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -77,12 +74,6 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
     }
 
     private Properties loadRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID, boolean editing) {
-        if (existingID > 0) {
-            var installed = RourkeAdapter.selected(loggedInInfo, demographicNo, existingID);
-            if (installed.isPresent()) {
-                return RourkeAdapter.report(loggedInInfo, installed.get(), demographicNo, existingID);
-            }
-        }
         Demographic chart = demographicManager.getDemographic(loggedInInfo, demographicNo);
         if (existingID <= 0) return RourkeLegacyDisplay.newRecord(chart, demographicNo);
         if (chart == null || !Integer.valueOf(demographicNo).equals(chart.getDemographicNo())) {
@@ -151,10 +142,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
         if (!lengthGraph && !HEAD_CIRCUMFERENCE_GRAPH.equals(requestedGraph)) {
             throw new IllegalArgumentException("Unknown growth graph");
         }
-        var installed = RourkeAdapter.selected(loggedInInfo, demographicNo, existingID);
-        Properties saved = installed.isPresent()
-                ? RourkeAdapter.report(loggedInInfo, installed.get(), demographicNo, existingID)
-                : stored(SpringUtils.getBean(Rourke2017Dao.class), demographicNo, existingID).toProperties();
+        Properties saved = stored(SpringUtils.getBean(Rourke2017Dao.class), demographicNo, existingID).toProperties();
         LocalDate birth = RourkeGrowthHistory.addSnapshot(props, saved,
                 () -> demographicManager.getDemographic(loggedInInfo, demographicNo), demographicNo);
         RourkeGrowthHistory.addLatest(props, loggedInInfo, demographicNo);
@@ -258,17 +246,8 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                                Integer formId, List<Integer> pagesToPrint) {
         if (demographicNo == null || formId == null) throw new IllegalArgumentException("Missing record identity");
         try {
-            if (loggedInInfo != null) {
-                var release = RourkeAdapter.selected(loggedInInfo, demographicNo, formId);
-                if (release.isPresent()) {
-                    var definition = release.get();
-                    RourkeReport.write(os, definition, RourkeAdapter.report(loggedInInfo, definition,
-                            demographicNo, formId), pagesToPrint);
-                    return;
-                }
-            }
             Rourke2017PdfReport.write(os, getFormRecord(loggedInInfo, demographicNo, formId), pagesToPrint);
-        } catch (JRException | java.io.IOException e) {
+        } catch (JRException e) {
             throw new IllegalStateException("Could not print the Rourke 2017 form", e);
         }
     }

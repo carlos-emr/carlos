@@ -17,7 +17,6 @@
         <property name="mockType" value="io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog"/>
     </bean>
     <bean class="io.github.carlos_emr.carlos.form.OriginalFormTable" autowire="constructor"/>
-    <bean class="io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger" autowire="constructor"/>
     <bean class="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator" autowire="constructor"/>
     <bean class="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher" autowire="constructor"/>
 </beans>

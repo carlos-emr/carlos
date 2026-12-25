@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.MariaDbTestUrl;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -229,7 +228,7 @@ class BCAR2020FormSaveMariaDbIntegrationTest {
         answer("formBCAR2020Data", source, 1, "t_note", "FAKE opened", "2019-05-06 07:08:09");
         int newest = service.saveVersion(actor, source, PATIENT, 1, Map.of("t_note", "FAKE newer", "mt_note", "FAKE newer")).getId();
 
-        assertThatThrownBy(() -> service.saveVersion(actor, source, PATIENT, 1, Map.of("t_note", "FAKE older", "mt_note", "FAKE older"))).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> service.saveVersion(actor, source, PATIENT, 1, Map.of("t_note", "FAKE older", "mt_note", "FAKE older"))).isInstanceOf(StaleFormRevisionException.class);
 
         assertThat(jdbc.queryForList("SELECT id FROM formBCAR2020 ORDER BY id", Integer.class)).containsExactly(source, newest);
         for (String table : List.of("formBCAR2020Data", "formBCAR2020Text")) {

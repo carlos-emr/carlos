@@ -9,8 +9,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Callable;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -106,7 +104,7 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
     void shouldReturnConflictWithoutSuccessOrAudit_whenTheLegacyWriterRefusesAStaleSave(String submit)
             throws Exception {
         prepare("POST", submit);
-        expectRefusal("Rourke2017", new RehabSubmission.Stale());
+        expectRefusal("Rourke2017", new StaleFormRevisionException());
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getHeader("X-Native-Reopen")).isEqualTo("1");
         assertThat(mockRequest.getAttribute("nativeFormStorageUnavailable")).isNull();
@@ -120,7 +118,7 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         prepare("POST", submit);
         addRequestParameter("form_class", formClass);
         addRequestParameter("formId", source);
-        expectRefusal(formClass, new StorageUnavailable());
+        expectRefusal(formClass, new FormStorageUnavailableException());
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         assertThat(mockResponse.getHeader("X-Native-Reopen")).isNull();
         assertThat(mockRequest.getAttribute("nativeFormStorageUnavailable")).isEqualTo(Boolean.TRUE);

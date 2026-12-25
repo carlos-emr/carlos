@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
+import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
 import org.springframework.dao.DataAccessException;
@@ -161,6 +163,9 @@ final class RourkeGrowthHistory {
      */
     static void addLatest(Properties graph, LoggedInInfo actor, int patient) {
         try {
+            if (EctFormData.hasWithheldForms(actor, patient, EctFormData.GROWTH_FORM_TABLE)) {
+                graph.setProperty(FrmPDFServlet.WITHHELD, "true");
+            }
             var versions = EctFormData.getPatientFormsFromLocalAndRemote(
                     actor, Integer.toString(patient), EctFormData.GROWTH_FORM_TABLE);
             if (versions.length == 0) {
@@ -194,7 +199,7 @@ final class RourkeGrowthHistory {
                     graph.setProperty(key, value);
                 }
             }
-        } catch (SQLException | PersistenceException | DataAccessException _) {
+        } catch (SQLException | PersistenceException | DataAccessException | HistoryUnavailable _) {
             throw new IllegalStateException("Could not load prior growth history");
         } catch (DateTimeException _) {
             throw new IllegalStateException("A valid visit date is required to plot prior growth history");

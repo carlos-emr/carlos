@@ -36,9 +36,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
-import io.github.carlos_emr.carlos.form.structured.bcar.BcarPdf;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.util.BcarPdf;
 import io.github.carlos_emr.carlos.form.util.JasperTextGuard;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -131,8 +129,8 @@ public class FrmBCAR20202Action extends ActionSupport {
             String next = persistForm();
             if (exit) return "exit";
             response.sendRedirect(request.getContextPath() + next);
-        } catch (RehabSubmission.Stale stale) {
-            NativeFormController.reject(request, response, stale);
+        } catch (StaleFormRevisionException stale) {
+            LegacyFormRefusal.reject(request, response, stale);
         }
         return NONE;
     }
@@ -159,9 +157,7 @@ public class FrmBCAR20202Action extends ActionSupport {
         for (String key : request.getParameterMap().keySet()) {
             values.put(key, request.getParameter(key));
         }
-        FormBCAR2020 saved = NativeFormController.saveLegacyWindow(request, actor,
-                pageRoute(page).substring("/form/".length()), demographicNo, formId,
-                installed -> formSaveService.saveVersion(actor, formId, demographicNo, page, values, installed));
+        FormBCAR2020 saved = formSaveService.saveVersion(actor, formId, demographicNo, page, values);
         return pageRoute(forwardTo) + "?demographic_no=" + demographicNo + "&formId=" + saved.getId()
                 + "&provNo=" + saved.getProviderNo();
     }

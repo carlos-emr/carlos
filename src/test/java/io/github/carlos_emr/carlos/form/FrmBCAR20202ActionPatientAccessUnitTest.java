@@ -39,7 +39,7 @@ import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
-import io.github.carlos_emr.carlos.form.structured.bcar.BcarPdf;
+import io.github.carlos_emr.carlos.form.util.BcarPdf;
 import io.github.carlos_emr.carlos.form.util.JasperTextGuard;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -114,7 +114,6 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(DemographicDao.class, mock(DemographicDao.class));
         registerMock(FormBCAR2020Dao.class, formDao);

@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
+import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -32,11 +33,9 @@ import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet;
-import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +49,6 @@ import java.sql.Date;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 
@@ -59,8 +57,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -75,6 +71,7 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
     private final FakeForms site = new FakeForms();
     private MeasurementDao measures;
     private Rourke2009DAO historical;
+    private Rourke2017Dao edition2017;
     private Rourke2020Dao edition2020;
 
     @BeforeEach
@@ -90,8 +87,8 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         when(history.withheld(any(), anyInt(), anyString()))
                 .thenAnswer(call -> site.history().withheld(site.user, call.getArgument(1), call.getArgument(2)));
         historical = createAndRegisterMock(Rourke2009DAO.class);
+        edition2017 = createAndRegisterMock(Rourke2017Dao.class);
         edition2020 = createAndRegisterMock(Rourke2020Dao.class);
-        createAndRegisterMock(NativeFormLedger.class);
         var chart = new Demographic();
         chart.setDemographicNo(7);
         chart.setYearOfBirth("2020");
@@ -114,11 +111,11 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
                 yield new FrmRourke2009Record();
             }
             case 2017 -> {
-                var formRecord = mock(FrmRourke2017Record.class, CALLS_REAL_METHODS);
-                var fields = new Properties();
-                fields.setProperty("c_birthDate", "15/01/2020");
-                doReturn(fields).when(formRecord).getFormRecord(null, 7, 42);
-                yield formRecord;
+                var row = new FormRourke2017();
+                row.setDemographicNo(7);
+                row.setC_birthDate(Date.valueOf("2020-01-15"));
+                when(edition2017.find(42)).thenReturn(row);
+                yield new FrmRourke2017Record();
             }
             case 2020 -> {
                 var row = new FormRourke2020();
@@ -243,35 +240,41 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(ints = {2009, 2017, 2020})
-    void shouldPlotDatedVisitsUsingTheChartBirth_whenImportedDatesAreZero(int edition) {
+    void shouldPlotDatedVisitsUsingTheChartBirth_whenImportedDatesAreZero(int edition) throws SQLException {
         var zero = "0000-00-00";
         var source = Map.of("c_birthDate", zero, "p3_date12m", zero, "p3_ht12m", "74", "p3_wt12m", "9.7",
                 "p4_date48m", edition == 2009 ? "2024-01-15" : "15/01/2024", "p4_ht48m", "108");
         var saved = new Properties();
         saved.putAll(source);
-        var release = mock(NativeFormRegistry.Definition.class);
-        try (var adapters = mockStatic(RourkeAdapter.class)) {
-            adapters.when(() -> RourkeAdapter.selected(null, 7, 42)).thenReturn(Optional.of(release));
-            adapters.when(() -> RourkeAdapter.selected2020(null, 7, 42)).thenReturn(Optional.of(release));
-            adapters.when(() -> RourkeAdapter.report(null, release, 7, 42)).thenReturn(saved);
-            FrmRecord formRecord = switch (edition) {
-                case 2009 -> {
-                    when(historical.findGrowthMeasurements(7, 42)).thenReturn(source);
-                    yield new FrmRourke2009Record();
-                }
-                case 2017 -> new FrmRourke2017Record();
-                case 2020 -> new FrmRourke2020Record();
-                default -> throw new IllegalArgumentException("Unknown edition");
-            };
-            formRecord.setGraphType("LENGTH");
+        FrmRecord formRecord = switch (edition) {
+            case 2009 -> {
+                when(historical.findGrowthMeasurements(7, 42)).thenReturn(source);
+                yield new FrmRourke2009Record();
+            }
+            case 2017 -> {
+                var row = mock(FormRourke2017.class);
+                when(row.getDemographicNo()).thenReturn(7);
+                when(row.toProperties()).thenReturn(saved);
+                when(edition2017.find(42)).thenReturn(row);
+                yield new FrmRourke2017Record();
+            }
+            case 2020 -> {
+                var row = mock(FormRourke2020.class);
+                when(row.getDemographicNo()).thenReturn(7);
+                when(row.toProperties()).thenReturn(saved);
+                when(edition2020.find(42)).thenReturn(row);
+                yield new FrmRourke2020Record();
+            }
+            default -> throw new IllegalArgumentException("Unknown edition");
+        };
+        formRecord.setGraphType("LENGTH");
 
-            var graph = formRecord.getGraph(null, 7, 42);
+        var graph = formRecord.getGraph(null, 7, 42);
 
-            assertThat(graph).containsEntry("c_birthDate", "15/01/2020").containsEntry("__startDate", "15/01/2022")
-                    .doesNotContainKey("p3_date12m").containsEntry("p3_ht12m", "74").containsEntry("p3_wt12m", "9.7")
-                    .containsEntry("p4_date48m", "15/01/2024").containsEntry("p4_ht48m", "108");
-            assertThat(saved).containsEntry("c_birthDate", zero).containsEntry("p3_date12m", zero);
-        }
+        assertThat(graph).containsEntry("c_birthDate", "15/01/2020").containsEntry("__startDate", "15/01/2022")
+                .doesNotContainKey("p3_date12m").containsEntry("p3_ht12m", "74").containsEntry("p3_wt12m", "9.7")
+                .containsEntry("p4_date48m", "15/01/2024").containsEntry("p4_ht48m", "108");
+        assertThat(saved).containsEntry("c_birthDate", zero).containsEntry("p3_date12m", zero);
     }
 
     @Test
@@ -449,32 +452,5 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         row.setDemographicNo(8);
         assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> formRecord.getGraph(null, 7, 43)).isInstanceOf(SecurityException.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {2017, 2020})
-    void installedRevisionSuppliesBothAxesEvenWhenCurrentBirthDiffers(int edition) {
-        var release = mock(NativeFormRegistry.Definition.class);
-        var saved = new Properties();
-        saved.setProperty("c_birthDate", "29/02/2016");
-        saved.setProperty("p4_date48m", "29/02/2020");
-        saved.setProperty("p4_ht48m", "106");
-        saved.setProperty("p4_wt48m", "18");
-        saved.setProperty("p1_immunization", "not a graph field");
-        when(measures.findByType(7, "Ht")).thenReturn(List.of(point("2018-03-01", "92")));
-        try (var adapters = mockStatic(RourkeAdapter.class)) {
-            adapters.when(() -> RourkeAdapter.selected(null, 7, 42)).thenReturn(Optional.of(release));
-            adapters.when(() -> RourkeAdapter.selected2020(null, 7, 42)).thenReturn(Optional.of(release));
-            adapters.when(() -> RourkeAdapter.report(null, release, 7, 42)).thenReturn(saved);
-            FrmRecord formRecord = edition == 2017 ? new FrmRourke2017Record() : new FrmRourke2020Record();
-            formRecord.setGraphType("LENGTH");
-            assertThat(formRecord.getGraph(null, 7, 42)).containsEntry("c_birthDate", "29/02/2016")
-                    .containsEntry("__startDate", "28/02/2018").containsEntry("p4_date48m", "29/02/2020")
-                    .containsEntry("p4_ht48m", "106").containsEntry("p4_wt48m", "18")
-                    .containsEntry("xVal_0_1_1", "01/03/2018").doesNotContainKey("p1_immunization");
-            saved.setProperty("p4_date48m", "31/02/2020");
-            assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42))
-                    .isInstanceOf(IllegalStateException.class).hasNoCause();
-        }
     }
 }

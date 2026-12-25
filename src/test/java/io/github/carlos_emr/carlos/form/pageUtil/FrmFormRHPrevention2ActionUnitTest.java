@@ -237,7 +237,6 @@ class FrmFormRHPrevention2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(info,"_form","w",null)).thenReturn(true);
         transactionManager = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
         when(transactionManager.getTransaction(any())).thenAnswer(call -> new org.springframework.transaction.support.SimpleTransactionStatus());
-        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         createAndRegisterMock(MeasurementTypeDao.class);
         createAndRegisterMock(MeasurementDao.class);
         return request;

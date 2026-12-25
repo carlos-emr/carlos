@@ -21,10 +21,8 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import net.sf.jasperreports.engine.JRException;
 import org.apache.pdfbox.Loader;
@@ -50,10 +48,6 @@ import static org.mockito.Mockito.mock;
 @Tag("unit")
 @Tag("report")
 class FrmRourkePdfDelegationUnitTest extends CarlosUnitTestBase {
-    @BeforeEach
-    void configureUninstalledReports() {
-        createAndRegisterMock(NativeFormLedger.class);
-    }
 
     @Test
     void growthDateFallsBackOnlyWhenMissingAndOnlyForTheSamePatient() {

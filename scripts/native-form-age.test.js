@@ -21,55 +21,24 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const NativeTools = require('../src/main/webapp/js/native-forms/tools.js');
-
-test('a missing age preference retains days, while unknown preferences fail', () => {
-    assert.equal(NativeTools.ageUnitIndex(), 0);
-    ['day', 'week', 'month', 'year'].forEach((unit, index) =>
-        assert.equal(NativeTools.ageUnitIndex(unit), index));
-    for (const invalid of [null, '', 'months', 'Month', 'week ', true, 0, 1, ['day']]) {
-        assert.throws(() => NativeTools.ageUnitIndex(invalid), /Invalid age unit/);
-    }
-});
-
-test('the initial age preference only changes the starting point of the cycle', t => {
-    global.Definition = require('../src/main/webapp/js/native-forms/definition.js');
-    t.after(() => { delete global.Definition; });
-    const displays = [{tagName: 'INPUT'}, {tagName: 'SPAN'}];
-    const view = {
-        form: {querySelectorAll: () => displays},
-        context: {birthDate: '2024-01-31', today: '2024-02-29'},
-        ageIndex: NativeTools.ageUnitIndex('month')
-    };
-    for (const label of ['1 month', '0 years', '29 days', '4 weeks', '1 month']) {
-        NativeTools.prototype.showAge.call(view);
-        assert.equal(displays[0].value, label);
-        assert.equal(displays[1].textContent, label);
-    }
-    view.context.birthDate = '';
-    NativeTools.prototype.showAge.call(view);
-    assert.equal(displays[0].value, 'N/A');
-});
-
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const {parseFragment} = require('parse5');
 
 const webInf = path.join(__dirname, '../src/main/webapp/WEB-INF');
 const read = name => fs.readFileSync(path.join(webInf, name), 'utf8');
 const tag = read('tags/legacyRourkeAge.tag');
 
-function scriptsIn(node) {
-    if (node.tagName === 'script') return [node];
-    return (node.childNodes ?? []).flatMap(scriptsIn);
-}
-
-const scripts = scriptsIn(parseFragment(tag));
+const scripts = [...tag.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
 assert.equal(scripts.length, 1, 'expected one age script in the shared tag');
-assert.ok(!scripts[0].attrs.some(attr => attr.name === 'src'), 'the age script must be inline');
-const cycle = scripts[0].childNodes.map(node => node.value).join('');
+assert.doesNotMatch(scripts[0][1], /\bsrc\s*=/i, 'the age script must be inline');
+const cycle = scripts[0][2];
 const unitNames = ['day', 'week', 'month', 'year'];
+
+function expectedAgeLabels(counts) {
+    if (!counts) return null;
+    return counts.map((value, index) => value + ' ' + unitNames[index] + (value === 1 ? '' : 's'));
+}
 
 function agePages(edition) {
     const prefix = edition === 2020 ? 'formRourke' : 'formrourke';
@@ -103,29 +72,24 @@ function checkCycle(edition, counts, expected, initial) {
 }
 
 for (const edition of [2017, 2020]) {
-    test('fallback ' + edition + ' displays the installed civil age and cycles from all four pages', t => {
-        global.Definition = require('../src/main/webapp/js/native-forms/definition.js');
-        t.after(() => { delete global.Definition; });
+    test('fallback ' + edition + ' displays the installed civil age and cycles from all four pages', () => {
         const jsp = read('jsp/form/formrourke' + edition + 'complete.jsp');
         const bind = jsp.match(/<guides:legacyRourkeAge\s+birthDate="\$\{frmProperties.c_birthDate}"\s+chooseByAge="(true|false)"\/>/);
         assert.equal(bind?.[1], String(edition === 2020));
         assert.match(jsp, /function init\(\)\s*\{[^}]*calcAge\(\);/);
         assert.doesNotMatch(jsp, /calcAgeIn|calcDefaultCurUnit/);
         for (const unit of unitNames) assert.ok(tag.includes('data-' + unit + '="${carlos:forHtmlAttribute(completed.' + unit + ')}"'));
-        for (const [birth, today, counts, start] of [
-            ['2024-01-08', '2024-01-08', [0, 0, 0, 0], 0],
-            ['2023-12-31', '2024-01-01', [1, 0, 0, 0], 0],
-            ['2024-03-09', '2024-03-16', [7, 1, 0, 0], 0],
-            ['2024-11-02', '2024-11-09', [7, 1, 0, 0], 0],
-            ['2024-01-31', '2024-02-29', [29, 4, 1, 0], 2],
-            ['2024-02-29', '2025-02-28', [365, 52, 12, 1], 2],
-            ['2024-06-15', '2026-06-14', [729, 104, 23, 1], 2],
-            ['2024-06-15', '2026-06-15', [730, 104, 24, 2], 3],
-            ['', '2024-01-01', null, 0],
-            ['2024-02-30', '2024-03-01', null, 0],
-            ['2024-01-02', '2024-01-01', null, 0]
+        for (const [counts, start] of [
+            [[0, 0, 0, 0], 0],
+            [[1, 0, 0, 0], 0],
+            [[7, 1, 0, 0], 0],
+            [[29, 4, 1, 0], 2],
+            [[365, 52, 12, 1], 2],
+            [[729, 104, 23, 1], 2],
+            [[730, 104, 24, 2], 3],
+            [null, 0]
         ]) {
-            checkCycle(edition, counts, NativeTools.age(birth, today), edition === 2017 ? 0 : start);
+            checkCycle(edition, counts, expectedAgeLabels(counts), edition === 2017 ? 0 : start);
         }
     });
 

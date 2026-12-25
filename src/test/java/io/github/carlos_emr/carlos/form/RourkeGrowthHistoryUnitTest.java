@@ -13,7 +13,6 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
-import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,7 +55,6 @@ class RourkeGrowthHistoryUnitTest extends CarlosUnitTestBase {
         measurements = createAndRegisterMock(MeasurementDao.class);
         dao2017 = createAndRegisterMock(Rourke2017Dao.class);
         dao2020 = createAndRegisterMock(Rourke2020Dao.class);
-        createAndRegisterMock(NativeFormLedger.class);
 
         var chart = new Demographic();
         chart.setDemographicNo(7);

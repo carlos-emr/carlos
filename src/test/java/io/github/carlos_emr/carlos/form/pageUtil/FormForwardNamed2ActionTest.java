@@ -13,7 +13,6 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import java.io.IOException;
 import java.net.URI;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletContext;
@@ -23,11 +22,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.structured.WalkFixture;
-import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
-import io.github.carlos_emr.carlos.form.structured.viewmodel.NativeFormPage;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -85,13 +79,11 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
     private RemovedForms removedForms;
 
     private FormForwardNamed2Action action;
-    private final NativeFormLedger ledger = mock(NativeFormLedger.class);
 
     @BeforeEach
     void setUp() throws Exception {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-        registerMock(NativeFormLedger.class, ledger);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
@@ -153,28 +145,9 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("form_link")).thenReturn(link);
         when(mockRequest.getParameter("formId")).thenReturn(record);
         when(mockRequest.getParameter("saved")).thenReturn(saved);
-        try (var opened = mockStatic(NativeFormController.class)) {
-            assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
-            opened.verifyNoInteractions();
-        }
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
         verify(mockRequest, never()).getRequestDispatcher(any());
-        verifyNoInteractions(ledger, removedForms);
-    }
-
-    /** An error of the server stays one when no form was removed. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldExplainARecordWhoseFormWasRemoved_insteadOfAnError(boolean removed) throws Exception {
-        when(mockRequest.getParameter("formId")).thenReturn("456");
-        when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(removed);
-        try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.resolve("formannual", 123, 456)).thenThrow(new IOException("FAKE missing package"));
-
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        }
-        if (removed) verify(mockResponse, never()).sendError(anyInt());
-        else verify(mockResponse).sendError(503);
-        verify(mockRequest, never()).getRequestDispatcher(any());
+        verifyNoInteractions(removedForms);
     }
 
     @Test
@@ -237,44 +210,6 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
 
         verify(removedForms).explainPage(mockRequest, mockResponse, "/form/FAKEpage", false);
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
-    }
-
-    @Test
-    void postSaveRedisplayUsesTheSameInstalledFormAndANewEditor() throws Exception {
-        var forms = mock(RehabStudyFormService.class);
-        registerMock(RehabStudyFormService.class, forms);
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", "123")).thenReturn(true);
-        var definition = WalkFixture.definition();
-        when(ledger.provenance(mockLoggedInInfo, definition.table(), 123, 456)).thenReturn(java.util.Optional.empty());
-        var account = new io.github.carlos_emr.carlos.commn.model.Security();
-        account.setSecurityNo(97);
-        when(mockLoggedInInfo.getLoggedInSecurity()).thenReturn(account);
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        when(mockRequest.getSession(false)).thenReturn(new org.springframework.mock.web.MockHttpSession());
-        when(mockRequest.getParameter("form_link")).thenReturn("form2minwalk.jsp");
-        when(mockRequest.getParameter("formId")).thenReturn("456");
-        when(mockRequest.getRequestDispatcher(NativeFormController.VIEW)).thenReturn(mockDispatcher);
-        when(forms.openStructured(mockLoggedInInfo, definition, 123, 456)).thenReturn(WalkFixture.display(123, 456));
-        try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.resolve("form2minwalk", 123, 456)).thenReturn(java.util.Optional.of(definition));
-            registry.when(() -> NativeFormRegistry.historical(definition, java.util.Optional.empty()))
-                    .thenReturn(definition);
-            registry.when(() -> NativeFormRegistry.initialView(mockLoggedInInfo, definition, 123, 456))
-                    .thenReturn(definition);
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-        }
-        var page = org.mockito.ArgumentCaptor.forClass(NativeFormPage.class);
-        var order = inOrder(forms, ledger, mockRequest, mockResponse, mockDispatcher);
-        order.verify(forms).requireReadable(mockLoggedInInfo, RehabStudyForms.forView("form2minwalk").orElseThrow(), 123, 456);
-        order.verify(ledger).provenance(mockLoggedInInfo, definition.table(), 123, 456);
-        order.verify(forms).openStructured(mockLoggedInInfo, definition, 123, 456);
-        order.verify(mockRequest).setAttribute(eq("structuredForm"), page.capture());
-        assertThat(page.getValue().source()).isEqualTo(456);
-        assertThat(page.getValue().editor()).isNotBlank();
-        order.verify(mockResponse).addHeader("Content-Security-Policy", "script-src 'self'; script-src-attr 'none'");
-        order.verify(mockResponse).setHeader("Cache-Control", "no-store");
-        order.verify(mockDispatcher).forward(mockRequest, mockResponse);
-        verify(mockDispatcher, never()).include(any(), any());
     }
 
     @Test

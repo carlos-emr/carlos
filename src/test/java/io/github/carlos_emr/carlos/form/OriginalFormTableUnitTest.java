@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -83,7 +82,7 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheOriginalWriter_whenTheEngineKeepsTheTable() {
         when(records.isWrittenByEngine("formFake")).thenReturn(true);
 
-        assertThatThrownBy(() -> originals.requireWritable("formFake")).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> originals.requireWritable("formFake")).isInstanceOf(StaleFormRevisionException.class);
         assertThatCode(() -> originals.requireWritable("formOther")).doesNotThrowAnyException();
     }
 
@@ -92,7 +91,7 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
         known("source.fake", "formFake");
         when(catalog.reader("source.fake")).thenReturn(Optional.of(mock(FormPlan.class)));
 
-        assertThatThrownBy(() -> originals.requireWritable("formfake")).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> originals.requireWritable("formfake")).isInstanceOf(StaleFormRevisionException.class);
         assertThatCode(() -> originals.requireWritable("formOther")).doesNotThrowAnyException();
     }
 
@@ -101,7 +100,7 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
         known("source.fake", "formFake");
         when(catalog.sourceProblem("source.fake")).thenReturn(Optional.of(mock(HandlerProblem.class)));
 
-        assertThatThrownBy(() -> originals.requireWritable("formFake")).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> originals.requireWritable("formFake")).isInstanceOf(StaleFormRevisionException.class);
     }
 
     @Test
@@ -165,7 +164,7 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
 
             new FrmRecordHelp().saveFormRecord(props, sql, 7);
             when(records.isWrittenByEngine("formFake")).thenReturn(true);
-            assertThatThrownBy(() -> new FrmRecordHelp().saveFormRecord(props, sql, 7)).isInstanceOf(RehabSubmission.Stale.class);
+            assertThatThrownBy(() -> new FrmRecordHelp().saveFormRecord(props, sql, 7)).isInstanceOf(StaleFormRevisionException.class);
 
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM formFake", Integer.class)).isEqualTo(1);
         }
@@ -183,7 +182,7 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
         var user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
 
-        assertThatThrownBy(() -> service.saveVersion(user, 7, 0, new Properties())).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> service.saveVersion(user, 7, 0, new Properties())).isInstanceOf(StaleFormRevisionException.class);
 
         verify(records).isWrittenByEngine("formGrowth0_36");
         verify(forms, never()).persist(any());

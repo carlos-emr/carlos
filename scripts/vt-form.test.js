@@ -332,12 +332,11 @@ test('no stored clinical text is printed raw: every output is a CARLOS encoder (
   // A conditional tag controls visibility. It never renders the attribute as text.
   const historyGuard = '<c:if test="${not empty requestScope.fluShotHistoryWarning}">';
   const encodedHistory = '<carlos:encode value="${requestScope.fluShotHistoryWarning}"/>';
-  const specialized = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/structured/specialized.jsp'), 'utf8');
-  for (const screen of [body, specialized]) {
+  for (const screen of [body]) {
     const start = screen.indexOf(historyGuard);
     const end = screen.indexOf('</c:if>', start);
     const warning = screen.indexOf(encodedHistory);
-    assert(start >= 0 && warning > start && warning < end, 'both VT screens encode the billing warning inside its guard');
+    assert(start >= 0 && warning > start && warning < end, 'the VT screen encodes the billing warning inside its guard');
     assert(!screen.replace(historyGuard, '').replace(encodedHistory, '').includes('fluShotHistoryWarning'),
       'no other output of the history warning is allowed');
   }

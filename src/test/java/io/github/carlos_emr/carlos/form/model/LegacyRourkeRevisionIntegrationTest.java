@@ -26,8 +26,8 @@ import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
 import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.FormStorageUnavailableException;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
@@ -173,7 +173,7 @@ class LegacyRourkeRevisionIntegrationTest {
 
         // When one window receives a save acknowledgement, the old full post cannot supersede it.
         int acknowledged = first.saveFormRecord(current);
-        assertThatThrownBy(() -> other.saveFormRecord(stale)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> other.saveFormRecord(stale)).isInstanceOf(StaleFormRevisionException.class);
         assertThat(notes(year)).containsExactly(FIRST, SECOND);
         assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK, NO);
 
@@ -236,7 +236,7 @@ class LegacyRourkeRevisionIntegrationTest {
         edit.remove(VERSION);
 
         // When a previous editor posts only its visible controls, refuse before either table changes.
-        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(StaleFormRevisionException.class);
         assertThat(notes(year)).containsExactly(FIRST);
         assertThat(storedChoices(hidden)).containsExactly(true);
         assertThat(storedChoices(OK)).containsExactly(true);
@@ -294,10 +294,10 @@ class LegacyRourkeRevisionIntegrationTest {
         edited.setProperty(PATIENT, "7");
         edited.setProperty("ID", "0");
         edited.remove(ID);
-        assertThatThrownBy(() -> writer.saveFormRecord(edited)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(edited)).isInstanceOf(StaleFormRevisionException.class);
         for (String invalid : List.of("", "  ", "-2", "00", "01", "2147483648", "1x")) {
             edited.setProperty(ID, invalid);
-            assertThatThrownBy(() -> writer.saveFormRecord(edited)).isInstanceOf(RehabSubmission.Stale.class);
+            assertThatThrownBy(() -> writer.saveFormRecord(edited)).isInstanceOf(StaleFormRevisionException.class);
         }
 
         // Then the chart is unchanged.
@@ -331,7 +331,7 @@ class LegacyRourkeRevisionIntegrationTest {
         for (int revision : List.of(source, 0, -1)) {
             var submission = post(revision, SECOND);
             assertThatThrownBy(() -> writer.saveFormRecord(submission))
-                    .isInstanceOf(StorageUnavailable.class);
+                    .isInstanceOf(FormStorageUnavailableException.class);
         }
     }
 
@@ -384,7 +384,7 @@ class LegacyRourkeRevisionIntegrationTest {
         assertThat(reopen(last)).isEqualTo(Map.of(PAGE3, "", PAGE4, "  "));
         assertThat(reopen(first)).isEqualTo(Map.of(PAGE3, raw));
         assertThat(reopen(next)).isEqualTo(Map.of(PAGE3, raw, PAGE4, "  "));
-        assertThatThrownBy(() -> writer.saveFormRecord(clear)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(clear)).isInstanceOf(StaleFormRevisionException.class);
         int independent = writer.saveFormRecord(bound(0));
         assertThat(reopen(independent)).isEmpty();
     }
@@ -402,11 +402,11 @@ class LegacyRourkeRevisionIntegrationTest {
         edit.remove(BOUND);
         for (String cached : List.of("", SECOND)) {
             edit.setProperty(PAGE4, cached);
-            assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+            assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(StaleFormRevisionException.class);
         }
         edit.remove(PAGE4);
         edit.setProperty(BOUND, "unknown");
-        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(StaleFormRevisionException.class);
         edit.remove(BOUND);
         int retained = writer.saveFormRecord(edit);
         assertThat(reopen(retained)).isEqualTo(Map.of(PAGE4, FIRST));
@@ -424,7 +424,7 @@ class LegacyRourkeRevisionIntegrationTest {
         for (int id : new int[]{0, first}) {
             var attempt = bound(id);
             attempt.setProperty(PAGE3, " ");
-            assertThatThrownBy(() -> writer.saveFormRecord(attempt)).isInstanceOf(StorageUnavailable.class);
+            assertThatThrownBy(() -> writer.saveFormRecord(attempt)).isInstanceOf(FormStorageUnavailableException.class);
         }
         assertThat(notes(2017)).containsExactly(SECOND);
         assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
@@ -439,12 +439,12 @@ class LegacyRourkeRevisionIntegrationTest {
         int first = writer.saveFormRecord(submission);
         jdbc.execute("ALTER TABLE native_form_note RENAME TO preserved");
         jdbc.execute("CREATE VIEW native_form_note AS SELECT * FROM preserved");
-        assertThatThrownBy(() -> writer.saveFormRecord(bound(first))).isInstanceOf(StorageUnavailable.class);
-        assertThatThrownBy(() -> reopen(first)).isInstanceOf(StorageUnavailable.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(bound(first))).isInstanceOf(FormStorageUnavailableException.class);
+        assertThatThrownBy(() -> reopen(first)).isInstanceOf(FormStorageUnavailableException.class);
         jdbc.execute("DROP VIEW native_form_note");
         jdbc.execute("CREATE TABLE native_form_ledger (record_id INT)");
-        assertThatThrownBy(() -> writer.saveFormRecord(bound(first))).isInstanceOf(StorageUnavailable.class);
-        assertThatThrownBy(() -> reopen(first)).isInstanceOf(StorageUnavailable.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(bound(first))).isInstanceOf(FormStorageUnavailableException.class);
+        assertThatThrownBy(() -> reopen(first)).isInstanceOf(FormStorageUnavailableException.class);
         jdbc.execute("ALTER TABLE preserved RENAME TO native_form_note");
         assertThat(reopen(first)).isEqualTo(Map.of(PAGE4, FIRST));
         assertThat(notes(2017)).hasSize(1);
@@ -492,7 +492,7 @@ class LegacyRourkeRevisionIntegrationTest {
         installNotes();
         jdbc.update(INSERT_NOTE, "Rourke2017", 7, 1, PAGE4, FIRST, AUTHOR);
         var writer = editor(2017);
-        assertThatThrownBy(() -> writer.saveFormRecord(bound(0))).isInstanceOf(StorageUnavailable.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(bound(0))).isInstanceOf(FormStorageUnavailableException.class);
         assertThat(notes(2017)).isEmpty();
         assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM native_form_note", Integer.class)).isOne();
@@ -507,7 +507,7 @@ class LegacyRourkeRevisionIntegrationTest {
             for (int id : new int[]{0, first}) {
                 var edit = post(id, SECOND);
                 edit.setProperty(field, "unexpected");
-                assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+                assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(StaleFormRevisionException.class);
             }
         }
         assertThat(writer.saveFormRecord(post(first, SECOND))).isGreaterThan(first);
@@ -545,7 +545,7 @@ class LegacyRourkeRevisionIntegrationTest {
         assertThat(jdbc.queryForList("SELECT p4_immunization FROM formRourke2020 ORDER BY ID", String.class))
                 .containsExactly("formerly entered", "");
 
-        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(StaleFormRevisionException.class);
         int independent = writer.saveFormRecord(post(0, "New visit"));
         assertThat(jdbc.queryForObject("SELECT p5_3InjeRota FROM formRourke2020 WHERE ID=?", String.class, independent))
                 .isEmpty();
@@ -559,7 +559,7 @@ class LegacyRourkeRevisionIntegrationTest {
         for (int id : new int[]{0, first}) {
             var edit = post(id, SECOND);
             edit.setProperty(key, "unexpected");
-            assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+            assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(StaleFormRevisionException.class);
         }
         assertThat(notes(2020)).containsExactly(FIRST);
     }
@@ -573,10 +573,10 @@ class LegacyRourkeRevisionIntegrationTest {
         assertThat(jdbc.update("UPDATE formRourke2020 SET archived=1 WHERE ID=?", newest)).isOne();
 
         // When either window saves, then neither visit becomes current through a new append.
-        assertThatThrownBy(() -> writer.saveFormRecord(post(original, "Old"))).isInstanceOf(RehabSubmission.Stale.class);
-        assertThatThrownBy(() -> writer.saveFormRecord(post(newest, "Hidden"))).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(post(original, "Old"))).isInstanceOf(StaleFormRevisionException.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(post(newest, "Hidden"))).isInstanceOf(StaleFormRevisionException.class);
         assertThat(jdbc.update("UPDATE formRourke2020 SET archived=NULL WHERE ID=?", newest)).isOne();
-        assertThatThrownBy(() -> writer.saveFormRecord(post(newest, "Unknown"))).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(post(newest, "Unknown"))).isInstanceOf(StaleFormRevisionException.class);
         assertThat(notes(2020)).containsExactly(FIRST, SECOND);
         assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK, OK);
     }

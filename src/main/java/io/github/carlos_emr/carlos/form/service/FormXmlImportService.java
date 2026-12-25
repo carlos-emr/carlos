@@ -16,7 +16,7 @@ import java.time.format.ResolverStyle;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException;
 import org.springframework.stereotype.Service;
@@ -53,7 +53,7 @@ public class FormXmlImportService {
     private void requireImportable(String table) throws NotImportable {
         try {
             originals.requireWritable(table);
-        } catch (RehabSubmission.Stale _) {
+        } catch (StaleFormRevisionException _) {
             throw new NotImportable(table);
         }
     }

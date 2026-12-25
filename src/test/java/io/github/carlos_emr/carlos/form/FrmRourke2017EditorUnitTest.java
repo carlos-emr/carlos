@@ -25,9 +25,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormValuePK;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -46,7 +43,6 @@ import java.io.OutputStream;
 import java.sql.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -98,15 +94,12 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(Rourke2017Dao.class);
         when(charts.getDemographic(actor, PATIENT))
                 .thenReturn(null, new Demographic(PATIENT + 1, "Sam", "Example"));
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            selection.when(() -> RourkeAdapter.selected(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
-            var legacy = new FrmRourke2017Record();
-            assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
-                    .isInstanceOf(SecurityException.class);
-            assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
-                    .isInstanceOf(SecurityException.class);
-            verify(dao, never()).find(SOURCE);
-        }
+        var legacy = new FrmRourke2017Record();
+        assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
+                .isInstanceOf(SecurityException.class);
+        verify(dao, never()).find(SOURCE);
     }
 
     @Test
@@ -119,13 +112,10 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
         var other = new FormRourke2017();
         other.setDemographicNo(PATIENT + 1);
         when(dao.find(SOURCE)).thenReturn(null, other, new FormRourke2017());
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            selection.when(() -> RourkeAdapter.selected(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
-            var legacy = new FrmRourke2017Record();
-            for (int attempt = 0; attempt < 3; attempt++) {
-                assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
-                        .isInstanceOf(SecurityException.class);
-            }
+        var legacy = new FrmRourke2017Record();
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
+                    .isInstanceOf(SecurityException.class);
         }
     }
 
@@ -152,9 +142,7 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
         form.setStartOfGestation(Date.valueOf("2019-05-25"));
         when(dao.find(SOURCE)).thenReturn(form);
         when(dao.latestRevision(PATIENT)).thenReturn(SOURCE);
-        try (var selection = mockStatic(RourkeAdapter.class);
-             var report = mockStatic(Rourke2017PdfReport.class)) {
-            selection.when(() -> RourkeAdapter.selected(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
+        try (var report = mockStatic(Rourke2017PdfReport.class)) {
             var editor = new FrmRourke2017Record();
             var fields = editor.getEditorRecord(actor, PATIENT, SOURCE);
             assertThat(fields).containsEntry("updated", "false").containsEntry("c_gestationalAge", "40 weeks");
@@ -174,30 +162,6 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
             assertThat(editor.getEditorRecord(actor, PATIENT, SOURCE))
                     .containsEntry(NAME, "Example, Sam").containsEntry("__unavailableChoices", "true");
             verify(dao, never()).saveEntity(form);
-        }
-    }
-
-    @Test
-    void installedPrintingUsesExactlyTheSelectedDefinitionAndRecordedFields() {
-        var actor = mock(LoggedInInfo.class);
-        var charts = createAndRegisterMock(DemographicManager.class);
-        createAndRegisterMock(DemographicExtDao.class);
-        var out = OutputStream.nullOutputStream();
-        var pages = List.of(3, 4);
-        var edition = mock(Definition.class);
-        var recorded = new Properties();
-        recorded.setProperty(NAME, "Historic");
-        try (var release = mockStatic(RourkeAdapter.class);
-             var pdf = mockStatic(RourkeReport.class);
-             var fallback = mockStatic(Rourke2017PdfReport.class)) {
-            release.when(() -> RourkeAdapter.selected(actor, PATIENT, SOURCE)).thenReturn(Optional.of(edition));
-            release.when(() -> RourkeAdapter.report(actor, edition, PATIENT, SOURCE)).thenReturn(recorded);
-            var legacy = new FrmRourke2017Record();
-            assertThat(legacy.getFormRecord(actor, PATIENT, SOURCE)).isSameAs(recorded);
-            legacy.PrintJasperPdf(out, actor, PATIENT, SOURCE, pages);
-            pdf.verify(() -> RourkeReport.write(out, edition, recorded, pages));
-            fallback.verifyNoInteractions();
-            verify(charts, never()).getDemographic(actor, PATIENT);
         }
     }
 
@@ -256,18 +220,15 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
             fields.setProperty(NAME, "Historic");
             return fields;
         });
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            selection.when(() -> RourkeAdapter.selected(actor, PATIENT, SOURCE)).thenReturn(java.util.Optional.empty());
-            var legacy = new FrmRourke2017Record();
-            var edit = legacy.getEditorRecord(actor, PATIENT, SOURCE);
-            assertThat(edit.getProperty("updated")).isEqualTo(Boolean.toString(refresh));
-            assertThat(edit.getProperty(NAME)).isEqualTo(refresh ? "Example, Sam" : "Historic");
-            assertThat(edit.getProperty(DATE)).isEqualTo(refresh ? "29/02/2020" : null);
-            assertThat(edit.getProperty(FSA)).isEqualTo(refresh ? "K1A" : null);
-            var history = legacy.getFormRecord(actor, PATIENT, SOURCE);
-            assertThat(history).containsEntry(NAME, "Historic").containsEntry("updated", "false")
-                    .doesNotContainKey(DATE);
-            verify(dao, never()).saveEntity(form);
-        }
+        var legacy = new FrmRourke2017Record();
+        var edit = legacy.getEditorRecord(actor, PATIENT, SOURCE);
+        assertThat(edit.getProperty("updated")).isEqualTo(Boolean.toString(refresh));
+        assertThat(edit.getProperty(NAME)).isEqualTo(refresh ? "Example, Sam" : "Historic");
+        assertThat(edit.getProperty(DATE)).isEqualTo(refresh ? "29/02/2020" : null);
+        assertThat(edit.getProperty(FSA)).isEqualTo(refresh ? "K1A" : null);
+        var history = legacy.getFormRecord(actor, PATIENT, SOURCE);
+        assertThat(history).containsEntry(NAME, "Historic").containsEntry("updated", "false")
+                .doesNotContainKey(DATE);
+        verify(dao, never()).saveEntity(form);
     }
 }

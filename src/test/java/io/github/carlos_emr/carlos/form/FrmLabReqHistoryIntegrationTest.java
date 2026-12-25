@@ -155,6 +155,7 @@ class FrmLabReqHistoryIntegrationTest {
         try (var spring = mockStatic(SpringUtils.class);
              var db = source.getConnection(); var sql = db.createStatement()) {
             spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+            spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(mock(OriginalFormTable.class));
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(mock(DemographicManager.class));
             spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(mock(DemographicExtDao.class));
             spring.when(() -> SpringUtils.getBean(ClinicDAO.class)).thenReturn(mock(ClinicDAO.class));

@@ -7,7 +7,6 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
@@ -81,7 +80,7 @@ public class BCAR2020FormSaveService {
      * @param values submitted legacy page fields
      * @param installed whether the native package now owns this route
      * @return committed form header when called through the transactional proxy
-     * @throws RehabSubmission.Stale if the opened version has been superseded
+     * @throws StaleFormRevisionException if the opened version has been superseded
      * @throws SecurityException if access or chart ownership cannot be verified
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
@@ -103,7 +102,7 @@ public class BCAR2020FormSaveService {
         }
         FrmBCAR2020Record.requireFormOfPatient(bcar2020Dao, formId, demographicNo);
         if ((formId > 0 || installed) && bcar2020Dao.lockLatestRevision(demographicNo) != Math.max(0, formId)) {
-            throw new RehabSubmission.Stale();
+            throw new StaleFormRevisionException();
         }
         String providerNo = info.getLoggedInProviderNo();
 

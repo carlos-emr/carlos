@@ -38,14 +38,10 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBCodes;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
-import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
-import io.github.carlos_emr.carlos.form.structured.specialized.WcbFormAdapter;
-import io.github.carlos_emr.carlos.form.structured.specialized.WcbProjection;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -85,24 +81,16 @@ public class ViewWCB2Action extends ActionSupport {
         String providerNo = request.getParameter("provNo");
         BillingFormData data = new BillingFormData();
         String formId = request.getParameter("formId");
-        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         final int patient;
-        final java.util.Optional<SpecializedForms.Binding> selected;
         try {
             patient = Integer.parseInt(demoNo);
             int source = Integer.parseInt(formId);
             if (!Integer.toString(patient).equals(demoNo) || !Integer.toString(source).equals(formId)) {
                 throw new IllegalArgumentException("Expected canonical WCB identifiers");
             }
-            selected = SpecializedForms.select(request, actor, WcbFormAdapter.VIEW, patient, source, "open");
-        } catch (SecurityException denied) {
-            throw denied;
-        } catch (Exception failed) {
-            NativeFormController.reject(request, response, failed);
+        } catch (RuntimeException failed) {
+            LegacyFormRefusal.reject(request, response, failed);
             return NONE;
-        }
-        if (selected.isPresent() && (providerNo == null || providerNo.isBlank())) {
-            providerNo = actor.getLoggedInProviderNo();
         }
         // formwcb.jsp reads its fields from this bean (request attribute "WCBForm"); nothing set it since the
         // page left Struts 1, so every open of the page failed on a null bean (#4864).
@@ -114,7 +102,6 @@ public class ViewWCB2Action extends ActionSupport {
             form.setFormNeeded("1");
             Demographic demographic = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo);
 
-            if (demographic == null && selected.isPresent()) throw new SecurityException("WCB chart unavailable");
             if (demographic != null) {
                 // getDemographic() reads demographic_no; setDemographic() sets a field nothing reads.
                 form.setDemographic_no(demographic.getDemographicNo().toString());
@@ -150,10 +137,6 @@ public class ViewWCB2Action extends ActionSupport {
                         form.setW_payeeno(provider.getBillingNo());
                     }
                 } catch (DataAccessException | jakarta.persistence.PersistenceException | org.springframework.transaction.TransactionException failure) {
-                    if (selected.isPresent()) {
-                        NativeFormController.reject(request, response, failure);
-                        return NONE;
-                    }
                     // Preserve the form fallback without logging query parameters or patient details.
                     io.github.carlos_emr.carlos.utility.MiscUtils.getLogger()
                             .error("Unable to retrieve WCB provider billing details");
@@ -178,25 +161,6 @@ public class ViewWCB2Action extends ActionSupport {
             var saved = BillingCreateBilling2Action.patientsWcbForm(billingmasterDAO, formId, patient);
             if (saved == null) throw new SecurityException("WCB report unavailable for this patient");
             form.setWCBForms(saved);
-        }
-        if (selected.isPresent()) {
-            try {
-                // The legacy billing link opened report sections for configured services. Keep
-                // the stored Form Needed answer intact and pass only the display decision.
-                String billingCode = request.getParameter("billingcode");
-                var options = new WcbProjection.ViewOptions(
-                        "true".equals(request.getParameter("fromBilling")), request.getParameter("hideToBill") != null,
-                        selected.get().source() > 0 && billingCode != null && WCBCodes.getInstance().isFormNeeded(billingCode));
-                var page = WcbProjection.project(selected.get(), form, actor.getLoggedInProviderNo(), options,
-                        request.getLocale());
-                request.setAttribute("nativePage", page);
-                return "specialized";
-            } catch (SecurityException denied) {
-                throw denied;
-            } catch (Exception failed) {
-                NativeFormController.reject(request, response, failed);
-                return NONE;
-            }
         }
         request.setAttribute("WCBForm", form);
         return SUCCESS;

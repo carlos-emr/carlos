@@ -25,10 +25,6 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTa
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
-import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
-import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Release;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
@@ -51,17 +47,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import net.sf.jasperreports.engine.JRException;
 import org.springframework.stereotype.Service;
 
 /**
  * Prints the current revision of a Rourke Baby Record 2017 or 2020 (the latest saved row of the
  * form for the patient) through the form engine when an installed package saved it ({@link
- * CdsExportEngineFormComposer}), otherwise through its pinned report or the form's fixed Jasper pages
+ * CdsExportEngineFormComposer}), otherwise through the form's fixed Jasper pages
  * ({@link Rourke2017PdfReport}, {@link Rourke2020PdfReport}: bundled DejaVu fonts only), beside
  * the revision's data summary. Earlier revisions stay data summaries only.
  *
@@ -135,13 +128,12 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                 throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             }
             requireRevision(group, revision);
-            boolean installed = engine.saved(revision);
-            var selected = installed ? Optional.<NativeFormRegistry.Definition>empty() : release(group, revision, this::captured);
-            if (installed) {
+            if (engine.saved(revision)) {
                 output.writeBytes(engine.print(reader.get(), revision));
-            } else if (selected.isPresent()) {
-                var definition = selected.get();
-                RourkeReport.write(output, definition, properties(group, plan.demographic(), definition.bindings()), PAGES);
+            } else if (revision.digest() != null) {
+                // A pinned release the engine does not have is refused by name and never printed on another edition.
+                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(
+                        engine.isRunning() ? CdsExportEngineFormComposer.RELEASE_MISSING : CdsExportEngineFormComposer.ENGINE_NOT_RUNNING);
             } else if (edition2017) {
                 Rourke2017PdfReport.write(output, properties(group, plan.demographic()), PAGES);
             } else {
@@ -166,21 +158,6 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                 output.toByteArray(), SUB_CLASSES.get(group.table()), event, author, metadata, List.of());
     }
 
-    @FunctionalInterface
-    interface ReportLookup {
-        NativeFormRegistry.Definition load(String view, Release release) throws IOException;
-    }
-
-    /** A release that neither the engine nor the earlier forms know is refused by name. Its visit never prints on another edition. */
-    private NativeFormRegistry.Definition captured(String view, Release release) throws IOException {
-        try {
-            return NativeFormRegistry.captured(view, release);
-        } catch (IOException _) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(
-                    engine.isRunning() ? CdsExportEngineFormComposer.RELEASE_MISSING : CdsExportEngineFormComposer.ENGINE_NOT_RUNNING);
-        }
-    }
-
     private static void requireRevision(CdsExportDataSummaryPlanner.Group group, ReportRevision revision)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         var root = group.rows().getFirst();
@@ -192,36 +169,9 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         }
     }
 
-    /** Resolve only the revision seen by the export reader, without a live chart or deployment lookup for legacy rows. */
-    static Optional<NativeFormRegistry.Definition> release(
-            CdsExportDataSummaryPlanner.Group group, ReportRevision revision, ReportLookup lookup) throws IOException {
-        requireRevision(group, revision);
-        // A null digest from the left join is explicit evidence of an unpinned row.
-        // An absent revision above is ambiguous and does not authorize a Jasper fallback.
-        if (revision.digest() == null) return Optional.empty();
-        var pin = new Release(revision.form(), revision.edition(), revision.digest());
-        String view = FormRourke2017.FORM_TABLE.equals(group.table())
-                ? "formrourke2017complete" : "formrourke2020complete";
-        var selected = lookup.load(view, pin);
-        if (!group.table().equals(selected.table()) || !view.equals(selected.view()) || !pin.equals(selected.release())) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-        }
-        return Optional.of(selected);
-    }
-
-    /** A Jasper export uses the identity recorded on the visit, even for an imported, unpinned form. */
-    static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic)
-            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        return properties(group, demographic, null);
-    }
-
     private static Map<String, FormBooleanValue> capturedFlags(CdsExportDataSummaryPlanner.Group group,
-                                                               CdsExportDataSummaryPlanner.Row root,
-                                                               FormBindings bindings)
+                                                               CdsExportDataSummaryPlanner.Row root)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        boolean mounted = bindings != null;
-        Set<String> allowed = mounted ? bindings.fields().stream()
-                .filter(field -> field.kind().flag()).map(FormBindings.Field::key).collect(Collectors.toSet()) : Set.of();
         var booleans = new HashMap<String, FormBooleanValue>();
         for (var row : group.rows()) {
             if (!"form_boolean_value".equals(row.table())) continue;
@@ -229,7 +179,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             if (key == null) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             // Unknown imported flags remain in the exact data summary. Never turn them into
             // arbitrary Jasper parameters, especially names that also denote captured scalars.
-            if (!printableFlag(root, key, mounted, allowed)) continue;
+            if (root.values().containsKey(key) || "c_startOfGestation".equals(key)) continue;
             String value = row.text("value");
             // The fixed templates mark a choice whenever its parameter is non-null, even
             // for an empty string. Only an explicit, valid positive may supply that parameter.
@@ -238,12 +188,6 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             booleans.put(key, new FormBooleanValue(group.table(), Integer.valueOf(group.id()), key, true));
         }
         return booleans;
-    }
-
-    private static boolean printableFlag(CdsExportDataSummaryPlanner.Row root, String key,
-                                         boolean mounted, Set<String> allowed) {
-        if (root.values().containsKey(key) || "c_startOfGestation".equals(key)) return false;
-        return !mounted || allowed.contains(key);
     }
 
     private static void requireCapturedFlag(CdsExportDataSummaryPlanner.Group group,
@@ -271,19 +215,17 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         }
     }
 
-    /** Only the 2017 edition accepts captured note extensions, in both pinned and Jasper reports. */
-    static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic,
-                                 FormBindings bindings)
+    /** A Jasper export uses the identity recorded on the visit, even for an imported, unpinned form. */
+    static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         boolean edition2017 = FormRourke2017.FORM_TABLE.equals(group.table());
         var root = group.rows().getFirst();
-        boolean mounted = bindings != null;
         boolean hasNotes = group.rows().stream().anyMatch(row -> "native_form_note".equals(row.table()));
-        if ((mounted || hasNotes) && (!group.id().equals(root.text("ID")) || demographic.get(DEMOGRAPHIC_COLUMN) == null
+        if (hasNotes && (!group.id().equals(root.text("ID")) || demographic.get(DEMOGRAPHIC_COLUMN) == null
                 || !demographic.get(DEMOGRAPHIC_COLUMN).equals(root.text(DEMOGRAPHIC_COLUMN)))) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
-        var booleans = capturedFlags(group, root, bindings);
+        var booleans = capturedFlags(group, root);
         if (edition2017) {
             var form = entity(FormRourke2017.class, root);
             form.setBooleanValueMap(booleans);

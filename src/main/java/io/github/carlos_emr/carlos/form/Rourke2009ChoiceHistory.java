@@ -20,7 +20,6 @@
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.form.model.FormRourke2009;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import jakarta.persistence.Column;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -36,7 +35,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
-import static io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision.identifier;
+import static io.github.carlos_emr.carlos.form.LegacyRourkeRevision.identifier;
 
 /** Carry untouched physical flags forward in the legacy, full-post 2009 editor. */
 final class Rourke2009ChoiceHistory {
@@ -70,7 +69,7 @@ final class Rourke2009ChoiceHistory {
         String id = posted.getProperty("ID");
         String selected = posted.getProperty("formId");
         int source = identifier(selected == null || selected.isEmpty() ? id : selected);
-        if (patient == 0 || id != null && identifier(id) != source) throw new RehabSubmission.Stale();
+        if (patient == 0 || id != null && identifier(id) != source) throw new StaleFormRevisionException();
         lockPatient(connection, patient);
         if (source == 0) {
             refuseIf(conflictingVaccination(posted, Map.of()));
@@ -85,7 +84,7 @@ final class Rourke2009ChoiceHistory {
                 """)) {
             query.setInt(1, patient);
             try (var row = query.executeQuery()) {
-                if (!row.next() || row.getInt("ID") != source) throw new RehabSubmission.Stale();
+                if (!row.next() || row.getInt("ID") != source) throw new StaleFormRevisionException();
                 return preservedValues(row, posted);
             }
         }
@@ -105,7 +104,7 @@ final class Rourke2009ChoiceHistory {
                 "SELECT demographic_no FROM demographic WHERE demographic_no = ? FOR UPDATE")) {
             query.setInt(1, patient);
             try (var row = query.executeQuery()) {
-                if (!row.next() || row.getInt(1) != patient || row.next()) throw new RehabSubmission.Stale();
+                if (!row.next() || row.getInt(1) != patient || row.next()) throw new StaleFormRevisionException();
             }
         }
     }
@@ -175,7 +174,7 @@ final class Rourke2009ChoiceHistory {
     private static void checkOriginalBinding(ResultSet row, String key, Integer raw, boolean checked) throws SQLException {
         var displayed = OLD_BINDINGS.get(key);
         if (displayed != null && checked != Integer.valueOf(1).equals(raw) && checked == (row.getInt(displayed) == 1)) {
-            throw new RehabSubmission.Stale();
+            throw new StaleFormRevisionException();
         }
     }
 
@@ -196,6 +195,6 @@ final class Rourke2009ChoiceHistory {
     }
 
     private static void refuseIf(boolean ambiguous) {
-        if (ambiguous) throw new RehabSubmission.Stale();
+        if (ambiguous) throw new StaleFormRevisionException();
     }
 }

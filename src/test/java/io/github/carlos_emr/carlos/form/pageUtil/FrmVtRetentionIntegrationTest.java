@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.form.pageUtil;
-import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
@@ -112,8 +111,6 @@ class FrmVtRetentionIntegrationTest {
         var originals = mock(OriginalFormTable.class);
         spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-        var ledger = mock(NativeFormLedger.class);
-        spring.when(() -> SpringUtils.getBean(NativeFormLedger.class)).thenReturn(ledger);
         spring.when(() -> SpringUtils.getBean(EncounterFormDao.class)).thenReturn(forms);
         spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
         spring.when(() -> SpringUtils.getBean(MeasurementDao.class)).thenReturn(measurements);

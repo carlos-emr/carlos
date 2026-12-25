@@ -27,18 +27,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.IntSupplier;
 
 import javax.sql.DataSource;
-
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
@@ -48,9 +42,6 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
-import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
-import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
-import io.github.carlos_emr.carlos.form.structured.specialized.ObservationForms;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -77,8 +68,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -87,7 +76,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -117,9 +105,6 @@ import static org.mockito.Mockito.when;
 @Tag("controller")
 @DisplayName("Vascular Tracker save: validation and atomic persistence")
 class FrmVtSaveIntegrityIntegrationTest {
-    private static final String MANUAL = "X-Native-Manual";
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     private Connection keeper;
     private JdbcTemplate jdbc;
     private MockedStatic<SpringUtils> spring;
@@ -189,8 +174,6 @@ class FrmVtSaveIntegrityIntegrationTest {
         var originals = mock(OriginalFormTable.class);
         spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-        var ledger = mock(NativeFormLedger.class);
-        spring.when(() -> SpringUtils.getBean(NativeFormLedger.class)).thenReturn(ledger);
         spring.when(() -> SpringUtils.getBean(EncounterFormDao.class)).thenReturn(forms);
         spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
         spring.when(() -> SpringUtils.getBean(MeasurementDao.class)).thenReturn(measurements);
@@ -281,296 +264,6 @@ class FrmVtSaveIntegrityIntegrationTest {
 
     private int measurementRows() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM measurements", Integer.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "exit"})
-    void inactiveExamDetailsAppendWithoutPostingRetainedResults(String mode) throws Exception {
-        checkInactiveDetails(mode, false);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "exit"})
-    void manualSaveRetainsInactiveExamResultsAndIdentifiesTheNewVersion(String mode) throws Exception {
-        checkInactiveDetails(mode, true);
-    }
-
-    private void checkInactiveDetails(String mode, boolean manual) throws Exception {
-        if (manual) request.addHeader(MANUAL, "1");
-        jdbc.update("""
-                INSERT INTO formVTForm(ID, demographic_no, visitCod, FTNeValue, FTNeComments, FTExComments,
-                                       iHypValue, iDiaComments, iExComments)
-                VALUES (88, 101, '2026-03-05', 'yes', 'separate', 'old foot', 'no', 'old eye', 'retained')
-                """);
-        var original = jdbc.queryForMap("SELECT * FROM formVTForm WHERE ID=88");
-        var stored = new HashMap<String, String>();
-        original.forEach((key, value) -> stored.put(key, value == null ? null : value.toString()));
-        var forms = SpringUtils.getBean(EncounterFormDao.class);
-        when(forms.findPatientRecord("formVTForm", 88, 101)).thenReturn(stored);
-        when(forms.findNewestPatientHistory("formVTForm", "101"))
-                .thenReturn(new EncounterFormDao.HistoryRow(88, 101, null, null));
-        var binding = mock(SpecializedForms.Binding.class);
-        when(binding.patient()).thenReturn(101);
-        when(binding.source()).thenReturn(88);
-        when(binding.save(any(), any())).thenAnswer(call -> call.getArgument(1, IntSupplier.class).getAsInt());
-        request.setParameter("value(formId)", "88");
-        request.setParameter("structuredEditor", UUID.randomUUID().toString());
-        request.setParameter("nativeRevision", "88");
-        request.setParameter("nativePatch", """
-                {"FTDate":"2026-03-01","FTComments":"new foot","iComments":"new eye"}
-                """);
-        try (var host = mockStatic(SpecializedForms.class)) {
-            host.when(() -> SpecializedForms.select(eq(request), any(), eq("formVTForm"), eq(101), eq(88),
-                    eq(mode), anyString())).thenReturn(Optional.of(binding));
-            submit(mode);
-        }
-        verify(binding).save(any(), any());
-        assertThat(formRows()).isEqualTo(2);
-        assertThat(jdbc.queryForMap("SELECT * FROM formVTForm WHERE ID=88")).isEqualTo(original);
-        var appended = jdbc.queryForMap("SELECT * FROM formVTForm WHERE ID<>88");
-        assertThat(appended).containsEntry("FTNeDate", "2026-03-01")
-                .containsEntry("FTExComments", "new foot").containsEntry("FTNeComments", "new foot")
-                .containsEntry("iDiaComments", "new eye").containsEntry("iHypComments", "new eye")
-                .containsEntry("iExComments", "retained").containsEntry("FTNeValue", "yes").containsEntry("iHypValue", "no");
-        assertThat(appended.get("iDiaDate")).isNull();
-        assertThat(appended.get("iHypDate")).isNull();
-        assertThat(measurementRows()).isZero();
-        assertCompletion(mode, 88, (Integer) appended.get("ID"), manual);
-    }
-
-    private JsonNode manualReply(int status) throws IOException {
-        assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getContentType()).startsWith("application/json");
-        assertThat(response.getCharacterEncoding()).isEqualTo("UTF-8");
-        assertThat(response.getRedirectedUrl()).isNull();
-        assertThat(response.getForwardedUrl()).isNull();
-        return JSON.readTree(response.getContentAsByteArray());
-    }
-
-    private void assertCompletion(String mode, int source, int saved, boolean manual) throws IOException {
-        assertThat(saved).isPositive().isNotEqualTo(source);
-        if (manual) {
-            var expected = JSON.createObjectNode().put("patient", 101).put("source", source)
-                    .put("formId", saved).put("action", mode);
-            if ("exit".equals(mode)) expected.put("reference", "See Vascular Tracker Template");
-            assertThat(manualReply(200)).isEqualTo(expected);
-        } else if ("save".equals(mode)) {
-            assertThat(response.getRedirectedUrl()).isEqualTo(
-                    "/form/SetupForm?formName=VTForm&formId=" + saved + "&demographic_no=101");
-        } else {
-            assertThat(response.getForwardedUrl()).endsWith("formSaveAndExit.jsp");
-            assertThat(request.getAttribute("diagnosisVT")).isEqualTo("See Vascular Tracker Template");
-        }
-    }
-
-    private void assertNoReceipt(int status) {
-        assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(response.getRedirectedUrl()).isNull();
-        assertThat(response.getForwardedUrl()).isNull();
-    }
-
-    private SpecializedForms.Binding newWorksheet() {
-        var binding = mock(SpecializedForms.Binding.class);
-        when(binding.patient()).thenReturn(101);
-        when(binding.source()).thenReturn(0);
-        request.setParameter("structuredEditor", UUID.randomUUID().toString());
-        request.setParameter("nativeRevision", "0");
-        request.setParameter("nativePatch", """
-                {"value_visitCod_":"2026-10-15","value_WTValue_":"76.6"}
-                """);
-        return binding;
-    }
-
-    private void submitWorksheet(SpecializedForms.Binding binding, String mode) throws Exception {
-        try (var host = mockStatic(SpecializedForms.class)) {
-            host.when(() -> SpecializedForms.select(eq(request), any(), eq("formVTForm"), eq(101), eq(0),
-                    eq(mode), anyString())).thenReturn(Optional.of(binding));
-            submit(mode);
-        }
-    }
-
-    @ParameterizedTest
-    @CsvSource({"save,0,0", "exit,0,2", "exit,2,0"})
-    void installedWorksheetUsesOneTransactionForTheFormAndSelectedMeasurements(String mode, int failWrite,
-                                                                             int expectedMeasurements) throws Exception {
-        checkWorksheetTransaction(mode, failWrite, expectedMeasurements, false);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"save,0,0", "exit,0,2", "exit,2,0"})
-    void manualSaveConfirmsOnlyCommittedWrites(String mode, int failWrite, int expectedMeasurements) throws Exception {
-        checkWorksheetTransaction(mode, failWrite, expectedMeasurements, true);
-    }
-
-    private void checkWorksheetTransaction(String mode, int failWrite, int expectedMeasurements, boolean manual)
-            throws Exception {
-        if (manual) request.addHeader(MANUAL, "1");
-        var binding = newWorksheet();
-        var commits = new AtomicInteger();
-        when(binding.save(any(), any())).thenAnswer(call -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() {
-                    assertThat(response.getContentAsByteArray()).isEmpty();
-                    assertThat(response.getRedirectedUrl()).isNull();
-                    assertThat(response.getForwardedUrl()).isNull();
-                    commits.incrementAndGet();
-                }
-            });
-            return call.getArgument(1, IntSupplier.class).getAsInt();
-        });
-        request.setParameter("value(BPValue)", "invalid legacy carrier");
-        request.setParameter("nativePatch", """
-                {"value_visitCod_":"2026-10-15","value_BPValue_":"112/80","value_WTValue_":"76.6",
-                 "value_BPComments_":"Observed\\u0020"}
-                """);
-        failMeasurementWrite.set(failWrite);
-        submitWorksheet(binding, mode);
-        verify(binding).save(any(), any());
-        assertThat(commits.get()).isEqualTo(failWrite == 0 ? 1 : 0);
-        assertThat(measurementRows()).isEqualTo(expectedMeasurements);
-        if (failWrite != 0) {
-            if (manual) assertNoReceipt(500);
-            assertThat(response.getStatus()).isEqualTo(500);
-            assertThat(formRows()).isZero();
-        } else {
-            assertThat(formRows()).isOne();
-            assertThat(jdbc.queryForObject("SELECT BPValue FROM formVTForm", String.class)).isEqualTo("112/80");
-            assertThat(jdbc.queryForObject("SELECT BPComments FROM formVTForm", String.class)).isEqualTo("Observed ");
-            assertThat(jdbc.queryForObject("SELECT WTValue FROM formVTForm", String.class)).isEqualTo("76.6");
-            assertCompletion(mode, 0, jdbc.queryForObject("SELECT ID FROM formVTForm", Integer.class), manual);
-        }
-    }
-
-    @ParameterizedTest
-    @CsvSource({"save,true", "exit,true", "save,false"})
-    void validationPreservesThePendingWorksheetWithoutWriting(String mode, boolean manual) throws Exception {
-        if (manual) request.addHeader(MANUAL, "1");
-        var binding = newWorksheet();
-        request.setParameter("nativePatch", """
-                {"value_WTValue_":"999","value_BPComments_":"not in the error payload"}
-                """);
-        try (var setup = mockConstruction(FrmSetupForm2Action.class, (screen, _) ->
-                doReturn(ActionSupport.NONE).when(screen).redisplayWorksheet(any()))) {
-            submitWorksheet(binding, mode);
-            if (manual) {
-                assertThat(setup.constructed()).isEmpty();
-                var expected = JSON.createObjectNode().put("patient", 101).put("source", 0).put("action", mode);
-                expected.putArray("errors").add("errors.range:Weight|0|300");
-                assertThat(manualReply(422)).isEqualTo(expected);
-            } else {
-                var draft = ArgumentCaptor.forClass(ObservationForms.Edit.class);
-                verify(setup.constructed().getFirst()).redisplayWorksheet(draft.capture());
-                assertThat(draft.getValue().row().getProperty("WTValue")).isEqualTo("999");
-                assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("errors.range:Weight|0|300"));
-                assertThat(response.getContentAsByteArray()).isEmpty();
-            }
-        }
-        verify(binding, never()).save(any(), any());
-        assertThat(formRows()).isZero();
-        assertThat(measurementRows()).isZero();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "exit"})
-    void changedRevisionRefusesTheAppendAndReturnsNoReceipt(String mode) throws Exception {
-        request.addHeader(MANUAL, "1");
-        var binding = newWorksheet();
-        when(binding.save(any(), any())).thenAnswer(call -> call.getArgument(1, IntSupplier.class).getAsInt());
-        when(SpringUtils.getBean(EncounterFormDao.class).findNewestPatientHistory("formVTForm", "101"))
-                .thenReturn(new EncounterFormDao.HistoryRow(88, 101, null, null));
-        submitWorksheet(binding, mode);
-        verify(binding).save(any(), any());
-        assertNoReceipt(409);
-        assertThat(formRows()).isZero();
-        assertThat(measurementRows()).isZero();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"true", "0", "1,1", "duplicate", "malformed revision"})
-    void invalidManualRequestsCannotReachTheAppend(String invalid) throws Exception {
-        var binding = newWorksheet();
-        switch (invalid) {
-            case "duplicate" -> {
-                request.addHeader(MANUAL, "1");
-                request.addHeader(MANUAL, "1");
-            }
-            case "malformed revision" -> {
-                request.addHeader(MANUAL, "1");
-                request.setParameter("nativeRevision", "invalid");
-            }
-            default -> request.addHeader(MANUAL, invalid);
-        }
-        submitWorksheet(binding, "save");
-        verify(binding, never()).save(any(), any());
-        assertNoReceipt(400);
-        assertThat(formRows()).isZero();
-        assertThat(measurementRows()).isZero();
-    }
-
-    @Test
-    void manualHeaderAloneCannotTriggerAnUninstalledLegacySave() throws Exception {
-        request.addHeader(MANUAL, "1");
-        request.setParameter("value(WTValue)", "75");
-        try (var host = mockStatic(SpecializedForms.class)) {
-            host.when(() -> SpecializedForms.select(eq(request), any(), eq("formVTForm"), eq(101), eq(0),
-                    eq("exit"), eq(""))).thenReturn(Optional.empty());
-            submit("exit");
-        }
-        assertNoReceipt(400);
-        assertThat(formRows()).isZero();
-        assertThat(measurementRows()).isZero();
-    }
-
-    @Test
-    void manualSaveCannotAcknowledgeAnUnfinishedOuterTransaction() throws Exception {
-        request.addHeader(MANUAL, "1");
-        var binding = newWorksheet();
-        var manager = SpringUtils.getBean(PlatformTransactionManager.class);
-        var outer = manager.getTransaction(null);
-        try {
-            submitWorksheet(binding, "exit");
-            verify(binding, never()).save(any(), any());
-            assertNoReceipt(500);
-            assertThat(formRows()).isZero();
-            assertThat(measurementRows()).isZero();
-        } finally {
-            manager.rollback(outer);
-        }
-    }
-
-    @Test
-    void invalidRevisionCannotBeAcknowledgedAsSaved() throws Exception {
-        request.addHeader(MANUAL, "1");
-        var binding = newWorksheet();
-        when(binding.save(any(), any())).thenReturn(0);
-        submitWorksheet(binding, "save");
-        verify(binding).save(any(), any());
-        assertNoReceipt(500);
-        assertThat(formRows()).isZero();
-        assertThat(measurementRows()).isZero();
-    }
-
-    @Test
-    void afterCommitFailureNeitherAcknowledgesNorClaimsTheSaveRolledBack() throws Exception {
-        request.addHeader(MANUAL, "1");
-        var binding = newWorksheet();
-        when(binding.save(any(), any())).thenAnswer(call -> {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() {
-                    throw new IllegalStateException("synthetic post-commit failure");
-                }
-            });
-            return call.getArgument(1, IntSupplier.class).getAsInt();
-        });
-        submitWorksheet(binding, "exit");
-        assertNoReceipt(500);
-        assertThat(response.getErrorMessage()).isNull();
-        assertThat(formRows()).isOne();
-        assertThat(measurementRows()).isOne();
     }
 
     @ParameterizedTest

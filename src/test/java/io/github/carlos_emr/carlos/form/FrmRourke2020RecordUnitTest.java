@@ -7,8 +7,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.model.FormValuePK;
-import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
-import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -19,7 +17,6 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.List;
-import java.util.Optional;
 import java.util.Properties;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -28,12 +25,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -60,66 +55,43 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"true,true,true", "true,false,false", "false,true,false"})
     void shouldOnlyRefreshAnEditableLatestRevision(boolean writable, boolean latestActive, boolean refresh) {
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            var example = new Legacy(selection);
-            example.editorAccess(writable, latestActive);
-            var edit = example.editor();
-            if (refresh) {
-                assertThat(edit).containsEntry(UPDATED, "true").containsEntry(NAME, "Example, Sam")
-                        .containsEntry(BIRTH, "08/01/2020").containsEntry(FSA, "K1A")
-                        .containsEntry(GESTATION, "41 weeks").containsEntry(START, "08/01/2022");
-            } else {
-                assertRecorded(edit);
-            }
-            assertRecorded(example.history());
-            verify(example.dao, never()).saveEntity(example.row);
+        var example = new Legacy();
+        example.editorAccess(writable, latestActive);
+        var edit = example.editor();
+        if (refresh) {
+            assertThat(edit).containsEntry(UPDATED, "true").containsEntry(NAME, "Example, Sam")
+                    .containsEntry(BIRTH, "08/01/2020").containsEntry(FSA, "K1A")
+                    .containsEntry(GESTATION, "41 weeks").containsEntry(START, "08/01/2022");
+        } else {
+            assertRecorded(edit);
         }
+        assertRecorded(example.history());
+        verify(example.dao, never()).saveEntity(example.row);
     }
 
     @Test
     void shouldShowOnlyRecordedIdentityWhenAnUnsupportedChoiceMakesTheEditorReadOnly() {
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            var example = new Legacy(selection);
-            example.editorAccess(true, true);
-            assertThat(example.editor()).containsEntry(UPDATED, "true");
-            var key = new FormValuePK(FormRourke2020.FORM_TABLE, SOURCE, "p1_breastFeeding1wNo");
-            example.row.getBooleanValueMap().put(key.getFieldName(), FormBooleanValue.recorded(key, 7));
-            var readOnly = example.editor();
-            assertRecorded(readOnly);
-            assertThat(readOnly).containsEntry("__unavailableChoices", "true")
-                    .containsEntry("__unavailableFields", key.getFieldName())
-                    .containsEntry(key.getFieldName(), "").isEqualTo(example.history());
-            verify(example.dao, never()).saveEntity(example.row);
-        }
-    }
-
-    @Test
-    void shouldKeepInstalledRevisionsOnTheSelectedReportPath() {
-        var actor = mock(LoggedInInfo.class);
-        var charts = createAndRegisterMock(DemographicManager.class);
-        createAndRegisterMock(DemographicExtDao.class);
-        var definition = mock(NativeFormRegistry.Definition.class);
-        var expected = new Properties();
-        expected.setProperty(NAME, "Installed");
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            selection.when(() -> RourkeAdapter.selected2020(actor, PATIENT, SOURCE))
-                    .thenReturn(Optional.of(definition));
-            selection.when(() -> RourkeAdapter.report(actor, definition, PATIENT, SOURCE)).thenReturn(expected);
-            assertThat(new FrmRourke2020Record().getFormRecord(actor, PATIENT, SOURCE)).isSameAs(expected);
-            verify(charts, never()).getDemographic(actor, PATIENT);
-        }
+        var example = new Legacy();
+        example.editorAccess(true, true);
+        assertThat(example.editor()).containsEntry(UPDATED, "true");
+        var key = new FormValuePK(FormRourke2020.FORM_TABLE, SOURCE, "p1_breastFeeding1wNo");
+        example.row.getBooleanValueMap().put(key.getFieldName(), FormBooleanValue.recorded(key, 7));
+        var readOnly = example.editor();
+        assertRecorded(readOnly);
+        assertThat(readOnly).containsEntry("__unavailableChoices", "true")
+                .containsEntry("__unavailableFields", key.getFieldName())
+                .containsEntry(key.getFieldName(), "").isEqualTo(example.history());
+        verify(example.dao, never()).saveEntity(example.row);
     }
 
     @Test
     void shouldLeaveUnchangedChartDetailsAlone() {
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            var example = new Legacy(selection);
-            example.editorAccess(true, true);
-            example.row.setC_pName(example.chart.getFormattedName());
-            example.row.setC_birthDate(Date.valueOf("2020-01-08"));
-            example.row.setcFsa("K1A");
-            assertThat(example.editor()).isEqualTo(example.history()).containsEntry(UPDATED, "false");
-        }
+        var example = new Legacy();
+        example.editorAccess(true, true);
+        example.row.setC_pName(example.chart.getFormattedName());
+        example.row.setC_birthDate(Date.valueOf("2020-01-08"));
+        example.row.setcFsa("K1A");
+        assertThat(example.editor()).isEqualTo(example.history()).containsEntry(UPDATED, "false");
     }
 
     @ParameterizedTest
@@ -150,57 +122,49 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPrintRecordedIdentityAndGestationEvenAfterAnEditorRefresh() throws IOException {
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            var example = new Legacy(selection);
-            example.editorAccess(true, true);
-            assertThat(example.editor()).containsEntry(UPDATED, "true");
-            var output = new ByteArrayOutputStream();
-            example.formRecord.PrintJasperPdf(output, example.actor, PATIENT, SOURCE, List.of(1));
-            try (var pdf = Loader.loadPDF(output.toByteArray())) {
-                assertThat(new PDFTextStripper().getText(pdf))
-                        .contains("Recorded", "01/01/2020", "40 weeks")
-                        .doesNotContain("Example, Sam", "08/01/2020", "41 weeks");
-            }
+        var example = new Legacy();
+        example.editorAccess(true, true);
+        assertThat(example.editor()).containsEntry(UPDATED, "true");
+        var output = new ByteArrayOutputStream();
+        example.formRecord.PrintJasperPdf(output, example.actor, PATIENT, SOURCE, List.of(1));
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            assertThat(new PDFTextStripper().getText(pdf))
+                    .contains("Recorded", "01/01/2020", "40 weeks")
+                    .doesNotContain("Example, Sam", "08/01/2020", "41 weeks");
         }
     }
 
     @Test
     void shouldKeepAnUnknownBirthDateAndDeriveNoGestationOrGraphDateInHistory() {
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            var example = new Legacy(selection);
-            example.row.setC_birthDate(null);
-            assertThat(example.history()).doesNotContainKeys(BIRTH, START)
-                    .containsEntry(GESTATION, "").containsEntry(UPDATED, "false");
-            example.editorAccess(true, true);
-            assertThat(example.editor()).containsEntry(BIRTH, "08/01/2020").containsEntry(GESTATION, "41 weeks");
-            example.row.setStartOfGestation(null);
-            assertThat(example.editor()).containsEntry(GESTATION, "");
-        }
+        var example = new Legacy();
+        example.row.setC_birthDate(null);
+        assertThat(example.history()).doesNotContainKeys(BIRTH, START)
+                .containsEntry(GESTATION, "").containsEntry(UPDATED, "false");
+        example.editorAccess(true, true);
+        assertThat(example.editor()).containsEntry(BIRTH, "08/01/2020").containsEntry(GESTATION, "41 weeks");
+        example.row.setStartOfGestation(null);
+        assertThat(example.editor()).containsEntry(GESTATION, "");
     }
 
     @Test
     void shouldKeepRecordedDatesWhenTheChartBirthDateIsInvalid() {
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            var example = new Legacy(selection);
-            example.editorAccess(true, true);
-            example.chart.setDateOfBirth("32");
-            assertThat(example.editor()).containsEntry(BIRTH, "01/01/2020")
-                    .containsEntry(GESTATION, "40 weeks").containsEntry(START, "01/01/2022");
-        }
+        var example = new Legacy();
+        example.editorAccess(true, true);
+        example.chart.setDateOfBirth("32");
+        assertThat(example.editor()).containsEntry(BIRTH, "01/01/2020")
+                .containsEntry(GESTATION, "40 weeks").containsEntry(START, "01/01/2022");
     }
 
     @Test
     void shouldRejectMissingOrUnrelatedRevisions() {
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            var example = new Legacy(selection);
-            example.row.setDemographicNo(8);
-            assertThatThrownBy(example::history).isInstanceOf(SecurityException.class);
-            when(example.dao.find(SOURCE)).thenReturn(null);
-            assertThatThrownBy(example::history).isInstanceOf(SecurityException.class);
-            example.chart.setDemographicNo(8);
-            assertThatThrownBy(example::history).isInstanceOf(SecurityException.class)
-                    .hasMessage("Selected chart unavailable");
-        }
+        var example = new Legacy();
+        example.row.setDemographicNo(8);
+        assertThatThrownBy(example::history).isInstanceOf(SecurityException.class);
+        when(example.dao.find(SOURCE)).thenReturn(null);
+        assertThatThrownBy(example::history).isInstanceOf(SecurityException.class);
+        example.chart.setDemographicNo(8);
+        assertThatThrownBy(example::history).isInstanceOf(SecurityException.class)
+                .hasMessage("Selected chart unavailable");
     }
 
     @Test
@@ -209,12 +173,9 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(DemographicManager.class);
         createAndRegisterMock(DemographicExtDao.class);
         var formRecord = new FrmRourke2020Record();
-        try (var selection = mockStatic(RourkeAdapter.class)) {
-            selection.when(() -> RourkeAdapter.selected2020(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
-            assertThatThrownBy(() -> formRecord.getFormRecord(actor, PATIENT, SOURCE))
-                    .isInstanceOf(SecurityException.class).hasMessage("Selected chart unavailable");
-            assertThat(formRecord.getFormRecord(actor, PATIENT, 0)).doesNotContainKeys(NAME, BIRTH, START);
-        }
+        assertThatThrownBy(() -> formRecord.getFormRecord(actor, PATIENT, SOURCE))
+                .isInstanceOf(SecurityException.class).hasMessage("Selected chart unavailable");
+        assertThat(formRecord.getFormRecord(actor, PATIENT, 0)).doesNotContainKeys(NAME, BIRTH, START);
     }
 
     @Test
@@ -258,8 +219,7 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
         private final FormRourke2020 row = new FormRourke2020();
         private final FrmRourke2020Record formRecord = new FrmRourke2020Record();
 
-        Legacy(MockedStatic<RourkeAdapter> selection) {
-            selection.when(() -> RourkeAdapter.selected2020(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
+        Legacy() {
             row.setDemographicNo(PATIENT);
             row.setC_pName("Recorded");
             row.setcFsa("X9X");

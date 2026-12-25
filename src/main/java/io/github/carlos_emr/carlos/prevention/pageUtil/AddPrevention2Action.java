@@ -30,8 +30,7 @@
 
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
-import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import java.util.ArrayList;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
@@ -197,18 +196,6 @@ public class AddPrevention2Action extends ActionSupport {
             PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
                     demographicNo, "_form", "w");
         }
-        RhForm.Event authorized = null;
-        if (injection || request.getParameter("structuredEditor") != null) {
-            try {
-                authorized = RhForm.authorizeEvent(request, LoggedInInfo.getLoggedInInfoFromSession(request),
-                        Integer.parseInt(demographicNo), deleting).orElse(null);
-            } catch (SecurityException denied) {
-                throw denied;
-            } catch (java.io.IOException | RuntimeException failure) {
-                NativeFormController.reject(request, response, failure);
-                return NONE;
-            }
-        }
 
         String action = request.getParameter("action");
 
@@ -370,15 +357,13 @@ public class AddPrevention2Action extends ActionSupport {
                 return PreventionData.updatetPreventionData(recordId, sessionUser, demographicNo, prevDate,
                         providerNo, providerName, preventionType, refusedFlag, nextDate, neverWarnFlag, extraData, snomedId);
             };
-            final RhForm.Event event = authorized;
-            if (reservation == null && event == null && !injection) {
+            if (reservation == null && !injection) {
                 preventionId = save.get();
             } else {
                 // One outer transaction (PreventionData's own templates join it), so the claim
                 // learns whether the write committed or rolled back.
                 preventionId = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                         .execute(status -> {
-                            if (event != null) event.lock();
                             if (injection) lockPregnancy(demographicNo, recordId, deleting);
                             if (reservation != null) reservation.storageStarted();
                             return save.get();
@@ -389,7 +374,7 @@ public class AddPrevention2Action extends ActionSupport {
             }
         } catch (ConcurrentModificationException stale) {
             closeClaim(claim);
-            NativeFormController.reject(request, response, stale);
+            LegacyFormRefusal.reject(request, response, stale);
             return NONE;
         } catch (SecurityException denied) {
             closeClaim(claim);

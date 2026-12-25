@@ -54,7 +54,7 @@ import org.springframework.web.context.WebApplicationContext;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -81,7 +81,6 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         originals = createAndRegisterMock(OriginalFormTable.class);
 
         // The save also finds the DAO through the web context, where it holds two beans of the type
@@ -135,7 +134,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     void shouldNeitherSaveNorBill_whenTheReportsBelongToAnInstalledForm(String button) throws Exception {
         request.setMethod("POST");
         request.setParameter(button, "FAKE");
-        doThrow(new RehabSubmission.Stale()).when(originals).requireWritable("wcb");
+        doThrow(new StaleFormRevisionException()).when(originals).requireWritable("wcb");
 
         assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
 

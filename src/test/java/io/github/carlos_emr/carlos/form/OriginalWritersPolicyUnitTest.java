@@ -56,7 +56,7 @@ class OriginalWritersPolicyUnitTest {
             try (var files = Files.walk(SOURCES.resolve(directory))) {
                 for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
                     String name = SOURCES.relativize(file).toString().replace('\\', '/');
-                    if (name.startsWith("form/engine/") || name.startsWith("form/structured/")) continue;
+                    if (name.startsWith("form/engine/")) continue;
                     String source = Files.readString(file);
                     // The pages of a claim store the claim. Only the report is a form.
                     if (directory.startsWith("billings") ? !source.contains("new WCB()") : !STORES.matcher(source).find()) continue;

@@ -42,9 +42,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
-import io.github.carlos_emr.carlos.form.structured.specialized.ObservationForms;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
@@ -169,19 +166,8 @@ public final class FrmSetupForm2Action extends ActionSupport {
         return render(LoggedInInfo.getLoggedInInfoFromSession(request), demo, formId, trustedFormName, submitted);
     }
 
-    String redisplayWorksheet(ObservationForms.Edit edit) throws IOException, ServletException {
-        var binding = edit.binding();
-        return render(LoggedInInfo.getLoggedInInfoFromSession(request), Integer.toString(binding.patient()),
-                Integer.toString(binding.source()), VT_FORM, null, edit);
-    }
-
     private String render(LoggedInInfo loggedInInfo, String demo, String formId, String formName,
-                          Map<String, String> submitted) throws Exception {
-        return render(loggedInInfo, demo, formId, formName, submitted, null);
-    }
-
-    private String render(LoggedInInfo loggedInInfo, String demo, String formId, String formName,
-                          Map<String, String> submitted, ObservationForms.Edit retry) throws IOException, ServletException {
+                          Map<String, String> submitted) throws IOException, ServletException {
         // An existing record must belong to the explicit patient before any clinical prefill.
         Properties currentRec;
         try {
@@ -197,16 +183,6 @@ public final class FrmSetupForm2Action extends ActionSupport {
         if (patient == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
             return NONE;
-        }
-        SpecializedForms.Binding worksheet = retry == null ? null : retry.binding();
-        if (worksheet == null && VT_FORM.equals(formName)) {
-            try {
-                worksheet = SpecializedForms.select(request, loggedInInfo, ObservationForms.VIEW,
-                        Integer.parseInt(demo), Integer.parseInt(formId), "open").orElse(null);
-            } catch (RehabSubmission.Stale _) {
-                response.sendError(HttpServletResponse.SC_CONFLICT, "Reopen the form from the chart.");
-                return NONE;
-            }
         }
         request.setAttribute("formPatient", patient);
         request.setAttribute("formDemographicNo", demo);
@@ -262,7 +238,6 @@ public final class FrmSetupForm2Action extends ActionSupport {
             File validatedForm = PathValidationUtils.validatePath(formName + ".xml", formDir);
             try (InputStream is = new FileInputStream(validatedForm)) {
             Vector measurementTypes = EctFindMeasurementTypeUtil.checkMeasurmentTypes(is, formName); // deepcode ignore java/XXE: XXE protection applied internally via XmlUtils.createSecureJaxbSource()
-            if (worksheet != null) ObservationForms.verifyMeasurements(measurementTypes);
             EctMeasurementTypesBean mt;
 
             for (int i = 0; i < measurementTypes.size(); i++) {
@@ -302,24 +277,10 @@ public final class FrmSetupForm2Action extends ActionSupport {
 		/*catch (Exception e) {
 		    MiscUtils.getLogger().error("Error", e);
 		} */ catch (IOException e) {
-            if (worksheet != null) {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                        "The measurement definition is unavailable or incomplete. Reopen the form after repair.");
-                return NONE;
-            }
             MiscUtils.getLogger().debug("IO error.");
             MiscUtils.getLogger().debug("Error, file " + formName + ".xml not found.");
             MiscUtils.getLogger().debug("This file must be placed at www/form");
             MiscUtils.getLogger().error("Error", e);
-        }
-        if (worksheet != null) {
-            boolean readOnly = "1".equals(request.getParameter("view"))
-                    || !securityInfoManager().hasPrivilege(loggedInInfo, "_form", "w", demo);
-            var opening = ObservationForms.open(request, worksheet, patient, retry, readOnly);
-            var page = worksheet.project(opening, request.getLocale(), "form/SubmitForm", opening.fingerprint());
-            request.setAttribute("nativePage", page);
-            request.getRequestDispatcher(SpecializedForms.VIEW).forward(request, response);
-            return NONE;
         }
         if (submitted != null) {
             // A refused save shows what was typed, not the stored record. The page restores every

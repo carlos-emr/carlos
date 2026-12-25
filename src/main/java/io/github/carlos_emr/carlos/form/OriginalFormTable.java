@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -51,11 +50,11 @@ public class OriginalFormTable {
      * saved on a guess.
      *
      * @param table table of the record, in any case
-     * @throws RehabSubmission.Stale when only the engine may add rows; the callers answer that nothing was saved
+     * @throws StaleFormRevisionException when only the engine may add rows; the callers answer that nothing was saved
      */
     public void requireWritable(String table) {
         if (table == null || table.isBlank()) throw new IllegalStateException("The table of a form record is not known");
-        if (records.isWrittenByEngine(table) || isTakenOver(table)) throw new RehabSubmission.Stale();
+        if (records.isWrittenByEngine(table) || isTakenOver(table)) throw new StaleFormRevisionException();
     }
 
     /** An installed package opens these records, or would do so if it had no fault. It may not have saved any yet. */
