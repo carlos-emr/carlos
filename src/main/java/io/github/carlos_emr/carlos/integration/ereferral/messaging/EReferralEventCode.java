@@ -81,6 +81,15 @@ public enum EReferralEventCode {
     /** Canonical Ontario Health FHIR message event CodeSystem URI. Only the value set of the same name starts with http. */
     public static final String EVENT_CODE_SYSTEM = "https://ehealthontario.ca/fhir/CodeSystem/message-event-code";
 
+    /** Code system of {@code Task.code}, which tells the two workflows apart, in every version of the guide. */
+    public static final String TASK_CODE_SYSTEM = "https://ehealthontario.ca/fhir/CodeSystem/task-code";
+
+    /** {@code Task.code} of the Task that tracks an eReferral. */
+    public static final String TASK_CODE_EREFERRAL = "process-request";
+
+    /** {@code Task.code} of the Task that tracks an eConsult. */
+    public static final String TASK_CODE_ECONSULT = "process-request-consult";
+
     /** Ontario HCN (OHIP health card number) NamingSystem URI. */
     public static final String ONTARIO_HCN_SYSTEM = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn";
 

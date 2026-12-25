@@ -87,12 +87,6 @@ public final class FhirR4RestResourceMapper {
     /** Canonical FHIR HealthcareService id for the local CARLOS eReferral service. */
     public static final String LOCAL_HEALTHCARE_SERVICE_ID = "hs-carlos-ereferral";
 
-    /** Code system of the Ontario eReferral guide that tells the two workflows apart, in {@code Task.code}. */
-    static final String TASK_CODE_SYSTEM = "https://ehealthontario.ca/fhir/CodeSystem/task-code";
-
-    static final String TASK_CODE_EREFERRAL = "process-request";
-    static final String TASK_CODE_ECONSULT = "process-request-consult";
-
     private static final String DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
 
     /** Extension of the Ontario eReferral guide for the two letters printed behind the health card number. */
@@ -217,9 +211,9 @@ public final class FhirR4RestResourceMapper {
             task.setFor(new Reference("Patient/" + req.getDemographicNo()));
         }
         task.setCode(new CodeableConcept().addCoding(new Coding()
-                .setSystem(TASK_CODE_SYSTEM)
+                .setSystem(EReferralEventCode.TASK_CODE_SYSTEM)
                 .setCode(EReferralRequest.WORKFLOW_ECONSULT.equals(req.getWorkflowKind())
-                        ? TASK_CODE_ECONSULT : TASK_CODE_EREFERRAL)));
+                        ? EReferralEventCode.TASK_CODE_ECONSULT : EReferralEventCode.TASK_CODE_EREFERRAL)));
         if (req.getLastUpdateDate() != null) {
             task.setLastModified(Date.from(req.getLastUpdateDate().toInstant(ZoneOffset.UTC)));
         }

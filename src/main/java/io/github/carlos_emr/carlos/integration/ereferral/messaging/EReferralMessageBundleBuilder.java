@@ -61,9 +61,6 @@ public final class EReferralMessageBundleBuilder {
     /** Shared thread-safe HAPI FHIR R4 context. */
     public static final FhirContext FHIR_R4 = FhirContext.forR4();
 
-    private static final String WORKFLOW_CODE_SYSTEM =
-            "http://ehealthontario.ca/fhir/CodeSystem/process-request-code";
-
     private EReferralMessageBundleBuilder() {
     }
 
@@ -167,8 +164,14 @@ public final class EReferralMessageBundleBuilder {
         task.setId("task-" + UUID.randomUUID());
         task.setStatus(taskStatus != null ? taskStatus : Task.TaskStatus.RECEIVED);
         task.setIntent(Task.TaskIntent.ORDER);
-        String codeVal = "ECONSULT".equals(workflowKind) ? "eConsult" : "eReferral";
-        task.setCode(new CodeableConcept().addCoding(new Coding(WORKFLOW_CODE_SYSTEM, codeVal, codeVal)));
+        boolean econsult = "ECONSULT".equals(workflowKind);
+        // The versions of the guide give the codes different displays, so the name for people to read is the text.
+        task.setCode(new CodeableConcept()
+                .addCoding(new Coding()
+                        .setSystem(EReferralEventCode.TASK_CODE_SYSTEM)
+                        .setCode(econsult
+                                ? EReferralEventCode.TASK_CODE_ECONSULT : EReferralEventCode.TASK_CODE_EREFERRAL))
+                .setText(econsult ? "eConsult" : "eReferral"));
         if (fhirServiceRequestId != null && !fhirServiceRequestId.isBlank()) {
             task.setFocus(new Reference("ServiceRequest/" + fhirServiceRequestId));
         }

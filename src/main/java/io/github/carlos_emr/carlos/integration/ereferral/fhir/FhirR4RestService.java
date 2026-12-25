@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionna
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -1015,7 +1016,7 @@ public class FhirR4RestService {
             int count,
             int offset) {
         Set<String> statuses = codesOf(params, PARAM_STATUS, Task.TaskStatus.REQUESTED.getSystem());
-        Set<String> codes = codesOf(params, PARAM_CODE, FhirR4RestResourceMapper.TASK_CODE_SYSTEM);
+        Set<String> codes = codesOf(params, PARAM_CODE, EReferralEventCode.TASK_CODE_SYSTEM);
         EReferralRequestCriteria wanted = new EReferralRequestCriteria(
                 targetDemo,
                 null,
@@ -1045,10 +1046,10 @@ public class FhirR4RestService {
     /** The stored workflows whose Task is returned with one of these codes. */
     private static Set<String> storedWorkflows(Set<String> codes) {
         Set<String> workflows = new LinkedHashSet<>();
-        if (codes.contains(FhirR4RestResourceMapper.TASK_CODE_EREFERRAL)) {
+        if (codes.contains(EReferralEventCode.TASK_CODE_EREFERRAL)) {
             workflows.add(EReferralRequest.WORKFLOW_EREFERRAL);
         }
-        if (codes.contains(FhirR4RestResourceMapper.TASK_CODE_ECONSULT)) {
+        if (codes.contains(EReferralEventCode.TASK_CODE_ECONSULT)) {
             workflows.add(EReferralRequest.WORKFLOW_ECONSULT);
         }
         return workflows;

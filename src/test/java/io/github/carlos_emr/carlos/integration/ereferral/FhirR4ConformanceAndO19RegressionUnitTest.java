@@ -59,6 +59,8 @@ import org.hl7.fhir.r4.model.Task;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Clean-room Batch 11c test-scoped HAPI FHIR R4 structural conformance validation across
@@ -210,6 +212,26 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
                         .getEventCoding().getSystem())
                 .hasSize(4)
                 .containsOnly("https://ehealthontario.ca/fhir/CodeSystem/message-event-code");
+    }
+
+    @ParameterizedTest(name = "{0} is {1}")
+    @CsvSource({"EREFERRAL, process-request", "ECONSULT, process-request-consult"})
+    void shouldNameTheWorkflowInTheCodeSystemOfTheGuide_inTaskMessages(String workflow, String code) {
+        assertThat(taskIn(statusMessage(workflow)).getCode().getCoding()).singleElement().satisfies(coding -> {
+            assertThat(coding.getSystem()).isEqualTo("https://ehealthontario.ca/fhir/CodeSystem/task-code");
+            assertThat(coding.getCode()).isEqualTo(code);
+        });
+    }
+
+    private static Bundle statusMessage(String workflow) {
+        return EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-status", null,
+                "https://emr.example.test/carlos/fhir/r4", "https://target.example.test/fhir/r4", "fake-sr",
+                Task.TaskStatus.ACCEPTED, workflow, null, false);
+    }
+
+    private static Task taskIn(Bundle message) {
+        return (Task) message.getEntry().get(1).getResource();
     }
 
     @Test

@@ -161,8 +161,6 @@ public class EReferralDirectMessagingService {
     private static final String ACK_PREFIX = "ack-";
     private static final String APPOINTMENT_OVERTAKEN =
             "Appointment recorded, except where a newer report of it is known";
-    /** Task.code of an eConsult in the guide's code system {@code https://ehealthontario.ca/fhir/CodeSystem/task-code}. */
-    private static final String ECONSULT_TASK_CODE = "process-request-consult";
 
     private static final Logger LOG = LogManager.getLogger(EReferralDirectMessagingService.class);
 
@@ -1872,7 +1870,7 @@ public class EReferralDirectMessagingService {
     private static boolean isEconsultTask(Task task) {
         for (Coding coding : task.getCode().getCoding()) {
             String code = coding.getCode() != null ? coding.getCode().toLowerCase(Locale.ROOT) : "";
-            if (ECONSULT_TASK_CODE.equals(code) || code.contains("econsult")) {
+            if (EReferralEventCode.TASK_CODE_ECONSULT.equals(code) || code.contains("econsult")) {
                 return true;
             }
         }
