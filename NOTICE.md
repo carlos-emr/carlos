@@ -81,7 +81,11 @@ symbol under GPL-3.0-or-later. The numbered, Empty Room and Confirmed
 appointment icons and their [generator](scripts/generate-appointment-icons.js)
 are AGPL-3.0-or-later, copyright 2026 CARLOS Contributors. The original
 McMaster appointment icons and their signed and verified variants are
-recorded under GPL-2.0-or-later. Other images keep their original terms.
+recorded under GPL-2.0-or-later.
+
+The [interface image generator](scripts/generate-interface-icons.js) and its
+44 images are copyright 2026 CARLOS Contributors and licensed under
+AGPL-3.0-or-later. Other images keep their original terms.
 
 ## Files That Cannot Hold a Notice
 
