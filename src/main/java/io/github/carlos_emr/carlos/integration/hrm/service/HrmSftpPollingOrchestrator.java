@@ -84,6 +84,7 @@ public class HrmSftpPollingOrchestrator {
     private static final Duration DEFAULT_LEASE_DURATION = Duration.ofMinutes(15);
     private static final int MAX_LEASE_TOKEN_LENGTH = 128;
     private static final String LEASE_HELD = "LEASE_HELD";
+    private static final String INTERRUPTED = "INTERRUPTED";
 
     private final HrmFeatureAvailability featureAvailability;
     private final HrmSftpConfigDao configDao;
@@ -330,6 +331,7 @@ public class HrmSftpPollingOrchestrator {
         HrmPollRun run = null;
         try {
             run = inNewTransaction(() -> {
+                closeUnfinishedRuns(startedAt, auditUser);
                 HrmPollRun r = new HrmPollRun();
                 r.setTriggerType(triggerType.name());
                 r.setTriggeredByProvider(triggeredByProvider);
@@ -362,15 +364,6 @@ public class HrmSftpPollingOrchestrator {
     }
 
     private HrmPollRun runUnderLease(HrmPollRun run, String leaseToken, String auditUser) {
-        HrmDecryptedCredentials credentials;
-        try {
-            credentials = credentialVaultService.loadDecryptedCredentials();
-        } catch (HrmCredentialVaultException e) {
-            return recordPollConnectionFailure(
-                    run, "VAULT_ERROR", "HRM credential vault failed to load active transport credentials",
-                    false, auditUser);
-        }
-
         int discovered = 0;
         int ingested = 0;
         int duplicate = 0;
@@ -379,7 +372,7 @@ public class HrmSftpPollingOrchestrator {
         boolean ackFailureOccurred = false;
         boolean leaseLost = false;
 
-        try (HrmDecryptedCredentials creds = credentials;
+        try (HrmDecryptedCredentials creds = credentialVaultService.loadDecryptedCredentials();
              HrmSftpClient sftpClient = sftpClientFactory.create()) {
             byte[] privateKeyCopy = creds.copySshPrivateKeyBytes();
             byte[] passphraseCopy = creds.copySshPassphraseBytes();
@@ -495,16 +488,51 @@ public class HrmSftpPollingOrchestrator {
             return finalizeCompletedRun(
                     run, discovered, ingested, duplicate, failed, transientFailed,
                     ackFailureOccurred, false, auditUser);
-        } catch (RuntimeException unexpected) {
-            logger.warn("Unexpected error during HRM poll run={}", run.getId());
-            if (discovered > 0 || ingested > 0 || duplicate > 0 || failed > 0) {
-                return finalizeCompletedRun(
-                        run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
-                        ackFailureOccurred, false, auditUser);
-            }
+        } catch (HrmCredentialVaultException e) {
             return recordPollConnectionFailure(
-                    run, "UNEXPECTED_ERROR", "HRM poll cycle encountered an unexpected internal error",
+                    run, "VAULT_ERROR", "HRM credential vault failed to load active transport credentials",
                     false, auditUser);
+        } catch (RuntimeException | Error unexpected) {
+            logger.warn("Unexpected error during HRM poll run={}", run.getId());
+            HrmPollRun closed = discovered > 0 || ingested > 0 || duplicate > 0 || failed > 0
+                    ? finalizeCompletedRun(
+                            run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
+                            ackFailureOccurred, false, auditUser)
+                    : recordPollConnectionFailure(
+                            run, "UNEXPECTED_ERROR", "HRM poll cycle encountered an unexpected internal error",
+                            false, auditUser);
+            if (unexpected instanceof Error error) {
+                throw error;
+            }
+            return closed;
+        }
+    }
+
+    /**
+     * This poll holds the lease, so a run that is still marked as running is not at work: its server stopped in the
+     * middle of it. Runs from before the last success say nothing about polling now and are only closed.
+     */
+    private void closeUnfinishedRuns(Instant now, String auditUser) {
+        List<HrmPollRun> unfinished = pollRunDao.findByStatus(RunStatus.RUNNING);
+        if (unfinished.isEmpty()) {
+            return;
+        }
+        HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
+        int failures = 0;
+        for (HrmPollRun run : unfinished) {
+            run.setCompletedAt(now);
+            run.setStatus(RunStatus.FAILED.name());
+            run.setErrorCategory(INTERRUPTED);
+            run.setErrorSummary("HRM poll did not finish because the server stopped or lost the poll lease");
+            run.setLastUpdateUser(auditUser);
+            run.setLastUpdateDate(now);
+            pollRunDao.merge(run);
+            if (cfg != null && (cfg.getLastSuccessAt() == null || run.getStartedAt().isAfter(cfg.getLastSuccessAt()))) {
+                failures = countFailedPoll(cfg, INTERRUPTED, now, auditUser);
+            }
+        }
+        if (failures > 0 && failures >= cfg.getOutageAlertThreshold()) {
+            raiseOutageAlert(unfinished.getLast().getId(), failures, INTERRUPTED, now, auditUser);
         }
     }
 

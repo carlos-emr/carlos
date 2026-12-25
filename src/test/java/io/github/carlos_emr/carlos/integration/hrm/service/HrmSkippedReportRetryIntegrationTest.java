@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.integration.hrm.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -103,6 +104,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private EntityManager entities;
     private HrmSftpConfigDao configDao;
     private HrmAlertEventDao alertDao;
+    private HrmPollRunDao runDao;
     private HrmCredentialVaultService vault;
     private HrmSftpPollingOrchestrator orchestrator;
     private LoggedInInfo admin;
@@ -150,9 +152,10 @@ class HrmSkippedReportRetryIntegrationTest {
         when(security.hasPrivilege(eq(admin), eq("_admin.hrm"), eq("w"), isNull())).thenReturn(true);
 
         alertDao = bind(new HrmAlertEventDao(), factory);
+        runDao = bind(new HrmPollRunDao(), factory);
         vault = new HrmCredentialVaultService(configDao, itemDao, security, clock);
         orchestrator = new HrmSftpPollingOrchestrator(new HrmFeatureAvailability(() -> "ON"), configDao, lockDao,
-                bind(new HrmPollRunDao(), factory), itemDao, alertDao, vault,
+                runDao, itemDao, alertDao, vault,
                 readsOnlyWithTheRightKey(), this::connection, security, transactions, clock,
                 "test-node", Duration.ofMinutes(15), 100);
         saveKey(WRONG_KEY);
@@ -379,6 +382,56 @@ class HrmSkippedReportRetryIntegrationTest {
         leaseOfAnotherServer(Duration.ofMinutes(-1));
         orchestrator.runScheduledPoll();
         assertThat(status().consecutiveFailureCount()).isZero();
+    }
+
+    @Test
+    void shouldCloseTheRunAsFailed_whenMemoryRunsOut() {
+        saveKey(RIGHT_KEY);
+        server.put("report_1.enc", "FAKE report 1");
+        duringNextFile = () -> {
+            throw new OutOfMemoryError("FAKE");
+        };
+
+        assertThatThrownBy(orchestrator::runScheduledPoll).isInstanceOf(OutOfMemoryError.class);
+
+        assertThat(runDao.findRecent(0)).singleElement().satisfies(run -> {
+            assertThat(run.getStatus()).isEqualTo(RunStatus.FAILED.name());
+            assertThat(run.getCompletedAt()).isNotNull();
+        });
+        assertThat(status().consecutiveFailureCount()).isEqualTo(1);
+        assertThat(orchestrator.runScheduledPoll().getFilesIngested()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldCountRunsThatNeverFinished_towardsTheOutageAlert() {
+        orchestrator.runScheduledPoll();
+        assertThat(status().lastSuccessAt()).isNotNull();
+        for (int minutes : new int[] {-30, 30, 60}) {
+            unfinishedRun(clock.instant().plus(Duration.ofMinutes(minutes)));
+        }
+        server.put("report_1.enc", "FAKE report 1");
+
+        orchestrator.runScheduledPoll();
+
+        assertThat(runDao.findRecent(0)).hasSize(5).allSatisfy(run -> {
+            assertThat(run.getStatus()).isNotEqualTo(RunStatus.RUNNING.name());
+            assertThat(run.getCompletedAt()).isNotNull();
+        });
+        assertThat(status().consecutiveFailureCount())
+                .as("two unfinished runs since the last success, and this one").isEqualTo(3);
+        assertThat(openAlerts()).extracting(HrmAlertEvent::getAlertType).contains("SFTP_OUTAGE");
+    }
+
+    /** What a server leaves behind that stops in the middle of a poll. */
+    private void unfinishedRun(Instant started) {
+        transaction.executeWithoutResult(ignored -> {
+            HrmPollRun run = new HrmPollRun();
+            run.setTriggerType("SCHEDULED");
+            run.setStartedAt(started);
+            run.setStatus(RunStatus.RUNNING.name());
+            run.setLastUpdateDate(started);
+            entities.persist(run);
+        });
     }
 
     private void leaseOfAnotherServer(Duration end) {

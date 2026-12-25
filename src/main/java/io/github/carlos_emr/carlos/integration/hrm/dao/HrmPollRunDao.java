@@ -69,4 +69,15 @@ public class HrmPollRunDao extends AbstractDaoImpl<HrmPollRun> {
         query.setMaxResults(safeLimit);
         return query.getResultList();
     }
+
+    /**
+     * @param status RunStatus state of the runs wanted
+     * @return List of {@link HrmPollRun} rows in that state, oldest first
+     */
+    public List<HrmPollRun> findByStatus(HrmPollRun.RunStatus status) {
+        return entityManager.createQuery(
+                        "SELECT r FROM HrmPollRun r WHERE r.status = :status ORDER BY r.id", HrmPollRun.class)
+                .setParameter("status", status.name())
+                .getResultList();
+    }
 }
