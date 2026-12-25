@@ -22,8 +22,7 @@
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Base64;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,7 +34,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -46,13 +46,12 @@ import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.util.Doc2PDF;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -74,12 +73,10 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
 
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private MockedStatic<Doc2PDF> doc2PdfMock;
     private SecurityInfoManager securityInfoManager;
     private MessageTblDao messageTblDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private final List<String> streamed = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -99,16 +96,12 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-        doc2PdfMock = mockStatic(Doc2PDF.class, Mockito.CALLS_REAL_METHODS);
-        doc2PdfMock.when(() -> Doc2PDF.PrintPDFFromBin(any(HttpServletResponse.class), anyString()))
-                .thenAnswer(invocation -> streamed.add(invocation.getArgument(1)));
 
-        when(messageTblDao.find(100)).thenReturn(message("FAKEPATIENTAFIRST", "FAKEPATIENTASECOND"));
+        when(messageTblDao.find(100)).thenReturn(message(pdf("FAKEPATIENTAFIRST"), pdf("FAKEPATIENTASECOND")));
     }
 
     @AfterEach
     void tearDown() {
-        doc2PdfMock.close();
         loggedInInfoMock.close();
         servletActionContextMock.close();
     }
@@ -117,22 +110,24 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
     void shouldStreamTheNamedMessagesDocument_whenAnotherViewerWindowOpenedLater() throws Exception {
         // Another viewer window opened another patient's message after this list was shown; the
         // old code read that list from the session.
-        request.getSession().setAttribute("PDFAttachment", pdfList("FAKEPATIENTBFIRST"));
+        request.getSession().setAttribute("PDFAttachment", pdfList(pdf("FAKEPATIENTBFIRST")));
 
         String result = download("100", "1");
 
-        assertThat(streamed).containsExactly("FAKEPATIENTASECOND");
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentAsString(StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4 FAKEPATIENTASECOND");
         // The action streamed the bytes itself: no result page may follow them.
         assertThat(result).isEqualTo(ActionSupport.NONE);
     }
 
     @Test
     void shouldStreamNothing_whenNoMessageIsNamed() throws Exception {
-        request.getSession().setAttribute("PDFAttachment", pdfList("FAKEPATIENTBFIRST"));
+        request.getSession().setAttribute("PDFAttachment", pdfList(pdf("FAKEPATIENTBFIRST")));
 
         String result = download(null, "0");
 
-        assertThat(streamed).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
@@ -145,7 +140,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
 
         String result = download("200", "0");
 
-        assertThat(streamed).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
@@ -154,7 +149,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenTheIndexIsBeyondTheMessagesPdfs() throws Exception {
         String result = download("100", "2");
 
-        assertThat(streamed).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
     }
@@ -163,10 +158,50 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenTheIndexIsNotANumber() throws Exception {
         String result = download("100", "first");
 
-        assertThat(streamed).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(messageTblDao);
+    }
+
+    /**
+     * A chart item that could not be printed is stored with an empty content, older ones with the word
+     * "null"; the last value is the Base64 of a plain text.
+     */
+    @ParameterizedTest(name = "content={0}")
+    @ValueSource(strings = {"", "null", "RkFLRSBwbGFpbiB0ZXh0Lg=="})
+    void shouldSayWhyThereIsNoDocument_whenTheStoredContentIsNotAPdf(String content) throws Exception {
+        when(messageTblDao.find(300)).thenReturn(message(pdf("FAKEPATIENTAFIRST"), content));
+
+        String result = download("300", "1");
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("error.refusal.messageAttachmentNotPdf");
+        assertThat(response.getContentType()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldStreamTheOtherDocuments_whenOneAttachmentCouldNotBeConverted() throws Exception {
+        when(messageTblDao.find(300)).thenReturn(message("", pdf("FAKEPATIENTASECOND")));
+
+        download("300", "1");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString(StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4 FAKEPATIENTASECOND");
+    }
+
+    @Test
+    void shouldStreamTheStoredBytes_whenAFewBytesPrecedeThePdfHeader() throws Exception {
+        // PDF readers accept this, so a document that opened before must still open.
+        when(messageTblDao.find(300)).thenReturn(message(encoded("\r\n%PDF-1.4 FAKEPATIENTAFIRST")));
+
+        download("300", "0");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString(StandardCharsets.US_ASCII)).isEqualTo("\r\n%PDF-1.4 FAKEPATIENTAFIRST");
     }
 
     @Test
@@ -176,7 +211,7 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> download("100", "0"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_msg)");
-        assertThat(streamed).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     private String download(String messageId, String fileId) throws Exception {
@@ -184,6 +219,14 @@ class MsgViewPDF2ActionUnitTest extends CarlosUnitTestBase {
         action.setAttId(messageId);
         action.setFile_id(fileId);
         return action.execute();
+    }
+
+    private static String pdf(String text) {
+        return encoded("%PDF-1.4 " + text);
+    }
+
+    private static String encoded(String document) {
+        return Base64.getEncoder().encodeToString(document.getBytes(StandardCharsets.US_ASCII));
     }
 
     private static MessageTbl message(String... contents) {
