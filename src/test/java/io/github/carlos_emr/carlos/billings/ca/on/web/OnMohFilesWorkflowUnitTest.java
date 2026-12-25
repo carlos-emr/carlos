@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidat
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohFilesViewModel;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.WebUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,6 +77,8 @@ import org.springframework.mock.web.MockHttpSession;
 @DisplayName("Ontario MOH Return-Files Management Unit Tests")
 @Tag("unit")
 class OnMohFilesWorkflowUnitTest {
+
+    private static final String PAGE = "/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp";
 
     @TempDir
     Path tempDir;
@@ -186,6 +190,73 @@ class OnMohFilesWorkflowUnitTest {
                 .containsExactly("newer.txt", "older.txt");
         assertThat(vm.getInfoMessages()).containsExactly("Pre-existing notice");
         assertThat(request.getAttribute(OnMohFiles2Action.ROLE_NAME_ATTR)).isEqualTo("admin,100");
+    }
+
+    /** "No files" must mean that CARLOS looked: a biller who trusts it stops waiting for ministry files. */
+    @Test
+    void shouldReportAnError_whenAFolderCannotBeListed() throws Exception {
+        Files.delete(inboxDir);
+        Files.delete(outboxDir);
+        Files.writeString(outboxDir, "not a directory");
+        CarlosProperties.getInstance().remove("ONEDT_SENT");
+        CarlosProperties.getInstance().setProperty("ONEDT_ARCHIVE", "\0");
+
+        for (String folder : List.of("inbox", "outbox", "sent", "archive")) {
+            try (LogCapture log = LogCapture.forLogger(OnMohFilesViewModelAssembler.class)) {
+                OnMohFilesViewModel page = open(folder);
+
+                assertThat(page.isListed()).as(folder).isFalse();
+                assertThat(page.getErrorMessages()).as(folder).containsExactly(
+                        "CARLOS could not read this folder, so its files are not shown. Ask your CARLOS administrator to "
+                                + "check the folder on the server.");
+                assertThat(log.messages()).as(folder).isNotEmpty()
+                        .noneMatch(message -> message.contains(tempDir.toString()));
+            }
+        }
+    }
+
+    @Test
+    void shouldNotSayThatThereAreNoFiles_whenFolderCouldNotBeRead(@TempDir Path pages) throws Exception {
+        OnMohFilesViewModel empty = open("inbox");
+        Files.delete(inboxDir);
+        OnMohFilesViewModel unread = open("inbox");
+
+        try (JspRenderServer server = JspRenderServer.builder(pages).jsp(PAGE).grantRole("admin", "r").start()) {
+            assertThat(pageText(server, empty)).contains("No files found in this folder.");
+            assertThat(pageText(server, unread))
+                    .contains("CARLOS could not read this folder")
+                    .doesNotContain("No files found");
+        }
+    }
+
+    private static String pageText(JspRenderServer server, OnMohFilesViewModel page) throws Exception {
+        return server.render(PAGE, request -> {
+            request.getSession().setAttribute("userrole", "admin");
+            request.setAttribute(OnMohFiles2Action.ROLE_NAME_ATTR, "admin");
+            request.setAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR, page);
+        }).assertOk().document().text();
+    }
+
+    /** Archiving the first file creates the archive folder, and the other two are created on first use as well. */
+    @Test
+    void shouldListNoFiles_whenAFolderCreatedOnFirstUseIsStillMissing() throws Exception {
+        Files.delete(archiveDir);
+        Files.delete(outboxDir);
+        Files.delete(sentDir);
+
+        for (String folder : List.of("inbox", "archive", "outbox", "sent")) {
+            OnMohFilesViewModel page = open(folder);
+            assertThat(page.isListed()).as(folder).isTrue();
+            assertThat(page.getFiles()).as(folder).isEmpty();
+            assertThat(page.getErrorMessages()).as(folder).isEmpty();
+        }
+    }
+
+    private OnMohFilesViewModel open(String folder) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
+        request.setParameter("folder", folder);
+        assertThat(executeAction(request, new MockHttpServletResponse())).isEqualTo(ActionSupport.SUCCESS);
+        return (OnMohFilesViewModel) request.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
     }
 
     @Test

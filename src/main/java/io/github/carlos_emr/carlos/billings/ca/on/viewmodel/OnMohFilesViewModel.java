@@ -34,6 +34,7 @@ import java.util.List;
  * @param outboxSelected boolean {@code true} when {@code OUTBOX} is active
  * @param sentSelected boolean {@code true} when {@code SENT} is active
  * @param directAccessPermitted boolean {@code true} when direct view/download actions are enabled
+ * @param listed boolean {@code true} when the folder was read; an empty {@code files} means "no files" only then
  * @param files List&lt;MohFileEntryDto&gt; immutable file snapshot ordered newest-first
  * @param errorMessages List&lt;String&gt; immutable error flash messages popped from session
  * @param infoMessages List&lt;String&gt; immutable informational flash messages popped from session
@@ -47,6 +48,7 @@ public record OnMohFilesViewModel(
         boolean outboxSelected,
         boolean sentSelected,
         boolean directAccessPermitted,
+        boolean listed,
         List<MohFileEntryDto> files,
         List<String> errorMessages,
         List<String> infoMessages,
@@ -91,6 +93,11 @@ public record OnMohFilesViewModel(
     /** @return boolean {@code true} when view/download links are allowed */
     public boolean isDirectAccessPermitted() {
         return directAccessPermitted;
+    }
+
+    /** @return boolean {@code true} when the folder was read, so an empty list means that it holds no files */
+    public boolean isListed() {
+        return listed;
     }
 
     /** @return List&lt;MohFileEntryDto&gt; immutable file listing */
