@@ -215,6 +215,49 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldFindAnUnmatchedReportByItsOwnNameAndHealthNumber_whenSearchingThePatient() {
+        Demographic patient = new Demographic();
+        patient.setFirstName("FAKEAnna");
+        patient.setLastName("FAKEFiled");
+        patient.setSex("F");
+        patient.setYearOfBirth("1985");
+        patient.setMonthOfBirth("05");
+        patient.setDateOfBirth("12");
+        entityManager.persist(patient);
+        HRMDocument unmatched = persistUnmatchedReport("FAKEMartin, FAKEAnna", "1234567897");
+        HRMDocument surnameOnly = persistUnmatchedReport("FAKEMartin", null);
+        HRMDocument unnamed = persistUnmatchedReport(null, null);
+        // Filed under another name: the name of the chart counts, as it does in the row.
+        HRMDocument filed = persistUnmatchedReport("FAKEMartin, FAKEAnna", "1234567897");
+        persistDemographicLink(filed.getId(), patient.getDemographicNo());
+        entityManager.flush();
+
+        assertThat(search(null, "fakemartin", null)).containsExactly(surnameOnly.getId(), unmatched.getId());
+        assertThat(search("fakeanna", null, null)).containsExactly(filed.getId(), unmatched.getId());
+        assertThat(search("fakeanna", "fakemartin", "1234567")).containsExactly(unmatched.getId());
+        assertThat(search(null, null, "1234567897")).containsExactly(unmatched.getId());
+        assertThat(search(null, "fakeanna", null)).isEmpty();
+        // A single stored name does not say which of the two it is.
+        assertThat(search("fakemartin", null, null)).containsExactly(surnameOnly.getId());
+        assertThat(search(null, "FAKEUnknown", null)).isEmpty();
+        assertThat(search(null, null, null)).contains(unnamed.getId());
+    }
+
+    private HRMDocument persistUnmatchedReport(String name, String healthNumber) {
+        HRMDocument doc = persistDocument("FAKE-FAC", "fake-unmatched.xml", new Date(400_000L), null);
+        doc.setFormattedName(name);
+        doc.setHcn(healthNumber);
+        persistProviderRoute(doc.getId(), "999201", 0, null);
+        return doc;
+    }
+
+    private List<Integer> search(String firstName, String lastName, String healthNumber) {
+        return hrmDocumentToProviderDao.findForInbox("999201", List.of(), PatientSearch.of(firstName, lastName, healthNumber),
+                        null, null, 2, 0, false, null, null, null, null).stream()
+                .map(HRMDocumentToProvider::getHrmDocumentId).toList();
+    }
+
+    @Test
     void shouldSupportRepairProbesCommentsCategoriesAndFreshSubClassRepositories_againstH2() {
         assertThatCode(() -> hrmDocumentDao.requireRepairAdmission()).doesNotThrowAnyException();
 

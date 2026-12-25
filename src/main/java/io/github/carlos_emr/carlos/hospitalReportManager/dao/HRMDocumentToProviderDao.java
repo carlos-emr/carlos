@@ -255,7 +255,8 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
      *
      * @param providerNo         String exact provider ID, {@code "-1"} unclaimed, or {@code "%"} any provider
      * @param demographicNumbers List of patient demographic IDs (singleton {@code [0]} matches unlinked reports)
-     * @param patient            PatientSearch optional patient name/HIN filter
+     * @param patient            PatientSearch optional patient name/HIN filter; a report filed to no patient
+     *                           matches by the name and health number it carries
      * @param newestDate         Date optional inclusive upper date bound
      * @param oldestDate         Date optional inclusive lower date bound
      * @param viewed             Integer {@code 0}, {@code 1}, or {@code 2} (ignore viewed filter)
@@ -301,8 +302,11 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
                 && !demographicNumbers.isEmpty()
                 && !unmatchedDemographic;
 
+        // The links are compared with the route's document ID, not d.id: both columns are text and indexed.
+        // Comparing text with the number scans all links once per report, minutes in a large inbox.
         if (unmatchedDemographic) {
-            jpql.append(" AND NOT EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd WHERE dd.hrmDocumentId = d.id)");
+            jpql.append(" AND NOT EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd "
+                    + "WHERE dd.hrmDocumentId = p.hrmDocumentId)");
         } else if (filterDemographics) {
             jpql.append(" AND EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd "
                     + "WHERE dd.hrmDocumentId = d.id AND dd.demographicNo IN :demographicNumbers)");
@@ -310,8 +314,8 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
 
         boolean hasPatientFilter = patient != null && patient.hasCriteria();
         if (hasPatientFilter) {
-            jpql.append(" AND EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd, Demographic dm "
-                    + "WHERE dd.hrmDocumentId = d.id AND dd.demographicNo = dm.demographicNo");
+            jpql.append(" AND (EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd, Demographic dm "
+                    + "WHERE dd.hrmDocumentId = p.hrmDocumentId AND dd.demographicNo = dm.demographicNo");
             if (patient.getFirstName() != null) {
                 jpql.append(" AND (LOWER(dm.firstName) LIKE :patientFirstName OR LOWER(dm.alias) LIKE :patientFirstName)");
             }
@@ -321,7 +325,22 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
             if (patient.getHin() != null) {
                 jpql.append(" AND dm.hin LIKE :patientHin");
             }
-            jpql.append(')');
+            // A report without a chart is searched by the name and number it carries, which are also what its
+            // row shows. The name is stored as "last, first", or as one part when the report has only one.
+            jpql.append(") OR (NOT EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd "
+                    + "WHERE dd.hrmDocumentId = p.hrmDocumentId)");
+            if (patient.getFirstName() != null) {
+                jpql.append(" AND (LOWER(d.formattedName) LIKE CONCAT('%,', :patientFirstName) OR "
+                        + "(d.formattedName NOT LIKE '%,%' AND LOWER(d.formattedName) LIKE :patientFirstName))");
+            }
+            if (patient.getLastName() != null) {
+                jpql.append(" AND (LOWER(d.formattedName) LIKE CONCAT(:patientLastName, ',%') OR "
+                        + "(d.formattedName NOT LIKE '%,%' AND LOWER(d.formattedName) LIKE :patientLastName))");
+            }
+            if (patient.getHin() != null) {
+                jpql.append(" AND d.hcn LIKE :patientHin");
+            }
+            jpql.append("))");
         }
 
         if (newestDate != null) {
