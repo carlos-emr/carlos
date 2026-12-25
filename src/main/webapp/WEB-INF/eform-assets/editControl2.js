@@ -146,6 +146,20 @@ function sanitizeHtml(html, config) {
 	return null;
 }
 
+/**
+ * Sanitizes the HTML of a letter and turns ${oscar_image_path} in its pictures into the cfg_isrc
+ * address. The HTML is cleaned before the image helper parses it, and once more afterwards, so that
+ * the last step before the editor is the sanitizer. The second pass also takes off the helper's
+ * "template" note: a letter is stored with the relative address of a picture, not with the marker.
+ *
+ * @param {string} html - Raw HTML of a saved letter, a template or the source view
+ * @returns {string|null} Sanitized HTML string, or null if DOMPurify is unavailable
+ */
+function sanitizeLetterHtml(html) {
+	var safeHtml = sanitizeHtml(html);
+	return safeHtml === null ? null : sanitizeHtml(jQuery().convertImagePaths(safeHtml, cfg_isrc));
+}
+
 function insertEditControl() {
 	// The main initialising function which writes the edit control as per passed variables
 	// ...OR... if it fails, degrades nicely by supplying a text area with the same ID (cfg_editorname)
@@ -337,11 +351,8 @@ function seteditControlContents(editorname, value, isStoredContent, keepPendingS
 	measureTemplateRevision++;
 	if (!keepPendingSourceView) { pendingMeasureSourceView = null; }
 
-	// Converting image paths with template style tag to URL format using 'cfg_isrc' using imageControl library.
-	value = jQuery().convertImagePaths(value, cfg_isrc);
-
-	// Sanitize HTML via centralized helper; null means DOMPurify unavailable → fail closed with textContent.
-	var sanitized = sanitizeHtml(value);
+	// null means DOMPurify unavailable → fail closed with textContent.
+	var sanitized = sanitizeLetterHtml(value);
 
 	// Get the editor iframe's document — designMode is set on the iframe, not the top-level document
 	var editorDoc;
@@ -969,22 +980,21 @@ function viewsource(source) {
 	} else {
 		// Read the raw HTML source text that was being edited in source view
 		var sourceText = document.getElementById(cfg_editorname).contentWindow.document.body.textContent;
-		var convertedHtml = jQuery().convertImagePaths(sourceText);
-		var safeConvertedHtml = sanitizeHtml(convertedHtml);
+		var safeHtml = sanitizeLetterHtml(sourceText);
 		// Use DOMParser to reconstruct the DOM from the source view HTML, preventing
 		// DOM text from being reinterpreted as HTML without going through a parser context
 		var editorBody = document.getElementById(cfg_editorname).contentWindow.document.body;
 		editorBody.textContent = '';
-		if (safeConvertedHtml !== null) {
+		if (safeHtml !== null) {
 			var parser = new DOMParser();
-			var parsedDoc = parser.parseFromString('<!DOCTYPE html><html><body>' + safeConvertedHtml + '</body></html>', 'text/html');
+			var parsedDoc = parser.parseFromString('<!DOCTYPE html><html><body>' + safeHtml + '</body></html>', 'text/html');
 			var fragment = document.getElementById(cfg_editorname).contentWindow.document.createDocumentFragment();
 			Array.prototype.forEach.call(parsedDoc.body.childNodes, function (node) {
 				fragment.appendChild(editorBody.ownerDocument.importNode(node, true));
 			});
 			editorBody.appendChild(fragment);
 		} else {
-			editorBody.textContent = convertedHtml;
+			editorBody.textContent = sourceText;
 		}
 		document.getElementById("control1").style.visibility="visible";
 		document.getElementById("control2").style.visibility="visible";

@@ -727,6 +727,20 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"${oscar_image_path}", "$%7Boscar_image_path%7D", "../eform/displayImage.do?imagefile="})
+    void shouldLoadPictureOfRichTextLetter_forEveryAddressTheEditorStores(String address, @TempDir Path images)
+            throws IOException {
+        Files.write(images.resolve("logo (1).png"), new byte[] {1});
+
+        // The editor escapes its HTML before it is stored.
+        Composed letter = compose("<!DOCTYPE html><html><body></body></html>", images, value("Letter",
+                "&lt;p&gt;FAKE letter&lt;/p&gt;&lt;img src=&quot;" + address + "logo (1).png&quot;&gt;"));
+
+        assertThat(letter.requestedFiles()).containsExactly("logo (1).png");
+        assertThat(letter.html()).contains("FAKE letter").doesNotContain("oscar_image_path");
+    }
+
+    @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
             "<select><option value=\"@\">FAKE Dr A</option></select>",
             "<img src=\"\" data-img=\"@\">",
@@ -1058,7 +1072,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     /** Composes a stored form as the PDF renderer does, with {@code images} as the eForm image folder. */
-    private static Composed compose(String storedHtml, Path images) {
+    private static Composed compose(String storedHtml, Path images, EFormValue... values) {
         EForm eForm = new EForm();
         eForm.setFormHtml(storedHtml);
         eForm.setFid("12");
@@ -1067,7 +1081,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, images.toString());
         EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
         try (EFormRenderTokenService.RenderLease lease = tokenService.lease(891, "999998")) {
-            String html = EFormPdfHtmlPipeline.compose(891, eForm, List.of(), "/carlos", lease.token());
+            String html = EFormPdfHtmlPipeline.compose(891, eForm, List.of(values), "/carlos", lease.token());
             return new Composed(html, tokenService.peek(lease.token()));
         } finally {
             restoreProperty(EFORM_IMAGES_DIR_PROP, previousDir);

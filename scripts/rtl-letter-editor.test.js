@@ -229,6 +229,95 @@ test('a saved letter keeps its stamp as it was saved, also when the file is gone
   });
 });
 
+// Hidden script in a letter: each of these would run as soon as the page itself parsed it.
+const HOSTILE = '<p>FAKE hostile letter</p><img src="data:,x" onerror="window.ran = true">'
+  + '<video><source src="data:,x" onerror="window.ran = true"></video><svg onload="window.ran = true"></svg>'
+  + '<script>window.ran = true;</script>';
+/** Whether script ran in the clinician's page. Handlers wait for a later task, so this waits for one too. */
+const scriptRan = (page) => page.evaluate(() => new Promise((resolve) => {
+  const late = new Image();
+  late.onerror = () => setTimeout(() => resolve(window.ran === true), 50);
+  late.src = 'data:,late';
+}));
+
+test('a saved letter is cleaned before anything in it can run', async () => {
+  await withEditor({ letter: HOSTILE }, async ({ page, editor }) => {
+    assert.equal(await scriptRan(page), false);
+    assert.match(await editor.locator('body').innerHTML(), /^<p>FAKE hostile letter<\/p><img src="data:,x">/);
+  });
+});
+
+test('a letter template is cleaned before anything in it can run in the page', async () => {
+  await withEditor({ templates: { 'hostile.rtl': HOSTILE } }, async ({ page, editor, choose }) => {
+    await choose('hostile.rtl');
+    assert.equal(await scriptRan(page), false);
+    assert.match(await editor.locator('body').innerHTML(), /^<p>FAKE hostile letter<\/p><img src="data:,x">/);
+  });
+});
+
+/** Opens the source view of the letter, replaces the text in it and closes it again. */
+const editSource = (page, html) => page.evaluate((source) => {
+  // The source view hides the four rows of buttons, which this small form does not have.
+  for (const row of ['control1', 'control2', 'control3', 'control4']) {
+    document.body.appendChild(document.createElement('div')).id = row;
+  }
+  viewsource(true);
+  document.getElementById('edit').contentDocument.body.textContent = source;
+  viewsource(false);
+}, html);
+
+test('source text is cleaned before anything in it can run', async () => {
+  await withEditor({ letter: '<p>FAKE letter</p>' }, async ({ page, editor }) => {
+    await editSource(page, HOSTILE);
+    assert.equal(await scriptRan(page), false);
+    assert.match(await editor.locator('body').innerHTML(), /^<p>FAKE hostile letter<\/p><img src="data:,x">/);
+  });
+});
+
+test('a letter that cannot be cleaned is shown as text and does not run', async () => {
+  await withEditor({}, async ({ page, editor }) => {
+    await page.evaluate((html) => {
+      delete window.DOMPurify;
+      seteditControlContents('edit', html);
+    }, HOSTILE);
+    assert.equal(await scriptRan(page), false);
+    assert.equal(await editor.locator('body').textContent(), HOSTILE);
+  });
+});
+
+test('the picture address helpers run nothing, load nothing and change only picture addresses', async () => {
+  await withEditor({}, async ({ page, requests }) => {
+    const before = requests.length;
+    const rest = ' <!-- kept --><style>p { color: red; }</style>FAKE &amp; text' + HOSTILE;
+    const pictures = '<img src="${oscar_image_path}logo.png"><img src="$%7Boscar_image_path%7Dlogo.png"><img src="other.png">';
+    const shown = '<img src="/shown/logo.png" template="${oscar_image_path}logo.png">'
+      + '<img src="/shown/logo.png" template="$%7Boscar_image_path%7Dlogo.png"><img src="other.png">';
+    const [converted, restored] = await page.evaluate(([stored, inEditor]) => [
+      jQuery().convertImagePaths(stored, '/shown/'), jQuery().restoreImagePaths(inEditor)], [rest + pictures, rest + shown]);
+    assert.equal(converted, rest + shown);
+    assert.equal(restored, rest + pictures);
+    assert.equal(await scriptRan(page), false);
+    assert.deepEqual(requests.slice(before), []);
+  });
+});
+
+test('a picture that names the clinic image path is shown, and is saved with its address', async () => {
+  // Saved letters hold the relative address, which works under every address CARLOS is installed at.
+  const named = '<p>FAKE letter</p><img src="${oscar_image_path}logo.png">';
+  await withEditor({ templates: { 'logo.rtl': named }, files: ['logo.png'] }, async ({ page, choose, pictures, loaded }) => {
+    const shown = async () => {
+      await loaded('logo.png');
+      assert.deepEqual(await pictures(), ['logo.png']);
+      assert.equal(await page.evaluate(() => editControlContents('edit')),
+        '<p>FAKE letter</p><img src="../eform/displayImage.do?imagefile=logo.png">');
+    };
+    await choose('logo.rtl');
+    await shown();
+    await editSource(page, named);
+    await shown();
+  });
+});
+
 /** The line under the signature: what the closing says about who signed. */
 async function signedAs(ap) {
   let line;
