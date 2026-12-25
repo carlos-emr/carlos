@@ -1116,7 +1116,7 @@ class OlisWebActionsUnitTest {
 
         PrintOlisReport2Action action = new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao, msgDao, routingDao,
-                new OlisFhirBundleParser(),
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
                 new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -1356,7 +1356,7 @@ class OlisWebActionsUnitTest {
         PrintOlisReport2Action printAction = new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao,
                 mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
-                new OlisFhirBundleParser(),
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
                 new OlisLabPdfComposer(), coordinator, FIXED_CLOCK);
 
         assertThat(printAction.execute()).isEqualTo(ActionSupport.NONE);
@@ -1746,7 +1746,7 @@ class OlisWebActionsUnitTest {
         return new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao,
                 mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
-                new OlisFhirBundleParser(),
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
                 new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
     }
 
@@ -1767,7 +1767,7 @@ class OlisWebActionsUnitTest {
 
         PrintOlisReport2Action action = new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao, msgDao, routingDao,
-                new OlisFhirBundleParser(),
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
                 new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);

@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
@@ -548,7 +549,8 @@ class OlisHl7SearchUnitTest {
         response = new MockHttpServletResponse();
         ServletActionContext.setResponse(response);
         new ExecuteOlisQuery2Action(olis.rights, olis.availability, settings, charts, olis.gateway,
-                new OlisFhirBundleParser(), olis.coordinator, codeLists).execute();
+                new OlisFhirBundleParser(), olis.coordinator, codeLists,
+                mock(OlisInboxIngestionService.class)).execute();
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 }
