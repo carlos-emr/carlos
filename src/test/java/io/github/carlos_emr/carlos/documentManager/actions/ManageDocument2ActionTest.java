@@ -1208,6 +1208,74 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         logActionMock.verifyNoMoreInteractions();
     }
 
+    /** The split page and the multi-page viewer write no row of their own: only these images record who looked. */
+    @ParameterizedTest
+    @ValueSource(strings = {"showPage", "view", "viewDocPage"})
+    void shouldWriteOneReadRowNamingThePatient_whenAPageImageIsServed(String method) throws Exception {
+        prepareDisplayOfPatientDocument();
+        Files.write(tempDir.resolve("stored.pdf_1.png"), new byte[] {9});
+        request.setParameter("method", method);
+        request.setParameter("page", "1");
+        request.setParameter("curPage", "1");
+
+        try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
+            action.execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).containsExactly((byte) 9);
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.READ, LogConst.CON_DOCUMENT, "42",
+                request.getRemoteAddr(), "10"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"showPage", "viewDocPage"})
+    void shouldWriteOneReadRowWithoutAPatient_whenThePageImageBelongsToAProviderDocument(String method) throws Exception {
+        prepareDisplayOfPatientDocument();
+        CtlDocument providerLink = new CtlDocument();
+        providerLink.setId(new CtlDocumentPK("provider", 999998, 42));
+        when(ctlDocumentDao.getCtrlDocument(42)).thenReturn(providerLink);
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of());
+        Files.write(tempDir.resolve("stored.pdf_1.png"), new byte[] {9});
+        request.setParameter("method", method);
+        request.setParameter("page", "1");
+        request.setParameter("curPage", "1");
+
+        try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
+            action.execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.READ, LogConst.CON_DOCUMENT, "42",
+                request.getRemoteAddr()));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    /** A scan that is not a PDF is handed to {@code display()}, which writes the row. */
+    @Test
+    void shouldWriteOneReadRowNamingThePatient_whenThePageOfAnImageDocumentIsServed() throws Exception {
+        prepareDisplayOfPatientDocument();
+        Document picture = documentDao.getDocument("42");
+        picture.setDocfilename("stored.png");
+        picture.setContenttype("image/png");
+        Files.write(tempDir.resolve("stored.png"), new byte[] {9});
+        request.setParameter("method", "viewDocPage");
+        request.setParameter("curPage", "1");
+
+        try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
+            paths.when(() -> PathValidationUtils.validateExistingPath(any(File.class), any(File.class)))
+                    .thenReturn(tempDir.resolve("stored.png").toFile());
+            action.execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).containsExactly((byte) 9);
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.READ, LogConst.CON_DOCUMENT, "42",
+                request.getRemoteAddr(), "10"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
     @Test
     void shouldWriteOneReadRowNamingThePatient_whenTheRequestAlsoNamesAPatient() throws Exception {
         prepareDisplayOfPatientDocument();
