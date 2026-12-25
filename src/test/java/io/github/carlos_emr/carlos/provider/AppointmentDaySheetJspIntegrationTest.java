@@ -194,6 +194,29 @@ class AppointmentDaySheetJspIntegrationTest {
         viewerLastName = "FAKE-Viewer";
     }
 
+    @Test
+    @DisplayName("the page title shows the signed-in provider's name as text, whatever it contains")
+    void shouldShowTheProvidersNameAsText_inThePageTitle() throws Exception {
+        viewerLastName = "FAKE</title><s>&amp;";
+
+        Document page = open("viewall", "0");
+
+        assertThat(page.select("s")).isEmpty();
+        assertThat(page.title()).contains("FAKE</title><s>&amp;, D").contains("Appointment Access");
+    }
+
+    @Test
+    @DisplayName("the provider list of the week view shows the names as text, whatever they contain")
+    void shouldShowTheProvidersNameAsText_inTheListOfTheWeekView() throws Exception {
+        viewerLastName = "FAKE</select><s>&amp;";
+
+        Document page = open("weekView", "true");
+
+        assertThat(page.select("s")).isEmpty();
+        assertThat(page.select("select[name=provider_select] option").eachText())
+                .containsExactly("FAKE</select><s>&amp;, Dana");
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource({"day of one provider, viewall, 0", "day of a group, viewall, 1", "week, weekView, true"})
     @DisplayName("a visit of a patient whose record is closed to the user is drawn as occupied time")
