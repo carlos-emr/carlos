@@ -88,7 +88,8 @@ class DemographicAuditJspIntegrationTest {
             "DemographicManager.unmergeDemographics, Chart separated from the chart it was merged into",
             "DemographicManager.getMergedDemographics, Looked up which charts are merged into this one",
             "DemographicManager.findSDMByDemographicNo, Viewed the substitute decision makers",
-            "PatientConsentManager.getAllConsentsByDemographic, Viewed the patient's consents"
+            "PatientConsentManager.getAllConsentsByDemographic, Viewed the patient's consents",
+            "PatientConsentManager.changeConsent, Changed a consent of the patient"
     })
     @DisplayName("an action that stored only the patient is shown in words")
     void shouldShowTheActionInWords_whenTheRowHasNoContent(String action, String words) throws Exception {
@@ -102,10 +103,11 @@ class DemographicAuditJspIntegrationTest {
     void shouldTranslateTheWords_inEveryLanguage(String language) throws Exception {
         for (String action : List.of("DemographicManager.mergeDemographics",
                 "DemographicManager.unmergeDemographics", "DemographicManager.getMergedDemographics",
-                "DemographicManager.findSDMByDemographicNo", "PatientConsentManager.getAllConsentsByDemographic")) {
+                "DemographicManager.findSDMByDemographicNo", "PatientConsentManager.getAllConsentsByDemographic",
+                "PatientConsentManager.changeConsent")) {
             assertThat(cells(language, action, null, null).get(2).text())
                     .doesNotContain("Manager").doesNotContain("???").doesNotContain("''")
-                    .doesNotContain("patient's").doesNotContain("Looked").doesNotContain("Viewed")
+                    .doesNotContain("patient's").doesNotContain("Looked").doesNotContain("Viewed").doesNotContain("Changed")
                     .isNotBlank();
         }
     }

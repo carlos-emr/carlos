@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsentTypeDao;
@@ -41,12 +42,16 @@ import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 
 /**
  * Manages the various consents required from patients for participation in specific programs
  * or to share health information with other providers.
+ *
+ * <p>Every method that changes a consent runs in a transaction, so the change and its audit entry are
+ * saved together or not at all. Each of them says so itself: they also call one another directly.</p>
  */
 @Service
 public class PatientConsentManagerImpl implements PatientConsentManager {
@@ -91,6 +96,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      * This method sets the boolean "explicit" ( patient gave direct consent = true; patient consent was implied or assumed = false)
      * to a default TRUE.
      */
+    @Transactional
     public void setConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId, boolean consented) {
         if (consented) {
             addConsent(loggedinInfo, demographic_no, consentTypeId, consented, Boolean.FALSE);
@@ -113,10 +119,12 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      * <p>
      * Sets default optout to FALSE.
      */
+    @Transactional
     public void addConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId) {
         addConsent(loggedinInfo, demographic_no, consentTypeId, Boolean.TRUE);
     }
 
+    @Transactional
     public void addConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId, boolean explicit) {
         addConsent(loggedinInfo, demographic_no, consentTypeId, explicit, Boolean.FALSE);
     }
@@ -135,6 +143,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      * EXPLICIT CONSENT: patient gave direct consent. explicit = true;
      * IMPLIED CONSENT: patient consent was implied or assumed. explicit = false
      */
+    @Transactional
     public boolean addConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId, boolean explicit, boolean optOut) {
 
         if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.WRITE, demographic_no)) {
@@ -157,6 +166,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      * @param optOut         is the patient refusing this consent policy/form or agreeing to it? A null value indicates the absence of a decision
      * @return true if the consent record was either added or updated, false otherwise
      */
+    @Transactional
     public boolean addEditConsentRecord(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId, boolean explicit, boolean optOut) {
         if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.WRITE, demographic_no)) {
             throw new ConsentPermissionException();
@@ -171,6 +181,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
         if (consentType != null && consentType.isActive() && !consentType.isRetiredProviderFilter()) {
             Consent consent = getConsentByDemographicAndConsentType(loggedinInfo, demographic_no, consentType);
             Date currentDate = null;
+            String earlierChoice = consent == null ? "none" : choice(consent);
 
             if (consent == null) {
                 consent = new Consent();
@@ -205,9 +216,30 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
                 consentDao.merge(consent);
                 addOrUpdateDbComplete = true;
             }
+
+            if (currentDate != null && addOrUpdateDbComplete) {
+                auditChange(loggedinInfo, consent, earlierChoice, choice(consent));
+            }
         }
 
         return addOrUpdateDbComplete;
+    }
+
+    private static String choice(Consent consent) {
+        return consent.isOptout() ? "opt-out" : "opt-in";
+    }
+
+    /**
+     * Files a changed choice under the patient. The consent row keeps only the latest choice, so this
+     * entry is its history: a failure to write it is thrown and undoes the change.
+     */
+    private static void auditChange(LoggedInInfo loggedinInfo, Consent consent, String before, String after) {
+        ConsentType type = consent.getConsentType();
+        LogAction.addLogStrict(loggedinInfo, "PatientConsentManager.changeConsent", "consent",
+                String.valueOf(consent.getId()), Objects.toString(consent.getDemographicNo(), null),
+                "ConsentTypeId: " + consent.getConsentTypeId()
+                        + " Consent: " + (type == null ? "" : Objects.toString(type.getName(), type.getType()))
+                        + " Choice: " + before + "->" + after);
     }
 
     /**
@@ -215,6 +247,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      * Ignored if the patient has never consented.
      * The normal state for consent is FALSE
      */
+    @Transactional
     public void optoutConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId) {
 
         // use this manager method in order to reduce repetitive use of the sec check.
@@ -233,6 +266,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     /**
      * Used for removing consent from a patient that previously consented.
      */
+    @Transactional
     public void optoutConsent(LoggedInInfo loggedinInfo, Consent consent) {
 
         if (consent == null) {
@@ -246,6 +280,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     /**
      * Used for removing consent from a patient that previously consented. For a Consent object.
      */
+    @Transactional
     public void optoutConsent(LoggedInInfo loggedinInfo, int consentId) {
 
         if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.WRITE, null)) {
@@ -258,11 +293,13 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
 
         if (consent != null && (consent.getConsentType() == null || !consent.getConsentType().isRetiredProviderFilter())) {
             Date date = new Date(System.currentTimeMillis());
+            String earlierChoice = choice(consent);
             consent.setOptout(Boolean.TRUE);
             consent.setOptoutDate(date);
             consent.setEditDate(date);
             consent.setLastEnteredBy(loggedinInfo.getLoggedInProviderNo());
             consentDao.merge(consent);
+            auditChange(loggedinInfo, consent, earlierChoice, choice(consent));
         }
 
     }
@@ -427,6 +464,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      * It is assumed that a record of this should be kept. So this method will delete the consent and update the edit date.
      * A new entry will be inserted into the table should the user change their mind again.
      */
+    @Transactional
     public void deleteConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId) {
         if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
             throw new ConsentPermissionException();
@@ -440,6 +478,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
             consent.setEditDate(new Date(System.currentTimeMillis()));
             consent.setLastEnteredBy(loggedinInfo.getLoggedInProviderNo());
             consentDao.merge(consent);
+            auditChange(loggedinInfo, consent, choice(consent), "cleared");
         }
     }
 

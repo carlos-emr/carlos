@@ -7,9 +7,9 @@ package io.github.carlos_emr.carlos.log;
 import java.util.Map;
 
 /**
- * Readable names for the audited actions whose log rows carry nothing but the name of a Java method.
+ * Readable names for the audited actions whose log rows are stored under the name of a Java method.
  *
- * <p>Most audited actions store what they were about in {@code log.content} or {@code log.contentId}. The actions
+ * <p>Most audited actions store what they were about in {@code log.content} or {@code log.contentId}. Most actions
  * listed here store only the patient, so a page that shows the patient's audit trail has to say what they mean.</p>
  */
 public final class AuditActionLabels {
@@ -19,7 +19,8 @@ public final class AuditActionLabels {
             "DemographicManager.unmergeDemographics", "admin.logReport.action.patientsUnmerged",
             "DemographicManager.getMergedDemographics", "admin.logReport.action.mergedChartsRead",
             "DemographicManager.findSDMByDemographicNo", "admin.logReport.action.decisionMakersRead",
-            "PatientConsentManager.getAllConsentsByDemographic", "admin.logReport.action.consentsRead");
+            "PatientConsentManager.getAllConsentsByDemographic", "admin.logReport.action.consentsRead",
+            "PatientConsentManager.changeConsent", "admin.logReport.action.consentChanged");
 
     private AuditActionLabels() {
     }
