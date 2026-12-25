@@ -67,8 +67,9 @@ public class ServiceSpecialistsDaoImpl extends AbstractDaoImpl<ServiceSpecialist
 
     @SuppressWarnings("unchecked")
     @Override
-    public List<Object[]> findAllSpecialistsWithService() {
-        Query query = entityManager.createQuery("SELECT ser, pro, cs FROM ServiceSpecialists ser, ProfessionalSpecialist pro, ConsultationServices cs WHERE pro.deleted = false AND pro.hideFromView = false AND cs.active = '1' AND pro.id = ser.id.specId AND cs.serviceId = ser.id.serviceId ORDER BY pro.lastName, cs.serviceDesc");
+    public List<Object[]> findAllSpecialistsWithService(Integer savedServiceId) {
+        Query query = entityManager.createQuery("SELECT ser, pro, cs FROM ServiceSpecialists ser, ProfessionalSpecialist pro, ConsultationServices cs WHERE pro.deleted = false AND pro.hideFromView = false AND (cs.active = '1' OR cs.serviceId = ?1) AND pro.id = ser.id.specId AND cs.serviceId = ser.id.serviceId ORDER BY pro.lastName, cs.serviceDesc");
+        query.setParameter(1, savedServiceId);
         return query.getResultList();
     }
 

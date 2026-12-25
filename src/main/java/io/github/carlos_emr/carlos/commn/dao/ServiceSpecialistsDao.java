@@ -53,9 +53,11 @@ public interface ServiceSpecialistsDao extends AbstractDao<ServiceSpecialists> {
      * Each row is an Object[] of [ServiceSpecialists, ProfessionalSpecialist, ConsultationServices].
      * A specialist belonging to multiple services appears once per service.
      *
+     * @param savedServiceId the service of a saved request, whose specialists are listed even when the service
+     *                       is no longer in use, so that the request can still be given one; or {@code null}
      * @return List of Object[] tuples ordered by specialist last name then service description
      */
-    List<Object[]> findAllSpecialistsWithService();
+    List<Object[]> findAllSpecialistsWithService(Integer savedServiceId);
 
     /**
      * Searches specialists joined with their service metadata where the specialist name or

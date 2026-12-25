@@ -393,6 +393,18 @@ class ConsultationFormRequestJspIntegrationTest {
     }
 
     @Test
+    void shouldAskForTheConsultantsOfItsOwnService_forASavedRequest() throws Exception {
+        savedRequest().setServiceId(53);
+
+        assertThat(page().html()).contains("method=getAllSpecialists&savedServiceId=53'");
+    }
+
+    @Test
+    void shouldAskForTheConsultantsOfServicesInUse_forANewRequest() throws Exception {
+        assertThat(page().html()).contains("method=getAllSpecialists'").doesNotContain("savedServiceId");
+    }
+
+    @Test
     void shouldKeepTheStoredTeamSelected_whenNoActiveProviderIsOnIt() throws Exception {
         when(PROVIDERS.getActiveTeams()).thenReturn(List.of("FAKE Current team"));
         savedRequest().setSendTo("FAKE Women's & <old> team");

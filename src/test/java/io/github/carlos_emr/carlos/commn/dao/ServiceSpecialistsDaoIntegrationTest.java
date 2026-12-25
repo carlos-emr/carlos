@@ -123,7 +123,7 @@ public class ServiceSpecialistsDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         assertThat(dao.findSpecialists(3336))
                 .extracting(row -> ((ProfessionalSpecialist) row[1]).getId()).containsExactly(33361);
-        assertThat(dao.findAllSpecialistsWithService())
+        assertThat(dao.findAllSpecialistsWithService(null))
                 .extracting(row -> ((ProfessionalSpecialist) row[1]).getId()).contains(33361).doesNotContain(33362);
     }
 
@@ -135,7 +135,7 @@ public class ServiceSpecialistsDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         assertThat(dao.findSpecialists(3337))
                 .extracting(row -> ((ProfessionalSpecialist) row[1]).getId()).containsExactly(33371);
-        assertThat(dao.findAllSpecialistsWithService())
+        assertThat(dao.findAllSpecialistsWithService(null))
                 .extracting(row -> ((ProfessionalSpecialist) row[1]).getId()).contains(33371).doesNotContain(33372);
     }
 
@@ -146,9 +146,24 @@ public class ServiceSpecialistsDaoIntegrationTest extends CarlosTestBase {
         createServiceSpecialist(3339, 33391);
         entityManager.find(ConsultationServices.class, 3339).setActive("02");
         entityManager.flush();
-        assertThat(dao.findAllSpecialistsWithService())
+        assertThat(dao.findAllSpecialistsWithService(null))
                 .filteredOn(row -> List.of(33381, 33391).contains(((ProfessionalSpecialist) row[1]).getId()))
                 .extracting(row -> ((ConsultationServices) row[2]).getServiceId()).containsExactly(3338);
+    }
+
+    @Test
+    void shouldKeepTheRetiredService_ofASavedRequest() {
+        createServiceSpecialist(3338, 33381);
+        createServiceSpecialist(3339, 33391);
+        createServiceSpecialist(3339, 33392);
+        createServiceSpecialist(3340, 33401);
+        entityManager.find(ProfessionalSpecialist.class, 33392).setDeleted(true);
+        entityManager.find(ConsultationServices.class, 3339).setActive("02");
+        entityManager.find(ConsultationServices.class, 3340).setActive("02");
+        entityManager.flush();
+        assertThat(dao.findAllSpecialistsWithService(3339))
+                .extracting(row -> ((ProfessionalSpecialist) row[1]).getId())
+                .contains(33381, 33391).doesNotContain(33392, 33401);
     }
 
     @Nested

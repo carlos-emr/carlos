@@ -1002,7 +1002,8 @@
 
         function loadAllSpecialistsData(callback) {
             jQuery.ajax({
-                url: ctx + '/encounter/ConsultationLookup2Action?method=getAllSpecialists',
+                <%-- A saved request can be for a service that is no longer in use. Its consultants stay in the list. --%>
+                url: ctx + '/encounter/ConsultationLookup2Action?method=getAllSpecialists<% if (requestId != null && consultUtil.getService() != null && !consultUtil.getService().isBlank()) { %>&savedServiceId=<carlos:encode value='<%= consultUtil.getService() %>' context="uriComponent"/><% } %>',
                 method: 'GET',
                 dataType: 'json',
                 success: function(data) {
