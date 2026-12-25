@@ -228,21 +228,20 @@
                     for="flipViewProvider" class="flipview-hidden"><fmt:message key="provider.appointmentProviderAdminDay.provider"/></label><select
                     id="flipViewProvider" name="provider_no" onChange="selectprovider(this)">
                 <%
-
-
-                    if (bMultisites) {
-                        Provider p = providerDao.getProvider(curProvider_no);
-                        if (p != null) {
+                    // The times below are this provider's: the list names them first, also when they are not in
+                    // the user's group. Without a selected entry a browser would show another provider's name.
+                    Provider shownProvider = providerDao.getProvider(curProvider_no);
+                    String shownName = shownProvider == null ? curProvider_no
+                            : Misc.getShortStr(shownProvider.getLastName() + "," + shownProvider.getFirstName(), "", 12);
                 %>
-                <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>" <%=p.getProviderNo().equals(curProvider_no) ? "selected" : ""%>><carlos:encode value='<%= Misc.getShortStr(p.getFormattedName(), "", 12) %>' context="html"/>
+                <option value="<carlos:encode value='<%= curProvider_no %>' context="htmlAttribute"/>" selected><carlos:encode value='<%= shownName %>' context="html"/>
                 </option>
                 <%
-                    }
-                } else {
-                    List<MyGroup> mgs = myGroupDao.getGroupByGroupNo(mygroupno);
-                    for (MyGroup mg : mgs) {
+                    if (!bMultisites) {
+                        for (MyGroup mg : myGroupDao.getGroupByGroupNo(mygroupno)) {
+                            if (mg.getId().getProviderNo().equals(curProvider_no)) continue;
                 %>
-                <option value="<carlos:encode value='<%= mg.getId().getProviderNo() %>' context="htmlAttribute"/>" <%=mg.getId().getProviderNo().equals(curProvider_no) ? "selected" : ""%>><carlos:encode value='<%= Misc.getShortStr(mg.getLastName() + "," + mg.getFirstName(), "", 12) %>' context="html"/>
+                <option value="<carlos:encode value='<%= mg.getId().getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= Misc.getShortStr(mg.getLastName() + "," + mg.getFirstName(), "", 12) %>' context="html"/>
                 </option>
                 <%
                         }
@@ -424,7 +423,7 @@
                 <table role="presentation" class="flipview-slotbox">
                     <tr>
                         <td rowspan="2" style="vertical-align:middle;"><button type="button" class="flipview-slot"
-                                                                          onclick="t(<%=cal.get(Calendar.YEAR)%>,<%=cal.get(Calendar.MONTH)+1%>,<%=cal.get(Calendar.DATE)%>,'<%=(hour<10?"0":"")+hour+":"+(min<10?"0":"")+min %>','<%=appointmentTime.get(Calendar.HOUR_OF_DAY)%>:<%=appointmentTime.get(Calendar.MINUTE)%>','<carlos:encode value='<%= DateTimeCodeBean.get("duration"+temp.toString()) != null ? String.valueOf(DateTimeCodeBean.get("duration"+temp.toString())) : "" %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= DateTimeCodeBean.get("confirm"+scheduleCode) != null ? String.valueOf(DateTimeCodeBean.get("confirm"+scheduleCode)) : "" %>' context="javaScriptAttribute"/>','<%=allowDay%>','<%=allowWeek%>');">
+                                                                          onclick="t(<%=cal.get(Calendar.YEAR)%>,<%=cal.get(Calendar.MONTH)+1%>,<%=cal.get(Calendar.DATE)%>,'<%=(hour<10?"0":"")+hour+":"+(min<10?"0":"")+min %>','<%=appointmentTime.get(Calendar.HOUR_OF_DAY)%>:<%=appointmentTime.get(Calendar.MINUTE)%>','<carlos:encode value='<%= DateTimeCodeBean.get("duration"+scheduleCode) != null ? String.valueOf(DateTimeCodeBean.get("duration"+scheduleCode)) : "" %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= DateTimeCodeBean.get("confirm"+scheduleCode) != null ? String.valueOf(DateTimeCodeBean.get("confirm"+scheduleCode)) : "" %>' context="javaScriptAttribute"/>','<%=allowDay%>','<%=allowWeek%>');">
                             <%= "&nbsp;".equals(temp.toString()) ? "&nbsp;" : SafeEncode.forHtml(temp.toString()) %>
                         </button></td>
                         <td title="<fmt:message key="schedule.scheduleflipview.msgbookings"/>"
