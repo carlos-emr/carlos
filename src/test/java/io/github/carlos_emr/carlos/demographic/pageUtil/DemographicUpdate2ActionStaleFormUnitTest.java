@@ -1212,6 +1212,78 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getChartNo()).isEmpty();
     }
 
+    /** Another patient of the clinic, holding {@code hin} with version code {@code ver}. */
+    private static Demographic holder(int demographicNo, String hin, String ver) {
+        Demographic holder = new Demographic(demographicNo);
+        holder.setLastName("FAKE-HOLDER");
+        holder.setHin(hin);
+        holder.setVer(ver);
+        return holder;
+    }
+
+    /** Answers the health number searches over {@code patients} as their queries do: by prefix or by the whole number. */
+    private void healthNumbersOnFile(Demographic... patients) {
+        databaseAfterAnotherSave();
+        when(demographics.searchDemographicByHIN(anyString(), anyInt(), anyInt(), anyString(), anyBoolean()))
+                .thenAnswer(inv -> java.util.Arrays.stream(patients)
+                        .filter(patient -> patient.getHin().startsWith(inv.getArgument(0))).toList());
+        when(demographics.searchByHealthCard(anyString())).thenAnswer(inv -> java.util.Arrays.stream(patients)
+                .filter(patient -> patient.getHin().equals(inv.getArgument(0))).toList());
+        for (Demographic patient : patients) {
+            when(merges.findHead(patient.getDemographicNo())).thenReturn(patient.getDemographicNo());
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "AB")
+    void shouldRefuseANumberAnotherPatientHolds_withAnyVersionCode(String storedVersion) throws Exception {
+        Demographic holder = holder(456, "FAKE567890", storedVersion);
+        healthNumbersOnFile(holder);
+        request.setParameter("hin", "FAKE567890");
+        request.setParameter("ver", "");
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("duplicate");
+
+        assertThat(request.getAttribute("hinDuplicateDemo")).isSameAs(holder);
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldAcceptAHealthNumber_whenOnlyTheVersion66HolderSharesIt() throws Exception {
+        healthNumbersOnFile(holder(PATIENT, "FAKE567890", "AB"), holder(456, "FAKE567890", "66"));
+        request.setParameter("hin", "FAKE567890");
+
+        new DemographicUpdate2Action().execute();
+
+        verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldAcceptAShorterHealthNumber_whenItOnlyBeginsAnotherPatientsNumber() throws Exception {
+        healthNumbersOnFile(holder(456, "FAKE567890", "AB"));
+        request.setParameter("hin", "FAKE5678");
+
+        new DemographicUpdate2Action().execute();
+
+        verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldAcceptThePatientsOwnNumber_whenAChartMergedIntoThisOneKeepsIt() throws Exception {
+        Demographic mergedByStatus = holder(457, "FAKE567890", null);
+        mergedByStatus.setPatientStatus("MERGED");
+        healthNumbersOnFile(holder(456, "FAKE567890", null), mergedByStatus);
+        when(demographics.searchDemographicByHIN(anyString(), anyInt(), anyInt(), anyString(), anyBoolean()))
+                .thenReturn(List.of()); // This search leaves merged charts out.
+        when(merges.findHead(456)).thenReturn(PATIENT);
+        request.setParameter("hin", "FAKE567890");
+
+        new DemographicUpdate2Action().execute();
+
+        verify(demographics).save(any(Demographic.class));
+    }
+
     @Test
     void shouldKeepTheStoredPcnIndicator_whenTheFormHasNoControlForIt() throws Exception {
         databaseAfterAnotherSave();

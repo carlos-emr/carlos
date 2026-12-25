@@ -290,15 +290,13 @@ public class DemographicUpdate2Action extends ActionSupport {
 
         if (request.getParameter("hin") != null && request.getParameter("hin").length() > 5 && !hinDupCheckException) {
             String paramNameHin = request.getParameter("hin").trim();
-            boolean outOfDomain = true;
-            List<Demographic> hinDemoList = demographicDao.searchDemographicByHIN(
-                    paramNameHin, 100, 0, loggedInInfo.getLoggedInProviderNo(), outOfDomain);
-            for (Demographic hinDemo : hinDemoList) {
-                if (!hinDemo.getDemographicNo().toString().equals(demoNo)) {
-                    if (hinDemo.getVer() != null && !hinDemo.getVer().equals("66")) {
-                        request.setAttribute("hinDuplicateDemo", hinDemo);
-                        return "duplicate";
-                    }
+            // The whole number is compared, as registration does. A holder without a version code counts
+            // like any other: some cards have none. Only BC version 66 marks a number that a newborn shares.
+            for (Demographic hinDemo : demographicDao.searchByHealthCard(paramNameHin)) {
+                if (!hinDemo.getDemographicNo().equals(demographicNo) && !"66".equals(hinDemo.getVer())
+                        && !isMergedAway(hinDemo)) {
+                    request.setAttribute("hinDuplicateDemo", hinDemo);
+                    return "duplicate";
                 }
             }
         }
@@ -480,6 +478,16 @@ public class DemographicUpdate2Action extends ActionSupport {
         }
         response.sendRedirect(request.getContextPath() + "/demographic/DemographicEdit?demographic_no=" + demographicNo);
         return null;
+    }
+
+    /**
+     * Whether {@code patient} was merged into another chart. It keeps the health number, which the
+     * remaining chart usually holds too, so it does not count as another holder.
+     */
+    private static boolean isMergedAway(Demographic patient) {
+        return "MERGED".equals(patient.getPatientStatus())
+                || !patient.getDemographicNo().equals(
+                        SpringUtils.getBean(DemographicMergeResolver.class).findHead(patient.getDemographicNo()));
     }
 
     private static boolean canReopenAfterSave(int demographicNo) {
