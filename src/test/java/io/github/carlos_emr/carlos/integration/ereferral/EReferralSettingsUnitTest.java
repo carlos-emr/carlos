@@ -526,13 +526,28 @@ class EReferralSettingsUnitTest {
         return run(action, "POST", "/admin/ereferral/saveSettings");
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"saved,1,ereferral.admin.done.saved", "requeued,1,ereferral.admin.done.requeued",
+            "saved,FAKE,-", "other,1,-"})
+    @DisplayName("should tell the page which button led to it")
+    void shouldReportOutcome_forKnownParameters(String name, String value, String messageKey) throws Exception {
+        assertThat(run(new ViewEReferralSettings2Action(security, availability, configDao, messageLogDao,
+                new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET",
+                "/admin/ereferral/viewSettings", name, value)).isEqualTo("success");
+
+        assertThat(request.getAttribute("ereferralSettingsOutcome")).isEqualTo(messageKey);
+    }
+
     private String view() throws Exception {
         return run(new ViewEReferralSettings2Action(security, availability, configDao, messageLogDao,
                 new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET", "/admin/ereferral/viewSettings");
     }
 
-    private String run(ActionSupport action, String method, String path) throws Exception {
+    private String run(ActionSupport action, String method, String path, String... parameter) throws Exception {
         request = new MockHttpServletRequest(method, path);
+        if (parameter.length == 2) {
+            request.setParameter(parameter[0], parameter[1]);
+        }
         response = new MockHttpServletResponse();
         LoggedInInfo administrator = new LoggedInInfo();
         administrator.setLoggedInProvider(new Provider("999998"));

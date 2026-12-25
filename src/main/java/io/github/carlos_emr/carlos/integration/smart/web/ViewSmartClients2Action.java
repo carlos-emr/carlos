@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -87,7 +88,23 @@ public class ViewSmartClients2Action extends ActionSupport {
 
         fillPage(request, adminService, loggedInInfo,
                 securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null));
+        setOutcome(request);
         return SUCCESS;
+    }
+
+    /** Names what the button did that led back to this page; those actions put it in the address. */
+    private static void setOutcome(HttpServletRequest request) {
+        for (String outcome : List.of("saved", "rotated", "withdrawn")) {
+            if ("1".equals(request.getParameter(outcome))) {
+                request.setAttribute("smartOutcome", "smart.admin.done." + outcome);
+                return;
+            }
+        }
+        String revoked = request.getParameter("revoked");
+        if (revoked != null && revoked.matches("[0-9]{1,9}")) {
+            request.setAttribute("smartOutcome", "smart.admin.done.revoked");
+            request.setAttribute("smartOutcomeCount", Integer.valueOf(revoked));
+        }
     }
 
     /** Sets what the page needs, here and where a refused entry shows the page again. */

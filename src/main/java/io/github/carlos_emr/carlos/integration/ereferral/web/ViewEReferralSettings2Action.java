@@ -101,6 +101,12 @@ public class ViewEReferralSettings2Action extends ActionSupport {
         SmartPlatformConfig config = configDao.findSingleton().orElseGet(SmartPlatformConfig::new);
         boolean canWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null);
         fillPage(request, config, messageLogDao.findDeadLettered(50), credentialService.isStored(), canWrite);
+        // The buttons of this page put what they did in the address they lead back to.
+        for (String outcome : List.of("saved", "requeued")) {
+            if ("1".equals(request.getParameter(outcome))) {
+                request.setAttribute("ereferralSettingsOutcome", "ereferral.admin.done." + outcome);
+            }
+        }
         return SUCCESS;
     }
 

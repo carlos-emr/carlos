@@ -261,6 +261,9 @@ clinicians in cannot be opened.
   for one more hour.
 - **Switch Off** refuses the application everything, also with access it was given before, until it
   is switched on again. Saving its registration does not switch it on.
+- **Revoke All ONE ID-Backed SMART Grants** ends the access of every application that was opened
+  from a ONE ID session. CARLOS asks first, then says how many grants it revoked, and the audit log
+  keeps who did it.
 
 ## How long a partner can report back
 

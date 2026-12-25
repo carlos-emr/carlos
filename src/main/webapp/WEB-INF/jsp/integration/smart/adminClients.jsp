@@ -42,6 +42,9 @@
     <c:if test="${not empty smartClientErrors}">
         <div class="alert alert-danger" role="alert"><fmt:message key="smart.admin.error.notSaved"/></div>
     </c:if>
+    <c:if test="${not empty smartOutcome}">
+        <div class="alert alert-success" id="smartOutcome" role="status"><fmt:message key="${smartOutcome}"><c:if test="${not empty smartOutcomeCount}"><fmt:param value="${smartOutcomeCount}"/></c:if></fmt:message></div>
+    </c:if>
 
     <table class="table table-sm table-striped mb-4">
         <thead>
@@ -198,7 +201,8 @@
                 </select>
                 <button type="submit" class="btn btn-outline-secondary"><fmt:message key="${empty smartSigningKeys ? 'smart.admin.btn.createKey' : 'smart.admin.btn.rotateKey'}"/></button>
             </form>
-            <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>">
+            <fmt:message key="smart.admin.confirm.revokeGrants" var="confirmRevokeGrants"/>
+            <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeGrants)}">
                 <button type="submit" class="btn btn-outline-danger"><fmt:message key="smart.admin.btn.revokeGrants"/></button>
             </form>
         </div>

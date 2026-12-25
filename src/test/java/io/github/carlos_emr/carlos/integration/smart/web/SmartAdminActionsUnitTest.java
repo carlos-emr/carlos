@@ -22,6 +22,8 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Instant;
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -191,5 +194,69 @@ class SmartAdminActionsUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 7})
+    @DisplayName("should tell the page how many grants were revoked")
+    void shouldReportRevokedGrants_byTheirNumber(int revoked) throws Exception {
+        SmartGrantRevocationCollaborator grants = mock(SmartGrantRevocationCollaborator.class);
+        when(grants.revokeAllOneIdBacked(any())).thenReturn(revoked);
+
+        SmartAuditService audit = mock(SmartAuditService.class);
+
+        new RevokeSmartGrants2Action(security, ontario, grants, audit).execute();
+        showPageAfterRedirect();
+
+        verify(audit).record("999998", null, "SMART_GRANTS_REVOKED", "ADMIN", null, "SUCCESS", null, null);
+
+        assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.revoked");
+        assertThat(request.getAttribute("smartOutcomeCount")).isEqualTo(revoked);
+    }
+
+    @Test
+    @DisplayName("should tell the page what the other buttons did")
+    void shouldReportOutcome_forEachButton() throws Exception {
+        saveAction(mock(SmartClientDao.class)).execute();
+        showPageAfterRedirect();
+        assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.saved");
+
+        new RotateSmartSigningKey2Action(security, ontario, service).execute();
+        showPageAfterRedirect();
+        assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.rotated");
+
+        WithdrawSmartSigningKey2Action withdraw = new WithdrawSmartSigningKey2Action(security, ontario, service);
+        withdraw.setKid("FAKE-key");
+        withdraw.execute();
+        showPageAfterRedirect();
+        assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.withdrawn");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "revoked=", "revoked=-1", "revoked=FAKE", "revoked=99999999999", "rotated=0", "saved=true"})
+    @DisplayName("should show no outcome when the address holds none of the known ones")
+    void shouldReportNothing_forOtherParameters(String query) throws Exception {
+        showPage(query);
+
+        assertThat(request.getAttribute("smartOutcome")).isNull();
+        assertThat(request.getAttribute("smartOutcomeCount")).isNull();
+    }
+
+    /** Opens the page the last action sent the browser to. */
+    private void showPageAfterRedirect() throws Exception {
+        String location = response.getHeader("Location");
+        assertThat(location).startsWith("/carlos/admin/smart/viewClients?");
+        showPage(location.substring(location.indexOf('?') + 1));
+    }
+
+    private void showPage(String query) throws Exception {
+        request.setMethod("GET");
+        request.removeAllParameters();
+        for (String pair : query.split("&")) {
+            request.setParameter(pair.replaceFirst("=.*", ""), pair.replaceFirst("[^=]*=?", ""));
+        }
+        assertThat(new ViewSmartClients2Action(security, ontario, service).execute()).isEqualTo("success");
+        request.setMethod("POST");
+        response.reset();
     }
 }

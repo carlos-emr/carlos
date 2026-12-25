@@ -191,6 +191,40 @@ class SmartAdminPageJspIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should ask before all grants are revoked")
+    void shouldAskFirst_forRevokingAllGrants(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        Document html = page(locale, request -> { });
+
+        assertThat(html.select("form[data-confirm-action=revoke][action$=/admin/smart/revokeGrants]")
+                .attr("data-confirm-message")).isEqualTo(text(locale, "smart.admin.confirm.revokeGrants"));
+        assertThat(html.select("script[src$=/js/integration/ereferral-ui.js]")).hasSize(1);
+        assertThat(html.select("[role=status]")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should say what the last button did")
+    void shouldShowOutcome_afterEachButton(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        for (String outcome : List.of("saved", "rotated", "withdrawn")) {
+            Document html = page(locale, request -> request.setAttribute("smartOutcome", "smart.admin.done." + outcome));
+
+            assertThat(html.select(".alert-success[role=status]").text())
+                    .isEqualTo(text(locale, "smart.admin.done." + outcome));
+        }
+        Document revoked = page(locale, request -> {
+            request.setAttribute("smartOutcome", "smart.admin.done.revoked");
+            request.setAttribute("smartOutcomeCount", 7);
+        });
+        assertThat(revoked.select(".alert-success[role=status]").text())
+                .isEqualTo(text(locale, "smart.admin.done.revoked").replace("{0}", "7")).contains("7");
+    }
+
     private static SmartClient client(String clientId, String name, boolean enabled) {
         SmartClient client = new SmartClient();
         client.setClientId(clientId);

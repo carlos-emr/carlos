@@ -42,6 +42,9 @@
     <c:if test="${not empty ereferralSettingsErrors}">
         <div class="alert alert-danger" role="alert"><fmt:message key="ereferral.admin.error.notSaved"/></div>
     </c:if>
+    <c:if test="${not empty ereferralSettingsOutcome}">
+        <div class="alert alert-success" id="ereferralSettingsOutcome" role="status"><fmt:message key="${ereferralSettingsOutcome}"/></div>
+    </c:if>
 
     <div class="alert alert-info">
         <p id="ereferralHowCreated"><fmt:message key="ereferral.admin.note.howCreated"/></p>

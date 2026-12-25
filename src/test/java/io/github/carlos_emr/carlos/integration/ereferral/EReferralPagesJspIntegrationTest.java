@@ -506,16 +506,39 @@ class EReferralPagesJspIntegrationTest {
         return html.select("tbody tr").get(row).select("td").eachText();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should say that the settings were saved or the message was queued again")
+    void shouldShowOutcome_afterSettingsButton(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        assertThat(settings(locale, null).select("#ereferralSettingsOutcome")).isEmpty();
+        for (String outcome : List.of("ereferral.admin.done.saved", "ereferral.admin.done.requeued")) {
+            assertThat(settings(locale, outcome).select("#ereferralSettingsOutcome.alert-success[role=status]").text())
+                    .isEqualTo(ResourceBundle.getBundle("oscarResources", locale).getString(outcome));
+        }
+    }
+
     private static Document settings(Locale locale) throws Exception {
-        return settings(locale, List.of(), "");
+        return settings(locale, List.of(), "", null);
+    }
+
+    private static Document settings(Locale locale, String outcome) throws Exception {
+        return settings(locale, List.of(), "", outcome);
     }
 
     private static Document settings(Locale locale, List<EReferralMessageLog> deadLetters, String requeued)
             throws Exception {
+        return settings(locale, deadLetters, requeued, null);
+    }
+
+    private static Document settings(Locale locale, List<EReferralMessageLog> deadLetters, String requeued,
+            String outcome) throws Exception {
         return server.request(SETTINGS).parameter("requeued", requeued).render(request -> {
             request.setAttribute("ereferralLocale", locale);
             request.setAttribute("ereferralConfig", new SmartPlatformConfig());
             request.setAttribute("deadLetterMessages", deadLetters);
+            request.setAttribute("ereferralSettingsOutcome", outcome);
         }).assertOk().document();
     }
 

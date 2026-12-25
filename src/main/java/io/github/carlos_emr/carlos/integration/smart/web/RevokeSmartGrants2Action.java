@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -50,16 +51,19 @@ public class RevokeSmartGrants2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient SmartGrantRevocationCollaborator revocationCollaborator;
+    private final transient SmartAuditService auditService;
 
     private String targetProviderNo;
 
     public RevokeSmartGrants2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            SmartGrantRevocationCollaborator revocationCollaborator) {
+            SmartGrantRevocationCollaborator revocationCollaborator,
+            SmartAuditService auditService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.revocationCollaborator = Objects.requireNonNull(revocationCollaborator, "revocationCollaborator");
+        this.auditService = Objects.requireNonNull(auditService, "auditService");
     }
 
     @StrutsParameter
@@ -86,22 +90,25 @@ public class RevokeSmartGrants2Action extends ActionSupport {
             return NONE;
         }
 
+        int revoked;
         if (targetProviderNo != null && !targetProviderNo.isBlank()) {
-            revocationCollaborator.revokeByProviderNo(targetProviderNo.trim(), "ADMIN_SMART_REVOKE");
+            revoked = revocationCollaborator.revokeByProviderNo(targetProviderNo.trim(), "ADMIN_SMART_REVOKE");
         } else {
-            revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
+            revoked = revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
         }
+        auditService.record(loggedInInfo.getLoggedInProviderNo(), null, "SMART_GRANTS_REVOKED",
+                "ADMIN", null, "SUCCESS", null, null);
 
-        redirectToClients(request, response);
+        redirectToClients(request, response, revoked);
         return NONE;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Same-application context-relative redirect to fixed SMART admin clients route validated by RedirectValidationUtils")
-    private static void redirectToClients(HttpServletRequest request, HttpServletResponse response)
+    private static void redirectToClients(HttpServletRequest request, HttpServletResponse response, int revoked)
             throws IOException {
         String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        String target = ctx + "/admin/smart/viewClients?revoked=1";
+        String target = ctx + "/admin/smart/viewClients?revoked=" + revoked;
         if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
