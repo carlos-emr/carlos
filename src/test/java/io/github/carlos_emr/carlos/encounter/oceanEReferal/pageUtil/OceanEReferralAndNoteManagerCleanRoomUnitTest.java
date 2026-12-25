@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.enumerator.CppCode;
@@ -488,6 +489,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             registerMock(ProgramProviderDAO.class, mock(ProgramProviderDAO.class));
             registerMock(ProgramAccessDAO.class, mock(ProgramAccessDAO.class));
             registerMock(RoleProgramAccessDAO.class, mock(RoleProgramAccessDAO.class));
+            registerMock(PartialDateDao.class, mock(PartialDateDao.class));
 
             CaseManagementManager cmMgr = mock(CaseManagementManager.class);
             CaseManagementNoteDAO noteDao = mock(CaseManagementNoteDAO.class);
