@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationPro
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeException;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAuthAttemptDao;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAuthAttempt;
@@ -47,10 +48,12 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -138,6 +141,7 @@ public class OneIdAuthorizationFlowService {
     private static final Set<String> KNOWN_CALLBACK_KEYS = Set.of(
             "code", "state", "iss", "client_id", "error", "error_description", "error_uri");
 
+    private static final Logger logger = MiscUtils.getLogger();
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final HexFormat LOWER_HEX = HexFormat.of();
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -925,10 +929,27 @@ public class OneIdAuthorizationFlowService {
                 attemptContext(deploymentId, attempt.getStateSha256(), "encrypted_nonce", "oidc_nonce"),
                 attempt.getEncryptedNonce());
 
-        OneIdProfileRuntimeLoader.ProfileSecrets secrets = profileLoader.decryptSecrets(config);
-        RSAPrivateKey signingKey = loadSigningPrivateKey(profile, secrets);
-        SSLContext oidcMtls = loadOptionalOidcMtls(profile, secrets);
-        Map<String, RSAPrivateKey> decryptionKeys = loadOptionalDecryptionKeys(profile, secrets);
+        OneIdProfileRuntimeLoader.ProfileSecrets secrets;
+        try {
+            secrets = profileLoader.decryptSecrets(config);
+        } catch (RuntimeException unreadable) {
+            return keyFailure(request, deploymentId, attempt, remoteIp, "KEY_PASSPHRASES_UNREADABLE",
+                    "saved key file passphrases could not be decrypted", unreadable);
+        }
+        RSAPrivateKey signingKey;
+        SSLContext oidcMtls;
+        Map<String, RSAPrivateKey> decryptionKeys;
+        String keyFile = "signing keystore";
+        try {
+            signingKey = loadSigningPrivateKey(profile, secrets);
+            keyFile = "OIDC mTLS keystore";
+            oidcMtls = loadOptionalOidcMtls(profile, secrets);
+            keyFile = "decryption keystore";
+            decryptionKeys = loadOptionalDecryptionKeys(profile, secrets);
+        } catch (RuntimeException unusable) {
+            return keyFailure(request, deploymentId, attempt, remoteIp, "KEY_FILE_UNUSABLE",
+                    "configured key file could not be opened: " + keyFile, unusable);
+        }
 
         // The same answer the launch gave: it decided which scopes were requested.
         boolean gatewayToken = asksForGatewayToken(config, attempt.getFlowType(), attempt.getRequestedUaoUpi());
@@ -1472,6 +1493,32 @@ public class OneIdAuthorizationFlowService {
         return cipher.seal(
                 attemptContext(deploymentId, stateSha, "encrypted_staged_payload", "staged_link"),
                 node.toString());
+    }
+
+    /**
+     * Ends a callback whose keys cannot be loaded. The user gets the reference to the audit row;
+     * the settings page's Validate shows the administrator the same cause.
+     */
+    private CallbackOutcome keyFailure(
+            HttpServletRequest request,
+            String deploymentId,
+            OneIdAuthAttempt attempt,
+            String remoteIp,
+            String reasonCode,
+            String detail,
+            RuntimeException failure) {
+        // The exception's text can hold the path and the alias, so only its kind is logged.
+        logger.error("ONE ID callback ended, {}: {}", detail, kindOf(failure));
+        persistAttemptStatus(attempt, STATUS_FAILED, null, null);
+        return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(), reasonCode, remoteIp, detail);
+    }
+
+    private static String kindOf(RuntimeException failure) {
+        String kind = failure.getClass().getSimpleName();
+        if (failure instanceof OneIdEnvelopeException envelope) {
+            return kind + " " + envelope.getReason();
+        }
+        return failure.getCause() == null ? kind : kind + " / " + failure.getCause().getClass().getSimpleName();
     }
 
     private CallbackOutcome failureOutcome(

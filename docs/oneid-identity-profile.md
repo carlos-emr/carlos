@@ -87,6 +87,10 @@ Must be confirmed against the clinic's Ontario Health onboarding packet and clea
 - `activeSigningKeyAlias`: Deployed private signing key alias registered via `/oneId/jwks` or static JWK upload
 - Optional confirmations when enabled: `activeDecryptionKeyAlias` (when `jweMode=REQUIRED`), `oidcMtlsKeyAlias` (when `oidcMtlsEnabled=true`), `authTimeTrusted` (defaults `false` under OIDC v1.6.0 until broker semantics are confirmed), `permittedAcrValues` / `permittedAmrValues`, and `inboundBackchannelLogoutEnabled` (defaults `false`)
 
+**Validate Draft** and activation open every keystore the profile uses, as a sign-in does, and name the one that cannot be used: a wrong path, alias or passphrase, or an expired certificate. The Gateway mTLS keystore is opened when the Gateway fields are validated, at activation while the Gateway is on, and when it is switched on.
+
+If the saved passphrases can no longer be decrypted, because the ONE ID keyring or `encryption.util.secret.key` was replaced, saving, validating, activating and switching the Gateway on say so and change nothing; put the earlier key back. A sign-in that ends for one of these causes leaves `KEY_FILE_UNUSABLE` (with the keystore concerned) or `KEY_PASSPHRASES_UNREADABLE` in the ONE ID audit and one line in the server log.
+
 ### 3.3 Clinic-Specific Ontario Health Onboarding Confirmations (Provider Gateway Activation)
 
 Must be confirmed and cleared from `provisionalFields` before setting `gatewayEnabled=true`:
