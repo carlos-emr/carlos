@@ -83,7 +83,13 @@ public final class FileUploadCheck {
         }
     }
 
-    static ReentrantLock contentLock(String contentKey) {
+    /**
+     * The lock to hold from the duplicate check until the commit of what is stored under the key.
+     *
+     * @param contentKey names what is stored, for example the checksum of a file or the number of a report
+     * @return the lock that all keys of the same stripe share
+     */
+    public static ReentrantLock contentLock(String contentKey) {
         return CONTENT_LOCKS[Math.floorMod(contentKey.hashCode(), CONTENT_LOCKS.length)];
     }
 

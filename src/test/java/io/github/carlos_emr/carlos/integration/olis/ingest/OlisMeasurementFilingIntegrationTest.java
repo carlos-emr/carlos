@@ -24,6 +24,10 @@ package io.github.carlos_emr.carlos.integration.olis.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -64,8 +68,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
@@ -135,9 +141,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         oldFilter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER");
         CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
         placerGroup = "FAKE-PGN-" + UUID.randomUUID().toString().substring(0, 12);
-        ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
-                new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
-                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap, filing, Clock.systemUTC(), transactions);
+        ingestion = ingestion(messages);
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
                     .executeUpdate();
@@ -154,6 +158,13 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
             demographics.save(demo);
             patient = demo.getDemographicNo();
         });
+    }
+
+    private OlisInboxIngestionService ingestion(Hl7TextMessageDao messages) {
+        return new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
+                new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
+                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap,
+                filing, Clock.systemUTC(), transactions);
     }
 
     private void rebind(Field field, Object dao) throws IllegalAccessException {
@@ -226,7 +237,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     }
 
     private OlisIngestionResult importCopy(Integer chart, String bundle) {
-        var result = tx.execute(status -> ingestion.ingestFhirBundle(bundle, false, chart, "999998", false, "999998")).getFirst();
+        var result = ingestion.ingestFhirBundle(bundle, false, chart, "999998", false, "999998").getFirst();
         reports.add(result.labNumber());
         return result;
     }
@@ -391,20 +402,53 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     void shouldAddOneInboxEntry_whenTheSameImportIsSentTwiceAtOnce() throws Exception {
         String bundle = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
         int stored = importCopy(patient, bundle).labNumber();
-        try (var sender = Executors.newSingleThreadExecutor()) {
-            // Without a chosen chart, so only the lock on the inbox entries keeps the two apart.
-            Future<OlisIngestionResult> second = tx.execute(status -> {
-                // The first of the two imports: it holds the report and has not committed yet.
-                assertThat(importStored(bundle).routedProviderNos()).containsExactly("999997");
-                Future<OlisIngestionResult> sent = sender.submit(() -> tx.execute(other -> importStored(bundle)));
-                assertThatThrownBy(() -> sent.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-                return sent;
+        try (var senders = Executors.newFixedThreadPool(2)) {
+            var sent = tx.execute(status -> {
+                // Somebody signs the report off, so neither import gets to its inbox entries yet.
+                providers.lockRoutingReport(stored);
+                var both = List.of(senders.submit(() -> importStored(bundle)), senders.submit(() -> importStored(bundle)));
+                assertThatThrownBy(() -> both.getFirst().get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return both;
             });
-            assertThat(second.get(60, TimeUnit.SECONDS).routedProviderNos()).isEmpty();
+            assertThat(List.of(sent.getFirst().get(60, TimeUnit.SECONDS).routedProviderNos(),
+                    sent.getLast().get(60, TimeUnit.SECONDS).routedProviderNos()))
+                    .containsExactlyInAnyOrder(List.of("999997"), List.of());
         }
         List<String> inbox = tx.execute(status -> providers.findAllLabRoutingByIdandType(stored, "HL7").stream()
                 .map(entry -> entry.getProviderNo() + ":" + entry.getStatus()).sorted().toList());
         assertThat(inbox).containsExactly("999997:N", "999998:N");
+    }
+
+    @Test
+    void shouldStoreOneCopy_whenTwoImportsOfItOverlap() throws Exception {
+        String bundle = copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"));
+        // Each import waits here for the other, so that neither has stored its copy when both have looked for one.
+        var bothLooked = new CyclicBarrier(2);
+        Hl7TextMessageDao meetingPoint = mock(Hl7TextMessageDao.class, delegatesTo(messages));
+        doAnswer(call -> {
+            try {
+                bothLooked.await(2, TimeUnit.SECONDS);
+            } catch (TimeoutException | BrokenBarrierException alone) {
+                // The other import is not let in before this one has ended.
+            }
+            messages.persist(call.getArgument(0));
+            return null;
+        }).when(meetingPoint).persist(any(Hl7TextMessage.class));
+        OlisInboxIngestionService service = ingestion(meetingPoint);
+        List<OlisIngestionResult> results = new ArrayList<>();
+        try (var senders = Executors.newFixedThreadPool(2)) {
+            Callable<OlisIngestionResult> send = () ->
+                    service.ingestFhirBundle(bundle, false, patient, "999998", false, "999998").getFirst();
+            for (var sent : senders.invokeAll(List.of(send, send))) {
+                results.add(sent.get());
+            }
+        }
+        reports.addAll(results.stream().map(OlisIngestionResult::labNumber).distinct().toList());
+
+        assertThat(results).extracting(OlisIngestionResult::status).containsExactlyInAnyOrder(
+                OlisIngestionResult.Status.INGESTED, OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(results.getFirst().labNumber()).isEqualTo(results.getLast().labNumber());
+        assertThat(onChart()).containsExactly("9.1");
     }
 
     private OlisIngestionResult importStored(String bundle) {

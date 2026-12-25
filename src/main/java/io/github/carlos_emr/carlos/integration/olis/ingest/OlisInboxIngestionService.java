@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisPolledPageParser;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback;
+import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
@@ -75,12 +76,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
+import java.util.concurrent.locks.Lock;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -216,8 +216,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         }
         for (OlisNormalizedReport report : parsed.reports()) {
             try {
-                OlisIngestionResult result = perReport.execute(status ->
-                        ingestNormalizedReportInternal(report, null, targetProviderNo, actor));
+                OlisIngestionResult result = ingestNormalizedReport(report, null, targetProviderNo, actor);
                 if (result.status() == OlisIngestionResult.Status.INGESTED) {
                     ingested++;
                 } else if (result.status() == OlisIngestionResult.Status.DUPLICATE_SKIPPED) {
@@ -290,7 +289,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @param actor                 String importing provider number
      * @return List&lt;OlisIngestionResult&gt; per-report ingestion results
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<OlisIngestionResult> ingestFhirBundle(
             String fhirPayload,
             boolean xml,
@@ -304,7 +302,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         List<OlisIngestionResult> results = new ArrayList<>(parsed.reports().size());
         for (OlisNormalizedReport report : parsed.reports()) {
             OlisNormalizedReport effective = overrideApplied ? report.withOverrideApplied(true) : report;
-            results.add(ingestNormalizedReportInternal(effective, explicitDemographicNo, explicitProviderNo, actor));
+            results.add(ingestNormalizedReport(effective, explicitDemographicNo, explicitProviderNo, actor));
         }
         return results;
     }
@@ -315,19 +313,30 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * {@code providerLabRouting} ({@code lab_type = "HL7"}), and discrete {@code measurements} /
      * {@code measurementsExt} rows with idempotent deduplication and Placer Group version chaining.
      *
+     * <p>It opens its own transaction, whatever the caller has open: a second copy that arrives at the same
+     * moment waits until this one is committed, and then finds it.</p>
+     *
      * @param report                OlisNormalizedReport canonical normalized report
      * @param explicitDemographicNo Integer optional chart demographic ID override
      * @param explicitProviderNo    String optional target clinician provider number
      * @param actor                 String operator or {@code SYSTEM}
      * @return OlisIngestionResult persisted or deduplicated ingestion result
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OlisIngestionResult ingestNormalizedReport(
             OlisNormalizedReport report,
             Integer explicitDemographicNo,
             String explicitProviderNo,
             String actor) {
-        return ingestNormalizedReportInternal(report, explicitDemographicNo, explicitProviderNo, actor);
+        // No row exists yet that a first copy could lock in the database.
+        Lock sameReport = FileUploadCheck.contentLock(
+                firstNonBlank(report.placerGroupNumber(), report.accessionNumber(), report.fillerOrderNumber()));
+        sameReport.lock();
+        try {
+            return perReport.execute(status ->
+                    ingestNormalizedReportInternal(report, explicitDemographicNo, explicitProviderNo, actor));
+        } finally {
+            sameReport.unlock();
+        }
     }
 
     private OlisIngestionResult ingestNormalizedReportInternal(
@@ -335,8 +344,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             Integer explicitDemographicNo,
             String explicitProviderNo,
             String actor) {
-        Objects.requireNonNull(report, "report");
-
         boolean mustRedactStorage = report.containsBlockedData() && !report.overrideApplied();
         String canonicalEr7 = (!mustRedactStorage && report.rawHl7Message() != null && !report.rawHl7Message().isBlank())
                 ? report.rawHl7Message()

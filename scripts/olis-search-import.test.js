@@ -29,7 +29,7 @@ class FakeElement {
 }
 
 /** Presses the import button and returns the page once the server has given all its answers. */
-async function pageAfterImport(answers, confirms = false) {
+async function pageAfterImport(answers, confirms = false, onPost = () => {}) {
     const elements = {
         olisSearchApp: new FakeElement({'data-import-url': '/carlos/olis/import',
             'data-already-stored': ALREADY_STORED, 'data-left-out': 'FAKE left out: {0}.'}),
@@ -46,12 +46,13 @@ async function pageAfterImport(answers, confirms = false) {
         confirm: (question) => { questions.push(question); return confirms; },
         fetch: (url, request) => {
             posts.push(Object.fromEntries(new URLSearchParams(request.body)));
+            onPost(elements.olisImportBtn);
             return Promise.resolve({status: 200, json: () => Promise.resolve(answers[posts.length - 1])});
         }});
     vm.runInNewContext(SOURCE, {window, document, URLSearchParams});
     elements.olisImportBtn.fire('click');
     for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
-    return {banner: elements.olisStatusBanner, posts, questions};
+    return {banner: elements.olisStatusBanner, button: elements.olisImportBtn, posts, questions};
 }
 
 async function bannerAfterImport(answer) {
@@ -98,6 +99,14 @@ test('imports nothing when the user does not confirm the patient', async () => {
     const page = await pageAfterImport([NOT_CONFIRMED], false);
     assert.equal(page.posts.length, 1);
     assert.equal(page.banner.textContent, 'FAKE last name differs.');
+});
+
+test('takes no second click before the server has answered', async () => {
+    const disabled = [];
+    const page = await pageAfterImport([NOT_CONFIRMED, {ok: true, imported: [imported(1008)]}], true,
+        (button) => disabled.push(button.disabled));
+    assert.deepEqual(disabled, [true, true], 'while each of the two requests runs');
+    assert.equal(page.button.disabled, false, 'after the last answer');
 });
 
 for (const name of ['already-stored', 'left-out']) {

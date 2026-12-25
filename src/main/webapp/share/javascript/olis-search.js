@@ -1187,7 +1187,7 @@
 
         if (importBtn) {
             var importResults = function (chart, resultHandle, patientConfirmed) {
-                postForm(root.getAttribute('data-import-url'), {
+                return postForm(root.getAttribute('data-import-url'), {
                     demographicNo: chart,
                     resultHandle: resultHandle,
                     patientConfirmed: patientConfirmed
@@ -1198,14 +1198,22 @@
                         // Reports are stored one by one, so any number of them can be in the chart by now.
                         showStatus('danger', pageText('import-unknown'));
                     } else if (resp.errorCode === 'PATIENT_NOT_CONFIRMED' && window.confirm(resp.message)) {
-                        importResults(chart, resultHandle, 'true');
+                        return importResults(chart, resultHandle, 'true');
                     } else {
                         showStatus('danger', resp.message || resp.errorCode || 'Import failed.');
                     }
                 });
             };
             importBtn.addEventListener('click', function () {
-                importResults(el('olisDemographicNo') ? el('olisDemographicNo').value : '', state.lastResultHandle, '');
+                var resultHandle = state.lastResultHandle;
+                // A large answer takes a moment to store. A second click in that time would send it again.
+                importBtn.disabled = true;
+                importResults(el('olisDemographicNo') ? el('olisDemographicNo').value : '', resultHandle, '').then(function () {
+                    // A search made in the meantime has already set the button for its own results.
+                    if (state.lastResultHandle === resultHandle) {
+                        importBtn.disabled = false;
+                    }
+                });
             });
         }
 
