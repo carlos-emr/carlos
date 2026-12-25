@@ -200,6 +200,126 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         assertThat(stored.get()).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "select replace(replace(last_name,'&lt;','<'),'&gt;','>') from demographic",
+            "select last_name from demographic where last_name like '%&lt;%'",
+            "select concat(last_name,'&lt;/b&gt;') from demographic",
+            "select concat('&lt;b&gt;',last_name,'&lt;/b&gt;') from demographic",
+            "select '&quot;', '&apos;', '&amp;', '&amp;lt;' from demographic",
+            "select concat(\"it's \",last_name) from demographic where demographic_no >= 1 && demographic_no <> 3"})
+    void shouldKeepCharacterCodesInTheQuery_whenTheTemplateIsSavedUnchanged(String sql) throws Exception {
+        String xml = saveAndCapture(report(sql));
+
+        assertThat(stored.get().getTemplateSql()).isEqualTo(sql);
+        assertSavingUnchangedKeeps(sql, xml);
+    }
+
+    @Test
+    void shouldRunTheParameterQueryAsWritten_whenItHoldsCharacterCodes() throws Exception {
+        String sql = "select last_name from demographic where last_name <> '&lt;' and first_name <> '&quot;'";
+        saveAndCapture("<report title='FAKE codes' description='d'><type>SQL</type>"
+                + "<query>select '{pick}' from demographic</query><param id='pick' type='list' description='Pick'>"
+                + "<param-query>" + sql + "</param-query></param></report>");
+
+        assertThat(parameterQueryRun()).isEqualTo(sql);
+    }
+
+    /** The usual double-quoted form with codes, the single-quoted form without, and both with an empty parameter. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<report title=\"say &quot;hi&quot;\" description=\"FAKE &quot;q&quot;, it&apos;s\"><type>SQL</type>"
+                    + "<query>select '{pick}' from demographic</query>"
+                    + "<param id=\"pick\" type=\"list\" description=\"The &quot;first&quot; one\">"
+                    + "<choice id=\"Plan &quot;B&quot;\">Plan \"B\"</choice></param></report>",
+            "<report title='say \"hi\"' description='FAKE \"q\", it&apos;s'><type>SQL</type>"
+                    + "<query>select '{pick}' from demographic</query>"
+                    + "<param id='pick' type='list' description='The \"first\" one'>"
+                    + "<choice id='Plan \"B\"'>Plan \"B\"</choice></param></report>"})
+    void shouldKeepQuotes_inTitlesPromptsAndChoiceValues(String template) throws Exception {
+        String xml = saveAndCapture(template);
+        String id = String.valueOf(stored.get().getId());
+
+        for (int save = 0; save < 3; save++) {
+            assertThat(stored.get().getTemplateTitle()).isEqualTo("say \"hi\"");
+            assertThat(stored.get().getTemplateDescription()).isEqualTo("FAKE \"q\", it's");
+            assertThat(stored.get().getTemplateXml()).isEqualTo(xml);
+            var parameter = (Parameter) new ReportManager().getReportTemplate(id).getParameters().getFirst();
+            assertThat(parameter.getParamDescription()).isEqualTo("The \"first\" one");
+            var choice = (Choice) parameter.getParamChoices().getFirst();
+            assertThat(choice.getChoiceId()).isEqualTo("Plan \"B\"");
+            assertThat(choice.getChoiceText()).isEqualTo("Plan \"B\"");
+            assertThat(new ReportManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
+                    .isEqualTo("Saved Successfully");
+        }
+    }
+
+    /** The page submits the value of a choice, so a code left in it would match nothing in the database. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "Age &lt; 18 or &gt; 65 | Age < 18 or > 65",
+            "&lt;18 | <18",
+            "&gt;=65 | >=65",
+            "&lt;All&gt; | <All>",
+            "&lt;b&gt;FAKE&lt;/b&gt; | <b>FAKE</b>",
+            "FAKE &lt;/choice&gt; | FAKE </choice>",
+            "FAKE &lt;query&gt; | FAKE <query>",
+            "FAKE ]]&gt; | FAKE ]]>",
+            "A &amp; B | A & B",
+            "&amp;lt; | &lt;",
+            "&quot;B&quot;, it&apos;s | \"B\", it's",
+            "FAK&#201; F&#xe9;e&#9;3 | FAK\u00c9 F\u00e9e\t3",
+            "A & B, &nbsp; &#0; &#x110000; &#99999999999; | A & B, &nbsp; &#0; &#x110000; &#99999999999;"})
+    void shouldReadCharacterCodes_inTitlesPromptsAndChoicesOfTheEditor(String written, String meant) throws Exception {
+        String xml = saveAndCapture("<report title=\"" + written + "\" description=\"" + written + "\"><type>SQL</type>"
+                + "<query>select '{pick}' from demographic</query>"
+                + "<param id=\"pick\" type=\"list\" description=\"" + written + "\">"
+                + "<choice id=\"" + written + "\">" + written + "</choice></param></report>");
+        String id = String.valueOf(stored.get().getId());
+
+        for (int save = 0; save < 3; save++) {
+            assertThat(stored.get().getTemplateXml()).isEqualTo(xml);
+            assertThat(stored.get().getTemplateTitle()).isEqualTo(meant);
+            assertThat(stored.get().getTemplateDescription()).isEqualTo(meant);
+            var parameter = (Parameter) new ReportManager().getReportTemplate(id).getParameters().getFirst();
+            assertThat(parameter.getParamDescription()).isEqualTo(meant);
+            var choice = (Choice) parameter.getParamChoices().getFirst();
+            assertThat(choice.getChoiceId()).isEqualTo(meant);
+            assertThat(choice.getChoiceText()).isEqualTo(meant);
+            assertThat(new ReportManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
+                    .isEqualTo("Saved Successfully");
+        }
+    }
+
+    /** Rows saved before hold plain signs in their labels; opening and saving one must not rewrite it. */
+    @Test
+    void shouldKeepTheStoredSpelling_whenLabelsHoldPlainSigns() throws Exception {
+        String xml = "<report title=\"FAKE < 18 & > 3\" description=\"d\"><type>SQL</type>"
+                + "<query>select '{pick}' from demographic where demographic_no < 3</query>"
+                + "<param id=\"pick\" type=\"list\" description=\"Age < 18\"><choice id=\"<18\">Under 18 (< 18)</choice>"
+                + "<choice id=\"<All>\"><All></choice></param></report>";
+
+        assertThat(saveAndCapture(xml)).isEqualTo(xml);
+
+        var parameter = (Parameter) new ReportManager().getReportTemplate(String.valueOf(stored.get().getId()))
+                .getParameters().getFirst();
+        assertThat(((Choice) parameter.getParamChoices().get(0)).getChoiceId()).isEqualTo("<18");
+        assertThat(((Choice) parameter.getParamChoices().get(1)).getChoiceText()).isEqualTo("<All>");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "The &quot;first&quot; one | The \"first\" one", "Age &lt; 18 | Age < 18"})
+    void shouldReadCharacterCodes_inThePromptOfAnEmptyParameter(String written, String meant) throws Exception {
+        saveAndCapture("<report title='FAKE prompt' description='d'><type>SQL</type>"
+                + "<query>select '{pick}' from demographic</query>"
+                + "<param id=\"pick\" type=\"text\" description=\"" + written + "\"/></report>");
+
+        var parameter = (Parameter) new ReportManager().getReportTemplate(String.valueOf(stored.get().getId()))
+                .getParameters().getFirst();
+        assertThat(parameter.getParamDescription()).isEqualTo(meant);
+    }
+
     private static String report(String sql) {
         return "<report title='FAKE statement' description='d' active='1'><type>SQL</type><query>" + sql + "</query></report>";
     }

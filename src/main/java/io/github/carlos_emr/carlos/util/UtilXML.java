@@ -364,11 +364,12 @@ public class UtilXML {
     }
 
     //reverses escapeAllXML()
+    //"&amp;" comes last: the text "&lt;" is escaped as "&amp;lt;" and must not come back as "<"
     //Paul A
     public static String unescapeXML(String xml) {
-        xml = xml.replaceAll("&amp;", "&");
         xml = xml.replaceAll("&lt;", "<");
         xml = xml.replaceAll("&gt;", ">");
+        xml = xml.replaceAll("&amp;", "&");
         return xml;
     }
 

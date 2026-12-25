@@ -43,12 +43,15 @@ import java.sql.SQLTimeoutException;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import com.google.common.base.Utf8;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.xml.sax.SAXException;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlContent;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlCharacters;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
@@ -412,8 +415,89 @@ public class ReportManager {
                     index += restored.size() - 1;
                 }
             }
+            changeLabels(report, ReportManager::readCharacterCodes);
         }
         return doc;
+    }
+
+    /** Changes the title, description, prompts and choices of a report: all its text that is not SQL. */
+    private static void changeLabels(XmlElement report, UnaryOperator<String> change) {
+        changeAttributes(report, change);
+        for (XmlElement param : report.getChildren("param")) {
+            changeAttributes(param, change);
+            for (XmlElement choice : param.getChildren("choice")) {
+                changeAttributes(choice, change);
+                for (int index = 0; index < choice.getContentSize(); index++) {
+                    if (choice.getContent(index) instanceof XmlText text) {
+                        choice.removeContent(index);
+                        choice.addContent(index, List.of(new XmlText(change.apply(text.getValue()))));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void changeAttributes(XmlElement element, UnaryOperator<String> change) {
+        for (XmlAttribute attribute : List.copyOf(element.getAttributes())) {
+            element.setAttribute(new XmlAttribute(attribute.getName(), change.apply(attribute.getValue()),
+                    attribute.getNamespace()));
+        }
+    }
+
+    private static final java.util.regex.Pattern CHARACTER_CODE = java.util.regex.Pattern.compile(
+            "&(?:lt|gt|amp|quot|apos|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});");
+
+    /**
+     * Gives the characters back that a label holds as codes, as XML does. The escaping above keeps every code as
+     * text, which is right for SQL only: there {@code &lt;} is text the query may need, but a choice with the
+     * value {@code &lt;18} would match nothing.
+     */
+    private static String readCharacterCodes(String label) {
+        return CHARACTER_CODE.matcher(label).replaceAll(match ->
+                java.util.regex.Matcher.quoteReplacement(character(match.group())));
+    }
+
+    private static String character(String code) {
+        return switch (code) {
+            case "&lt;" -> "<";
+            case "&gt;" -> ">";
+            case "&amp;" -> "&";
+            case "&quot;" -> "\"";
+            case "&apos;" -> "'";
+            default -> {
+                boolean hexadecimal = code.charAt(2) == 'x';
+                int number = Integer.parseInt(code.substring(hexadecimal ? 3 : 2, code.length() - 1),
+                        hexadecimal ? 16 : 10);
+                yield Character.isValidCodePoint(number) && XmlCharacters.isLegalText(Character.toString(number))
+                        ? Character.toString(number) : code;
+            }
+        };
+    }
+
+    // The writer still validates character data and escapes XML metacharacters.
+    // Literal UTF-8 avoids feeding numeric character references to the legacy reader.
+    private static final XmlFormat STORED_FORMAT = XmlFormat.raw().withLiteralSupplementaryCharacters();
+
+    /**
+     * The text that is stored, shown in the editor and read again at every run. It holds {@code <}, {@code >} and
+     * {@code &} as they are. Labels get codes instead when the plain text would be read as something else, as with
+     * {@code <b>x</b>} in a choice or a label that shows {@code &lt;}.
+     */
+    private static String storedCopy(XmlElement report) throws SAXException, IOException {
+        String written = report.toXml(STORED_FORMAT);
+        XmlElement copy = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(written)).getRootElement();
+        changeLabels(copy, label -> label.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
+        String plain = UtilXML.unescapeXML(written).trim();
+        String coded = UtilXML.unescapeXML(copy.toXml(STORED_FORMAT)).trim();
+        return readAgain(plain).equals(readAgain(coded)) ? plain : coded;
+    }
+
+    private static String readAgain(String stored) throws IOException {
+        try {
+            return parseTemplateXml(stored).getRootElement().toXml(STORED_FORMAT);
+        } catch (SAXException unreadable) {
+            return "";
+        }
     }
 
     /**
@@ -441,9 +525,6 @@ public class ReportManager {
                 return "Error: The template UUID must be at most " + ReportTemplates.UUID_MAX_LENGTH + " characters";
             }
             List<PreparedTemplate> prepared = new ArrayList<>(reports.size());
-            // The writer still validates character data and escapes XML metacharacters.
-            // Literal UTF-8 avoids feeding numeric character references to the legacy reader.
-            XmlFormat xmlFormat = XmlFormat.raw().withLiteralSupplementaryCharacters();
             for (XmlElement report : reports) {
                 String title = report.getAttributeValue("title");
                 if (title == null) {
@@ -469,7 +550,7 @@ public class ReportManager {
                 if (sqlRefusal != null) {
                     return sqlRefusal;
                 }
-                String xml = UtilXML.unescapeXML(report.toXml(xmlFormat).trim());
+                String xml = storedCopy(report);
                 if (exceedsTextCapacity(xml)) {
                     return "Error: The report template XML is too large to store";
                 }
