@@ -57,6 +57,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Clean-room render tests for {@code /WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp}
@@ -441,6 +443,56 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                 assertThat(banner.classNames()).contains(alertClass);
             }
         }
+    }
+
+    @Test
+    void shouldKeepInboxWindowAndPatient_whenFollowingARelatedReport(@TempDir Path tempDir) throws Exception {
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            HrmReportDisplayRequest fromInboxWindow = requestOf(renderReport(
+                    server, sampleViewModel(false, true, BinaryPreviewKind.NONE, 1))
+                    .selectFirst("#carlos-hrm-similar-notice88 a").attr("href"));
+
+            assertThat(fromInboxWindow.reportId()).isEqualTo(87);
+            assertThat(fromInboxWindow.inWindow()).isTrue();
+            // The related report opens for the same patient when it is filed to them, else for its own.
+            assertThat(HRMReportPatientLink.choose(List.of(patientLink(4141), patientLink(4242)),
+                    fromInboxWindow.requestedDemographicNo()).getDemographicNo()).isEqualTo(4242);
+            assertThat(HRMReportPatientLink.choose(List.of(patientLink(4141)),
+                    fromInboxWindow.requestedDemographicNo()).getDemographicNo()).isEqualTo(4141);
+
+            HrmReportDisplayRequest fromUnfiledCard = requestOf(renderReport(
+                    server, sampleViewModel(true, false, BinaryPreviewKind.NONE, 1))
+                    .selectFirst("#carlos-hrm-similar-notice88 a").attr("href"));
+
+            assertThat(fromUnfiledCard.reportId()).isEqualTo(87);
+            assertThat(fromUnfiledCard.inWindow()).isFalse();
+            assertThat(fromUnfiledCard.requestedDemographicNo()).isNull();
+        }
+    }
+
+    private static Document renderReport(JspRenderServer server, HrmReportDisplayViewModel vm) throws Exception {
+        return server.render(DISPLAY_JSP, req -> {
+            req.getSession().setAttribute("userrole", "doctor");
+            req.getSession().setAttribute("user", "999998");
+            req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+        }).assertOk().document();
+    }
+
+    /** What the report page reads from a link of the rendered page. */
+    private static HrmReportDisplayRequest requestOf(String href) {
+        var request = new MockHttpServletRequest("GET", href);
+        UriComponentsBuilder.fromUriString(href).build().getQueryParams()
+                .forEach((name, values) -> request.addParameter(name, values.toArray(String[]::new)));
+        return HrmReportDisplayRequest.from(request);
+    }
+
+    private static HRMDocumentToDemographic patientLink(int demographicNo) {
+        var link = new HRMDocumentToDemographic();
+        link.setDemographicNo(demographicNo);
+        return link;
     }
 
     private static HrmReportDisplayViewModel sampleViewModel(

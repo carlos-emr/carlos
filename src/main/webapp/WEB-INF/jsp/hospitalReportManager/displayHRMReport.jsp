@@ -199,7 +199,17 @@
                                                 <c:if test="${not empty rel.description()}"> — ${carlos:forHtml(rel.description())}</c:if> (<fmt:message key="hrm.version.thisReport"/>)</span>
                                         </c:when>
                                         <c:otherwise>
-                                            <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/Display?id=${rel.id()}">
+                                            <%-- Sign-off closes only an inbox window. The report page keeps the patient when the related report is filed to them, else uses its own. --%>
+                                            <c:url var="relatedUrl" value="/hospitalReportManager/Display">
+                                                <c:param name="id" value="${rel.id()}"/>
+                                                <c:if test="${vm.inWindow()}">
+                                                    <c:param name="inWindow" value="true"/>
+                                                </c:if>
+                                                <c:if test="${not empty vm.linkedDemographicNo()}">
+                                                    <c:param name="demographicNo" value="${vm.linkedDemographicNo()}"/>
+                                                </c:if>
+                                            </c:url>
+                                            <a href="${carlos:forHtmlAttribute(relatedUrl)}">
                                                 ${carlos:forHtml(not empty rel.reportDateDisplay() ? rel.reportDateDisplay() : unknownDateLabel)}
                                                 <c:if test="${not empty rel.description()}"> — ${carlos:forHtml(rel.description())}</c:if>
                                             </a>
