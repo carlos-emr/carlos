@@ -6,6 +6,7 @@ document.addEventListener("DOMContentLoaded", function(){
      */
     hideElements();
     nameTicklerWeeksBox();
+    useLocalDaysForGeneratorTickler();
     addNavElement();
     disableTextareaResize();
     moveSubjectReverse();
@@ -2000,6 +2001,34 @@ function nameTicklerWeeksBox() {
     if (weeks && !weeks.name && document.getElementsByName("tickler_send_to").length > 0) {
         weeks.name = "tickler_weeks";
     }
+}
+
+/**
+ * A form of the eForm Generator with "Include automatic ticklers" asks for its tickler itself, in
+ * setAtickler(). Templates and saved copies keep the script they were generated with, and the older one
+ * cuts its dates out of toISOString(). That is the UTC day: from the late afternoon on it is tomorrow in
+ * the clinic. The REST route reads such a date as a day in the clinic, so the script must send one.
+ */
+function useLocalDaysForGeneratorTickler() {
+    const setAtickler = window.setAtickler;
+    if (typeof setAtickler !== "function" || !String(setAtickler).includes("/tickler/add")) {
+        return;
+    }
+    window.setAtickler = function () {
+        const toISOString = Date.prototype.toISOString;
+        // The same moment with the clinic's date, time and offset, only while the form builds its request.
+        Date.prototype.toISOString = function () {
+            const offset = -this.getTimezoneOffset();
+            const twoDigits = (number) => String(Math.floor(number)).padStart(2, "0");
+            return toISOString.call(new Date(this.getTime() + offset * 60000)).slice(0, -1)
+                + (offset < 0 ? "-" : "+") + twoDigits(Math.abs(offset) / 60) + ":" + twoDigits(Math.abs(offset) % 60);
+        };
+        try {
+            return setAtickler.apply(this, arguments);
+        } finally {
+            Date.prototype.toISOString = toISOString;
+        }
+    };
 }
 
 /**

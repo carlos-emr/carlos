@@ -1,8 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
@@ -43,6 +47,26 @@ class JsonDateSemanticsUnitTest {
             var clock = ProductionRestObjectMappers.oauthSurface().valueToTree(appointment);
             assertThat(clock.get("startTime").asText()).isEqualTo("13:17:23");
             assertThat(clock.get("endTime").asText()).isEqualTo("13:17:23");
+        } finally { TimeZone.setDefault(previous); }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UTC", "America/Toronto", "America/Vancouver"})
+    void shouldReadATicklerDueDateAsALocalDay_onBothRestSurfaces(String zone) throws Exception {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(zone));
+            var localDay = LocalDate.of(2027, 2, 4).atStartOfDay(ZoneId.of(zone)).toInstant();
+            var instant = Instant.parse("2027-02-04T15:30:00Z");
+            for (var mapper : List.of(ProductionRestObjectMappers.sessionSurface(), ProductionRestObjectMappers.oauthSurface())) {
+                assertThat(mapper.readValue("{\"serviceDate\":\"2027-02-04\"}", Tickler.class).getServiceDate().toInstant())
+                        .isEqualTo(localDay);
+                for (String exact : List.of(String.valueOf(instant.toEpochMilli()), "\"2027-02-04T15:30:00.000Z\"",
+                        "\"2027-02-04T10:30:00.000-05:00\"")) {
+                    assertThat(mapper.readValue("{\"serviceDate\":" + exact + "}", Tickler.class).getServiceDate().toInstant())
+                            .as(exact).isEqualTo(instant);
+                }
+            }
         } finally { TimeZone.setDefault(previous); }
     }
 }
