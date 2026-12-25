@@ -298,4 +298,40 @@ class ProviderUpdateJspIntegrationTest {
         assertThat(post(form).assertOk().document().select("h2").text()).doesNotContain(UPDATED);
         assertThat(audit).isEmpty();
     }
+
+    /** Migrated records and the system account hold types that the page does not offer. */
+    @Test
+    void shouldKeepAnUnlistedType_whenSomethingElseIsSaved() throws Exception {
+        for (String type : List.of("nurse_practitio", "system", "a\"><i>b")) {
+            updates.clear();
+            stored.setProviderType(type);
+
+            Map<String, String> form = fields(openForm());
+            form.put("address", "1 FAKE Street");
+            post(form).assertOk();
+
+            assertThat(updates).as(type).singleElement().extracting(Provider::getProviderType).isEqualTo(type);
+        }
+    }
+
+    /** The page requires a type, so a record without one must be given one deliberately. */
+    @Test
+    void shouldSelectNoType_whenNoneIsStored() throws Exception {
+        stored.setProviderType(null);
+
+        assertThat(fields(openForm())).containsEntry("provider_type", "");
+    }
+
+    @Test
+    void shouldOfferTheSixTypesOnly_whenTheStoredTypeIsOneOfThem() throws Exception {
+        for (String type : List.of("receptionist", "doctor", "nurse", "resident", "midwife", "admin")) {
+            stored.setProviderType(type);
+
+            Document page = openForm();
+
+            assertThat(page.select("#provider_type option").eachAttr("value")).as(type)
+                    .containsExactly("receptionist", "doctor", "nurse", "resident", "midwife", "admin");
+            assertThat(fields(page)).containsEntry("provider_type", type);
+        }
+    }
 }
