@@ -149,8 +149,19 @@
         final Long programId = Long.valueOf(caisiProgram);
         // changeStaffRole takes the role-administration lock, re-reads the actor's authority and
         // re-checks target and role scope inside the same transaction as the membership write.
-        targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null, formerRole -> {
-            SecRole secRole = secRoleDao.findByName(roleName);
+        String encodedRoleName = SafeEncode.forHtml(roleName);
+        msg = targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null, formerRole -> {
+            // The primary role names one of the provider's own roles; giving a new role is the Add action
+            // above. Only an active assignment grants anything, so an inactive one cannot lead either.
+            boolean held = false;
+            for (Secuserrole assignment : (List<Secuserrole>) secUserRoleDao.findActiveByProviderNo(providerNo)) {
+                held = held || roleName.equals(assignment.getRoleName());
+            }
+            SecRole secRole = held ? secRoleDao.findByName(roleName) : null;
+            if (secRole == null) {
+                OneIdProviderChangeInterceptor.withdraw(request);
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleName, SafeEncode.forHtml(providerNo));
+            }
             Long roleId = secRole.getId().longValue();
 
             ProgramProvider pp = programProviderDao.getProgramProvider(providerNo, programId);
@@ -164,7 +175,8 @@
                 pp.setRoleId(roleId);
                 programProviderDao.saveProgramProvider(pp);
             }
-            return null;
+            LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, providerNo + "|primaryRole>" + roleName, ip, null, null);
+            return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleName, SafeEncode.forHtml(providerNo));
         });
     } else if (request.getParameter("buttonUpdate") != null && request.getParameter("buttonUpdate").trim().length() > 0) {
 // update the role
@@ -330,6 +342,7 @@
     }
 
     List<Boolean> primaries = new ArrayList<Boolean>();
+    Set<String> activeRoleIds = new HashSet<>();
 
 //when caisi is off, we need to show which role is the one in the program_provider table for each providers.
     if (newCaseManagement) {
@@ -343,6 +356,9 @@
             for(Object secUserRoleItem : secUserRoleList) {
                 Secuserrole secUserRole = (Secuserrole) secUserRoleItem;
                 activeUsers.add(secUserRole.getProviderNo());
+                if (Integer.valueOf(1).equals(secUserRole.getActiveyn())) {
+                    activeRoleIds.add(String.valueOf(secUserRole.getId()));
+                }
             }
         }
 
@@ -410,6 +426,10 @@
         var items = new Array();
         <%
                 for(Properties prop:vec) {
+                        // Only an active role can be made the primary role.
+                        if (!activeRoleIds.contains(prop.getProperty("role_id"))) {
+                            continue;
+                        }
                         %>
         item = {
             providerNo: "<carlos:encode value='<%= (String)prop.get("provider_no") %>' context="javaScriptBlock"/>",
