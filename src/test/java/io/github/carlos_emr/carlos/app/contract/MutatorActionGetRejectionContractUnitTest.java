@@ -199,6 +199,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.RecordOlisViewletOutcome2Action", "_lab", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.SaveOlisSettings2Action", "_admin.olis", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.TriggerOlisPoll2Action", "_admin.olis", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.AcknowledgeOlisAlert2Action", "_admin.olis", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.UploadOlisNomenclature2Action", "_admin.olis", "w"),
                 // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 clinician & admin POST-only mutators (Track 2 Batch 11c).
                 Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action", "_con", "w"),
@@ -1385,7 +1386,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // gate, and its GET pages (history, resume, settings, transaction log, Rx links)
                     // change nothing.
                     "io.github.carlos_emr.carlos.integration.dhdr.web.",
-                    // OntarioMD OLIS v4.4: 9 POST-only mutators registered above, 2 GET/POST read
+                    // OntarioMD OLIS v4.4: 10 POST-only mutators registered above, 2 GET/POST read
                     // gates in NON_MUTATOR_GATES, 4 GET-only views and the GET-only code lookup.
                     "io.github.carlos_emr.carlos.integration.olis.web.",
                     // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 (Track 2 Batch 11c): 9 POST-only

@@ -252,7 +252,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         OlisPollRun failedRun = orchestrator.runScheduledPoll();
         assertThat(failedRun.getStatus()).isEqualTo(OlisPollRun.RunStatus.FAILED.name());
         assertThat(cfg.getConsecutiveFailureCount()).isEqualTo(2);
-        verify(audit).recordAlert(
+        verify(audit).recordAlertOnce(
                 eq(OlisAlertEvent.AlertType.TLS_OR_SIGNATURE_ERROR),
                 eq(OlisAlertEvent.Severity.CRITICAL),
                 any(),

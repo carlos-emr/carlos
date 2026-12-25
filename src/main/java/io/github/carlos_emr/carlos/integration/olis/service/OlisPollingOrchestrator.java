@@ -87,9 +87,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       long as no newer report is in the inbox, because the database may be the cause.</li>
  *   <li>A continuation pointer ({@code DSC-1}) is good for ten minutes, so it is never kept for the next run.
  *       When OLIS no longer accepts one, the same query is sent again from its first page.</li>
- *   <li>Updates {@code olis_config.consecutive_failure_count} (resetting to {@code 0} on recovery)
- *       and emits {@link OlisAlertEvent} alerts ({@code POLL_OUTAGE}, {@code AUTH_FAILURE},
- *       {@code TLS_OR_SIGNATURE_ERROR}) when failures reach {@code outage_alert_threshold}.</li>
+ *   <li>The connection works as long as one target can be read. Polls that read none are counted in
+ *       {@code olis_config.consecutive_failure_count}, and from {@code outage_alert_threshold} on each outage raises
+ *       one {@link OlisAlertEvent} for each cause ({@code POLL_OUTAGE}, {@code AUTH_FAILURE},
+ *       {@code TLS_OR_SIGNATURE_ERROR}). A target that fails as often while others are read raises its own.</li>
  * </ul>
  *
  * @since 2026-12-20
@@ -104,6 +105,9 @@ public class OlisPollingOrchestrator {
 
     /** Pages of one answer after which a poll gives up: far more than any real answer has. */
     public static final int DEFAULT_MAX_PAGES_PER_QUERY = 10_000;
+
+    /** Error category of a run that asked nobody, because no polling target is switched on. */
+    public static final String NO_POLLING_TARGET = "NO_POLLING_TARGET";
 
     /** A day less than the 31 that OLIS allows for a practitioner, so that a clock change cannot exceed them. */
     private static final Duration LONGEST_PRACTITIONER_PERIOD = Duration.ofDays(30);
@@ -304,13 +308,14 @@ public class OlisPollingOrchestrator {
 
     private void pollTargets(RunTotals totals, String leaseOwner, String actor) {
         List<OlisProviderPollState> targets = requiresNewTx.execute(status -> pollStateDao.findEnabledTargets());
-        if (targets == null) {
+        if (targets == null || targets.isEmpty()) {
+            totals.lastErrorCategory = NO_POLLING_TARGET;
             return;
         }
         for (OlisProviderPollState target : targets) {
             if (!renewPollLease(leaseOwner, actor)) {
                 totals.leaseLost = true;
-                totals.lastErrorCategory = "LEASE_LOST";
+                totals.lastErrorCategory = OlisPollRun.LEASE_LOST;
                 LOGGER.warn("OLIS polling lost lease ownership mid-batch; halting remaining targets");
                 return;
             }
@@ -324,13 +329,14 @@ public class OlisPollingOrchestrator {
                 }
             } catch (LeaseLostException lost) {
                 totals.leaseLost = true;
-                totals.lastErrorCategory = "LEASE_LOST";
+                totals.lastErrorCategory = OlisPollRun.LEASE_LOST;
                 LOGGER.warn("OLIS polling lost lease ownership within a target; halting remaining targets");
                 return;
             } catch (RuntimeException ex) {
                 totals.targetsFailed++;
                 totals.lastErrorCategory = resolveErrorCategory(ex);
-                markTargetFailed(target.getId(), totals.lastErrorCategory, actor);
+                totals.failedTargets.add(new FailedTarget(target, totals.lastErrorCategory));
+                markTargetFailed(target.getId(), totals.lastErrorCategory);
                 LOGGER.warn("OLIS polling target failed [category={}]: {}",
                         totals.lastErrorCategory, ex.getClass().getSimpleName());
             }
@@ -339,7 +345,7 @@ public class OlisPollingOrchestrator {
 
     /** OLIS refuses a query without a start time, so such a target waits until an administrator enters one. */
     private void reportMissingStart(OlisProviderPollState target, RunTotals totals, String actor) {
-        markTargetFailed(target.getId(), START_TIME_MISSING, actor);
+        markTargetFailed(target.getId(), START_TIME_MISSING);
         auditLogService.recordAlertOnce(OlisAlertEvent.AlertType.START_TIME_MISSING, OlisAlertEvent.Severity.WARNING,
                 "OLIS reports of " + target.getLicenseType() + " " + target.getLicenseNumber()
                         + " are not downloaded: the start time of this polling target is missing.",
@@ -371,7 +377,7 @@ public class OlisPollingOrchestrator {
             return interrupted.size();
         });
         if (closed != null && closed > 0) {
-            updateHealthAndEmitAlerts(OlisPollRun.RunStatus.FAILED, "RUN_INTERRUPTED", actor);
+            countFailedPoll("RUN_INTERRUPTED", actor);
         }
     }
 
@@ -390,7 +396,7 @@ public class OlisPollingOrchestrator {
                     ? recordTerminalRun(triggerType, actor, startedAt, OlisPollRun.RunStatus.FAILED,
                             totals.lastErrorCategory, summary)
                     : finalizeRun(run, OlisPollRun.RunStatus.FAILED, totals, summary, actor);
-            updateHealthAndEmitAlerts(OlisPollRun.RunStatus.FAILED, totals.lastErrorCategory, actor);
+            countFailedPoll(totals.lastErrorCategory, actor);
             return closed;
         } catch (RuntimeException databaseStillFails) {
             // The next poll closes the row; the caller has to see what went wrong first.
@@ -624,9 +630,9 @@ public class OlisPollingOrchestrator {
             fresh.setLastRunStatus(finished ? "SUCCESS" : "IN_PROGRESS");
             if (finished) {
                 fresh.setLastErrorCategory(trouble);
+                fresh.setLastUpdateUser(actor);
+                fresh.setLastUpdateDate(clock.instant());
             }
-            fresh.setLastUpdateUser(actor);
-            fresh.setLastUpdateDate(clock.instant());
             pollStateDao.saveOrUpdate(fresh);
             return true;
         }));
@@ -663,80 +669,97 @@ public class OlisPollingOrchestrator {
                 .build();
     }
 
-    private void markTargetFailed(Long targetId, String errorCategory, String actor) {
+    /** Leaves the date of the row alone: it tells since when the target could not be read. */
+    private void markTargetFailed(Long targetId, String errorCategory) {
         String safeCategory = sanitizeErrorCategory(errorCategory);
         requiresNewTx.executeWithoutResult(status -> {
             OlisProviderPollState fresh = pollStateDao.find(targetId);
             if (fresh != null) {
                 fresh.setLastRunStatus("FAILED");
                 fresh.setLastErrorCategory(safeCategory);
-                fresh.setLastUpdateUser(actor);
-                fresh.setLastUpdateDate(clock.instant());
                 pollStateDao.saveOrUpdate(fresh);
             }
         });
     }
 
-    /** Counts the run for the outage alert. Targets without a start time say nothing about the connection. */
+    /** Decides whether OLIS could be reached. A run that asked for no target says nothing about that. */
     private void updateConnectionHealth(RunTotals totals, String actor) {
         int asked = totals.targetsPolled - totals.targetsWithoutStart;
-        if (asked == 0 && totals.targetsWithoutStart > 0 && !totals.leaseLost) {
-            return;
+        if (totals.leaseLost || (asked > 0 && totals.failedTargets.size() == asked)) {
+            countFailedPoll(totals.lastErrorCategory, actor);
+        } else if (asked > 0) {
+            noteWorkingConnection(totals.failedTargets.isEmpty() ? null : totals.lastErrorCategory, actor);
+            totals.failedTargets.forEach(failed -> alertIfItKeepsFailing(failed, actor));
         }
-        updateHealthAndEmitAlerts(
-                determineFinalStatus(totals.leaseLost, asked, totals.targetsFailed - totals.targetsWithoutStart),
-                totals.lastErrorCategory, actor);
     }
 
-    private void updateHealthAndEmitAlerts(
-            OlisPollRun.RunStatus finalStatus, String errorCategory, String actor) {
+    private void noteWorkingConnection(String categoryOfFailedTarget, String actor) {
+        Instant now = clock.instant();
+        requiresNewTx.executeWithoutResult(status -> configDao.findSingletonForUpdate().ifPresent(cfg -> {
+            cfg.setConsecutiveFailureCount(0);
+            cfg.setLastSuccessAt(now);
+            if (categoryOfFailedTarget != null) {
+                cfg.setLastFailureAt(now);
+            }
+            cfg.setLastFailureCategory(sanitizeErrorCategory(categoryOfFailedTarget));
+            cfg.setLastUpdateUser(actor);
+            cfg.setLastUpdateDate(now);
+            configDao.saveOrUpdate(cfg);
+        }));
+    }
+
+    /**
+     * One target alone can fail for ever, for example because OLIS does not know its licence number. Only polls that
+     * read others count: an outage has its own alert, and it may end in the middle of a poll.
+     */
+    private void alertIfItKeepsFailing(FailedTarget failed, String actor) {
+        OlisProviderPollState target = failed.target();
+        Instant lastRead = target.getLastUpdateDate();
+        boolean often = Boolean.TRUE.equals(requiresNewTx.execute(status -> configDao.findSingleton()
+                .map(cfg -> pollRunDao.countPartialPollsStartedAfter(lastRead) >= alertThreshold(cfg)).orElse(false)));
+        if (often) {
+            raiseOutageAlert(" of " + target.getLicenseType() + " " + target.getLicenseNumber(), lastRead,
+                    failed.errorCategory(), actor);
+        }
+    }
+
+    private void countFailedPoll(String errorCategory, String actor) {
         Instant now = clock.instant();
         String safeCategory = sanitizeErrorCategory(errorCategory);
-        AlertDecision decision = requiresNewTx.execute(status -> {
+        OlisConfig config = requiresNewTx.execute(status -> {
             OlisConfig cfg = configDao.findSingletonForUpdate().orElse(null);
             if (cfg == null) {
                 return null;
             }
-            if (finalStatus == OlisPollRun.RunStatus.SUCCESS) {
-                cfg.setConsecutiveFailureCount(0);
-                cfg.setLastSuccessAt(now);
-                cfg.setLastFailureCategory(null);
-                cfg.setLastUpdateUser(actor);
-                cfg.setLastUpdateDate(now);
-                configDao.saveOrUpdate(cfg);
-                return null;
-            }
-            int nextCount = cfg.getConsecutiveFailureCount() + 1;
-            cfg.setConsecutiveFailureCount(nextCount);
+            cfg.setConsecutiveFailureCount(cfg.getConsecutiveFailureCount() + 1);
             cfg.setLastFailureAt(now);
             cfg.setLastFailureCategory(safeCategory);
             cfg.setLastUpdateUser(actor);
             cfg.setLastUpdateDate(now);
             configDao.saveOrUpdate(cfg);
-
-            int threshold = Math.max(1, cfg.getOutageAlertThreshold());
-            if (nextCount >= threshold) {
-                OlisAlertEvent.AlertType alertType = mapAlertType(safeCategory);
-                OlisAlertEvent.Severity severity = (alertType == OlisAlertEvent.AlertType.TLS_OR_SIGNATURE_ERROR
-                        || alertType == OlisAlertEvent.AlertType.AUTH_FAILURE
-                        || nextCount >= threshold)
-                        ? OlisAlertEvent.Severity.CRITICAL
-                        : OlisAlertEvent.Severity.WARNING;
-                return new AlertDecision(alertType, severity, nextCount);
-            }
-            return null;
+            return cfg;
         });
-
-        if (decision != null) {
-            auditLogService.recordAlert(
-                    decision.type(),
-                    decision.severity(),
-                    "OLIS polling consecutive failures reached " + decision.consecutiveFailures()
-                            + " (category=" + (safeCategory != null ? safeCategory : "POLL_FAILURE")
-                            + (OlisFailureCause.inWords(safeCategory).isEmpty()
-                                    ? "" : ": " + OlisFailureCause.inWords(safeCategory)) + ")",
-                    actor);
+        if (config != null && config.getConsecutiveFailureCount() >= alertThreshold(config)) {
+            raiseOutageAlert("", config.getLastSuccessAt(), safeCategory, actor);
         }
+    }
+
+    private static int alertThreshold(OlisConfig config) {
+        return Math.max(1, config.getOutageAlertThreshold());
+    }
+
+    /** The last success names the outage: every failed poll writes the same text, and one alert is enough. */
+    private void raiseOutageAlert(String ofTarget, Instant lastSuccess, String category, String actor) {
+        String words = OlisFailureCause.inWords(category);
+        auditLogService.recordAlertOnce(
+                mapAlertType(category),
+                OlisAlertEvent.Severity.CRITICAL,
+                (lastSuccess == null ? "OLIS polling has never succeeded"
+                                : "No OLIS poll" + ofTarget + " succeeded since "
+                                        + lastSuccess.truncatedTo(ChronoUnit.SECONDS))
+                        + " (category=" + (category != null ? category : "POLL_FAILURE")
+                        + (words.isEmpty() ? "" : ": " + words) + ")",
+                actor);
     }
 
     private OlisPollRun createRunningRecord(OlisPollRun.TriggerType triggerType, String actor, Instant startedAt) {
@@ -807,6 +830,9 @@ public class OlisPollingOrchestrator {
         if (leaseLost) {
             return OlisPollRun.RunStatus.PARTIAL;
         }
+        if (targetsPolled == 0) {
+            return OlisPollRun.RunStatus.DISABLED;
+        }
         if (targetsFailed == 0) {
             return OlisPollRun.RunStatus.SUCCESS;
         }
@@ -820,6 +846,9 @@ public class OlisPollingOrchestrator {
             OlisPollRun.RunStatus status, RunTotals totals) {
         if (totals.leaseLost) {
             return "Polling halted early because distributed lease renewal failed";
+        }
+        if (status == OlisPollRun.RunStatus.DISABLED) {
+            return "No polling target is switched on, so OLIS was not asked";
         }
         if (status == OlisPollRun.RunStatus.SUCCESS) {
             return totals.reportsMissing == 0
@@ -895,6 +924,11 @@ public class OlisPollingOrchestrator {
         private int reportsMissing;
         private boolean leaseLost;
         private String lastErrorCategory;
+        /** Those that were asked for; a target without a start is not among them. */
+        private final List<FailedTarget> failedTargets = new ArrayList<>();
+    }
+
+    private record FailedTarget(OlisProviderPollState target, String errorCategory) {
     }
 
     /** Another server has the lease now, so this run may not ask or store anything more. */
@@ -913,8 +947,5 @@ public class OlisPollingOrchestrator {
         OlisTransportException answer() {
             return (OlisTransportException) getCause();
         }
-    }
-
-    private record AlertDecision(OlisAlertEvent.AlertType type, OlisAlertEvent.Severity severity, int consecutiveFailures) {
     }
 }

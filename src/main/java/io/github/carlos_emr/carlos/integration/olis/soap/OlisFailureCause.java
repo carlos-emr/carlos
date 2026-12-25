@@ -54,8 +54,7 @@ public final class OlisFailureCause {
     /** For the outage alert: what an administrator can act on. Which side's certificate it is stands in the log. */
     private static final Map<String, String> WORDS = Map.ofEntries(
             Map.entry(QUERY_INCOMPLETE, "CARLOS could not write the query; check the system and conformance identifiers"
-                    + " in the settings, and the polling target: provider number, licence type,"
-                    + " licence or facility number"),
+                    + " and the polling target: provider number, licence type, licence or facility number"),
             Map.entry(CERTIFICATE_EXPIRED, "a certificate has expired; the transaction log says whose"),
             Map.entry(CERTIFICATE_REFUSED, "a certificate was refused; the transaction log says whose"),
             Map.entry(TLS_OR_SIGNATURE_ERROR, "no secured connection, or the query could not be signed;"

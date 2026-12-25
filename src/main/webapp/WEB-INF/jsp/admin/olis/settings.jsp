@@ -93,6 +93,15 @@
             <c:when test="${olisOutcome eq 'POLLED'}">
                 <div class="alert alert-success" role="status"><fmt:message key="olis.settings.outcome.pollTriggered"/></div>
             </c:when>
+            <c:when test="${olisOutcome eq 'POLLED_WITH_GAPS'}">
+                <div class="alert alert-warning" role="alert"><fmt:message key="olis.settings.outcome.pollWithGaps"/></div>
+            </c:when>
+            <c:when test="${olisOutcome eq 'POLL_NO_TARGET'}">
+                <div class="alert alert-warning" role="alert"><fmt:message key="olis.settings.outcome.pollNoTarget"/></div>
+            </c:when>
+            <c:when test="${olisOutcome eq 'ALERT_ACKNOWLEDGED'}">
+                <div class="alert alert-success" role="status"><fmt:message key="olis.settings.outcome.alertAcknowledged"/></div>
+            </c:when>
             <c:when test="${olisOutcome eq 'POLL_NOT_OFFERED'}">
                 <div class="alert alert-warning" role="alert"><fmt:message key="olis.settings.outcome.pollNotOffered"/></div>
             </c:when>
@@ -565,6 +574,9 @@
                     <th scope="col"><fmt:message key="olis.settings.col.alertType"/></th>
                     <th scope="col"><fmt:message key="olis.settings.col.severity"/></th>
                     <th scope="col"><fmt:message key="olis.settings.col.message"/></th>
+                    <c:if test="${olisCanWrite}">
+                        <th scope="col"><span class="visually-hidden"><fmt:message key="olis.settings.btn.acknowledgeAlert"/></span></th>
+                    </c:if>
                 </tr>
                 </thead>
                 <tbody>
@@ -573,11 +585,20 @@
                         <td class="text-nowrap"><carlos:encode value="${alertRow.createdAt}"/></td>
                         <td><carlos:encode value="${alertRow.alertType}"/></td>
                         <td><carlos:encode value="${alertRow.severity}"/></td>
-                        <td><carlos:encode value="${alertRow.message}"/></td>
+                        <td id="olisAlert${carlos:forHtmlAttribute(alertRow.id)}"><carlos:encode value="${alertRow.message}"/></td>
+                        <c:if test="${olisCanWrite}">
+                            <td class="text-end">
+                                <form method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/olis/alert/acknowledge">
+                                    <input type="hidden" name="alertId" value="${carlos:forHtmlAttribute(alertRow.id)}"/>
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm"
+                                            aria-describedby="olisAlert${carlos:forHtmlAttribute(alertRow.id)}"><fmt:message key="olis.settings.btn.acknowledgeAlert"/></button>
+                                </form>
+                            </td>
+                        </c:if>
                     </tr>
                 </c:forEach>
                 <c:if test="${empty olisActiveAlerts}">
-                    <tr><td colspan="4" class="text-body-secondary text-center py-2"><fmt:message key="olis.settings.emptyAlerts"/></td></tr>
+                    <tr><td colspan="${olisCanWrite ? 5 : 4}" class="text-body-secondary text-center py-2"><fmt:message key="olis.settings.emptyAlerts"/></td></tr>
                 </c:if>
                 </tbody>
             </table>

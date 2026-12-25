@@ -43,6 +43,9 @@ public class OlisPollRun extends AbstractModel<Long> {
 
     private static final long serialVersionUID = 1L;
 
+    /** Error category of a run that had to stop because another server may have taken over. */
+    public static final String LEASE_LOST = "LEASE_LOST";
+
     /** Trigger mechanism for an OLIS poll execution. */
     public enum TriggerType {
         SCHEDULED,

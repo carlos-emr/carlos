@@ -42,6 +42,7 @@ recommends. The rows of a `TBR^Z98` answer (candidates for a patient's identity)
 | `admin/olis/settings` | Leaves the HL7 and polling fields out and says that both are not part of this release. |
 | `admin/olis/settings/save` | Stores the HL7 switch as off and keeps the other stored HL7 and polling values. A polling target is not needed. |
 | `admin/olis/pollNow` | Runs nothing and says so. |
+| `admin/olis/alert/acknowledge` | Answers with status 404. The settings page lists no polling alerts. |
 | `olis/search` | Offers FHIR only, and says so when FHIR is switched off. |
 | `olis/query` | Refuses every transport but FHIR before anything is sent or logged. |
 | `olis/consentDecision` | Records a refusal, and sends OLIS no withdrawal of an override over HL7. |

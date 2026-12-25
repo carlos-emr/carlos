@@ -607,6 +607,7 @@ public class HttpMethodGuardFilter implements Filter {
                 || "/olis/viewletoutcome".equals(normalizedPathLower)
                 || "/admin/olis/settings/save".equals(normalizedPathLower)
                 || "/admin/olis/pollnow".equals(normalizedPathLower)
+                || "/admin/olis/alert/acknowledge".equals(normalizedPathLower)
                 || "/admin/olis/nomenclature/upload".equals(normalizedPathLower)
                 // Ontario SMART-on-FHIR & eReferral/eConsult POST-only clinician and admin mutators.
                 || "/ereferral/sendmessage".equals(normalizedPathLower)

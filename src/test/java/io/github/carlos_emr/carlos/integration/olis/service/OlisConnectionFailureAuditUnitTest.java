@@ -124,7 +124,7 @@ class OlisConnectionFailureAuditUnitTest {
         settings.setEnabled(true);
         settings.setHl7SoapEnabled(true);
         settings.setOutageAlertThreshold(1);
-        settings.setConsecutiveFailureCount(9998);
+        settings.setLastSuccessAt(NOW.minusSeconds(3600));
         OlisConfigDao configDao = mock(OlisConfigDao.class);
         when(configDao.findSingleton()).thenReturn(Optional.of(settings));
         when(configDao.findSingletonForUpdate()).thenReturn(Optional.of(settings));
@@ -146,7 +146,7 @@ class OlisConnectionFailureAuditUnitTest {
 
         assertThat(run.getErrorCategory()).isEqualTo(category);
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
-        verify(audit).recordAlert(eq(type), eq(OlisAlertEvent.Severity.CRITICAL), text.capture(), eq("SYSTEM"));
+        verify(audit).recordAlertOnce(eq(type), eq(OlisAlertEvent.Severity.CRITICAL), text.capture(), eq("SYSTEM"));
         return text.getValue();
     }
 

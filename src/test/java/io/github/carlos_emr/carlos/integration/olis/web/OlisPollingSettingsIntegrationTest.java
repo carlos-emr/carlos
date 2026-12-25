@@ -5,7 +5,9 @@
 package io.github.carlos_emr.carlos.integration.olis.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -24,6 +26,7 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisRequestNomenclatureDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -420,6 +423,113 @@ class OlisPollingSettingsIntegrationTest {
 
         assertThat(page.select("a[href*=pollTarget]")).isEmpty();
         assertThat(page.select("[name=pollTargetId]")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"en-CA, Acknowledge", "fr-CA, Marquer comme vue", "es, Marcar como vista", "pl, Potwierdź", "pt-BR, Marcar como visto"})
+    void shouldOfferToAcknowledgeEachAlert_inEveryLanguage(String tag, String label) throws Exception {
+        when(alerts.findUnacknowledged(anyInt())).thenReturn(List.of(alert(41L), alert(42L)));
+
+        Elements forms = open(tag, Map.of()).select("form[method=post][action=/carlos/admin/olis/alert/acknowledge]");
+
+        assertThat(forms.select("input[type=hidden][name=alertId]").eachAttr("value")).containsExactly("41", "42");
+        assertThat(forms.select("button[type=submit]").eachText()).containsExactly(label, label);
+    }
+
+    @Test
+    void shouldNotOfferToAcknowledgeAnAlert_withoutTheRightToWrite() throws Exception {
+        when(alerts.findUnacknowledged(anyInt())).thenReturn(List.of(alert(41L)));
+        when(rights.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(false);
+
+        Document page = open();
+
+        assertThat(page.getElementById("olisAlertsHeading").closest("section").text()).contains("FAKE alert");
+        assertThat(page.select("form[action*=acknowledge]")).isEmpty();
+    }
+
+    @Test
+    void shouldAcknowledgeTheAlert_inTheNameOfTheAdministrator() throws Exception {
+        when(alerts.acknowledge(41L, "999998", NOW)).thenReturn(Optional.of(alert(41L)));
+
+        MockHttpServletResponse response = acknowledge("POST", "41");
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=ALERT_ACKNOWLEDGED");
+        verify(alerts).acknowledge(41L, "999998", NOW);
+        assertThat(open("en-CA", Map.of("outcome", "ALERT_ACKNOWLEDGED")).select("main > .alert-success[role=status]").eachText())
+                .containsExactly("The alert was acknowledged and is no longer shown.");
+    }
+
+    @ParameterizedTest(name = "{0} {1} -> {2}")
+    @CsvSource({"GET, 41, 405", "HEAD, 41, 405", "POST, 43, 404", "POST, x, 400", "POST, , 400"})
+    void shouldAcknowledgeNothing_whenTheRequestIsNotValid(String method, String id, int status) throws Exception {
+        when(alerts.acknowledge(any(), any(), any())).thenReturn(Optional.empty());
+
+        assertThat(acknowledge(method, id).getStatus()).isEqualTo(status);
+
+        if (status != 404) {
+            verify(alerts, never()).acknowledge(any(), any(), any());
+        }
+    }
+
+    @Test
+    void shouldAcknowledgeNothing_whilePollingIsNotOffered() throws Exception {
+        when(offered.isHl7TransportOffered()).thenReturn(false);
+
+        assertThat(acknowledge("POST", "41").getStatus()).isEqualTo(404);
+
+        verify(alerts, never()).acknowledge(any(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseToAcknowledge_withoutTheRightToWrite() {
+        when(rights.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(false);
+
+        assertThatThrownBy(() -> acknowledge("POST", "41")).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.olis)");
+
+        verify(alerts, never()).acknowledge(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldWarnAboutMissingReports_afterAManualPoll(String tag) throws Exception {
+        String text = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag))
+                .getString("olis.settings.outcome.pollWithGaps");
+
+        assertThat(open(tag, Map.of("outcome", "POLLED_WITH_GAPS")).select("main > .alert-warning[role=alert]").eachText())
+                .containsExactly(text);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldSayThatNobodyWasAsked_afterAManualPollWithoutATarget(String tag) throws Exception {
+        String text = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag))
+                .getString("olis.settings.outcome.pollNoTarget");
+
+        assertThat(open(tag, Map.of("outcome", "POLL_NO_TARGET")).select("main > .alert-warning[role=alert]").eachText())
+                .containsExactly(text);
+    }
+
+    private static OlisAlertEvent alert(Long id) {
+        OlisAlertEvent alert = new OlisAlertEvent();
+        alert.setId(id);
+        alert.setCreatedAt(NOW);
+        alert.setAlertType("POLL_OUTAGE");
+        alert.setSeverity("CRITICAL");
+        alert.setMessage("FAKE alert");
+        return alert;
+    }
+
+    private MockHttpServletResponse acknowledge(String method, String alertId) throws Exception {
+        Map<String, String> parameters = new LinkedHashMap<>();
+        parameters.put("alertId", alertId);
+        request(method, parameters);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        ServletActionContext.setResponse(response);
+        assertThat(new AcknowledgeOlisAlert2Action(rights, offered, alerts, clock).execute())
+                .isEqualTo(ActionSupport.NONE);
+        return response;
     }
 
     private Document openForEdit(OlisProviderPollState row) throws Exception {

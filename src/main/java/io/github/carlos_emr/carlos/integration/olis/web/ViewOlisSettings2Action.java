@@ -68,7 +68,8 @@ public class ViewOlisSettings2Action extends ActionSupport {
     private static final int MAX_ACTIVE_ALERTS = 25;
     private static final DateTimeFormatter CLINIC_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Set<String> VALID_OUTCOMES = Set.of(
-            "SAVED", "POLLED", "POLL_NOT_OFFERED", "NOMENCLATURE_UPLOADED", "NOMENCLATURE_ERROR", "INVALID", "ERROR",
+            "SAVED", "POLLED", "POLLED_WITH_GAPS", "POLL_NO_TARGET", "POLL_NOT_OFFERED", "ALERT_ACKNOWLEDGED",
+            "NOMENCLATURE_UPLOADED", "NOMENCLATURE_ERROR", "INVALID", "ERROR",
             "TARGET_INCOMPLETE", "TARGET_LICENSE_TYPE", "TARGET_FACILITY_NUMBER", "TARGET_PROVIDER_REQUIRED",
             "TARGET_PROVIDER_UNKNOWN", "TARGET_START_MISSING", "TARGET_START_INVALID");
 

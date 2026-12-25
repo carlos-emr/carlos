@@ -85,6 +85,7 @@ public class OlisProviderPollState extends AbstractModel<Long> {
     @Column(name = "lastUpdateUser", length = 16)
     private String lastUpdateUser;
 
+    /** When the target was last read to the end or changed by an administrator; a poll that fails leaves it. */
     @Column(name = "lastUpdateDate", nullable = false)
     private Instant lastUpdateDate;
 

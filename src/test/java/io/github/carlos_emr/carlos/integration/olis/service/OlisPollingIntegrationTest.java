@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -51,9 +52,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -99,6 +103,8 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
     private final OlisAlertEventDao alerts = new OlisAlertEventDao();
     /** Orders that the database refuses. */
     private final Set<String> unstorable = new HashSet<>();
+    /** Licence numbers whose queries always fail, each with the category of the failure. */
+    private final Map<String, String> failing = new HashMap<>();
     private TransactionTemplate tx;
     private OlisInboxIngestionService ingestion;
 
@@ -804,9 +810,225 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         assertThat(inboxesWith("FAKE-REPORT")).containsExactly("FAKE1");
     }
 
+    /** The threshold of the clinic is three failed polls in a row. */
+    @Test
+    void shouldRaiseOneAlert_forAllFailedPollsOfAnOutage() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        poll();
+
+        failedPolls(2, OlisStandIn::timeout);
+        assertThat(storedAlerts()).isEmpty();
+        failedPolls(4, OlisStandIn::timeout);
+
+        assertThat(storedAlerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.getAlertType()).isEqualTo("POLL_OUTAGE");
+            assertThat(alert.getMessage()).contains("TIMEOUT", "since " + START);
+        });
+
+        poll();
+        clock.forward(Duration.ofMinutes(30));
+        failedPolls(4, OlisStandIn::timeout);
+
+        assertThat(storedAlerts()).as("a new outage").hasSize(2);
+    }
+
+    @Test
+    void shouldNotRepeatAnAcknowledgedAlert_whileTheOutageLasts() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        failedPolls(3, OlisStandIn::timeout);
+        Long alert = storedAlerts().getFirst().getId();
+        Instant seen = clock.instant();
+
+        tx.executeWithoutResult(status -> alerts.acknowledge(alert, "FAKE1", seen));
+        clock.forward(Duration.ofMinutes(5));
+        tx.executeWithoutResult(status -> alerts.acknowledge(alert, "FAKE2", clock.instant()));
+        failedPolls(3, OlisStandIn::timeout);
+
+        assertThat(storedAlerts()).isEmpty();
+        OlisAlertEvent stored = tx.execute(status -> alerts.find(alert));
+        assertThat(stored.getAcknowledgedBy()).as("who saw it first").isEqualTo("FAKE1");
+        assertThat(stored.getAcknowledgedAt()).isEqualTo(seen);
+    }
+
+    /** An expired certificate needs somebody to act, also when OLIS was already out of reach for another reason. */
+    @Test
+    void shouldRaiseAnotherAlert_whenTheCauseOfTheOutageChanges() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        failedPolls(4, OlisStandIn::timeout);
+
+        failedPolls(2, () -> {
+            throw new OlisTransportException("CERTIFICATE_EXPIRED", "FAKE-CODE", "FAKE expired");
+        });
+
+        assertThat(storedAlerts()).extracting(OlisAlertEvent::getAlertType)
+                .containsExactly("TLS_OR_SIGNATURE_ERROR", "POLL_OUTAGE");
+    }
+
+    /** A practitioner whom OLIS always refuses must not hide that nobody's reports arrive any more. */
+    @Test
+    void shouldRaiseAnAlertForEachOutage_whileOneTargetIsAlwaysRefused() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-9", "999997", START.minusSeconds(3600));
+        failing.put("FAKE-9", "HL7_APP_ERROR");
+        polls(4);
+        assertThat(acknowledgeAll()).singleElement().asString()
+                .contains("MDL FAKE-9", "HL7_APP_ERROR", "since " + START.minusSeconds(60));
+
+        for (int outage = 0; outage < 2; outage++) {
+            Instant lastAnswer = clock.instant().minus(Duration.ofMinutes(30));
+            failing.putAll(Map.of("FAKE-1", "TIMEOUT", "FAKE-9", "TIMEOUT"));
+            polls(2);
+            assertThat(storedAlerts()).as("below the threshold").isEmpty();
+            polls(4);
+            assertThat(acknowledgeAll()).singleElement().asString()
+                    .startsWith("No OLIS poll succeeded since " + lastAnswer + " ").contains("TIMEOUT");
+
+            failing.remove("FAKE-1");
+            failing.put("FAKE-9", "HL7_APP_ERROR");
+            polls(4);
+            assertThat(storedAlerts()).as("the refused target is known").isEmpty();
+        }
+    }
+
+    @Test
+    void shouldRaiseAnAlertForEachTarget_thatFailsWhileOthersWork() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-8", "999996", START.minusSeconds(3600));
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-9", "999997", START.minusSeconds(3600));
+        failing.put("FAKE-9", "HL7_APP_ERROR");
+        polls(4);
+        acknowledgeAll();
+
+        for (int trouble = 0; trouble < 2; trouble++) {
+            failing.put("FAKE-8", trouble == 0 ? "HL7_APP_ERROR" : "QUERY_INCOMPLETE");
+            polls(2);
+            assertThat(storedAlerts()).as("below the threshold").isEmpty();
+            polls(3);
+            assertThat(acknowledgeAll()).singleElement().asString().contains("MDL FAKE-8").endsWith(")");
+            failing.remove("FAKE-8");
+            polls(1);
+        }
+        assertThat(failureCount()).as("the connection works").isZero();
+    }
+
+    /** OLIS answers again in the middle of a poll: the targets that were tried before that failed once more. */
+    @ParameterizedTest
+    @ValueSource(ints = {2, 6})
+    void shouldRaiseNoAlertForATarget_whenAnOutageEndsDuringAPoll(int failedPolls) {
+        for (int number = 1; number <= 4; number++) {
+            target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-" + number, "99999" + number, START.minusSeconds(3600));
+        }
+        polls(1);
+        for (int number = 1; number <= 4; number++) {
+            failing.put("FAKE-" + number, "TIMEOUT");
+        }
+        polls(failedPolls);
+        assertThat(acknowledgeAll()).as("the outage itself").hasSize(failedPolls < 3 ? 0 : 1);
+
+        failing.keySet().removeAll(Set.of("FAKE-3", "FAKE-4"));
+        polls(1);
+        assertThat(storedRuns().getLast().getStatus()).isEqualTo("PARTIAL");
+        assertThat(storedAlerts()).isEmpty();
+
+        failing.remove("FAKE-2");
+        polls(1);
+        assertThat(storedAlerts()).as("below the threshold").isEmpty();
+        polls(1);
+        assertThat(acknowledgeAll()).as("still failing while the others are read").singleElement().asString()
+                .startsWith("No OLIS poll of MDL FAKE-1 succeeded since " + START + " ");
+    }
+
+    /** Such a poll counts as a failure of the connection, so it says nothing about the target it began with. */
+    @Test
+    void shouldRaiseNoAlertForATarget_afterPollsThatLostTheirLease() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-9", "999997", START.minusSeconds(3600));
+        failing.put("FAKE-1", "TIMEOUT");
+        locks.lostAfterOneTarget = true;
+        polls(3);
+        assertThat(storedRuns()).extracting(OlisPollRun::getErrorCategory).containsOnly("LEASE_LOST");
+        assertThat(acknowledgeAll()).singleElement().asString().contains("LEASE_LOST");
+
+        locks.lostAfterOneTarget = false;
+        polls(1);
+
+        assertThat(storedAlerts()).isEmpty();
+    }
+
+    /** The first months of this target are read at every poll, but it never gets to today. */
+    @Test
+    void shouldRaiseOneAlert_whenOnlyTheLastPeriodOfATargetFails() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        OlisProviderPollState behind = target(
+                OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-9", "999997", START.minus(Duration.ofDays(100)));
+        olis.release("FAKE-REPORT", START.minus(Duration.ofDays(90)));
+
+        for (int repeat = 0; repeat < 6; repeat++) {
+            olis.onceWhen(query -> "FAKE-9".equals(query.getPractitionerLicenseNumber())
+                    && query.getEndTimestamp().equals(clock.instant()), OlisStandIn::timeout);
+            polls(1);
+        }
+
+        assertThat(startOf(behind)).as("the first months").isEqualTo(START.minus(Duration.ofDays(90)));
+        assertThat(acknowledgeAll()).singleElement().asString().contains("MDL FAKE-9", "TIMEOUT");
+    }
+
+    /** Switching off the target that fails does not repair the connection. */
+    @Test
+    void shouldNotCallTheConnectionHealthy_whenNoTargetIsSwitchedOn() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        failedPolls(3, OlisStandIn::timeout);
+        tx.executeWithoutResult(status -> {
+            OlisProviderPollState edited = states.find(target.getId());
+            edited.setEnabled(false);
+            states.saveOrUpdate(edited);
+        });
+        olis.queries.clear();
+
+        OlisPollRun run = poll();
+
+        assertThat(olis.queries).isEmpty();
+        assertThat(run.getStatus()).isEqualTo("DISABLED");
+        assertThat(run.getErrorCategory()).isEqualTo("NO_POLLING_TARGET");
+        assertThat(failureCount()).isEqualTo(3);
+        OlisConfig health = tx.execute(status -> configs.findSingleton().orElseThrow());
+        assertThat(health.getLastSuccessAt()).isNull();
+        assertThat(health.getLastFailureCategory()).isEqualTo("TIMEOUT");
+    }
+
+    private void polls(int number) {
+        for (int poll = 0; poll < number; poll++) {
+            poll();
+            clock.forward(Duration.ofMinutes(30));
+        }
+    }
+
+    /** Returns the texts of the alerts that the settings page lists, and takes them off the page. */
+    private List<String> acknowledgeAll() {
+        List<OlisAlertEvent> active = storedAlerts();
+        tx.executeWithoutResult(status ->
+                active.forEach(alert -> alerts.acknowledge(alert.getId(), "FAKE1", clock.instant())));
+        return active.stream().map(OlisAlertEvent::getMessage).toList();
+    }
+
+    private void failedPolls(int number, Supplier<OlisSoapResponse> failure) {
+        for (int poll = 0; poll < number; poll++) {
+            olis.onceWhen(query -> true, failure);
+            poll();
+            clock.forward(Duration.ofMinutes(30));
+        }
+    }
+
     private OlisPollRun poll() {
         OlisQueryGateway gateway = mock(OlisQueryGateway.class);
-        when(gateway.executeSystemPollQuery(any(), anyString())).thenAnswer(call -> olis.answer(call.getArgument(0)));
+        when(gateway.executeSystemPollQuery(any(), anyString())).thenAnswer(call -> {
+            OlisHl7QueryRequest query = call.getArgument(0);
+            String category = failing.get(query.getPractitionerLicenseNumber());
+            if (category != null) {
+                throw new OlisTransportException(category, "FAKE-CODE", "FAKE failure");
+            }
+            return olis.answer(query);
+        });
         OlisPollingOrchestrator orchestrator = new OlisPollingOrchestrator(
                 new OlisFeatureAvailability(() -> "ON"), configs, states, locks, runs, gateway,
                 new OlisAuditLogService(mock(OlisTransactionLogDao.class), mock(OlisConsentOverrideLogDao.class),
@@ -828,7 +1050,7 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
             target.setLicenseType(OlisProviderPollState.SCOPE_FACILITY_Z06.equals(scope) ? "FAC" : "MDL");
             target.setLicenseNumber(license);
             target.setLastPollTimestamp(start);
-            target.setLastUpdateDate(START);
+            target.setLastUpdateDate(START.minusSeconds(60));
             return states.saveOrUpdate(target);
         });
     }
@@ -907,6 +1129,18 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
 
     private static final class BreakableLockDao extends OlisPollLockDao {
         private boolean broken;
+        private boolean lostAfterOneTarget;
+        private String lastRenewedBy;
+
+        @Override
+        public boolean renewLease(
+                String lockName, String ownerNode, Instant now, Duration leaseDuration, String auditUser) {
+            if (lostAfterOneTarget && ownerNode.equals(lastRenewedBy)) {
+                return false;
+            }
+            lastRenewedBy = ownerNode;
+            return super.renewLease(lockName, ownerNode, now, leaseDuration, auditUser);
+        }
 
         @Override
         public boolean releaseLease(String lockName, String ownerNode, Instant now, String auditUser) {

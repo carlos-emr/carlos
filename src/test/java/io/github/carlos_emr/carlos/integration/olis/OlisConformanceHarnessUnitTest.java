@@ -397,7 +397,7 @@ class OlisConformanceHarnessUnitTest {
                     .thenThrow(new OlisTransportException("SOAP_HTTP_ERROR", "HTTP_503", "Upstream unavailable"));
             orchestrator.runScheduledPoll();
             orchestrator.runScheduledPoll();
-            verify(auditLogService).recordAlert(
+            verify(auditLogService).recordAlertOnce(
                     eq(io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent.AlertType.POLL_OUTAGE),
                     eq(io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent.Severity.CRITICAL),
                     anyString(), anyString());

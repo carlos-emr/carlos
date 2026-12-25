@@ -86,12 +86,12 @@ public class OlisAlertEventDao extends AbstractDaoImpl<OlisAlertEvent> {
     }
 
     /**
-     * Acknowledges an alert event by ID.
+     * Acknowledges an alert event by ID. The first acknowledgement stays; a later one changes nothing.
      *
      * @param alertId    Long alert primary key
      * @param providerNo String acknowledging administrator provider number
      * @param now        Instant acknowledgment UTC timestamp
-     * @return Optional containing the updated alert if found
+     * @return Optional containing the acknowledged alert if found
      */
     public Optional<OlisAlertEvent> acknowledge(Long alertId, String providerNo, Instant now) {
         if (alertId == null) {
@@ -100,6 +100,9 @@ public class OlisAlertEventDao extends AbstractDaoImpl<OlisAlertEvent> {
         OlisAlertEvent alert = entityManager.find(OlisAlertEvent.class, alertId);
         if (alert == null) {
             return Optional.empty();
+        }
+        if (alert.isAcknowledged()) {
+            return Optional.of(alert);
         }
         alert.setAcknowledged(true);
         alert.setAcknowledgedBy(providerNo);

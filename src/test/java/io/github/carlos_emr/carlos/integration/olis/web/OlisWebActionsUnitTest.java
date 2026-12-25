@@ -78,6 +78,7 @@ import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionSer
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisRequestNomenclature;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisResultNomenclature;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
@@ -662,6 +663,31 @@ class OlisWebActionsUnitTest {
         verifyNoInteractions(pollStateDao);
     }
 
+    @ParameterizedTest(name = "{0} {1} -> {2}")
+    @CsvSource({
+            "SUCCESS,,POLLED",
+            "SUCCESS,REPORT_NOT_STORED,POLLED_WITH_GAPS",
+            "PARTIAL,TIMEOUT,ERROR",
+            "FAILED,TIMEOUT,ERROR",
+            "SKIPPED_LOCKED,LOCK_CONTENTION,ERROR",
+            "DISABLED,,ERROR",
+            "DISABLED,NO_POLLING_TARGET,POLL_NO_TARGET"})
+    void shouldTellHowTheManualPollEnded_byItsStatus(String status, String category, String outcome) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
+        when(featureAvailability.isHl7TransportOffered()).thenReturn(true);
+        OlisPollRun run = new OlisPollRun();
+        run.setStatus(status);
+        run.setErrorCategory(category);
+        OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
+        when(orchestrator.runManualPoll(loggedInInfo)).thenReturn(run);
+        request.setMethod("POST");
+
+        new TriggerOlisPoll2Action(securityInfoManager, featureAvailability, orchestrator).execute();
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=" + outcome);
+    }
+
     @Test
     void shouldAnswerWithAPlainMessageAndNotPoll_whenPollingIsNotOffered() throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
@@ -1216,6 +1242,9 @@ class OlisWebActionsUnitTest {
         // TriggerOlisPoll2Action PRG redirect
         when(featureAvailability.isHl7TransportOffered()).thenReturn(true);
         OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
+        OlisPollRun finished = new OlisPollRun();
+        finished.setStatus("SUCCESS");
+        when(orchestrator.runManualPoll(loggedInInfo)).thenReturn(finished);
         request = new MockHttpServletRequest("POST", "/carlos/admin/olis/pollNow");
         request.setContextPath("/carlos");
         request.getSession(true).setAttribute(loggedInInfo.LOGGED_IN_INFO_KEY, loggedInInfo);

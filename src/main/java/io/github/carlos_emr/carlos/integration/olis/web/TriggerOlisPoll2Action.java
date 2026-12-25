@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollingOrchestrator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -37,9 +38,11 @@ import org.apache.struts2.ServletActionContext;
 /**
  * {@code POST admin/olis/pollNow}: triggers an administrator-initiated OLIS HL7 polling
  * cycle via {@link OlisPollingOrchestrator#runManualPoll} and redirects via PRG ({@code 303}) to
- * {@code /admin/olis/settings?outcome=POLLED}. While
- * {@link OlisFeatureAvailability#isHl7TransportOffered()} says that polling is not offered, nothing
- * runs and the settings page says so ({@code outcome=POLL_NOT_OFFERED}).
+ * {@code /admin/olis/settings}, whose {@code outcome} tells how the run ended: {@code POLLED},
+ * {@code POLLED_WITH_GAPS} when a report could not be read or stored, {@code POLL_NO_TARGET} when no polling
+ * target is switched on, or {@code ERROR} for every other run that did not succeed. While
+ * {@link OlisFeatureAvailability#isHl7TransportOffered()} says that polling is not offered, nothing runs and the
+ * settings page says so ({@code outcome=POLL_NOT_OFFERED}).
  *
  * @since 2026-12-20
  */
@@ -98,8 +101,19 @@ public class TriggerOlisPoll2Action extends ActionSupport {
             return NONE;
         }
 
-        pollingOrchestrator.runManualPoll(loggedInInfo);
-        OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=POLLED");
+        OlisPollRun run = pollingOrchestrator.runManualPoll(loggedInInfo);
+        OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=" + outcomeOf(run));
         return NONE;
+    }
+
+    private static String outcomeOf(OlisPollRun run) {
+        if (OlisPollingOrchestrator.NO_POLLING_TARGET.equals(run.getErrorCategory())) {
+            return "POLL_NO_TARGET";
+        }
+        if (!OlisPollRun.RunStatus.SUCCESS.name().equals(run.getStatus())) {
+            return "ERROR";
+        }
+        // A run whose connection worked is a success, also when it had to leave a report out.
+        return run.getErrorCategory() == null ? "POLLED" : "POLLED_WITH_GAPS";
     }
 }

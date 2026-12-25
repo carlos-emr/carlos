@@ -332,6 +332,7 @@
         </action>
         <action name="admin/olis/settings/save" class="io.github.carlos_emr.carlos.integration.olis.web.SaveOlisSettings2Action"/>
         <action name="admin/olis/pollNow" class="io.github.carlos_emr.carlos.integration.olis.web.TriggerOlisPoll2Action"/>
+        <action name="admin/olis/alert/acknowledge" class="io.github.carlos_emr.carlos.integration.olis.web.AcknowledgeOlisAlert2Action"/>
         <action name="admin/olis/nomenclature/upload" class="io.github.carlos_emr.carlos.integration.olis.web.UploadOlisNomenclature2Action">
             <result name="input">/WEB-INF/jsp/common/uploadRejected.jsp</result>
         </action>
