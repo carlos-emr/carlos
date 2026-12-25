@@ -652,7 +652,7 @@
 22	3	src/main/webapp/WEB-INF/jsp/schedule/schedulecreatedate.jsp
 6	1	src/main/webapp/WEB-INF/jsp/schedule/scheduledatepopup.jsp
 11	0	src/main/webapp/WEB-INF/jsp/schedule/scheduleedittemplate.jsp
-34	1	src/main/webapp/WEB-INF/jsp/schedule/scheduleflipview.jsp
+32	1	src/main/webapp/WEB-INF/jsp/schedule/scheduleflipview.jsp
 17	3	src/main/webapp/WEB-INF/jsp/schedule/scheduleholidaysetting.jsp
 77	1	src/main/webapp/WEB-INF/jsp/schedule/scheduletemplateapplying.jsp
 6	0	src/main/webapp/WEB-INF/jsp/schedule/scheduletemplatecodesetting.jsp
