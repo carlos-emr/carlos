@@ -52,6 +52,7 @@
      script keeps an English fallback for when the fragment failed to load). --%>
 <fmt:message key="eform.floatingToolbar.printSaveUneditedConfirm" var="printSaveUneditedConfirm"/>
 <fmt:message key="eform.floatingToolbar.subjectNotAnOption" var="subjectNotAnOption"/>
+<fmt:message key="eform.floatingToolbar.invalidFieldHidden" var="invalidFieldHidden"/>
 <fmt:message key="eform.floatingToolbar.ticklerNotCreated" var="ticklerNotCreated"/>
 <fmt:message key="eform.floatingToolbar.ticklerNotRepeated" var="ticklerNotRepeated"/>
 <fmt:message key="eform.floatingToolbar.emailRefused" var="emailRefused"/>
@@ -60,6 +61,7 @@
 <div id="eform_floating_toolbar" class="no-print DoNotPrint d-print-none"
 	data-print-save-unedited-confirm="${carlos:forHtmlAttribute(printSaveUneditedConfirm)}"
 	data-subject-not-an-option="${carlos:forHtmlAttribute(subjectNotAnOption)}"
+	data-invalid-field-hidden="${carlos:forHtmlAttribute(invalidFieldHidden)}"
 	data-tickler-not-created="${carlos:forHtmlAttribute(ticklerNotCreated)}"
 	data-tickler-not-repeated="${carlos:forHtmlAttribute(ticklerNotRepeated)}"
 	data-email-refused="${carlos:forHtmlAttribute(emailRefused)}"

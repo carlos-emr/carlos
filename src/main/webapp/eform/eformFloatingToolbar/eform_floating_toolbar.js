@@ -1114,6 +1114,7 @@ function eFormValidationBlocked() {
 			&& typeof toolbarSubject.checkValidity === "function") {
 		toolbarSubject.required = true;
 		if (!toolbarSubject.checkValidity()) {
+			reopenHiddenToolbar();
 			toolbarSubject.reportValidity();
 			HideSpin();
 			clearWorkflowFlags();
@@ -1144,6 +1145,7 @@ function eFormValidationBlocked() {
 			toolbarSubject.setCustomValidity(templateSubject.validationMessage || subjectNotAnOptionMessage());
 			toolbarSubject.addEventListener("input", function () { toolbarSubject.setCustomValidity(""); },
 				{ once: true });
+			reopenHiddenToolbar();
 			toolbarSubject.reportValidity();
 			HideSpin();
 			clearWorkflowFlags();
@@ -1156,13 +1158,64 @@ function eFormValidationBlocked() {
 		return false;
 	}
 	// reportValidity focuses the offending control and shows the browser's own message, which names
-	// the field. Do not substitute a generic alert: the clinician needs to know WHICH field.
+	// the field. Do not substitute a generic alert: the clinician needs to know WHICH field. A
+	// browser shows nothing at a field that is not displayed, so that one is named in a message.
+	const hiddenField = hiddenInvalidField(ef);
 	if (typeof ef.reportValidity === "function") {
 		ef.reportValidity();
 	}
 	HideSpin();
 	clearWorkflowFlags();
+	if (hiddenField) {
+		alert(invalidFieldHiddenMessage(hiddenField));
+	}
 	return true;
+}
+
+/**
+ * The invalid field to name when none of the form's invalid fields is displayed, else null. A closed
+ * section (details) that holds the field is opened first; the browser can then show its message there.
+ */
+function hiddenInvalidField(form) {
+	const isDisplayed = field => typeof field.checkVisibility === "function"
+		? field.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true })
+		: field.getClientRects().length > 0;
+	let first = null;
+	// Read through the prototype: a form can have a field named "elements". Loop without array
+	// methods: a form's own old Prototype.js replaces them.
+	for (const field of Reflect.get(HTMLFormElement.prototype, "elements", form)) {
+		if (!field.willValidate || field.validity.valid) continue;
+		if (isDisplayed(field)) return null;
+		first = first || field;
+	}
+	if (!first) return null;
+	for (let section = first.closest("details"); section; section = section.parentElement.closest("details")) {
+		section.open = true;
+	}
+	return isDisplayed(first) ? null : first;
+}
+
+/**
+ * Localized text for an invalid field that is not displayed, rendered by the server like
+ * subjectNotAnOptionMessage(): {0} is what the form calls the field, {1} the browser's own reason.
+ */
+function invalidFieldHiddenMessage(field) {
+	let label = "";
+	if (field.labels && field.labels[0]) {
+		// A label can wrap its field; the choices of a list are not part of its name.
+		const copy = field.labels[0].cloneNode(true);
+		copy.querySelectorAll("input, select, textarea, button").forEach(control => control.remove());
+		label = copy.textContent;
+	}
+	const names = [field.getAttribute("aria-label"), label, field.title, field.name, field.id, field.type];
+	let name = "";
+	for (let i = 0; i < names.length && !name; i++) {
+		name = (names[i] || "").replace(/\s+/g, " ").trim();
+	}
+	const toolbar = document.getElementById("eform_floating_toolbar");
+	const message = (toolbar && toolbar.getAttribute("data-invalid-field-hidden"))
+		|| 'This eForm cannot be saved yet. The field "{0}" is not shown on the page and must be corrected first: {1}';
+	return message.replace(/\{([01])\}/g, (match, index) => index === "0" ? name : field.validationMessage);
 }
 
 // The toolbar fax field can live outside the eForm it will be copied into.
@@ -1172,6 +1225,7 @@ function checkEFormPhoneInputs() {
     const fax = document.getElementById('remoteFaxNumber');
     for (const scope of [form, fax]) {
         if (!scope || window.carlosPhoneInput.check(scope)) continue;
+        if (scope === fax) reopenHiddenToolbar();
         const invalid = scope.querySelector?.('[aria-invalid="true"]') || scope;
         const section = invalid.closest?.('details');
         if (section) section.open = true;
@@ -1179,6 +1233,14 @@ function checkEFormPhoneInputs() {
         return false;
     }
     return true;
+}
+
+/** A form's own save button works while the toolbar is hidden; a field to correct in it must be seen. */
+function reopenHiddenToolbar() {
+	const nav = document.getElementById("eform_floating_toolbar_nav");
+	if (nav && nav.style.display === "none") {
+		openToolbar();
+	}
 }
 
 	/**

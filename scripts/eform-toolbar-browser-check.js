@@ -867,6 +867,107 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'remote_eform_subject');
     assert.equal(page.url(), textUrl);
     assert.equal(requests.length, 0);
+    // A browser has nowhere to show its message at a field that is not displayed. Save opens a closed
+    // section for it, and otherwise names the field; it never refuses without a word.
+    async function addNumberField(before, after) {
+      await page.evaluate(([start, end]) => { // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- the page function is a literal and its arguments are this file's constants
+        document.forms[0].insertAdjacentHTML('afterbegin', `${start}<label for="weight">Weight
+          (kg)</label><input type="number" name="weight" id="weight">${end}`);
+        document.getElementById('weight').value = '72.5';
+      }, [before, after]);
+    }
+    const said = [];
+    const hear = dialog => { said.push(dialog.message()); return dialog.accept(); };
+    page.on('dialog', hear);
+    const refusal = () => page.evaluate(() => ({focus: document.activeElement.id,
+      reason: document.getElementById('weight')?.validationMessage,
+      spinner: document.getElementById('oscar-spinner-screen').classList.contains('active-oscar-spinner'),
+      flags: document.querySelectorAll('[data-carlos-workflow-flag]').length}));
+    for (const library of ['', OLD_PROTOTYPE]) {
+      for (const button of ['remoteSubmitButton', 'remoteDownloadButton', 'remoteFaxButton', 'remotePrintButton']) {
+        const label = `hidden field, ${button}${library && ', old Prototype'}`;
+        said.length = 0;
+        formLibrary = library;
+        await open();
+        formLibrary = '';
+        await addNumberField('<div id="vitals" style="display:none">', '</div>');
+        await page.evaluate(() => { window.print = () => { window.printed = true; }; });
+        await page.locator(`#${button}`).click();
+        const state = await refusal();
+        assert.equal(said.length, 1, label);
+        assert.ok(state.reason && said[0].includes('"Weight (kg)"') && said[0].includes(state.reason), `${label}: ${said[0]}`);
+        assert.equal(state.spinner, false, label);
+        assert.equal(state.flags, 0, label);
+        assert.equal(await page.evaluate(() => window.printed), undefined, label);
+        assert.equal(requests.length, 0, label);
+      }
+    }
+    // Shown and corrected, the same form saves, once and without a second message.
+    await page.evaluate(() => { document.getElementById('vitals').style.display = ''; });
+    await page.locator('#weight').fill('72');
+    await page.locator('#remoteSubmitButton').click();
+    await page.waitForURL('**/eform/addEForm');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].get('weight'), '72');
+    assert.equal(said.length, 1);
+    // Closed sections, one inside the other, are opened: the browser then shows its message there.
+    said.length = 0;
+    await open();
+    await addNumberField('<details id="outer"><summary>History</summary><details id="inner"><summary>Vitals</summary>', '</details></details>');
+    await page.locator('#remoteSubmitButton').click();
+    assert.equal((await refusal()).focus, 'weight');
+    assert.equal(await page.locator('#weight').isVisible(), true);
+    assert.deepEqual(said, []);
+    assert.equal(requests.length, 0);
+    // With a displayed field to correct as well, the browser shows that one first, as before.
+    await open();
+    await addNumberField('<div style="display:none">', '</div>');
+    await page.evaluate(() => { document.getElementById('lastField').required = true; });
+    await page.locator('#lastField').fill('');
+    await page.locator('#remoteSubmitButton').click();
+    assert.equal((await refusal()).focus, 'lastField');
+    assert.deepEqual(said, []);
+    assert.equal(requests.length, 0);
+    // A box drawn by the form's own style has a label that wraps it; a field without a label has its name.
+    // The text is the server's, in the clinician's language, when the toolbar has it.
+    for (const [markup, name, text] of [
+      ['<label><input type="checkbox" id="weight" name="agree" required style="display:none"> <b>Consent</b> given</label>', 'Consent given'],
+      ['<select id="weight" name="side" required style="visibility:hidden"><option value="">Choose</option></select>', 'side', 'Pole "{0}": {1}'],
+    ]) {
+      said.length = 0;
+      await open();
+      if (text) await page.locator('#eform_floating_toolbar').evaluate((el, value) => el.setAttribute('data-invalid-field-hidden', value), text);
+      await page.evaluate(html => document.forms[0].insertAdjacentHTML('afterbegin', html), markup); // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- literal page function; the argument is this file's constant
+      await page.locator('#remoteSubmitButton').click();
+      assert.equal(said.length, 1, name);
+      assert.ok(said[0].includes(`"${name}"`), `${name}: ${said[0]}`);
+      if (text) assert.equal(said[0], `Pole "side": ${(await refusal()).reason}`);
+      assert.equal(requests.length, 0, name);
+    }
+    // A form's own Sign & Save can be pressed while the toolbar is hidden. The toolbar comes back when
+    // the field to correct is the toolbar's.
+    for (const [field, value] of [['remote_eform_subject', ''], ['remoteFaxNumber', '416-555']]) {
+      said.length = 0;
+      await open();
+      await page.evaluate(() => {
+        const form = document.forms[0];
+        form.querySelector('input[name=SubmitButton]').remove();
+        form.insertAdjacentHTML('beforeend', '<button type="button" id="SubmitButton">Sign &amp; Save</button>');
+        document.getElementById('SubmitButton').addEventListener('click', () => form.submit());
+        hideElements();
+        document.getElementById('remoteFaxOptions').open = true;
+      });
+      await page.locator(`#${field}`).fill(value);
+      await page.locator('#closeToolbarButton').click();
+      assert.equal(await page.locator(`#${field}`).isVisible(), false, field);
+      await page.locator('#SubmitButton').click();
+      assert.equal(await page.locator(`#${field}`).isVisible(), true, `${field}: shown again`);
+      assert.equal((await refusal()).focus, field);
+      assert.equal(await page.locator('#openToolbarButton').isVisible(), false, field);
+      assert.deepEqual(said, [], field);
+      assert.equal(requests.length, 0, field);
+    }
+    page.off('dialog', hear);
     // A template subject without the constraint still saves with an empty subject.
     await open();
     await page.evaluate(() => { document.getElementById('subject').required = false; });
