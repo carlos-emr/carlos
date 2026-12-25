@@ -1153,6 +1153,66 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** A box left empty must not erase the stored user name or password; both are needed to log on to Teleplan. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "MISSING", value = {
+            "setUserName, user, fake-user,    pass,     ''",
+            "setUserName, user, fake-user,    pass,     '  '",
+            "setUserName, user, fake-user,    pass,     MISSING",
+            "setUserName, user, '',           pass,     fake-pass",
+            "setUserName, user, MISSING,      pass,     fake-pass",
+            "setPass,     newpass, '',        confpass, MISSING",
+            "setPass,     newpass, '  ',      confpass, MISSING",
+            "setPass,     newpass, MISSING,   confpass, MISSING",
+            "changePass,  newpass, '',        confpass, ''",
+            "changePass,  newpass, '  ',      confpass, '  '",
+            "changePass,  newpass, MISSING,   confpass, MISSING"
+    })
+    @DisplayName("should keep the stored log on when a box was left empty")
+    void shouldKeepTheStoredLogOn_whenABoxWasLeftEmpty(String method, String first, String firstValue, String second,
+            String secondValue) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        if (firstValue != null) request.addParameter(first, firstValue);
+        if (secondValue != null) request.addParameter(second, secondValue);
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
+             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
+            assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(api.constructed()).isEmpty();
+            assertThat(userPassDao.constructed()).allSatisfy(dao -> verifyNoInteractions(dao));
+        }
+        assertThat(request.getAttribute("error")).isEqualTo(method.equals("setUserName")
+                ? "Enter both the Teleplan user name and the password. Nothing was saved."
+                : "Enter the new Teleplan password. Nothing was saved.");
+        assertThat(request.getAttribute("message")).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "setUserName | The Teleplan user name and password were saved in CARLOS.",
+            "setPass     | The Teleplan password was saved in CARLOS. It was not changed at Teleplan.",
+            "changePass  | The Teleplan password was changed at Teleplan and saved in CARLOS."
+    })
+    @DisplayName("should confirm that the Teleplan log on was saved")
+    void shouldConfirmTheSave_whenTheTeleplanLogOnWasStored(String method, String confirmation) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(teleplanResponse.isSuccess()).thenReturn(true);
+        request.addParameter("user", "fake-new-user");
+        request.addParameter("pass", "fake-new-password");
+        request.addParameter("newpass", "fake-new-password");
+        request.addParameter("confpass", "fake-new-password");
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
+             var _ = mockConstruction(TeleplanAPI.class, (client, context) -> when(client.changePassword(
+                     "fake-user", "fake-old-password", "fake-new-password", "fake-new-password")).thenReturn(teleplanResponse))) {
+            assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
+            verify(userPassDao.constructed().getFirst()).saveUpdatePasssword("fake-new-password");
+            verify(userPassDao.constructed().getFirst(), times(method.equals("setUserName") ? 1 : 0))
+                    .saveUpdateUsername("fake-new-user");
+        }
+        assertThat(request.getAttribute("message")).isEqualTo(confirmation);
+        assertThat(request.getAttribute("error")).isNull();
+    }
+
     /** A password change Teleplan refuses shows Teleplan's own reason and keeps the stored password. */
     @Test
     @DisplayName("should show Teleplan's reason when Teleplan refuses the password change")

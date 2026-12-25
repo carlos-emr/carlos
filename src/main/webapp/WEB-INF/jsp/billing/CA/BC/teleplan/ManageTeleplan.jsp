@@ -107,8 +107,8 @@
             <h4>Set Teleplan UserName Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="setUserName"/>
-                Username: <input type="text" name="user"/>
-                Password: <input type="password" name="pass"/>
+                Username: <input type="text" name="user" required/>
+                Password: <input type="password" name="pass" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>
@@ -147,8 +147,8 @@
                 <input type="hidden" name="method" value="changePass"/>
                 Current Password: <input type="password" name="oldpass"/>
                 <br>
-                New Password: <input type="password" name="newpass"/>
-                Confirm Password: <input type="password" name="confpass"/>
+                New Password: <input type="password" name="newpass" required/>
+                Confirm Password: <input type="password" name="confpass" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>
@@ -158,7 +158,7 @@
             <h4>Set Teleplan Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="setPass"/>
-                New Password: <input type="password" name="newpass"/>
+                New Password: <input type="password" name="newpass" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>
             </form>
         </oscar:oscarPropertiesCheck>

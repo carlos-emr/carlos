@@ -226,11 +226,17 @@ public class ManageTeleplan2Action extends ActionSupport {
 
         log.debug("username {} password [REDACTED]", LogSafe.sanitize(username));
 
-        //TODO: validate username - make sure url is not null
+        if (isBlank(username) || isBlank(password)) {
+            request.setAttribute(ERROR_MESSAGE,
+                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.enterUserNameAndPassword"));
+            return SUCCESS;
+        }
 
         TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
         dao.saveUpdateUsername(username);
         dao.saveUpdatePasssword(password);
+        request.setAttribute(RESULT_MESSAGE,
+                LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.userNameAndPasswordSaved"));
         return SUCCESS;
     }
 
@@ -765,9 +771,23 @@ public class ManageTeleplan2Action extends ActionSupport {
 
     public String setPass() {
         String newpass = request.getParameter("newpass");
+        if (isBlank(newpass)) {
+            return askForThePassword();
+        }
         TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
         dao.saveUpdatePasssword(newpass);
+        request.setAttribute(RESULT_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordSaved"));
         return SUCCESS;
+    }
+
+    /** An empty box must not replace the stored password, which every log on to Teleplan needs. */
+    private String askForThePassword() {
+        request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.enterPassword"));
+        return SUCCESS;
+    }
+
+    private static boolean isBlank(String entered) {
+        return entered == null || entered.isBlank();
     }
 
     public String changePass() {
@@ -775,8 +795,9 @@ public class ManageTeleplan2Action extends ActionSupport {
         String newpass = request.getParameter("newpass");
         String confpass = request.getParameter("confpass");
 
-        //TODO: validate username - make sure url is not null
-
+        if (isBlank(newpass)) {
+            return askForThePassword();
+        }
         if (!newpass.equals(confpass)) {
             return ERROR;
         }
@@ -809,6 +830,8 @@ public class ManageTeleplan2Action extends ActionSupport {
             request.setAttribute(ERROR_MESSAGE, tr.getMsgs());
         } else {
             dao.saveUpdatePasssword(newpass);
+            request.setAttribute(RESULT_MESSAGE,
+                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordChanged"));
         }
         return SUCCESS;
     }

@@ -81,6 +81,21 @@ class ManageTeleplanJspIntegrationTest {
                 "updateExplanatoryCodesList", "updateteleplanICDCodesList", "changePass", "setPass", "remit");
     }
 
+    /** The browser does not send a user name or password form with an empty box. */
+    @Test
+    void shouldRequireTheUserNameAndPasswords_inEachFormThatSavesThem() throws Exception {
+        Document page = render(Map.of("_billing", "w"));
+
+        assertThat(fields(page, "setUserName", "[required]")).containsExactly("user", "pass");
+        assertThat(fields(page, "changePass", "[required]")).containsExactly("newpass", "confpass");
+        assertThat(fields(page, "setPass", "[required]")).containsExactly("newpass");
+    }
+
+    private static List<String> fields(Document page, String method, String condition) {
+        return page.select("form:has(input[name=method][value=" + method + "]) input:is([type=text],[type=password])"
+                + condition).eachAttr("name");
+    }
+
     /** A result is shown as one, line by line, and as text: a code's description is Teleplan's, not markup. */
     @Test
     void shouldShowAResultAsLinesOfText_whenTheActionReportsOne() throws Exception {
