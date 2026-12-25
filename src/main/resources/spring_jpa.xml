@@ -42,8 +42,9 @@
 		<property name="leakDetectionThresholdMillis" value="${db_leak_detection_threshold_ms:60000}" />
 		<property name="captureAcquisitionTraces" value="${db_capture_acquisition_traces:false}" />
 
-		<!-- Validate even a just-returned connection before handing it to a new caller. -->
-		<property name="testOnBorrow" value="true" />
+		<!-- Rely on HikariCP native keepalive and aliveBypassWindow validation by default;
+		     sites may opt into unconditional per-checkout JDBC4 validation via db_test_on_borrow=true. -->
+		<property name="testOnBorrow" value="${db_test_on_borrow:false}" />
 		<property name="removeAbandonedOnBorrow" value="${db_remove_abandoned}" />
 		<property name="removeAbandonedOnMaintenance" value="${db_remove_abandoned}" />
 		<property name="removeAbandonedTimeout" value="${db_remove_abandoned_timeout}" />

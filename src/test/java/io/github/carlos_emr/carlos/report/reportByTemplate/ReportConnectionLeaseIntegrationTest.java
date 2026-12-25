@@ -229,12 +229,16 @@ class ReportConnectionLeaseIntegrationTest {
 
     @Test
     void shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride() throws Exception {
-        try (var pool = pool(Map.of("db_remove_abandoned_timeout", "1"))) {
+        try (var executor = Executors.newSingleThreadScheduledExecutor();
+                var pool = pool(Map.of("db_remove_abandoned_timeout", "1"))) {
             pool.setRemoveAbandonedOnMaintenance(false);
             try (var idle = pool.getConnection(); var held = pool.getConnection()) {
                 assertEquals(2, pool.getNumActive());
-                Thread.sleep(pool.getRemoveAbandonedTimeoutDuration().plusMillis(200));
-                assertEquals(1, borrowAndCountActive(pool));
+                long delayMs = pool.getRemoveAbandonedTimeoutDuration().plusMillis(200).toMillis();
+                int activeAfterReclaim = executor
+                        .schedule(() -> borrowAndCountActive(pool), delayMs, TimeUnit.MILLISECONDS)
+                        .get(5, TimeUnit.SECONDS);
+                assertEquals(1, activeAfterReclaim);
                 assertTrue(idle.isClosed());
                 assertTrue(held.isClosed());
                 assertThrows(SQLException.class, () -> executeLeaseProbe(idle));
@@ -265,8 +269,13 @@ class ReportConnectionLeaseIntegrationTest {
                 });
                 awaitExecuting(executor, session, query);
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-                while (pool.getNumActive() == 3 && System.nanoTime() < deadline) {
-                    Thread.sleep(25);
+                long remaining = deadline - System.nanoTime();
+                while (pool.getNumActive() == 3 && remaining > 0) {
+                    if (executor.schedule(() -> pool.getNumActive() < 3, 25, TimeUnit.MILLISECONDS)
+                            .get(remaining, TimeUnit.NANOSECONDS)) {
+                        break;
+                    }
+                    remaining = deadline - System.nanoTime();
                 }
                 assertTrue(idle.isClosed(), "Maintenance must run without another borrow");
                 assertFalse(query.isDone());
@@ -329,6 +338,10 @@ class ReportConnectionLeaseIntegrationTest {
             assertTrue(pool.getRemoveAbandonedOnMaintenance());
             assertTrue(pool.getLogAbandoned());
             assertFalse(pool.isCaptureAcquisitionTraces());
+            assertFalse(pool.isTestOnBorrow());
+        }
+        try (var optedIn = pool(Map.of("db_test_on_borrow", "true"))) {
+            assertTrue(optedIn.isTestOnBorrow());
         }
     }
 }

@@ -146,7 +146,7 @@ class CdsPathInventoryTest(unittest.TestCase):
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java',
             'src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java',
-            'src/main/java/io/github/carlos_emr/carlos/utility/OscarTrackingBasicDataSource.java',
+            'src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java',
             'src/main/resources/cds-import/schema/EMR_Data_Migration_Schema.xsd',
             'src/main/resources/spring_cds_export.xml',
             'src/main/webapp/WEB-INF/jsp/demographic/demographicImport.jsp',

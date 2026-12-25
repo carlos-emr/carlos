@@ -172,4 +172,17 @@ class TeleplanRemittanceLocksUnitTest {
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
         verify(connection).abort(any());
     }
+
+    @Test
+    void shouldAbortWrappedConnection_whenRawHikariDataSourceCannotEvictNonProxy() throws Exception {
+        var rawHikari = mock(com.zaxxer.hikari.HikariDataSource.class);
+        when(rawHikari.isClosed()).thenReturn(false);
+        TeleplanRemittanceLocks.acquire(manager, rawHikari, "0000001");
+        when(result.getInt(1)).thenReturn(0);
+
+        complete(TransactionSynchronization.STATUS_COMMITTED);
+
+        verify(rawHikari, never()).evictConnection(any());
+        verify(connection).abort(any());
+    }
 }

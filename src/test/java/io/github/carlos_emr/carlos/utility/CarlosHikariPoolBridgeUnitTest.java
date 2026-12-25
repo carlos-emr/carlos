@@ -146,6 +146,67 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(pool::getConnection).isInstanceOf(SQLException.class);
     }
 
+    @Test
+    void shouldPropagateValidationTimeout_toHikariConfigAndLiveMxBean() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setMaxWaitMillis(15_000L);
+            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(11));
+
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            assertThat(hikari.getValidationTimeout()).isEqualTo(11_000L);
+            assertThat(pool.getValidationQueryTimeoutDuration()).isEqualTo(java.time.Duration.ofSeconds(11));
+
+            // Updating validation timeout dynamically clamps to connection timeout.
+            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(30));
+            assertThat(hikari.getValidationTimeout()).isEqualTo(15_000L);
+
+            // Tightening connection timeout also clamps live validation timeout.
+            pool.setMaxWaitMillis(4_000L);
+            assertThat(hikari.getConnectionTimeout()).isEqualTo(4_000L);
+            assertThat(hikari.getValidationTimeout()).isEqualTo(4_000L);
+        }
+    }
+
+    @Test
+    void shouldExecuteMultipleConnectionInitSqlsViaBatch_withoutAllowMultiQueries() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setConnectionInitSqls(List.of("SET @carlos_init_a = 10", "SET @carlos_init_b = 32"));
+            try (Connection conn = pool.getConnection();
+                 Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT @carlos_init_a + @carlos_init_b")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(42);
+            }
+        }
+    }
+
+    @Test
+    void shouldRejectNonProxyOrClosedPoolConnections_whenEvictingDirectlyThroughBridge() throws Exception {
+        Connection nonProxy = org.mockito.Mockito.mock(Connection.class);
+        assertThat(CarlosHikariPoolBridge.tryEvict(null, nonProxy)).isFalse();
+        assertThat(CarlosDataSource.tryEvictFromPool(null, nonProxy)).isFalse();
+        assertThatThrownBy(() -> CarlosHikariPoolBridge.validateEvictable(null, nonProxy))
+                .isInstanceOf(IllegalStateException.class);
+
+        try (CarlosDataSource pool = newH2Pool()) {
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            assertThat(CarlosHikariPoolBridge.tryEvict(hikari, nonProxy)).isFalse();
+            assertThat(CarlosDataSource.tryEvictFromPool(hikari, nonProxy)).isFalse();
+            assertThatThrownBy(() -> CarlosHikariPoolBridge.validateEvictable(hikari, nonProxy))
+                    .isInstanceOf(IllegalStateException.class);
+
+            try (Connection raw = hikari.getConnection()) {
+                assertThat(CarlosDataSource.tryEvictFromPool(hikari, raw)).isTrue();
+                assertThat(pool.getNumActive()).isZero();
+            }
+
+            pool.close();
+            assertThat(CarlosHikariPoolBridge.tryEvict(hikari, nonProxy)).isFalse();
+            assertThatThrownBy(() -> CarlosHikariPoolBridge.evict(hikari, nonProxy))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+    }
+
     private static CarlosDataSource newH2Pool() {
         CarlosDataSource pool = new CarlosDataSource();
         pool.setDriverClassName("org.h2.Driver");

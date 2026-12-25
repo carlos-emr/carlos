@@ -24,7 +24,7 @@ tools: ["*"]
 **Tech Stack** (April 2026):
 - Java 25, Spring 7.0.6, Hibernate 7.2.7, Maven 3
 - MariaDB/MySQL with custom dialect: `OscarMySQL5Dialect`
-- Custom connection tracking: `OscarTrackingBasicDataSource`
+- Custom connection tracking: `CarlosDataSource`
 - H2 in-memory database for testing
 
 **Package Namespace**: `io.github.carlos_emr.carlos.*`

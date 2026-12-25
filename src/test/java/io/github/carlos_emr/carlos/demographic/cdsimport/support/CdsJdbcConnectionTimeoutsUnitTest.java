@@ -184,7 +184,7 @@ class CdsJdbcConnectionTimeoutsUnitTest {
         assertThat(properties)
                 .containsEntry("connectTimeout", "2345")
                 .containsEntry("socketTimeout", "3456");
-        assertThat(bounded.getProperties()).isNotSameAs(properties);
+        assertThat(bounded.properties()).isNotSameAs(properties);
         var urlOnly =
                 (CarlosDriverConnectionFactory)
                         CdsJdbcConnectionTimeouts.bounded(
@@ -428,8 +428,8 @@ class CdsJdbcConnectionTimeoutsUnitTest {
             throws SQLException {
         Map<String, String> values = new HashMap<>();
         for (DriverPropertyInfo property :
-                factory.getDriver()
-                        .getPropertyInfo(factory.getConnectionString(), factory.getProperties()))
+                factory.driver()
+                        .getPropertyInfo(factory.connectionString(), factory.properties()))
             if (property.name.equals("connectTimeout") || property.name.equals("socketTimeout"))
                 values.put(property.name, property.value);
         return values;

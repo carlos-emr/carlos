@@ -90,11 +90,11 @@ public final class CdsJdbcConnectionTimeouts {
      */
     public static CarlosConnectionFactory bounded(CarlosConnectionFactory factory) throws SQLException {
         if (!(factory instanceof CarlosDriverConnectionFactory configured)) throw invalid();
-        Properties original = configured.getProperties();
+        Properties original = configured.properties();
         Properties copy = new Properties();
         for (String name : original.stringPropertyNames())
             copy.setProperty(name, original.getProperty(name));
-        String url = configured.getConnectionString();
+        String url = configured.connectionString();
         if (url == null
                 || !(url.startsWith("jdbc:mysql://") || url.startsWith("jdbc:mariadb://"))) {
             throw singleHostRequired();
@@ -138,7 +138,7 @@ public final class CdsJdbcConnectionTimeouts {
                             + connect
                             + "&socketTimeout="
                             + socket;
-            return new CarlosDriverConnectionFactory(configured.getDriver(), url, copy);
+            return new CarlosDriverConnectionFactory(configured.driver(), url, copy);
         } catch (SQLException malformed) {
             if ("CDS_JDBC_SINGLE_HOST_REQUIRED".equals(malformed.getMessage()))
                 throw singleHostRequired();

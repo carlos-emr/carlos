@@ -82,7 +82,7 @@ preserves every historical edge case. Test those cases in the custom caller.
 
 | Type or dependency | Migration |
 | --- | --- |
-| `utility.OscarTrackingBasicDataSource.debugMap` | The public field and its monitor have been removed. Rebuild extensions using the [JDBC diagnostic methods](release-notes-2026.08.md#jdbc-and-packaged-installation). |
+| `utility.OscarTrackingBasicDataSource` & `commons-dbcp2` | Replaced by HikariCP-backed `utility.CarlosDataSource` (#7520); `commons-dbcp2` and `commons-pool2` have been removed from the WAR, along with the legacy public `debugMap` field. Migrate extensions to standard `javax.sql.DataSource` or `CarlosDataSource` and its [JDBC diagnostic methods](release-notes-2026.08.md#jdbc-and-packaged-installation). |
 | `io.github.carlos_emr.AppointmentMainBean` | Fifteen public `queryResults`, `queryResults_paged`, `queryResultsCaisi` and `getString(ResultSet, String/int)` overloads removed in #5694. Migrate JSP query code to typed appointment DAOs/services such as `OscarAppointmentDao`/`AppointmentSearchDao`; remaining `doConfigure(String[][])` does not execute those old query arrays. |
 | `util.SqlUtils` | Both `getQueryResultsList` and `getRow` overload pairs (plain SQL and varargs) removed in #5694. Use the domain DAO/service or a deliberately scoped `LegacyJdbcQuery` boundary with bound parameters. |
 | `billings.ca.bc.pageUtil.BillCodesTableWrapper` | Deleted with displaytag. Use the current JSTL-rendered table and client-side sorting/paging contract; migrate custom `display:table`/`display-el` tags. |

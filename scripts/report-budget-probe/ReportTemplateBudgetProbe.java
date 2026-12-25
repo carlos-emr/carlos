@@ -9,11 +9,11 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.apache.commons.dbcp2.BasicDataSource;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Standalone small-heap report probe. JDBC scenarios use a disposable MariaDB database with sequence tables. */
@@ -37,7 +37,7 @@ public final class ReportTemplateBudgetProbe {
             checkIdleExpiry();
             return;
         }
-        BasicDataSource source = new BasicDataSource();
+        CarlosDataSource source = new CarlosDataSource();
         source.setMaxTotal(1);
         source.setMaxWait(java.time.Duration.ofSeconds(2));
         source.setTestOnBorrow(true);

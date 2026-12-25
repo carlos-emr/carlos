@@ -2134,7 +2134,7 @@
           "check": "java-cds-native",
           "cases": [
             {
-              "name": "shouldRetainOrdinaryAdmission_whenDbcpActuallyReclaimsTheJdbcIdleCopyTransaction",
+              "name": "shouldRetainOrdinaryAdmission_whenThePoolReclaimsTheJdbcIdleCopyTransaction",
               "container": ""
             },
             {
@@ -12868,7 +12868,7 @@
         "src/test/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibilityUnitTest.java"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/utility/OscarTrackingBasicDataSource.java": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
       "reason": "Installation/configuration hardening: preserve API and configuration precedence; require native failure/recovery evidence for audit deletion and packaged startup. This binding does not establish release readiness.",
       "workstreams": [
         "T21"

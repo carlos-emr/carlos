@@ -84,4 +84,44 @@ class RaImportPaymentDateLocksUnitTest {
 
         org.mockito.Mockito.verify(statement).setInt(2, 0);
     }
+
+    @Test
+    void shouldAbortWrappedConnection_whenReleaseFailsOnRawHikariDataSourceWithNonProxy() throws Exception {
+        var connection = mock(Connection.class);
+        var acquire = mock(PreparedStatement.class);
+        var release = mock(PreparedStatement.class);
+        var acquiredRow = mock(ResultSet.class);
+        var failedReleaseRow = mock(ResultSet.class);
+        var rawHikari = mock(com.zaxxer.hikari.HikariDataSource.class);
+        when(rawHikari.isClosed()).thenReturn(false);
+        when(connection.getCatalog()).thenReturn("fake_ra_database");
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        when(connection.prepareStatement("SELECT GET_LOCK(?, ?)")).thenReturn(acquire);
+        when(connection.prepareStatement("SELECT RELEASE_LOCK(?)")).thenReturn(release);
+        when(acquire.executeQuery()).thenReturn(acquiredRow);
+        when(acquiredRow.next()).thenReturn(true);
+        when(acquiredRow.getInt(1)).thenReturn(1);
+        when(release.executeQuery()).thenReturn(failedReleaseRow);
+        when(failedReleaseRow.next()).thenReturn(true);
+        when(failedReleaseRow.getInt(1)).thenReturn(0);
+
+        var locks = new RaImportPaymentDateLocks(connection, rawHikari, () -> 0L);
+        locks.acquire(Set.of("20261115"));
+        locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
+
+        org.mockito.Mockito.verify(rawHikari, org.mockito.Mockito.never()).evictConnection(org.mockito.Mockito.any());
+        org.mockito.Mockito.verify(connection).abort(org.mockito.Mockito.any());
+    }
+
+    @Test
+    void shouldInvalidateCarlosDataSourceConnection_whenTransactionOutcomeIsUnknown() throws Exception {
+        var connection = mock(Connection.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        var locks = new RaImportPaymentDateLocks(connection, pool, () -> 0L);
+
+        locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN);
+
+        org.mockito.Mockito.verify(pool).invalidateConnection(connection);
+        org.mockito.Mockito.verify(connection, org.mockito.Mockito.never()).abort(org.mockito.Mockito.any());
+    }
 }

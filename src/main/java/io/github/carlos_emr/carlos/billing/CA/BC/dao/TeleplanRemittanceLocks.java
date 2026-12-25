@@ -104,16 +104,12 @@ public final class TeleplanRemittanceLocks implements TransactionSynchronization
 
     // Never return a session that might still own locks to the pool.
     private void discard() {
-        if (source instanceof CarlosDataSource pool) {
-            try {
-                pool.invalidateConnection(connection);
+        try {
+            if (CarlosDataSource.tryEvictFromPool(source, connection)) {
                 return;
-            } catch (IllegalStateException failure) {
-                MiscUtils.getLogger().error("Could not invalidate remittance connection", failure);
             }
-        } else if (source instanceof com.zaxxer.hikari.HikariDataSource pool) {
-            pool.evictConnection(connection);
-            return;
+        } catch (IllegalStateException failure) {
+            MiscUtils.getLogger().error("Could not invalidate remittance connection", failure);
         }
         try {
             connection.abort(Runnable::run);

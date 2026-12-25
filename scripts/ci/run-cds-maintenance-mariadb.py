@@ -62,7 +62,13 @@ def main():
         'demographic/cdsimport/service/CdsImportMaintenanceService.java',
         'demographic/cdsimport/service/CdsImportTargetSafetyService.java',
         'demographic/cdsimport/service/CdsTargetReceiptService.java',
-        'utility/OscarTrackingBasicDataSource.java', 'report/data/QueryByExampleSqlValidator.java']]
+        'utility/CarlosConnectionFactory.java',
+        'utility/CarlosDataSource.java',
+        'utility/CarlosDriverConnectionFactory.java',
+        'utility/CarlosHikariPoolBridge.java',
+        'utility/CarlosLeaseActivity.java',
+        'utility/CarlosTrackedJdbc.java',
+        'report/data/QueryByExampleSqlValidator.java']]
     sources.append('src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/'
                    'CdsImportMaintenanceMariaDbIntegrationTest.java')
     with (output / 'compile.log').open('w') as log:

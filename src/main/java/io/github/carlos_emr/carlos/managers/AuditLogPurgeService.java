@@ -534,9 +534,9 @@ public class AuditLogPurgeService {
             } catch (SQLException failure) {
                 // Never return a session still holding a purge lock to circulation.
                 try {
-                    if (source instanceof io.github.carlos_emr.carlos.utility.CarlosDataSource pool) pool.invalidateConnection(connection);
-                    else if (source instanceof com.zaxxer.hikari.HikariDataSource pool) pool.evictConnection(connection);
-                    else connection.abort(Runnable::run);
+                    if (!io.github.carlos_emr.carlos.utility.CarlosDataSource.tryEvictFromPool(source, connection)) {
+                        connection.abort(Runnable::run);
+                    }
                 } catch (SQLException | RuntimeException invalidation) {
                     if (invalidation != failure) failure.addSuppressed(invalidation);
                     try { connection.abort(Runnable::run); }

@@ -146,16 +146,12 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
     }
 
     private void discard() {
-        if (dataSource instanceof CarlosDataSource pool) {
-            try {
-                pool.invalidateConnection(connection);
+        try {
+            if (CarlosDataSource.tryEvictFromPool(dataSource, connection)) {
                 return;
-            } catch (IllegalStateException exception) {
-                MiscUtils.getLogger().error("Could not invalidate the RA import database connection.", exception);
             }
-        } else if (dataSource instanceof com.zaxxer.hikari.HikariDataSource pool) {
-            pool.evictConnection(connection);
-            return;
+        } catch (IllegalStateException exception) {
+            MiscUtils.getLogger().error("Could not invalidate the RA import database connection.", exception);
         }
         try {
             connection.abort(Runnable::run);

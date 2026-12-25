@@ -220,6 +220,20 @@ class AuditLogPurgeServiceUnitTest {
     }
 
     @Test
+    void shouldAbortWrappedConnection_whenRawHikariDataSourceCannotEvictNonProxy() throws Exception {
+        var rawHikari = mock(com.zaxxer.hikari.HikariDataSource.class);
+        when(rawHikari.isClosed()).thenReturn(false);
+        Connection connection = mock(Connection.class);
+        SQLException rollback = new SQLException("Synthetic rollback failure");
+        doThrow(rollback).when(connection).rollback();
+        var cleanup = new AuditLogPurgeService(rawHikari).new PurgeSession(connection, "serial", "witness");
+        cleanup.transactional = true;
+        assertThatThrownBy(cleanup::close).isSameAs(rollback);
+        verify(rawHikari, never()).evictConnection(any());
+        verify(connection).abort(any());
+    }
+
+    @Test
     void shouldPreservePrimaryFailureAndReportRetainedCredentials_whenCredentialRemovalFails() throws Exception {
         Path blocked = Files.createDirectory(temporary.resolve("connection.cnf"));
         Files.writeString(blocked.resolve("retained"), "Synthetic removal fault");
