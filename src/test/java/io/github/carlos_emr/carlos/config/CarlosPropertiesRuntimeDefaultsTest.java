@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
@@ -151,7 +152,7 @@ class CarlosPropertiesRuntimeDefaultsTest extends CarlosUnitTestBase {
             labels.load(inputStream);
         }
 
-        assertThat(commentAbove("hide_eConsult_link="))
+        assertThat(commentThatStartsWith("eConsult is set up on a page"))
                 .contains("Administration > " + labels.getProperty("ereferral.admin.nav.title")
                         + " > " + labels.getProperty("ereferral.admin.nav.settings"))
                 .contains(labels.getProperty("ereferral.admin.flag.contextualLaunchEnabled"))
@@ -175,6 +176,17 @@ class CarlosPropertiesRuntimeDefaultsTest extends CarlosUnitTestBase {
             }
         }
         throw new IllegalStateException("Not in carlos.properties: " + setting);
+    }
+
+    /** A comment that belongs to no setting, as one line of text. */
+    private String commentThatStartsWith(String text) throws IOException {
+        String comment = readCarlosPropertiesContent().lines()
+                .map(line -> line.startsWith("#") ? line.substring(1).trim() : "")
+                .dropWhile(line -> !line.startsWith(text))
+                .takeWhile(line -> !line.isEmpty())
+                .collect(Collectors.joining(" "));
+        assertThat(comment).as("comment that starts with: " + text).isNotEmpty();
+        return comment;
     }
 
     private String readCarlosPropertiesContent() throws IOException {
