@@ -54,6 +54,9 @@ public class BasePhsStarHandler {
 
     Logger logger = MiscUtils.getLogger();
 
+    /** The explicit null of HL7: the sender asks for the stored value to be deleted. A field left out keeps it. */
+    protected static final String HL7_NULL = "\"\"";
+
     Message msg = null;
     Terser t = null;
 
@@ -95,7 +98,7 @@ public class BasePhsStarHandler {
 
     protected String extractOrEmpty(String path) throws HL7Exception {
         String value = get(path);
-        if (value == null)
+        if (value == null || HL7_NULL.equals(value))
             value = "";
         return value;
     }
@@ -139,7 +142,8 @@ public class BasePhsStarHandler {
             String authority = get("/.PID-3(" + x + ")-4");
             String typeId = get("/.PID-3(" + x + ")-5");
 
-            if (identifier != null) {
+            // A null in the place of a number names nobody.
+            if (identifier != null && !HL7_NULL.equals(identifier)) {
                 PatientId tmp = new PatientId(identifier, authority, typeId);
                 if (typeId.equals("MR") && authority.equals("ST01L")) {
                     x++;
@@ -172,7 +176,7 @@ public class BasePhsStarHandler {
             }
 
             if (typeId != null && typeId.equals("JHN")) {
-                return ver;
+                return HL7_NULL.equals(ver) ? "" : ver;
             }
             x++;
         }
