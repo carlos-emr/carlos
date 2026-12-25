@@ -357,6 +357,55 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             org.mockito.Mockito.verifyNoInteractions(manager, dao);
         }
 
+        /** The widths are those of the professionalSpecialists columns. */
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"referralNo,6,Billing No. (OHIP/MSP)", "firstName,32,First Name",
+                "lastName,32,Last Name", "proLetters,20,Professional Letters", "address,255,Address",
+                "website,128,Website", "email,128,Email"})
+        void shouldRefuseAndKeepTheEntries_whenAValueIsLongerThanItsColumn(String field, int width, String label)
+                throws Exception {
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            when(dao.find(Integer.valueOf(7))).thenReturn(new ProfessionalSpecialist());
+            for (int whichType : new int[]{1, 2}) {
+                var action = newForm();
+                action.setWhichType(whichType);
+                action.setSpecId(whichType == 2 ? "7" : "");
+                action.setFirstName("FAKE-First");
+                action.setLastName("FAKE-Last");
+                var entry = new org.springframework.beans.BeanWrapperImpl(action);
+                entry.setPropertyValue(field, "1".repeat(width + 1));
+
+                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+                assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(label + " exceeds the maximum length of " + width
+                        + " characters. Your entries have been kept; shorten the field and save again."));
+                assertThat(request.getAttribute("Added")).isNull();
+                org.mockito.Mockito.verifyNoInteractions(manager);
+                // AddSpecialist.jsp fills its two name boxes from these, everything else from the action itself.
+                assertThat(request.getAttribute("fName")).isEqualTo(entry.getPropertyValue("firstName"));
+                assertThat(request.getAttribute("lName")).isEqualTo(entry.getPropertyValue("lastName"));
+                assertThat(entry.getPropertyValue(field)).isEqualTo("1".repeat(width + 1));
+            }
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"referralNo,6", "firstName,32", "lastName,32", "proLetters,20",
+                "address,255", "website,128", "email,128"})
+        void shouldSaveAndSayNothingElse_whenAValueJustFitsItsColumn(String field, int width) throws Exception {
+            createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var action = newForm();
+            // Blanks around a value are not stored.
+            new org.springframework.beans.BeanWrapperImpl(action)
+                    .setPropertyValue(field, "referralNo".equals(field) ? "1".repeat(width) : " " + "1".repeat(width) + " ");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(action.getActionErrors()).isEmpty();
+            verify(manager).saveProfessionalSpecialist(any(), any());
+        }
+
         @Test
         void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
             var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);

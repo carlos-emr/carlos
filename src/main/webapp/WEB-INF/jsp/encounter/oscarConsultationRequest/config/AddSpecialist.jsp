@@ -449,22 +449,22 @@
                     <div class="row mb-2">
                         <div class="col-md-4">
                             <label for="firstName" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.firstName"/></label>
-                            <input type="text" name="firstName" id="firstName" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.firstName}' context="htmlAttribute"/>"/>
+                            <input type="text" name="firstName" id="firstName" maxlength="32" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.firstName}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-4">
                             <label for="lastName" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.lastName"/></label>
-                            <input type="text" name="lastName" id="lastName" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.lastName}' context="htmlAttribute"/>"/>
+                            <input type="text" name="lastName" id="lastName" maxlength="32" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.lastName}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-4">
                             <label for="proLetters" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.professionalLetters"/></label>
-                            <input type="text" name="proLetters" id="proLetters" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.proLetters}' context="htmlAttribute"/>"/>
+                            <input type="text" name="proLetters" id="proLetters" maxlength="20" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.proLetters}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="address" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.address"/></label>
-                            <textarea name="address" id="address" class="form-control" cols="30" rows="3"><carlos:encode value='${EctConAddSpecialistForm.address}' context="html"/></textarea>
+                            <textarea name="address" id="address" maxlength="255" class="form-control" cols="30" rows="3"><carlos:encode value='${EctConAddSpecialistForm.address}' context="html"/></textarea>
                             <small class="form-text text-muted"><%= oscarVariables.getProperty("consultation_comments", "") %></small>
                         </div>
                         <div class="col-md-6">
@@ -516,11 +516,11 @@
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="website" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.website"/></label>
-                            <input type="text" name="website" id="website" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.website}' context="htmlAttribute"/>"/>
+                            <input type="text" name="website" id="website" maxlength="128" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.website}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="email" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.email"/></label>
-                            <input type="text" name="email" id="email" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.email}' context="htmlAttribute"/>"/>
+                            <input type="text" name="email" id="email" maxlength="128" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.email}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
@@ -547,7 +547,7 @@
                                 </fmt:message>
                             </div>
                             <% } %>
-                            <input type="text" name="referralNo" id="referralNo" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.referralNo}' context="htmlAttribute"/>"/>
+                            <input type="text" name="referralNo" id="referralNo" maxlength="6" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.referralNo}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
