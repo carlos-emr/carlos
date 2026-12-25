@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
@@ -69,6 +70,7 @@ public final class LabReportPages implements AutoCloseable {
                 .isolateClass(Hl7textResultsData.class).isolateClass(LabRequestReportLink.class)
                 .bean(Hl7TextMessageDao.class, messages)
                 .bean(Hl7TextInfoDao.class, infos)
+                .bean(OlisPatientResolver.class, mock(OlisPatientResolver.class))
                 .bean(ProviderLabRoutingDao.class, routings)
                 .bean(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
