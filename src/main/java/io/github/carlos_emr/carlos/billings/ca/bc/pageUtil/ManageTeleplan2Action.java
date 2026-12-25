@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.entities.Billactivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MspErrorCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanCodesManager;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
@@ -229,17 +230,67 @@ public class ManageTeleplan2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    /**
+     * Logs on to Teleplan with the stored user name and password. When that fails, the Teleplan page's message says
+     * why: Teleplan's own reason, or a text of CARLOS's own when the password has expired, when Teleplan gave no
+     * reason, and when it could not be reached.
+     *
+     * @return the logged on client, or {@code null} when the log on failed
+     */
+    private TeleplanAPI logOn(TeleplanService service) {
+        String[] userpass = new TeleplanUserPassDAO().getUsernamePassword();
+        try {
+            return service.getTeleplanAPI(userpass[0], userpass[1]);
+        } catch (Exception e) {
+            log.debug("Failed to log on to Teleplan: {}", LogSafe.exceptionTrace(e));
+            request.setAttribute(ERROR_MESSAGE, logOnFailure(e));
+            return null;
+        }
+    }
+
+    private String logOnFailure(Exception failure) {
+        if (!(failure instanceof TeleplanLogOnException logOn) || !logOn.isRefusal()) {
+            return "Failed to connect to Teleplan. Please try again or contact support.";
+        }
+        if (logOn.isPasswordExpired()) {
+            return LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordExpired");
+        }
+        return teleplanReason(logOn.getMessage(), "billing.bc.manageTeleplan.logOnRefused");
+    }
+
+    /**
+     * Whether Teleplan's reply to a download is a success that brings a file. When it is not, the Teleplan page's
+     * message says why and there is no file to open.
+     */
+    private boolean bringsFile(TeleplanResponse reply) {
+        if (reply == null) {
+            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
+            return false;
+        }
+        String file = reply.getRealFilename();
+        if (reply.isSuccess() && file != null && !file.isBlank()) {
+            return true;
+        }
+        request.setAttribute(ERROR_MESSAGE, teleplanReason(reply.getMsgs(), "billing.bc.manageTeleplan.noFile"));
+        return false;
+    }
+
+    /** Teleplan's own message, which the page encodes, or the text of {@code keyWithoutReason} when it gave none. */
+    private String teleplanReason(String teleplanMessage, String keyWithoutReason) {
+        return teleplanMessage == null || teleplanMessage.isBlank()
+                ? LocaleUtils.getMessage(request, keyWithoutReason) : teleplanMessage.trim();
+    }
+
     public String updateBillingCodes()
             throws Exception {
 
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        String[] userpass = dao.getUsernamePassword();
-        TeleplanService tService = new TeleplanService();
-        TeleplanAPI tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
+        TeleplanAPI tAPI = logOn(new TeleplanService());
+        if (tAPI == null) {
+            return SUCCESS;
+        }
 
         TeleplanResponse tr = tAPI.getAsciiFile("3");
-        if (tr == null) {
-            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
+        if (!bringsFile(tr)) {
             return SUCCESS;
         }
 
@@ -258,13 +309,12 @@ public class ManageTeleplan2Action extends ActionSupport {
         DiagnosticCodeDao bDx = SpringUtils.getBean(DiagnosticCodeDao.class);
 
         log.debug("UPDATE ICD  CODE WITH PARSING");
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        String[] userpass = dao.getUsernamePassword();
-        TeleplanService tService = new TeleplanService();
-        TeleplanAPI tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
+        TeleplanAPI tAPI = logOn(new TeleplanService());
+        if (tAPI == null) {
+            return SUCCESS;
+        }
         TeleplanResponse tr = tAPI.getAsciiFile("2");
-        if (tr == null) {
-            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
+        if (!bringsFile(tr)) {
             return SUCCESS;
         }
 
@@ -334,14 +384,13 @@ public class ManageTeleplan2Action extends ActionSupport {
             throws Exception {
 
 
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        String[] userpass = dao.getUsernamePassword();
-        TeleplanService tService = new TeleplanService();
-        TeleplanAPI tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
+        TeleplanAPI tAPI = logOn(new TeleplanService());
+        if (tAPI == null) {
+            return SUCCESS;
+        }
 
         TeleplanResponse tr = tAPI.getAsciiFile("1");
-        if (tr == null) {
-            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
+        if (!bringsFile(tr)) {
             return SUCCESS;
         }
 
@@ -446,19 +495,11 @@ public class ManageTeleplan2Action extends ActionSupport {
             log.debug("returning because of datacenter #{}", LogSafe.sanitize(datacenter));
             return SUCCESS;
         }
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        String[] userpass = dao.getUsernamePassword();
         TeleplanService tService = new TeleplanService();
-
-        TeleplanAPI tAPI = null;
-        try {
-            tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
-        } catch (Exception e) {
-            log.debug("Failed to connect to Teleplan API in getSequenceNumber: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
+        TeleplanAPI tAPI = logOn(tService);
+        if (tAPI == null) {
             return SUCCESS;
         }
-
 
         OptionalInt sequenceNumber = tService.getSequenceNumber(tAPI, datacenter);
         if (sequenceNumber.isEmpty()) {
@@ -733,22 +774,13 @@ public class ManageTeleplan2Action extends ActionSupport {
 
     public String remit() {
 
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        String[] userpass = dao.getUsernamePassword();
-        TeleplanService tService = new TeleplanService();
-
-        TeleplanAPI tAPI = null;
-        try {
-            tAPI = tService.getTeleplanAPI(userpass[0], userpass[1]);
-        } catch (Exception e) {
-            log.debug("Failed to connect to Teleplan API in remit: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
+        TeleplanAPI tAPI = logOn(new TeleplanService());
+        if (tAPI == null) {
             return SUCCESS;
         }
 
         TeleplanResponse tr = tAPI.getRemittance(true);
-        if (tr == null) {
-            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
+        if (!bringsFile(tr)) {
             return SUCCESS;
         }
         log.debug("{}", LogSafe.sanitize(tr.toString()));

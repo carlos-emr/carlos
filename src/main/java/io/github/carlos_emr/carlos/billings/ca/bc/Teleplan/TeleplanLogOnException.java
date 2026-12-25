@@ -33,7 +33,36 @@ public class TeleplanLogOnException extends Exception {
 
     private static final long serialVersionUID = 1L;
 
+    /** Teleplan's result for the right user name and password when the password has to be changed first. */
+    private static final String EXPIRED_PASSWORD = "EXPIRED.PASSWORD";
+
+    /** Teleplan's result for the log on, or {@code null} when it did not answer. */
+    private final String result;
+
+    /** For a log on that Teleplan did not answer. */
     public TeleplanLogOnException(String message) {
         super(message);
+        this.result = null;
+    }
+
+    /**
+     * For a log on that Teleplan refused.
+     *
+     * @param result Teleplan's result, any but {@code SUCCESS}
+     * @param teleplanMessage Teleplan's own message, which may be blank
+     */
+    public TeleplanLogOnException(String result, String teleplanMessage) {
+        super(teleplanMessage);
+        this.result = result;
+    }
+
+    /** Whether Teleplan answered and refused, so that the message is its own; otherwise it gave no answer. */
+    public boolean isRefusal() {
+        return result != null;
+    }
+
+    /** Whether Teleplan refused because the password has expired; it then refuses every log on until it is changed. */
+    public boolean isPasswordExpired() {
+        return EXPIRED_PASSWORD.equals(result);
     }
 }

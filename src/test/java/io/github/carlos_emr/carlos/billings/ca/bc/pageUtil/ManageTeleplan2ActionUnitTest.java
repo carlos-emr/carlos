@@ -62,6 +62,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("ManageTeleplan2Action method guard")
@@ -768,6 +769,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
         var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
         TeleplanResponse reply = mock(TeleplanResponse.class);
+        when(reply.isSuccess()).thenReturn(true);
         when(reply.getFile()).thenReturn(Files.createFile(documents.resolve("teleplan-synthetic-download")).toFile());
         when(reply.getRealFilename()).thenReturn("teleplan-synthetic-download");
         if (fileCode == null) {
@@ -799,6 +801,115 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             verify(reply).getFile();
         }
         verify(diagnosticCodes, never()).persist(any());
+    }
+
+    /**
+     * Teleplan answered, but refused the download or named no file. Teleplan's own message is shown on the Teleplan
+     * page, or a fixed text when it gave none, and nothing is read or stored.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "updateBillingCodes         | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
+            "updateteleplanICDCodesList | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
+            "updateExplanatoryCodesList | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
+            "remit                      | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
+            "updateBillingCodes         | SUCCESS | ''                         | Teleplan sent no file and gave no reason. Nothing was changed in CARLOS.",
+            "remit                      | FAILURE | ' '                        | Teleplan sent no file and gave no reason. Nothing was changed in CARLOS.",
+            "remit                      | SUCCESS | NO SYNTHETIC REMITTANCE    | NO SYNTHETIC REMITTANCE"
+    })
+    @DisplayName("should show Teleplan's reason when it sends no file")
+    void shouldShowTeleplansReason_whenItSendsNoFile(String method, String result, String reason, String shown)
+            throws Exception {
+        assertThat(askTeleplan(method, teleplanReply("SUCCESS", null, ""), teleplanReply(result, null, reason)))
+                .isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("error")).isEqualTo(shown);
+    }
+
+    /** A refusal that names a file is a refusal all the same. */
+    @Test
+    @DisplayName("should not import a file that comes with a refusal")
+    void shouldNotGoOnToTheImport_whenARefusalNamesAFile() throws Exception {
+        assertThat(askTeleplan("remit", teleplanReply("SUCCESS", null, ""),
+                teleplanReply("FAILURE", "teleplan-synthetic-download", "SYNTHETIC REFUSAL"))).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("error")).isEqualTo("SYNTHETIC REFUSAL");
+        assertThat(request.getAttribute("filename")).isNull();
+    }
+
+    /**
+     * Teleplan refused the log on, so nothing was asked of it. Its reason is shown on the Teleplan page; an expired
+     * password gets a text that says what to do, because Teleplan answers nothing until it is changed.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "updateBillingCodes         | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+            "updateteleplanICDCodesList | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+            "updateExplanatoryCodesList | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+            "remit                      | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+            "getSequenceNumber          | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+            "updateBillingCodes         | FAILURE          | ''                       | CARLOS could not log on to Teleplan. Check the Teleplan user name and password stored in CARLOS.",
+            "updateExplanatoryCodesList | EXPIRED.PASSWORD | SYNTHETIC EXPIRY         | The Teleplan password has expired. The person who looks after the Teleplan account in CARLOS has to change it on this page, under \"Change Teleplan Password\", before Teleplan can be used again.",
+            "remit                      | EXPIRED.PASSWORD | ''                       | The Teleplan password has expired. The person who looks after the Teleplan account in CARLOS has to change it on this page, under \"Change Teleplan Password\", before Teleplan can be used again."
+    })
+    @DisplayName("should show why Teleplan refused the log on")
+    void shouldShowWhyTheLogOnWasRefused_whenTeleplanRefusesIt(String method, String result, String reason,
+            String shown) throws Exception {
+        assertThat(askTeleplan(method, teleplanReply(result, null, reason), null)).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("error")).isEqualTo(shown);
+    }
+
+    /** A code-list download whose log on Teleplan does not answer is reported on the Teleplan page. */
+    @ParameterizedTest
+    @ValueSource(strings = {"updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList"})
+    @DisplayName("should say Teleplan cannot be reached when it does not answer the log on of a code list download")
+    void shouldSayTeleplanCannotBeReached_whenTheLogOnOfACodeListGetsNoReply(String method) throws Exception {
+        assertThat(askTeleplan(method, null, null)).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
+    }
+
+    /**
+     * Posts {@code method} as a billing administrator to a Teleplan that answers the log on with {@code logOn} and a
+     * download with {@code reply}. A log on that is not a success must be the last thing asked of Teleplan.
+     */
+    private String askTeleplan(String method, TeleplanResponse logOn, TeleplanResponse reply) throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
+        String previousDataCenter = CarlosProperties.getInstance().getProperty("dataCenterId");
+        CarlosProperties.getInstance().setProperty("dataCenterId", "T0000");
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class, (client, context) -> {
+                 when(client.login("fake-user", "fake-pass")).thenReturn(logOn);
+                 when(client.getAsciiFile(anyString())).thenReturn(reply);
+                 when(client.getRemittance(true)).thenReturn(reply);
+             })) {
+            String page = postAs("999998", "999998", method);
+            if (logOn == null || !logOn.isSuccess()) {
+                verify(api.constructed().getFirst()).login("fake-user", "fake-pass");
+                verifyNoMoreInteractions(api.constructed().getFirst());
+            }
+            return page;
+        } finally {
+            if (previousDataCenter == null) CarlosProperties.getInstance().remove("dataCenterId");
+            else CarlosProperties.getInstance().setProperty("dataCenterId", previousDataCenter);
+        }
+    }
+
+    /** A reply of Teleplan's with the fields its trailer carries; without a file name there is no file to open. */
+    private static TeleplanResponse teleplanReply(String result, String filename, String messages) {
+        TeleplanResponse reply = mock(TeleplanResponse.class);
+        when(reply.getResult()).thenReturn(result);
+        when(reply.isSuccess()).thenReturn("SUCCESS".equals(result));
+        when(reply.isFailure()).thenReturn("FAILURE".equals(result));
+        when(reply.getMsgs()).thenReturn(messages);
+        when(reply.getRealFilename()).thenReturn(filename);
+        if (filename == null) {
+            when(reply.getFile()).thenThrow(new SecurityException("synthetic: no file name"));
+        }
+        return reply;
     }
 
     /** An eligibility check whose reply carries no result is reported on the eligibility page. */

@@ -82,11 +82,12 @@ public class TeleplanService {
         if (tr != null && "SUCCESS".equals(tr.getResult())) {
             return tAPI;
         }
-        //TODO: ALSO RESULT COULD BE   EXPIRED.PASSWORD   need some kind of trigger that will propmt user to change password
-
         // No reply with a result (the request failed, was cancelled at its deadline or was redirected; TeleplanAPI
         // answers a reply without a result as none): not logged on.
-        throw new TeleplanLogOnException(tr == null ? "Teleplan did not answer the log on" : tr.getMsgs());
+        if (tr == null) {
+            throw new TeleplanLogOnException("Teleplan did not answer the log on");
+        }
+        throw new TeleplanLogOnException(tr.getResult(), tr.getMsgs());
     }
 
 
