@@ -24,13 +24,19 @@
 -- is left alone, so the migration can be repeated. Two columns that are too short stay as they are. The billing of British Columbia
 -- builds claim records of a fixed width from the table wcb, and the import of OSCAR 19 data copies formInvoice only between columns
 -- of the same type.
-DROP PROCEDURE IF EXISTS carlos_widen_form_numbers;
 DELIMITER $$
-CREATE PROCEDURE carlos_widen_form_numbers()
-SQL SECURITY INVOKER
-BEGIN
+BEGIN NOT ATOMIC
     DECLARE attempts INT DEFAULT 0;
     DECLARE skipped INT DEFAULT 1;
+    DECLARE longest BIGINT UNSIGNED DEFAULT @@SESSION.group_concat_max_len;
+    DECLARE strict INT DEFAULT @@SESSION.innodb_strict_mode;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        SET SESSION group_concat_max_len = longest, innodb_strict_mode = strict;
+        RESIGNAL;
+    END;
+    SET SESSION group_concat_max_len = 1048576;
+    SET SESSION innodb_strict_mode = OFF;
     -- information_schema leaves out a table that the server is still busy with (warning 1684), so the search is repeated.
     WHILE skipped DO
         SET skipped = 0;
@@ -57,8 +63,8 @@ BEGIN
                  WHERE c.TABLE_SCHEMA = DATABASE() AND c.DATA_TYPE IN ('char', 'varchar') AND c.CHARACTER_MAXIMUM_LENGTH < wanted.characters
                  GROUP BY c.TABLE_NAME
             ) DO
-                -- A strict server refuses every ALTER of a table that has a zero date as a default or holds an impossible one.
-                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''ALLOW_INVALID_DATES'' FOR ALTER TABLE `', form.relation, '` ', form.changes);
+                -- Strict mode refuses silent truncation; NO_AUTO_VALUE_ON_ZERO keeps ID=0 rows; ALLOW_INVALID_DATES permits legacy zero dates.
+                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES'' FOR ALTER TABLE `', form.relation, '` ', form.changes);
             END FOR;
         END;
         IF skipped THEN
@@ -69,7 +75,6 @@ BEGIN
             DO SLEEP(0.25);
         END IF;
     END WHILE;
+    SET SESSION group_concat_max_len = longest, innodb_strict_mode = strict;
 END$$
 DELIMITER ;
-CALL carlos_widen_form_numbers();
-DROP PROCEDURE carlos_widen_form_numbers;

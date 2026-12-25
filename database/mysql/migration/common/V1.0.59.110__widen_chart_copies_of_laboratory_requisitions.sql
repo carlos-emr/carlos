@@ -29,7 +29,7 @@ DELIMITER $$
 BEGIN NOT ATOMIC
     DECLARE attempts INT DEFAULT 0;
     DECLARE skipped INT DEFAULT 1;
-    DECLARE longest INT UNSIGNED DEFAULT @@SESSION.group_concat_max_len;
+    DECLARE longest BIGINT UNSIGNED DEFAULT @@SESSION.group_concat_max_len;
     DECLARE strict INT DEFAULT @@SESSION.innodb_strict_mode;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -83,8 +83,8 @@ BEGIN NOT ATOMIC
                  WHERE c.TABLE_SCHEMA = DATABASE() AND c.DATA_TYPE IN ('char', 'varchar') AND c.CHARACTER_MAXIMUM_LENGTH < wanted.characters
                  GROUP BY c.TABLE_NAME
             ) DO
-                -- A strict server refuses every ALTER of a table that has a zero date as a default or holds an impossible one.
-                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''ALLOW_INVALID_DATES'' FOR ALTER TABLE `', form.relation, '` ', form.changes);
+                -- Strict mode refuses silent truncation; NO_AUTO_VALUE_ON_ZERO keeps ID=0 rows; ALLOW_INVALID_DATES permits legacy zero dates.
+                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES'' FOR ALTER TABLE `', form.relation, '` ', form.changes);
             END FOR;
         END;
         IF skipped THEN

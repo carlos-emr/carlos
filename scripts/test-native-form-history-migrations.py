@@ -116,6 +116,29 @@ class HistoryUpgrade(unittest.TestCase):
         self.assertEqual(sorted(self.clinician()), ['longtext utf8mb4 utf8mb4_general_ci YES NULL'] + ['mediumtext utf8mb4 utf8mb4_general_ci YES NULL'] * 2)
         self.assertEqual(self.sql("SELECT LENGTH(copyAddress), copyAddress = REPEAT('x', 17000000) FROM formLabReq07"), ['17000000\t1'])
 
+    def test_clinician_migration_restores_sql_mode_on_failure(self):
+        # When formLabReq07 is missing, the migration must fail and its EXIT HANDLER must restore session settings.
+        strict_fail = subprocess.run(
+            self.client + [self.database],
+            input=f"SET sql_mode='TRADITIONAL';\n{REQUISITION}",
+            text=True, capture_output=True, timeout=30, check=False,
+        )
+        self.assertNotEqual(strict_fail.returncode, 0)
+        self.assertIn('formLabReq07', strict_fail.stderr)
+        # With --force, mariadb continues to the next statement in the same session so we can assert settings restored.
+        result = subprocess.run(
+            self.client + ['--force', self.database],
+            input=(
+                "SET sql_mode='TRADITIONAL', group_concat_max_len=1024, innodb_strict_mode=ON; "
+                "SET @given_mode = @@sql_mode, @given_len = @@group_concat_max_len, @given_strict = @@innodb_strict_mode;\n"
+                f"{REQUISITION}"
+                "SELECT @@sql_mode = @given_mode, @@group_concat_max_len = @given_len, @@innodb_strict_mode = @given_strict;\n"
+            ),
+            text=True, capture_output=True, timeout=30, check=False,
+        )
+        self.assertIn('formLabReq07', result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['1\t1\t1'])
+
     def test_fresh_and_repeated_creation(self):
         self.sql(INVOICE + ANTENATAL)
         definitions = self.sql('SHOW TABLES')

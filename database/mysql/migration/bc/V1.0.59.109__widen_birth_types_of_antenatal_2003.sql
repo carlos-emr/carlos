@@ -27,6 +27,15 @@ BEGIN NOT ATOMIC
     DECLARE changes TEXT;
     DECLARE attempts INT DEFAULT 0;
     DECLARE skipped INT DEFAULT 1;
+    DECLARE longest BIGINT UNSIGNED DEFAULT @@SESSION.group_concat_max_len;
+    DECLARE strict INT DEFAULT @@SESSION.innodb_strict_mode;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        SET SESSION group_concat_max_len = longest, innodb_strict_mode = strict;
+        RESIGNAL;
+    END;
+    SET SESSION group_concat_max_len = 1048576;
+    SET SESSION innodb_strict_mode = OFF;
     -- information_schema leaves out a table that the server is still busy with (warning 1684), so the search is repeated.
     WHILE skipped DO
         SET skipped = 0;
@@ -50,8 +59,9 @@ BEGIN NOT ATOMIC
         END IF;
     END WHILE;
     IF changes IS NOT NULL THEN
-        -- A strict server refuses every ALTER of a table that has a zero date as a default or holds an impossible one.
-        EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''ALLOW_INVALID_DATES'' FOR ALTER TABLE `formBCAR` ', changes);
+        -- Strict mode refuses silent truncation; NO_AUTO_VALUE_ON_ZERO keeps ID=0 rows; ALLOW_INVALID_DATES permits legacy zero dates.
+        EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES'' FOR ALTER TABLE `formBCAR` ', changes);
     END IF;
+    SET SESSION group_concat_max_len = longest, innodb_strict_mode = strict;
 END$$
 DELIMITER ;

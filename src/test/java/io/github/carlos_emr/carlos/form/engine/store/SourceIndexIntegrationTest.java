@@ -188,7 +188,7 @@ class SourceIndexIntegrationTest {
     /** The study registry of the rehabilitation forms is asked for one patient too, but its name does not say that it belongs to a form. */
     @Test
     void shouldIndexPatient_ofRehabilitationStudy() throws Exception {
-        String statement = "ALTER TABLE IF EXISTS rehabStudy2004 ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)";
+        String statement = "SET STATEMENT sql_mode='ALLOW_INVALID_DATES,NO_AUTO_VALUE_ON_ZERO' FOR ALTER TABLE IF EXISTS rehabStudy2004 ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)";
         assertThat(StoreDatabase.migration("V1.0.59.107__index_patients_of_rehabilitation_study.sql")).endsWith("\n" + statement + ";\n");
 
         for (int i = 0; i < 2; i++) database.sql(statement);

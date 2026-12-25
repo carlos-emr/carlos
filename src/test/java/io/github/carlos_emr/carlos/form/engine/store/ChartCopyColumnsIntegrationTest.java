@@ -172,7 +172,10 @@ class ChartCopyColumnsIntegrationTest {
 
     /** The migration for a table of this test in place of the real one, and for no other. */
     private static String migration(String table) throws Exception {
-        String text = StoreDatabase.migration(REQUISITIONS.containsKey(table) ? "V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql" : "V1.0.59.111__widen_chart_copies_of_forms.sql");
+        String file = REQUISITIONS.containsKey(table) ? "V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql"
+                : LONGER.contains(table) ? "V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql"
+                : "V1.0.59.111__widen_chart_copies_of_forms.sql";
+        String text = StoreDatabase.migration(file);
         assertThat(text).contains("'" + table + "'");
         return text.replace("'" + table + "'", "'" + FAKE + "'").replaceAll("'form(?!Fake)\\w+'", "'formFakeGone'");
     }
@@ -207,6 +210,7 @@ class ChartCopyColumnsIntegrationTest {
     @Test
     void shouldTakeAFullRow_inEveryRowFormat() throws Exception {
         for (String table : tables()) {
+            if (LONGER.contains(table)) continue;
             for (Format format : Format.of(table, columns(table, "COLUMN_TYPE").size())) {
                 // A server whose InnoDB is strict refuses to make four of the tables of British Columbia. The migration has to run on it.
                 database.sql("SET SESSION innodb_strict_mode = OFF");

@@ -36,7 +36,7 @@ DELIMITER $$
 BEGIN NOT ATOMIC
     DECLARE attempts INT DEFAULT 0;
     DECLARE skipped INT DEFAULT 1;
-    DECLARE longest INT UNSIGNED DEFAULT @@SESSION.group_concat_max_len;
+    DECLARE longest BIGINT UNSIGNED DEFAULT @@SESSION.group_concat_max_len;
     DECLARE strict INT DEFAULT @@SESSION.innodb_strict_mode;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -78,13 +78,6 @@ BEGIN NOT ATOMIC
                         UNION ALL SELECT 'formBCBirthSumMo2008', 'c_givenName', 50
                         UNION ALL SELECT 'formBCBirthSumMo2008', 'c_city', 80
                         UNION ALL SELECT 'formBCBirthSumMo2008', 'c_postal', 9
-                        UNION ALL SELECT 'formBCNewBorn', 'c_surname', 50
-                        UNION ALL SELECT 'formBCNewBorn', 'c_givenName', 50
-                        UNION ALL SELECT 'formBCNewBorn', 'c_city', 80
-                        UNION ALL SELECT 'formBCNewBorn', 'c_postal', 9
-                        UNION ALL SELECT 'formBCNewBorn2008', 'c_city', 80
-                        UNION ALL SELECT 'formBCClientChartChecklist', 'c_surname', 50
-                        UNION ALL SELECT 'formBCClientChartChecklist', 'c_givenName', 50
                         UNION ALL SELECT 'formRhImmuneGlobulin', 'motherSurname', 50
                         UNION ALL SELECT 'formRhImmuneGlobulin', 'motherFirstname', 50
                         UNION ALL SELECT 'formRhImmuneGlobulin', 'motherCity', 80
@@ -94,8 +87,6 @@ BEGIN NOT ATOMIC
                         UNION ALL SELECT 'formBCAR', 'pg1_moName', 102
                         UNION ALL SELECT 'formBCAR2007', 'pg1_moName', 102
                         UNION ALL SELECT 'formBCAR2012', 'pg1_moName', 102
-                        UNION ALL SELECT 'formBCNewBorn', 'c_motherName', 102
-                        UNION ALL SELECT 'formBCNewBorn2008', 'MothersName', 102
                         UNION ALL SELECT 'formConsult', 'p_name', 102
                         UNION ALL SELECT 'formDischargeSummary', 'clientName', 102
                         UNION ALL SELECT 'formGrowth0_36', 'patientName', 102
@@ -117,7 +108,6 @@ BEGIN NOT ATOMIC
                         UNION ALL SELECT 'formBCAR2012', 'pg1_priCare', 61
                         UNION ALL SELECT 'formBCBirthSumMo', 'c_phyMid', 61
                         UNION ALL SELECT 'formBCBirthSumMo2008', 'c_phyMid', 61
-                        UNION ALL SELECT 'formBCNewBorn', 'c_phyMid', 61
                         UNION ALL SELECT 'formCounseling', 'doc_name', 61
                         UNION ALL SELECT 'formDischargeSummary', 'providerName', 62
                         UNION ALL SELECT 'formMentalHealth', 'c_referredBy', 62
@@ -126,8 +116,8 @@ BEGIN NOT ATOMIC
                  WHERE c.TABLE_SCHEMA = DATABASE() AND c.DATA_TYPE IN ('char', 'varchar') AND c.CHARACTER_MAXIMUM_LENGTH < wanted.characters
                  GROUP BY c.TABLE_NAME
             ) DO
-                -- A strict server refuses every ALTER of a table that has a zero date as a default or holds an impossible one.
-                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''ALLOW_INVALID_DATES'' FOR ALTER TABLE `', form.relation, '` ', form.changes);
+                -- Strict mode refuses silent truncation; NO_AUTO_VALUE_ON_ZERO keeps ID=0 rows; ALLOW_INVALID_DATES permits legacy zero dates.
+                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES'' FOR ALTER TABLE `', form.relation, '` ', form.changes);
             END FOR;
         END;
         IF skipped THEN

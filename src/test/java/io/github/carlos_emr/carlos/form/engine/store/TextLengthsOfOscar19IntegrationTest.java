@@ -186,6 +186,9 @@ class TextLengthsOfOscar19IntegrationTest {
                     String made = "SELECT CONCAT(ENGINE, ' ', ROW_FORMAT, ' ', TABLE_COLLATION) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?";
                     String before = database.one(made, fake);
                     assertThat(before).startsWithIgnoringCase(format.engine() + " " + format.rows());
+                    String afterFormat = format.engine().equalsIgnoreCase("InnoDB") && !format.rows().equalsIgnoreCase("DYNAMIC")
+                            ? before.replaceFirst("(?i)^InnoDB (Compact|Redundant) ", "InnoDB Dynamic ")
+                            : before;
 
                     // Repeated on a database that has it already.
                     for (int i = 0; i < 2; i++) {
@@ -195,7 +198,7 @@ class TextLengthsOfOscar19IntegrationTest {
                         assertThat(columns(fake, "COLUMN_TYPE").sequencedKeySet()).as("order of the columns").containsExactlyElementsOf(expected.sequencedKeySet());
                         assertThat(columns(fake, KEPT)).as(as).isEqualTo(kept);
                         assertThat(database.bytes(fake, "1 = 1 ORDER BY ID")).as(as).isEqualTo(rows);
-                        assertThat(database.one(made, fake)).isEqualTo(before);
+                        assertThat(database.one(made, fake)).as(as).isEqualTo(afterFormat);
                     }
 
                     int empty = database.sql("INSERT INTO " + fake + " (demographic_no) VALUES (?)", PATIENT);
@@ -206,6 +209,16 @@ class TextLengthsOfOscar19IntegrationTest {
                         database.sql("UPDATE " + fake + " SET " + column + " = ? WHERE ID = ?", longest, empty);
                         assertThat(database.one("SELECT " + column + " FROM " + fake + " WHERE ID = ?", empty)).as(as + " " + column).isEqualTo(longest);
                         database.sql("UPDATE " + fake + " SET " + column + " = DEFAULT WHERE ID = ?", empty);
+                    }
+                    // Simultaneous write across all 152-219 MEDIUMTEXT columns proves COMPACT/REDUNDANT tables upgraded
+                    // to ROW_FORMAT=DYNAMIC never fail with InnoDB ERROR 1118 (Row size too large > 8126).
+                    if (!OF_BOTH.containsKey(table)) {
+                        String payload = "x".repeat(1000);
+                        int simultaneous = database.sql(
+                                "INSERT INTO " + fake + " (demographic_no, `" + String.join("`, `", shorter) + "`) VALUES (?" + ", ?".repeat(shorter.size()) + ")",
+                                Stream.concat(Stream.of((Object) PATIENT), shorter.stream().map(unused -> (Object) payload)).toArray());
+                        assertThat(database.one("SELECT CHAR_LENGTH(`" + shorter.getFirst() + "`) + CHAR_LENGTH(`" + shorter.getLast() + "`) FROM " + fake + " WHERE ID = ?", simultaneous))
+                                .as(as + " simultaneous write").isEqualTo("2000");
                     }
                 } finally {
                     database.sql("SET SESSION innodb_strict_mode = DEFAULT");

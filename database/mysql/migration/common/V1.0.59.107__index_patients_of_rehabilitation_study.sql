@@ -19,4 +19,4 @@
 -- The chart asks every form table for one patient. Migration 105 gave an index to the tables whose name begins with "form" and to
 -- the ones that were registered then. This table has another name, and it is registered only when the forms are installed.
 -- Adding the index changes no row, and the migration can be repeated.
-ALTER TABLE IF EXISTS rehabStudy2004 ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no);
+SET STATEMENT sql_mode='ALLOW_INVALID_DATES,NO_AUTO_VALUE_ON_ZERO' FOR ALTER TABLE IF EXISTS rehabStudy2004 ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no);

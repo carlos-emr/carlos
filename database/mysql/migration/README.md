@@ -308,10 +308,12 @@ form composes from the chart (`demographic`, `provider`, `clinic`, `program`; co
 and COR-197). It keeps every other property of these columns, never makes one shorter, changes no
 value and can be repeated. A text that was cut before stays cut.
 
-`common/V1.0.59.111` does the same for 64 columns of 22 other original forms (COR-198). They hold copies
-of the name, address, city or postal code of the patient, or of the names of the clinic and of
-clinicians (for a specialist also the address). Each column gets the length of the longest text that
-the form writes; the header of the file explains the lengths. These columns stay shorter:
+`common/V1.0.59.111` does the same for 54 columns of 19 other original forms (COR-198); the 10 chart-copy
+columns of `formBCNewBorn`, `formBCNewBorn2008` and `formBCClientChartChecklist` are widened directly to
+`MEDIUMTEXT` in `V1.0.59.112` so those wide tables are rebuilt only once. They hold copies of the name,
+address, city or postal code of the patient, or of the names of the clinic and of clinicians (for a
+specialist also the address). Each column gets the length of the longest text that the form writes; the
+header of the file explains the lengths. These columns stay shorter:
 
 - `formInvoice.patientName`, `c_address2` and `c_phn`, and `formRourke2017.c_pName`: the import of
   OSCAR 19 data copies these two tables only between columns of the same type.
@@ -325,7 +327,9 @@ had 1 to 255 characters there, so a longer text could not be saved, and one such
 
 - `formBCNewBorn` (152 columns), `formBCNewBorn2008` (172) and `formBCClientChartChecklist` (219) get
   `MEDIUMTEXT`. That many `VARCHAR(255)` do not fit into a row of 65,535 bytes, and `TINYTEXT` holds fewer
-  characters than before when they need three or four bytes.
+  characters than before when they need three or four bytes. When any of these InnoDB tables still uses the
+  legacy `COMPACT` or `REDUNDANT` row format, the same `ALTER TABLE` upgrades it to `ROW_FORMAT=DYNAMIC` so
+  off-page `MEDIUMTEXT` storage never hits InnoDB `ERROR 1118` on wide simultaneous writes.
 - `formIntakeInfo` (10) and `formInternetAccess` (4) get `VARCHAR(255)`, and `MEDIUMTEXT` for
   `ethnoCulturalGr`, `anyHealthPb` and `internetOtherTx`, which are `TEXT` in OSCAR 19. Ontario has these
   two tables as well and gets the same columns.
@@ -343,9 +347,12 @@ index can make it again afterwards with a length for each text column, such as `
 column alone, in the default row format, does not stop the migration: MariaDB keeps it and limits it to the first 768
 characters.
 
-A server with `innodb_strict_mode` refuses to rebuild some of the tables of 110 to 112, because a row with
-every column full would not fit into a page. These migrations switch it off while they run
-and give the session its value back, also when they fail. The rows that are stored fit as before.
+A server with `innodb_strict_mode` refuses to rebuild some of the tables of 108 to 112, because a row with
+every column full would not fit into a page. These migrations switch it off (and raise `group_concat_max_len`)
+while they run, execute each `ALTER TABLE` under `STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES`,
+and restore the session's previous values even when they fail. `common/V1.0.59.107` likewise runs under
+`ALLOW_INVALID_DATES,NO_AUTO_VALUE_ON_ZERO`, and `on/V1.0.59.101` restores `sql_mode` inside an exit handler.
+The rows that are stored fit as before.
 
 The next available version is `V1.0.59.113`.
 
