@@ -106,6 +106,10 @@ arrive at `$process-message`.
   `MessageHeader.source.endpoint` and the `MessageHeader.id`. Sent again with the same `Bundle.id`,
   it gets the first answer again. Sent again in a new Bundle, it is processed again. A header id
   that was used for another event or another referral is refused with 409.
+- **Form of referral ids.** `ServiceRequest.id` must follow the FHIR rule for an id: 1 to 64
+  characters, only letters without accents, digits, hyphens and dots. CARLOS refuses a message with
+  another id with 422. A reference to a referral may name a version
+  (`ServiceRequest/<id>/_history/<version>`); CARLOS uses the id and ignores the version.
 - **Known referral ids.** A second `add-service-request` for a referral CARLOS holds is answered
   "already recorded" only when it asks for the same. With other content it is refused with 409;
   changes go into `notify-update-service-request`.

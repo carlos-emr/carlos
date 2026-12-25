@@ -793,6 +793,84 @@ class EReferralMessageExchangeIntegrationTest {
                 .contains("FAKE reason of Sam");
     }
 
+    // ---- the id a partner gives a referral ------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ON:2026", "a b", "FAKE-\u00c9t\u00e9-1", "v1|2", "fake_sr_2", "OTHERCLINIC/" + SR,
+        "0123456789-0123456789-0123456789-0123456789-0123456789-0123456789"})
+    void shouldRefuseReferral_whenItsIdBreaksTheFhirRule(String id) {
+        receiveReferral();
+
+        for (EReferralEventCode event : List.of(
+                EReferralEventCode.ADD_SERVICE_REQUEST, EReferralEventCode.REVOKE_SERVICE_REQUEST)) {
+            for (String sent : List.of(withServiceRequestId(event, id),
+                    withServiceRequestAddress(event, PARTNER + "/ServiceRequest/" + id))) {
+                var refusal = catchThrowableOfType(EReferralMessageValidationException.class,
+                        () -> messaging.processInboundMessage(sent, app(EVERY_SCOPE), "corr"));
+
+                assertThat(refusal).as(event + " is refused").isNotNull();
+                assertThat(refusal.getHttpStatus()).isEqualTo(422);
+                assertThat(refusal.getErrorCategory()).isEqualTo("INVALID_SERVICE_REQUEST_ID");
+                assertThat(refusal.getMessage()).as("says what an id looks like").contains("64").doesNotContain(id);
+            }
+        }
+
+        assertThat(stored().isRevoked()).as("the referral of somebody else").isFalse();
+        assertThat(messageLogDao.findRecent(100)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "https://partner.example.test/fhir/r4/ServiceRequest/fake-sr-2/_history/3, fake-sr-2",
+        "urn:uuid:7f7ad826-f47b-4c18-9d4a-bd3d0988ad3b, 7f7ad826-f47b-4c18-9d4a-bd3d0988ad3b"})
+    void shouldTakeIdFromAddress_whenReferralCarriesNone(String address, String id) {
+        messaging.processInboundMessage(
+                withServiceRequestAddress(EReferralEventCode.ADD_SERVICE_REQUEST, address), app(EVERY_SCOPE), "corr");
+
+        assertThat(requestDao.findByFhirServiceRequestId(id)).isPresent();
+    }
+
+    @Test
+    void shouldLetPartnerWithdrawReferral_whenItsIdWasAcceptedEarlier() {
+        receiveReferral();
+        session.createMutationQuery("update EReferralRequest set fhirServiceRequestId = 'ON:2026'").executeUpdate();
+        session.clear();
+        String withdrawal = withServiceRequestId(EReferralEventCode.REVOKE_SERVICE_REQUEST, "ON:2026");
+
+        when(security.isAllowedAccessToPatientRecord(any(), eq(CHART))).thenReturn(false);
+        assertThat(catchThrowableOfType(EReferralMessageValidationException.class,
+                () -> messaging.processInboundMessage(withdrawal, app(EVERY_SCOPE), "corr")).getHttpStatus())
+                .as("does not tell that the referral exists").isEqualTo(422);
+
+        when(security.isAllowedAccessToPatientRecord(any(), eq(CHART))).thenReturn(true);
+        messaging.processInboundMessage(withdrawal, app(EVERY_SCOPE), "corr");
+
+        assertThat(requestDao.findByFhirServiceRequestId("ON:2026").orElseThrow().isRevoked()).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EReferralEventCode.class, names = {"NOTIFY_UPDATE_PROCESS_REQUEST", "NOTIFY_ADD_APPOINTMENT",
+        "SEND_COMMUNICATION_FROM_PROVIDER", "NOTIFY_ADD_SERVICE_RECORD"})
+    void shouldFindReferral_whenReferenceNamesItsVersion(EReferralEventCode event) {
+        receiveReferral();
+
+        messaging.processInboundMessage(withVersionedReferences(messageAbout(event, SR)), app(EVERY_SCOPE), "corr");
+
+        assertThat(messageLogDao.findRecent(100)).hasSize(2)
+                .extracting(EReferralMessageLog::getServiceRequestRef).containsOnly(SR);
+    }
+
+    @Test
+    void shouldWithdrawReferral_whenOnlyFocusNamesItsVersion() {
+        receiveReferral();
+        Bundle withdrawal = messageAbout(EReferralEventCode.REVOKE_SERVICE_REQUEST, SR);
+        withdrawal.getEntry().removeIf(entry -> entry.getResource() instanceof ServiceRequest);
+
+        messaging.processInboundMessage(withVersionedReferences(withdrawal), app(EVERY_SCOPE), "corr");
+
+        assertThat(stored().isRevoked()).isTrue();
+    }
+
     // ---- referrals the sender may not know about -------------------------------------------------------------------
 
     @ParameterizedTest
@@ -1202,6 +1280,34 @@ class EReferralMessageExchangeIntegrationTest {
                         event == EReferralEventCode.ADD_SERVICE_REQUEST ? jane(HCN) : null);
             }
         };
+    }
+
+    /** A message as a partner writes it: the FHIR library would shorten an id that breaks the rule. */
+    private static String withServiceRequestId(EReferralEventCode event, String id) {
+        String json = EReferralMessageBundleBuilder.encode(messageAbout(event, "fake-placeholder"));
+        String asSent = json.replaceFirst("\"id\":\\s*\"fake-placeholder\"", "\"id\":\"" + id + "\"");
+        assertThat(asSent).isNotEqualTo(json);
+        return asSent;
+    }
+
+    /** The same without an id, so that the receiver takes it from the address of the entry. */
+    private static String withServiceRequestAddress(EReferralEventCode event, String address) {
+        Bundle message = messageAbout(event, "fake-no-id");
+        message.getEntry().stream().filter(entry -> entry.getResource() instanceof ServiceRequest)
+                .forEach(entry -> entry.setFullUrl("urn:fake-placeholder"));
+        String asSent = EReferralMessageBundleBuilder.encode(message)
+                .replaceFirst("\"id\":\\s*\"fake-no-id\",", "")
+                .replace("urn:fake-placeholder", address);
+        assertThat(asSent).contains(address).doesNotContain("\"fake-no-id\"");
+        return asSent;
+    }
+
+    /** The FHIR library leaves the version out when it writes a reference; partners need not. */
+    private static String withVersionedReferences(Bundle message) {
+        String json = EReferralMessageBundleBuilder.encode(message);
+        String asSent = json.replace("\"ServiceRequest/" + SR + "\"", "\"ServiceRequest/" + SR + "/_history/3\"");
+        assertThat(asSent).isNotEqualTo(json);
+        return asSent;
     }
 
     private static Task replyOf(String reply) {

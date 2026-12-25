@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -135,6 +138,9 @@ public class EReferralDirectMessagingService {
     private static final Pattern OTHER_JURISDICTION_HCN_SYSTEM = Pattern.compile(
             "https://fhir\\.infoway-inforoute\\.ca/NamingSystem/ca-(ab|bc|mb|nb|nl|ns|nt|nu|pe|qc|sk|yt)-patient-healthcare-id"
                     + "|urn:oid:2\\.16\\.840\\.1\\.113883\\.4\\.(12|13|20|50|51|52|53|54|55|56|57|58)");
+    /** FHIR R4, data type {@code id}. The pages of CARLOS and its REST address open no referral with another id. */
+    private static final Pattern FHIR_ID = Pattern.compile("[A-Za-z0-9\\-.]{1,64}");
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final int MAX_ID_LEN = 128;
     private static final int MAX_STATUS_LEN = 32;
     private static final int MAX_ACTOR_LEN = 64;
@@ -146,6 +152,9 @@ public class EReferralDirectMessagingService {
     private static final String ISSUE_FORBIDDEN = "forbidden";
     private static final String ERR_MISSING_SR = "MISSING_SERVICE_REQUEST";
     private static final String ERR_MISSING_SR_ID = "MISSING_SERVICE_REQUEST_ID";
+    private static final String ERR_INVALID_SR_ID = "INVALID_SERVICE_REQUEST_ID";
+    private static final String SR_REFERENCE = "ServiceRequest/";
+    private static final String UUID_ADDRESS = "urn:uuid:";
     private static final String ERR_SR_NOT_FOUND = "SERVICE_REQUEST_NOT_FOUND";
     private static final String MSG_SR_NOT_FOUND = "Referenced ServiceRequest not found";
     private static final String ACK_PREFIX = "ack-";
@@ -365,9 +374,11 @@ public class EReferralDirectMessagingService {
         }
 
         Bundle bundle;
+        List<String> referralIds;
         try {
             bundle = EReferralMessageBundleBuilder.parseBundle(rawJson);
-        } catch (RuntimeException ex) {
+            referralIds = serviceRequestIdsAsSent(rawJson);
+        } catch (RuntimeException | JsonProcessingException ex) {
             throw new EReferralMessageValidationException(
                     400, "structure", "INVALID_FHIR_BUNDLE", "Payload is not a valid FHIR R4 Bundle");
         }
@@ -426,6 +437,9 @@ public class EReferralDirectMessagingService {
                 return new ProcessMessageResult(
                         200, log.getResponseJson(), messageHeaderId, eventCode.getCode(), log.getServiceRequestRef(), true);
             }
+        }
+        for (String referralId : referralIds) {
+            requireFhirId(referralId, caller);
         }
 
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
@@ -497,6 +511,21 @@ public class EReferralDirectMessagingService {
                 eventCode.getCode(),
                 outcome.serviceRequestId(),
                 false);
+    }
+
+    /**
+     * Refuses a referral id that breaks the FHIR rule. A referral that is stored under such an id stays open to its
+     * sender, who is the only one that can still change or withdraw it.
+     */
+    private void requireFhirId(String referralId, CallerAuthorization caller) {
+        if (FHIR_ID.matcher(referralId).matches()
+                || requestDao.findByFhirServiceRequestId(referralId)
+                        .filter(found -> isAuthorizedForPatient(caller, found.getDemographicNo())).isPresent()) {
+            return;
+        }
+        throw new EReferralMessageValidationException(
+                422, "value", ERR_INVALID_SR_ID,
+                "ServiceRequest.id must have 1 to 64 characters: letters without accents, digits, hyphens and dots");
     }
 
     /** Whether a withdrawal erased nothing because the referral was closed to its sender, and now is not. */
@@ -1681,6 +1710,30 @@ public class EReferralDirectMessagingService {
         return id;
     }
 
+    /**
+     * The ids of the ServiceRequests in a message as the sender wrote them. The FHIR parser keeps only what follows
+     * the last slash, so that {@code OTHERCLINIC/123} would name the referral {@code 123} of somebody else.
+     */
+    private static List<String> serviceRequestIdsAsSent(String rawJson) throws JsonProcessingException {
+        List<String> ids = new ArrayList<>();
+        for (JsonNode entry : JSON.readTree(rawJson).path("entry")) {
+            JsonNode resource = entry.path("resource");
+            if (!"ServiceRequest".equals(resource.path("resourceType").asText())) {
+                continue;
+            }
+            String id = resource.path("id").asText("");
+            if (id.isBlank()) {
+                // As the parser does: without an id, the address of the entry names the resource.
+                String address = entry.path("fullUrl").asText("");
+                id = address.contains(SR_REFERENCE) ? idInServiceRequestReference(address) : address;
+            }
+            if (id != null && !id.isBlank()) {
+                ids.add(withoutUuidPrefix(id));
+            }
+        }
+        return ids;
+    }
+
     static String extractResourceId(Resource resource) {
         return resource == null ? null : extractIdPart(resource.getIdElement());
     }
@@ -1693,10 +1746,11 @@ public class EReferralDirectMessagingService {
         if (id == null) {
             return null;
         }
-        if (id.toLowerCase(Locale.ROOT).startsWith("urn:uuid:")) {
-            return id.substring("urn:uuid:".length());
-        }
-        return id;
+        return withoutUuidPrefix(id);
+    }
+
+    private static String withoutUuidPrefix(String id) {
+        return id.toLowerCase(Locale.ROOT).startsWith(UUID_ADDRESS) ? id.substring(UUID_ADDRESS.length()) : id;
     }
 
     private static String resolveTargetServiceRequestId(Bundle bundle, MessageHeader header) {
@@ -1730,13 +1784,18 @@ public class EReferralDirectMessagingService {
         if (ref == null || !ref.hasReference()) {
             return null;
         }
-        String raw = ref.getReference().trim();
-        String marker = "ServiceRequest/";
-        int idx = raw.indexOf(marker);
-        if (idx >= 0 && raw.length() > idx + marker.length()) {
-            return raw.substring(idx + marker.length());
+        return idInServiceRequestReference(ref.getReference().trim());
+    }
+
+    /** The id in a reference, which may name a version of the referral: {@code ServiceRequest/123/_history/4}. */
+    private static String idInServiceRequestReference(String reference) {
+        int idx = reference.indexOf(SR_REFERENCE);
+        if (idx < 0 || reference.length() == idx + SR_REFERENCE.length()) {
+            return null;
         }
-        return null;
+        String id = reference.substring(idx + SR_REFERENCE.length());
+        int version = id.indexOf("/_history");
+        return version < 0 ? id : id.substring(0, version);
     }
 
     private static String extractOriginServiceRequestId(ServiceRequest sr, String fallback) {
