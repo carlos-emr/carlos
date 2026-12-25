@@ -322,11 +322,10 @@ function artwork(key, frame = 0) {
         }
         case 'unlock':
             return (
-                path('M2 3.5C4.5 -2.5 14 -0.3 14 5.5V9H11V5.5C11 2.7 6.5 1.7 5 4.5Z', ink) +
-                box(2, 8, 13, 8, ink, 2) +
-                box(4, 10, 9, 4, gold) +
-                box(7, 11, 3, 2, ink) +
-                box(8, 13, 1, 1, ink)
+                path('M6 9V4.8C6 -1.6 16 -1.6 16 4.8V6H13.5V4.8C13.5 1.6 8.5 1.6 8.5 4.8V9Z', ink) +
+                box(0, 8, 11, 8, ink, 2) +
+                box(2, 10, 7, 4, gold) +
+                path('M4 11H7V13H6V14H5V13H4Z', ink)
             );
         case 'critical':
             return (
