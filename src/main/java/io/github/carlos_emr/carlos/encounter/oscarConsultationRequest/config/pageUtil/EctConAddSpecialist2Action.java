@@ -95,7 +95,7 @@ public class EctConAddSpecialist2Action extends ActionSupport {
             var checked = phones.check();
             if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
-            if (anyValueTooLong(professionalSpecialist)) return showFormAgain();
+            if (lastNameMissing() || anyValueTooLong(professionalSpecialist)) return showFormAgain();
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo())) {
@@ -124,7 +124,7 @@ public class EctConAddSpecialist2Action extends ActionSupport {
             var checked = phones.check();
             if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
-            if (anyValueTooLong(professionalSpecialist)) return showFormAgain();
+            if (lastNameMissing() || anyValueTooLong(professionalSpecialist)) return showFormAgain();
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo(), specId)) {
@@ -142,11 +142,14 @@ public class EctConAddSpecialist2Action extends ActionSupport {
             return NONE;
         }
 
+        boolean editing = whichType == 2;
         this.resetForm();
 
-        String added = "" + professionalSpecialist.getFirstName() + " " + professionalSpecialist.getLastName();
+        String added = (StringUtils.trimToEmpty(professionalSpecialist.getFirstName()) + " "
+                + professionalSpecialist.getLastName()).trim();
         request.setAttribute("Added", added);
-        return SUCCESS;
+        // An emptied form in update mode names no specialist, so its next Update could only fail.
+        return editing ? "edited" : SUCCESS;
     }
 
     /** The form keeps what was typed. It reads these two names here and every other entry from this action. */
@@ -155,6 +158,14 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         request.setAttribute("lName", getLastName());
         request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
         return SUCCESS;
+    }
+
+    /** The lists show a specialist by the last name, so one without it cannot be found or opened again. */
+    private boolean lastNameMissing() {
+        if (!StringUtils.isBlank(getLastName())) return false;
+        addActionError(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request),
+                "encounter.oscarConsultationRequest.config.AddSpecialist.msgLastNameRequired"));
+        return true;
     }
 
     /**

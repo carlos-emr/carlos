@@ -74,7 +74,7 @@
     List<EForm> eforms = eformDao.findAll(true);
     pageContext.setAttribute("eforms", eforms);
 
-    String referralNoMsg = CarlosProperties.getInstance().getProperty("referral_no.msg", "Must be an integer");
+    String referralNoMsg = CarlosProperties.getInstance().getProperty("referral_no.msg", "Use letters and digits only");
     pageContext.setAttribute("referralNoMsg", referralNoMsg);
 
     ConsultationServiceDao specialtyDao = SpringUtils.getBean(ConsultationServiceDao.class);

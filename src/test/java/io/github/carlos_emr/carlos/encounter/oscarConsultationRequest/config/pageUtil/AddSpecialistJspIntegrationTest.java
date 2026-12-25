@@ -100,6 +100,13 @@ class AddSpecialistJspIntegrationTest {
         assertThat(html.getElementById("referralNo").val()).isEqualTo("1234567");
     }
 
+    /** The shipped pattern takes letters as well, so asking for a number would name the wrong mistake. */
+    @Test
+    void shouldAskForLettersAndDigits_whenTheReferralNumberIsRefused() throws Exception {
+        assertThat(page(request -> request.setAttribute("refnoinvalid", true)).select(".text-danger").eachText())
+                .containsExactly("This referral number is invalid. Use letters and digits only");
+    }
+
     /** Without an option of its own the stored department could be neither seen nor posted. */
     @ParameterizedTest
     @CsvSource({"5,true", "8,false", "0,false"})
