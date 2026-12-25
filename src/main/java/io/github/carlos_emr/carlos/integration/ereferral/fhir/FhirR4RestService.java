@@ -947,7 +947,7 @@ public class FhirR4RestService {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    /** Asks for many patients at once what {@link #isPatientAllowed} asks for one. */
+    /** Asks for many Patients at once what {@link #isPatientAllowed} asks for one. They need the chart alone. */
     private List<Integer> allowedPatients(
             SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, List<Integer> patients) {
         if (scopeCtx.patientScopedOnly() || isBackendService(principal, scopeCtx)
@@ -1372,10 +1372,15 @@ public class FhirR4RestService {
     /**
      * What the scopes of one request allow.
      *
-     * @param withheld Set collects the patients whose record the request named but may not see, for the audit
+     * @param resourceType String the type the request asks for
+     * @param withheld     Set collects the patients whose record the request named but may not see, for the audit
      */
     private record ScopeContext(
-            boolean patientAllowed, boolean userAllowed, boolean systemAllowed, Set<Integer> withheld) {
+            String resourceType,
+            boolean patientAllowed,
+            boolean userAllowed,
+            boolean systemAllowed,
+            Set<Integer> withheld) {
         boolean patientScopedOnly() {
             return patientAllowed && !userAllowed && !systemAllowed;
         }
@@ -1401,7 +1406,7 @@ public class FhirR4RestService {
             throw new SmartProtocolException(
                     403, ERR_INSUFFICIENT_SCOPE, "Token lacks required SMART scope for " + resourceType);
         }
-        return new ScopeContext(patientOk, userOk, systemOk, new LinkedHashSet<>());
+        return new ScopeContext(resourceType, patientOk, userOk, systemOk, new LinkedHashSet<>());
     }
 
     /** A backend service has no user behind it. What it may read is settled by its scopes alone. */
@@ -1411,7 +1416,7 @@ public class FhirR4RestService {
             return;
         }
         if (securityInfoManager == null || !SmartPrivileges.mayReadResourceType(
-                securityInfoManager, toLoggedInInfo(principal), resourceType)) {
+                securityInfoManager, toLoggedInInfo(principal), resourceType, null)) {
             throw new SmartProtocolException(
                     403, ERR_ACCESS_DENIED, "The user of this application may not read " + resourceType);
         }
@@ -1430,8 +1435,8 @@ public class FhirR4RestService {
         if (scopeCtx.patientScopedOnly() && requireBoundPatient(principal) != demographicNo) {
             throw new PatientRefusal(demographicNo, "Patient-scoped token cannot read another patient");
         }
-        if (!isBackendService(principal, scopeCtx) && !isUserChartAuthorized(principal, demographicNo)) {
-            throw new PatientRefusal(demographicNo, "Clinician lacks chart access privilege");
+        if (!isBackendService(principal, scopeCtx) && !isUserAuthorized(principal, scopeCtx, demographicNo)) {
+            throw new PatientRefusal(demographicNo, "Clinician may not read these records of the patient");
         }
     }
 
@@ -1468,22 +1473,27 @@ public class FhirR4RestService {
         }
         if (scopeCtx.patientScopedOnly()) {
             return Objects.equals(principal.demographicNo(), demographicNo)
-                    && isUserChartAuthorized(principal, demographicNo);
+                    && isUserAuthorized(principal, scopeCtx, demographicNo);
         }
         if (isBackendService(principal, scopeCtx)) {
             return true;
         }
-        return isUserChartAuthorized(principal, demographicNo);
+        return isUserAuthorized(principal, scopeCtx, demographicNo);
     }
 
-    private boolean isUserChartAuthorized(SmartAuthorizationService.SmartPrincipal principal, int demographicNo) {
+    /** Asks for the chart of the patient and for the right to the records of the requested type in it. */
+    private boolean isUserAuthorized(
+            SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, int demographicNo) {
         if (securityInfoManager == null
                 || principal == null
                 || principal.providerNo() == null
                 || principal.providerNo().isBlank()) {
             return false;
         }
-        return SmartPrivileges.hasPatientChartAccess(securityInfoManager, toLoggedInInfo(principal), demographicNo);
+        LoggedInInfo user = toLoggedInInfo(principal);
+        return SmartPrivileges.hasPatientChartAccess(securityInfoManager, user, demographicNo)
+                && SmartPrivileges.mayReadResourceType(
+                        securityInfoManager, user, scopeCtx.resourceType(), demographicNo);
     }
 
     private static LoggedInInfo toLoggedInInfo(SmartAuthorizationService.SmartPrincipal principal) {

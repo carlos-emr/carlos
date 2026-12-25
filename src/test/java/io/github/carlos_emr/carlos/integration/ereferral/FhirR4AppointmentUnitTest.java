@@ -70,7 +70,8 @@ class FhirR4AppointmentUnitTest {
         when(ontario.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), any(String.class))).thenReturn(true);
-        when(security.hasPrivilege(any(), eq("_con"), eq("r"), isNull(String.class))).thenReturn(true);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(security.hasPrivilegeReadOnly(any(), eq("_con"), eq("r"), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt()))
                 .thenAnswer(call -> !Objects.equals(call.getArgument(1), 3));
 

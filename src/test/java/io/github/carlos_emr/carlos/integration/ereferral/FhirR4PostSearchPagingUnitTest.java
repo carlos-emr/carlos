@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -67,7 +66,8 @@ class FhirR4PostSearchPagingUnitTest {
     void setUp() {
         SmartFeatureAvailability ontario = mock(SmartFeatureAvailability.class);
         when(ontario.isOntarioBillingRegion()).thenReturn(true);
-        when(security.hasPrivilege(any(), eq("_con"), eq("r"), isNull(String.class))).thenReturn(true);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(security.hasPrivilegeReadOnly(any(), eq("_con"), eq("r"), any())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), any(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         List<EReferralRequest> rows = IntStream.range(0, 45).mapToObj(FhirR4PostSearchPagingUnitTest::referral).toList();
@@ -150,7 +150,7 @@ class FhirR4PostSearchPagingUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(false);
         assertRefused(403, CALLER, "ServiceRequest", Map.of("_page", key));
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-        when(security.hasPrivilege(any(), eq("_con"), eq("r"), isNull(String.class))).thenReturn(false);
+        when(security.hasPrivilegeReadOnly(any(), eq("_con"), eq("r"), any())).thenReturn(false);
         assertRefused(403, CALLER, "ServiceRequest", Map.of("_page", key));
     }
 

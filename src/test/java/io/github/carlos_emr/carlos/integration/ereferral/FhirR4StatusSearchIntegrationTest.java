@@ -84,6 +84,8 @@ class FhirR4StatusSearchIntegrationTest {
         when(ontario.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), any(), any(), any())).thenReturn(true);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         rest = new FhirR4RestService(ontario, null, null, null, requestDao, null, null, security, null);
         TransactionTemplate transaction = new TransactionTemplate(transactions);

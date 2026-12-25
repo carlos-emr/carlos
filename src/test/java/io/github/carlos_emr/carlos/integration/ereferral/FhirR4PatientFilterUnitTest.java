@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -42,11 +42,13 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.hl7.fhir.r4.model.Bundle;
@@ -58,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.stubbing.Answer;
 
 /**
  * Whose records a FHIR search returns. The application was launched on patient 1 and may also see
@@ -78,6 +81,7 @@ class FhirR4PatientFilterUnitTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicDao demographicDao = mock(DemographicDao.class);
     private final List<String> audited = new ArrayList<>();
+    private final Set<String> rights = new HashSet<>();
     private FhirR4RestService rest;
 
     @BeforeEach
@@ -86,6 +90,12 @@ class FhirR4PatientFilterUnitTest {
         when(ontario.isOntarioBillingRegion()).thenReturn(true);
         grant("_con", true);
         grant("_edoc", true);
+        // "_con" is the right to all patients; "no _con$2" takes it away for patient 2.
+        Answer<Boolean> stored = call -> rights.contains(call.<String>getArgument(1))
+                && !rights.contains("no " + call.getArgument(1) + "$" + call.getArgument(3));
+        when(security.hasPrivilege(any(), any(), eq("r"), nullable(String.class))).thenAnswer(stored);
+        when(security.hasPrivilegeReadOnly(any(), any(), eq("r"), any())).thenAnswer(stored);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), any(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt()))
                 .thenAnswer(call -> !Objects.equals(call.getArgument(1), 3));
@@ -417,6 +427,45 @@ class FhirR4PatientFilterUnitTest {
         assertThat(ids(search(USER_TOKEN, "Patient", Map.of("_id", "1")))).containsExactly("1");
     }
 
+    @ParameterizedTest(name = "{0} without {2}")
+    @CsvSource({"ServiceRequest, fake-sr-#, _con", "ServiceRequest, fake-sr-#, _ereferral",
+            "Task, task-fake-sr-#, _con", "Appointment, appt-1#-fake-visit, _con", "Communication, fake-comm-#, _con",
+            "QuestionnaireResponse, fake-qr-#, _con", "DocumentReference, 50#, _edoc"})
+    @DisplayName("should hold back the records of the one patient for whom the user's right was taken away")
+    void shouldHoldBackTheRecords_ofAPatientWithoutTheRight(String type, String id, String right) {
+        String ofFirst = id.replace('#', '1');
+        String ofSecond = id.replace('#', '2');
+        String read = " FHIR_READ_" + type.toUpperCase(Locale.ROOT);
+        String search = " FHIR_SEARCH_" + type.toUpperCase(Locale.ROOT);
+        grant("_ereferral", true);
+        rights.add("no " + right + "$2");
+
+        assertReadRefused(USER_TOKEN, type, ofSecond);
+        assertReadRefused(token("patient/*.rs", 2), type, ofSecond);
+        assertThat(takeAudited()).containsOnly("2" + read + " DENIED ACCESS_DENIED");
+        assertRefused(403, USER_TOKEN, type, Map.of("patient", "2"));
+        assertThat(takeAudited()).containsExactly("2" + search + " DENIED ACCESS_DENIED");
+
+        Bundle named = search(TOKEN_WITHOUT_PATIENT, type, Map.of("_id", ofSecond + "," + ofFirst));
+        assertThat(ids(named)).containsExactly(ofFirst);
+        assertThat(named.getTotal()).isEqualTo(1);
+        assertThat(takeAudited())
+                .containsExactly("1" + search + " SUCCESS", "2" + search + " DENIED ACCESS_DENIED");
+        assertThat(ids(search(USER_TOKEN, "Patient", Map.of("_id", "2")))).as("the chart is open").containsExactly("2");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"ServiceRequest, fake-sr-1", "Task, task-fake-sr-1", "Appointment, appt-11-fake-visit"})
+    @DisplayName("should neither show nor count such a patient in a search that names nobody")
+    void shouldLeaveOutThePatient_whenTheSearchNamesNobody(String type, String expectedId) {
+        rights.add("no _con$2");
+
+        Bundle found = search(TOKEN_WITHOUT_PATIENT, type, Map.of());
+
+        assertThat(ids(found)).containsExactly(expectedId);
+        assertThat(found.getTotal()).isEqualTo(1);
+    }
+
     @Test
     @DisplayName("should not ask for the rights of a user when a backend service has none behind it")
     void shouldAnswerABackendService_withoutAUser() {
@@ -540,7 +589,11 @@ class FhirR4PatientFilterUnitTest {
     }
 
     private void grant(String securityObject, boolean allowed) {
-        when(security.hasPrivilege(any(), eq(securityObject), eq("r"), isNull(String.class))).thenReturn(allowed);
+        if (allowed) {
+            rights.add(securityObject);
+        } else {
+            rights.remove(securityObject);
+        }
     }
 
     private void assertReadRefused(SmartAuthorizationService.SmartPrincipal token, String type, String id) {

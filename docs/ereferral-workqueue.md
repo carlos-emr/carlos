@@ -174,8 +174,10 @@ more than its permissions (scopes) and the clinician's own rights allow:
 | `ServiceRequest`, `Task`, `Appointment`, `Communication`, `QuestionnaireResponse` | `_ereferral` read or `_con` read |
 | `DocumentReference` | `_edoc` read |
 
-Without the right, the answer is 403, also for an application that was opened earlier. A backend
-service has no clinician behind it; its permissions alone decide.
+Without the right, the answer is 403, also for an application that was opened earlier. A right that
+was taken away for one patient, with an object such as `_con$42` or `_edoc$42`, closes those records
+of that patient, also when the clinician still holds the other right of the row. A backend service
+has no clinician behind it; its permissions alone decide.
 
 - **Content of a referral.** Reason, service, urgency, dates, notes, requester and performer are
   the ones in the partner's last message. The people and organizations are contained in the
