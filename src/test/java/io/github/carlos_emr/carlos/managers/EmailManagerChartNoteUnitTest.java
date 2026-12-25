@@ -81,6 +81,7 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
         injectDependency(emailManager, "securityInfoManager", securityInfoManager);
         injectDependency(emailManager, "emailConfigDao", emailConfigDao);
         injectDependency(emailManager, "emailLogDao", emailLogDao);
+        injectDependency(emailManager, "emailComposeManager", mock(EmailComposeManager.class));
         injectDependency(emailManager, "caseManagementManager", caseManagementManager);
         injectDependency(emailManager, "demographicManager", demographicManager);
         injectDependency(emailManager, "providerManager", providerManager);

@@ -110,6 +110,8 @@ public class EmailComposeManager {
     private static final String PASSWORD_CHARACTERS = "bcdfghjkmnpqrstvwxz23456789";
     private static final SecureRandom PASSWORD_RANDOM = new SecureRandom();
 
+    private static final String CONSENT_REFUSED = "Explicit Opt-Out";
+
     /** The failure for an attachment of another patient, or one that cannot be found; it names no record. */
     private static final String ATTACHMENT_NOT_RENDERED = "A selected email attachment could not be rendered";
 
@@ -464,7 +466,8 @@ public class EmailComposeManager {
      *
      * This method checks the patient's consent status for email communications based on the configured
      * consent type in user properties. Returns a two-element array containing the consent type name
-     * and the consent status (Unknown, Explicit Opt-In, or Explicit Opt-Out).
+     * and the consent status (Unknown, Explicit Opt-In, Implied Opt-In or Explicit Opt-Out). The compose
+     * page and the eForm toolbar compare these four texts; only Explicit Opt-In needs no question first.
      *
      * @param loggedInInfo LoggedInInfo the current logged-in user session information
      * @param demographicId Integer the patient demographic ID to check consent for
@@ -476,7 +479,7 @@ public class EmailComposeManager {
             throw new SecurityException("missing required sec object (_email)");
         }
 
-        String UNKNOWN = "Unknown", OPTIN = "Explicit Opt-In", OPTOUT = "Explicit Opt-Out";
+        String UNKNOWN = "Unknown", OPTIN = "Explicit Opt-In", IMPLIED = "Implied Opt-In";
         UserProperty userProperty = userPropertyDAO.getProp(UserProperty.EMAIL_COMMUNICATION);
         if (userProperty == null || StringUtils.isNullOrEmpty(userProperty.getValue())) {
             return new String[]{"", UNKNOWN};
@@ -493,7 +496,23 @@ public class EmailComposeManager {
             return new String[]{consentType.getName(), UNKNOWN};
         }
 
-        return consent.getPatientConsented() ? new String[]{consentType.getName(), OPTIN} : new String[]{consentType.getName(), OPTOUT};
+        if (!consent.getPatientConsented()) {
+            return new String[]{consentType.getName(), CONSENT_REFUSED};
+        }
+        return new String[]{consentType.getName(), consent.isExplicit() ? OPTIN : IMPLIED};
+    }
+
+    /**
+     * Whether the chart says now that the patient refused email. No record, and consent that this
+     * clinic does not track, are not a refusal.
+     *
+     * @param loggedInInfo LoggedInInfo the current logged-in user session information
+     * @param demographicId Integer the patient
+     * @return true when CARLOS must not send this patient an email
+     * @throws SecurityException if the user lacks the required _email READ privilege
+     */
+    public boolean hasRefusedEmail(LoggedInInfo loggedInInfo, Integer demographicId) {
+        return CONSENT_REFUSED.equals(getEmailConsentStatus(loggedInInfo, demographicId)[1]);
     }
 
     /**

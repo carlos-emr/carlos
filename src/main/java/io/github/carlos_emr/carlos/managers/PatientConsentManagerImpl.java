@@ -183,6 +183,8 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
             if (optOut != consent.isOptout() || consent.getId() == null) {
                 currentDate = new Date(System.currentTimeMillis());
                 consent.setOptout(optOut);
+                // A new decision replaces the way the old one was given.
+                consent.setExplicit(explicit);
             }
 
             if (optOut && currentDate != null) {

@@ -88,6 +88,7 @@ class EmailManagerEncryptionUnitTest extends CarlosUnitTestBase {
     @Mock private DemographicManager demographicManager;
     @Mock private ProviderManager2 providerManager;
     @Mock private LoggedInInfo loggedInInfo;
+    @Mock private EmailComposeManager emailComposeManager;
     @InjectMocks private EmailManager emailManager;
 
     @BeforeEach

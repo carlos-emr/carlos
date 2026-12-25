@@ -41,6 +41,7 @@ class EmailManagerOutboxUnitTest extends CarlosUnitTestBase {
     @Mock private EmailLogDaoImpl emailLogDao;
     @Mock private DemographicManager demographicManager;
     @Mock private ProviderManager2 providerManager;
+    @Mock private EmailComposeManager emailComposeManager;
     @InjectMocks private EmailManager emailManager;
 
     @Test

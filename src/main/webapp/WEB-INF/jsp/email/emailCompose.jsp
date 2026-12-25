@@ -287,6 +287,14 @@
                     ${carlos:forHtml(failedEmailLog.errorMessage)}
                 </div>
             </c:if>
+            <c:if test="${ requestScope.emailConsentRefused or emailConsentStatus eq 'Explicit Opt-Out' }">
+                <%-- EmailManager reads the consent again at every send, so the form stays usable: once the
+                     consent in the chart is changed, the email can go from here. --%>
+                <div class="alert alert-danger" role="alert" id="emailConsentRefusedMessage">
+                    <c:if test="${ requestScope.emailConsentRefused }"><b><fmt:message key="email.compose.msg.consentRefusedNotSent"/></b></c:if>
+                    <fmt:message key="email.compose.msg.consentRefused"/>
+                </div>
+            </c:if>
             <c:if test="${ isUnconfirmedEmailCopy }">
                 <div class="alert alert-warning" role="alert" id="unconfirmedCopyMessage">
                     <fmt:message key="email.compose.msg.unconfirmedCopy"/>
@@ -370,7 +378,14 @@
                                 </div>
                             </div>
                             <div class="card-footer">
-                                <span class="fa-solid fa-triangle-exclamation"></span> ${carlos:forHtml(emailConsentName)}: <b>${carlos:forHtml(emailConsentStatus)}</b>
+                                <span class="fa-solid fa-triangle-exclamation"></span> ${carlos:forHtml(emailConsentName)}:
+                                <b><c:choose>
+                                    <c:when test="${emailConsentStatus eq 'Explicit Opt-In'}"><fmt:message key="email.compose.consent.explicitOptIn"/></c:when>
+                                    <c:when test="${emailConsentStatus eq 'Implied Opt-In'}"><fmt:message key="email.compose.consent.impliedOptIn"/></c:when>
+                                    <c:when test="${emailConsentStatus eq 'Explicit Opt-Out'}"><fmt:message key="email.compose.consent.explicitOptOut"/></c:when>
+                                    <c:when test="${emailConsentStatus eq 'Unknown'}"><fmt:message key="email.compose.consent.unknown"/></c:when>
+                                    <c:otherwise>${carlos:forHtml(emailConsentStatus)}</c:otherwise>
+                                </c:choose></b>
                                 <input type="hidden" name="emailConsentStatus" value="${carlos:forHtmlAttribute(emailConsentStatus)}"/>
                             </div>
                         </div>

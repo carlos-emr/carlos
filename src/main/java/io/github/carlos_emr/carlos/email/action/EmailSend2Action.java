@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.EmailLog.EmailStatus;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentStaging;
+import io.github.carlos_emr.carlos.email.core.EmailConsentRefusedException;
 import io.github.carlos_emr.carlos.email.core.EmailData;
 import io.github.carlos_emr.carlos.email.core.EmailFieldLengthException;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.ChartDisplayOption;
@@ -218,6 +219,8 @@ public class EmailSend2Action extends ActionSupport {
             return SUCCESS;
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
+        } catch (EmailConsentRefusedException _) {
+            return rejectWithoutConsent();
         }
 
         if (emailLog.getStatus() == EmailStatus.FAILED) {
@@ -272,6 +275,8 @@ public class EmailSend2Action extends ActionSupport {
             return SUCCESS;
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
+        } catch (EmailConsentRefusedException _) {
+            return rejectWithoutConsent();
         }
         if (emailLog.getStatus() == EmailStatus.FAILED) {
             return offerRetry(emailLog, attachments.get());
@@ -306,6 +311,13 @@ public class EmailSend2Action extends ActionSupport {
         // Sizes and message keys only; the field content is PHI and is never logged.
         logger.warn("Email rejected before sending: {}", e.getMessage());
         request.setAttribute("emailLengthViolations", e.getViolations());
+        restoreComposeForm();
+        return SUCCESS;
+    }
+
+    /** Shows the filled form again: once the consent in the chart is changed, it can be sent from there. */
+    private String rejectWithoutConsent() {
+        request.setAttribute("emailConsentRefused", true);
         restoreComposeForm();
         return SUCCESS;
     }
@@ -488,7 +500,7 @@ public class EmailSend2Action extends ActionSupport {
                 emailComposeManager.discardPreparedAttachments(attachments.attachments());
             }
             return emailLog;
-        } catch (EmailFieldLengthException e) {
+        } catch (EmailFieldLengthException | EmailConsentRefusedException e) {
             // Validation consumed the original key. Give this window a fresh key even when it
             // has no attachments, so a corrected retry can send exactly once.
             stageRetry(request, attachments);

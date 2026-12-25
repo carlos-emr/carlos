@@ -1676,6 +1676,14 @@ function remoteEmail() {
         return;
     }
 
+    // The server does not send to a patient who refused email, so there is nothing to acknowledge.
+    if (emailConsentStatus === "Explicit Opt-Out") {
+        const toolbar = document.getElementById("eform_floating_toolbar");
+        alert((toolbar && toolbar.getAttribute("data-email-refused"))
+            || "This patient refused email. CARLOS does not send any until the consent in the chart is changed. Save this eForm, change the consent, then open the saved eForm to email it.");
+        return;
+    }
+
     if (emailConsentStatus !== "Explicit Opt-In") {
         const userResponse = prompt("This patient has not explicitly opted-in: [" + emailConsentName + "]\nType 'Yes' to acknowledge you understand the risks before proceeding.", "No");
         if (userResponse === null || userResponse.toLowerCase() !== 'yes') {

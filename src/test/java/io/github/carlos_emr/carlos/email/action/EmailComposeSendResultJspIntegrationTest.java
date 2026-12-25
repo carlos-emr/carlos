@@ -16,6 +16,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Renders parts of {@code emailCompose.jsp} as it stands: what the window shows after a send (the
@@ -40,6 +42,7 @@ class EmailComposeSendResultJspIntegrationTest {
     @TempDir
     static Path directory;
     private static final String FORM_MESSAGES = "/WEB-INF/jsp/test/emailFormMessages.jsp";
+    private static final String CONSENT = "/WEB-INF/jsp/test/emailConsent.jsp";
     private static JspRenderServer server;
 
     @BeforeAll
@@ -49,14 +52,16 @@ class EmailComposeSendResultJspIntegrationTest {
         String closing = between(source, "// After sending email", "// Convert attachment size into kb/mb");
         String passwordNote = between(source, "<div class=\"error-message\" id=\"emailPDFPasswordError\">",
                 "<label class=\"col-form-label\" for=\"emailPDFPasswordClue\">");
+        String consent = "<form>" + between(source, "<div class=\"card-footer\">", "</div>");
         server = JspRenderServer.builder(directory)
                 .file(FORM_MESSAGES, HEADER + between(source, "<c:if test=\"${requestScope.recipientCheckUnavailable}\">",
                         "<c:if test=\"${ not empty emailLengthViolations }\">"))
+                .file(CONSENT, HEADER + consent + "</div></form>")
                 .file(PAGE, HEADER + """
                         <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
                         <div><div>""" + panel + "<script>" + closing + "</script>")
                 .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</div></div></form>")
-                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE)
+                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE, CONSENT)
                 .start();
     }
 
@@ -130,6 +135,35 @@ class EmailComposeSendResultJspIntegrationTest {
 
         assertThat(page.select("#emailNotSentMessage[role=alert]").text())
                 .contains("recipient@example.invalid", "was NOT sent", "FAKE <reason>");
+    }
+
+    @Test
+    @DisplayName("should say that a refused email stays unsent until the consent in the chart is changed")
+    void shouldNameTheRefusal_beforeAndAfterTrying() throws Exception {
+        var opened = server.render(FORM_MESSAGES, request -> request.setAttribute("emailConsentStatus", "Explicit Opt-Out"))
+                .assertOk().document().select("#emailConsentRefusedMessage[role=alert]").text();
+        assertThat(opened).contains("refused email", "until the consent in the chart is changed").doesNotContain("was not sent");
+
+        var tried = server.render(FORM_MESSAGES, request -> {
+            request.setAttribute("emailConsentStatus", "Explicit Opt-Out");
+            request.setAttribute("emailConsentRefused", true);
+        }).assertOk().document().select("#emailConsentRefusedMessage[role=alert]").text();
+        assertThat(tried).contains("was not sent", "refused email", "until the consent in the chart is changed");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Explicit Opt-In,Explicit Opt-In", "Implied Opt-In,Implied Opt-In", "Explicit Opt-Out,Explicit Opt-Out", "Unknown,Unknown"})
+    @DisplayName("should show the recorded consent beside the addresses, and refuse nothing without a refusal")
+    void shouldShowTheRecordedConsent_besideTheAddresses(String status, String shown) throws Exception {
+        var footer = server.render(CONSENT, request -> {
+            request.setAttribute("emailConsentName", "FAKE consent");
+            request.setAttribute("emailConsentStatus", status);
+        }).assertOk().document();
+        assertThat(footer.select(".card-footer").text()).isEqualTo("FAKE consent: " + shown);
+        assertThat(footer.select("input[name=emailConsentStatus]").eachAttr("value")).containsExactly(status);
+
+        assertThat(server.render(FORM_MESSAGES, request -> request.setAttribute("emailConsentStatus", status))
+                .assertOk().document().select("#emailConsentRefusedMessage")).hasSize("Explicit Opt-Out".equals(status) ? 1 : 0);
     }
 
     @Test

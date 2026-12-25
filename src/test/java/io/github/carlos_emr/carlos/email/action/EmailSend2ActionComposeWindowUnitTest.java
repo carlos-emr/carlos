@@ -230,6 +230,33 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(eformDataManager);
     }
 
+    @ParameterizedTest(name = "direct: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should show the filled form again and keep the eForm when the patient refused email")
+    void shouldShowTheFilledFormAgain_whenThePatientRefusedEmail(boolean direct) {
+        when(emailManager.sendEmail(any(), any())).thenThrow(
+                new io.github.carlos_emr.carlos.email.core.EmailConsentRefusedException());
+        when(compose.getEmailConsentStatus(any(), eq(10001))).thenReturn(new String[]{"FAKE consent", "Explicit Opt-Out"});
+        var key = EmailAttachmentStaging.stage(session, 10001,
+                List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
+        var action = sendFrom(key, "10001");
+        var request = (MockHttpServletRequest) action.request;
+        request.setParameter("bodyEmail", "FAKE body");
+
+        assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+
+        assertThat(request.getAttribute("emailConsentRefused")).isEqualTo(true);
+        assertThat(request.getAttribute("emailConsentStatus")).isEqualTo("Explicit Opt-Out");
+        assertThat(request.getAttribute("isEmailSuccessful")).as("the form, not the result panel").isNull();
+        assertThat(request.getAttribute("bodyEmail")).isEqualTo("FAKE body");
+        assertThat(request.getAttribute("isEmailAutoSend")).as("only a person sends again").isEqualTo(false);
+        String retry = (String) request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE);
+        assertThat(EmailAttachmentStaging.take(session, retry).attachments())
+                .extracting(EmailAttachment::getDocumentId).containsExactly(501);
+        verify(compose, never()).discardPreparedAttachments(any());
+        verifyNoInteractions(eformDataManager);
+    }
+
     @Test
     void shouldRefuseAnyUnlistedRecipient_forBothSendPaths() {
         for (boolean direct : List.of(true, false)) {

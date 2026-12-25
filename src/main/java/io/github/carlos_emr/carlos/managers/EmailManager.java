@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.email.core.EmailConsentRefusedException;
 import io.github.carlos_emr.carlos.email.core.EmailData;
 import io.github.carlos_emr.carlos.email.core.EmailFailureMessage;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
@@ -129,6 +130,8 @@ public class EmailManager {
     private ProviderManager2 providerManager;
     @Autowired
     private SecurityInfoManager securityInfoManager;
+    @Autowired
+    private EmailComposeManager emailComposeManager;
 
     /**
      * Sends an email with optional encryption and creates a corresponding email log entry.
@@ -140,7 +143,8 @@ public class EmailManager {
      *
      * The method performs the following steps:
      * 1. Validates user has _email WRITE privilege
-     * 2. Sanitizes email data fields and rejects any that would not fit the email log
+     * 2. Sanitizes email data fields and rejects any that would not fit the email log, then refuses
+     *    an email to a patient whose chart says that they refused email
      * 3. Creates an email log entry in UNCONFIRMED status
      * 4. Encrypts message and/or attachments if requested
      * 5. Sends email via configured email server
@@ -156,6 +160,7 @@ public class EmailManager {
      * @throws RuntimeException if user lacks _email WRITE privilege
      * @throws EmailFieldLengthException if a field is too long for the email log; nothing is
      *         persisted or sent in that case
+     * @throws EmailConsentRefusedException if the patient refused email; nothing is persisted or sent
      */
     public EmailLog sendEmail(LoggedInInfo loggedInInfo, EmailData emailData) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", SecurityInfoManager.WRITE, null)) {
@@ -169,6 +174,13 @@ public class EmailManager {
         List<EmailFieldLengthValidator.Violation> violations = EmailFieldLengthValidator.validate(emailData);
         if (!violations.isEmpty()) {
             throw new EmailFieldLengthException(violations);
+        }
+        // Read here and not from the request: the window can be a copy of an older email, or was opened
+        // before the patient refused.
+        if (emailComposeManager.hasRefusedEmail(loggedInInfo, emailData.getDemographicNo())) {
+            LogAction.addLog(loggedInInfo, "EmailManager.sendEmail", "Email", "refused: patient consent",
+                    String.valueOf(emailData.getDemographicNo()), "");
+            throw new EmailConsentRefusedException();
         }
         EmailLog emailLog = prepareEmailForOutbox(loggedInInfo, emailData);
         List<Path> madeFiles = new ArrayList<>();

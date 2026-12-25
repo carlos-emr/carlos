@@ -19902,7 +19902,7 @@
         "eform"
       ],
       "fixtures": "Owned patient, local-only sender and SMTP sink, marker-owned eForm/revisions, exact patient consent/log/auxiliary cleanup. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "#5807: native Unknown/Opt-Out/Opt-In entry, denied and explicit Yes acknowledgment, actual SMTP/log attribution, second-context consent change with open opt-in composer, validation preserves pending text, fresh composers reflect changes, and restored opt-in sends once. Pins the current warning/composer-snapshot behavior explicitly; current send does not recheck consent. No new enforcement policy or configuration mutation."
+      "notes": "#5807: native Unknown/Opt-In entry with denied and explicit Yes acknowledgment, actual SMTP/log attribution, second-context consent change with open opt-in composer, validation preserves pending text, fresh composers reflect changes, and restored opt-in sends once. After an opt-out the toolbar stops with a message and the send of an already open composer is refused with its text kept, until the consent is changed. No configuration mutation."
     },
     {
       "name": "billing-on-multi-item-payments",
