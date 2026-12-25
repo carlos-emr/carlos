@@ -53,6 +53,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * (date functions, double-quoted strings) and fixes "today", so every condition, join and ordering is
  * the shipped text.</p>
  *
+ * <p>The summaries of the ordinary cancer screening reports run here too: they judge the same tests.</p>
+ *
  * @since 2026-12-25
  */
 @Tag("integration")
@@ -92,13 +94,14 @@ class ShippedBonusIndicatorCohortIntegrationTest {
             ddl.execute("CREATE TABLE preventions (id INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT NOT NULL,"
                     + " prevention_date TIMESTAMP, prevention_type VARCHAR(255), deleted CHAR(1) DEFAULT '0',"
                     + " refused CHAR(1) DEFAULT '0')");
+            ddl.execute("CREATE TABLE preventionsExt (prevention_id INT NOT NULL, keyval VARCHAR(20), val VARCHAR(255))");
             ddl.execute("CREATE TABLE dxresearch (demographic_no INT, dxresearch_code VARCHAR(10), status CHAR(1))");
             ddl.execute("CREATE TABLE billing_on_cheader1 (id INT PRIMARY KEY, demographic_no INT, status CHAR(1))");
             ddl.execute("CREATE TABLE billing_on_item (id INT AUTO_INCREMENT PRIMARY KEY, ch1_id INT NOT NULL,"
                     + " service_code VARCHAR(20), service_date DATE, status CHAR(1))");
             ddl.execute("CREATE TABLE measurementMap (`name` VARCHAR(20), loinc_code VARCHAR(20))");
             ddl.execute("CREATE TABLE measurements (id INT AUTO_INCREMENT PRIMARY KEY, demographicNo INT NOT NULL,"
-                    + " type VARCHAR(20), dateObserved TIMESTAMP)");
+                    + " type VARCHAR(20), dataField VARCHAR(255), dateObserved TIMESTAMP)");
             ddl.execute("INSERT INTO measurementMap VALUES ('FOBTLAB', '58453-2')");
         }
     }
@@ -134,6 +137,52 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         assertThat(summary(template)).isEqualTo(new Summary(2, 1));
         assertThat(column(template, "Status")).isEqualTo(Map.of(
                 "FAKE-external", "Eligible", "FAKE-both", "Eligible", "FAKE-declined", "Refused"));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "breast cancer.xml, MAM",
+            "cervical_cancer.xml, PAP",
+            "colorectal_cancer.xml, FOBT",
+            "colorectal_cancer.xml, COLONOSCOPY"
+    })
+    @DisplayName("should count a screening completed externally in the ordinary cancer reports too")
+    void shouldCountScreeningInOrdinaryReport_whenCompletedExternally(String template, String type) throws Exception {
+        prevention(patient("FAKE-clinic"), type, "2025-06-01", COMPLETED);
+        result("normal");
+        prevention(patient("FAKE-external"), type, "2025-06-01", COMPLETED_EXTERNALLY);
+        result("normal");
+        // One result is enough, whichever entry was typed in first; "pending" is what the form suggests.
+        int externalPending = patient("FAKE-external-pending");
+        prevention(externalPending, type, "2025-06-01", COMPLETED_EXTERNALLY);
+        result("pending");
+        prevention(externalPending, type, "2025-07-01", COMPLETED);
+        result("normal");
+        int clinicPending = patient("FAKE-clinic-pending");
+        prevention(clinicPending, type, "2025-07-01", COMPLETED);
+        result("normal");
+        prevention(clinicPending, type, "2025-06-01", COMPLETED_EXTERNALLY);
+        result("pending");
+        prevention(patient("FAKE-declined"), type, "2025-06-01", DECLINED);
+        result("pending");
+        prevention(patient("FAKE-ineligible"), type, "2025-06-01", INELIGIBLE);
+        result("pending");
+        patient("FAKE-unscreened");
+
+        assertThat(summary(template)).isEqualTo(new Summary(4, 3));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"breast cancer.xml, MAM", "cervical_cancer.xml, PAP"})
+    @DisplayName("should keep a screening open in the ordinary cancer reports until its result is known")
+    void shouldNotCountScreeningInOrdinaryReport_withoutResult(String template, String type) throws Exception {
+        prevention(patient("FAKE-pending"), type, "2025-06-01", COMPLETED);
+        result("pending");
+        prevention(patient("FAKE-external-pending"), type, "2025-06-01", COMPLETED_EXTERNALLY);
+        result("pending");
+        prevention(patient("FAKE-external-without-result"), type, "2025-06-01", COMPLETED_EXTERNALLY);
+
+        assertThat(summary(template)).isEqualTo(new Summary(0, 3));
     }
 
     @ParameterizedTest(name = "{0} {1}")
@@ -489,8 +538,9 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         handler.setRanges(xml.getIndicatorRanges());
         List<Map<String, String>> rows = run(handler.buildBoundQuery(xml.getIndicatorQuery()));
         assertThat(rows).hasSize(1);
-        return new Summary(Integer.parseInt(rows.getFirst().get("% Eligible")),
-                Integer.parseInt(rows.getFirst().get("% Ineligible")));
+        List<String> columns = List.copyOf(rows.getFirst().values());
+        assertThat(columns).hasSize(2);
+        return new Summary(Integer.parseInt(columns.get(0)), Integer.parseInt(columns.get(1)));
     }
 
     /** One column of the patient list, by patient last name. */
@@ -536,6 +586,11 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         sql = ONE_ROW_PER_PATIENT.matcher(sql).replaceAll("");
         // H2 would group this one by its own alias, an aggregate; one row per name stays one row.
         sql = sql.replace("MAX(`name`) AS 'name'", "`name`");
+        // MariaDB takes a column that is neither grouped nor aggregated from any row of the group.
+        sql = sql.replace("SELECT p.demographic_no, p.id, pe.val FROM",
+                "SELECT p.demographic_no, ANY_VALUE(p.id) AS id, ANY_VALUE(pe.val) AS val FROM")
+                .replace("SELECT m.dataField, m.demographicNo FROM",
+                        "SELECT ANY_VALUE(m.dataField) AS dataField, m.demographicNo FROM");
         return sql.replaceAll("\"([^\"]*)\"", "'$1'")
                 .replaceAll("AS '([^']*)'", "AS \"$1\"")
                 .replace("NOW()", "DATE '" + TODAY + "'")
@@ -545,6 +600,7 @@ class ShippedBonusIndicatorCohortIntegrationTest {
                 .replaceAll(", INTERVAL (\\d+) MONTH *\\)", ", $1)")
                 // MariaDB mixes text with the number 0 in one column; H2 would read the text as a number.
                 .replaceAll(", ?0 ?\\)", ", '0')")
+                .replace("IFNULL(dxr.dxresearch_code,-1)", "IFNULL(dxr.dxresearch_code,'-1')")
                 .replaceAll("ELSE 0 END", "ELSE '0' END")
                 .replaceAll("ELSE (IFNULL\\( \\w+\\.id, '0'\\)) END", "ELSE CAST($1 AS VARCHAR) END");
     }
@@ -622,6 +678,11 @@ class ShippedBonusIndicatorCohortIntegrationTest {
     private void prevention(int patient, String type, String date, String refused) throws SQLException {
         update("INSERT INTO preventions (demographic_no, prevention_type, prevention_date, refused) VALUES (?, ?, ?, ?)",
                 patient, type, date + " 09:30:00", refused);
+    }
+
+    /** The result of the test entered last. */
+    private void result(String value) throws SQLException {
+        update("INSERT INTO preventionsExt SELECT MAX(id), 'result', ? FROM preventions", value);
     }
 
     /** All doses the childhood report asks for; a null type is left out. */
