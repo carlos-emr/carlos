@@ -14,14 +14,15 @@
 # repository permission posts a PR comment containing:
 #   Confirming DCO sign off for all commits at <full PR head SHA>
 #
-# This workflow intentionally uses pull_request_target and the GitHub API
-# instead of checking out PR code. That lets it post guidance comments on fork
-# PRs without executing untrusted repository content.
+# This workflow uses pull_request (with issue_comment for maintainer manual
+# confirmation) and the GitHub API instead of checking out PR code. Fork PRs
+# run with a read-only token, so write API calls are skipped there and the
+# workflow relies on its check-run status and $GITHUB_STEP_SUMMARY.
 
 name: DCO
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
@@ -49,7 +50,7 @@ jobs:
     # Keep issue_comment runs scoped to the documented phrase; the shell step
     # repeats a case-insensitive phrase check before touching PR state.
     if: >
-      github.event_name == 'pull_request_target' ||
+      github.event_name == 'pull_request' ||
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request &&
        (contains(github.event.comment.body, 'Confirming DCO sign off for all commits') ||
@@ -301,8 +302,14 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
           DESCRIPTION: ${{ steps.dco_check.outputs.success_description }}
+          IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           set -euo pipefail
+
+          if [ "${IS_FORK_PR:-false}" = "true" ]; then
+            echo "Fork pull_request token is read-only; skipping commit status API write and relying on check run status."
+            exit 0
+          fi
 
           jq -n \
             --arg state "success" \
@@ -423,6 +430,7 @@ jobs:
           STALE_CONFIRMATION_FOUND: ${{ steps.manual_check.outputs.stale_confirmation_found }}
           DCO_TRUNCATED: ${{ steps.dco_check.outputs.dco_truncated }}
           CONFIRMATION_PHRASE: Confirming DCO sign off for all commits
+          IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           set -euo pipefail
 
@@ -539,7 +547,17 @@ jobs:
 
           if [ "$MANUAL_CONFIRMED" = "true" ]; then
             echo "DCO check passed via manual confirmation from $CONFIRMING_USER ($CONFIRMING_ROLE; base permission $CONFIRMING_PERMISSION) at $CONFIRMING_AT."
-            # Keep pull_request_target statuses current when an existing fresh confirmation is reused.
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo ""
+                echo "DCO check passed via manual confirmation from **$CONFIRMING_USER** ($CONFIRMING_ROLE) for PR head \`$HEAD_SHA\`."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            if [ "${IS_FORK_PR:-false}" = "true" ]; then
+              echo "Fork pull_request token is read-only; skipping comment and commit status API writes."
+              exit 0
+            fi
+            # Keep pull_request statuses current when an existing fresh confirmation is reused.
             # Deleting an absent failure comment is a no-op; posting the same status again is safe.
             delete_failure_comment || \
               echo "::warning::DCO passed, but the workflow could not remove its prior failure comment."
@@ -627,6 +645,18 @@ jobs:
               echo ""
               echo "See https://developercertificate.org/ for DCO details."
             } > /tmp/dco_failure_comment.md
+          fi
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo ""
+              cat /tmp/dco_failure_comment.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ "${IS_FORK_PR:-false}" = "true" ]; then
+            echo "Fork pull_request token is read-only; skipping commit status and PR comment API writes. See the job summary for remediation steps."
+            exit 1
           fi
 
           failure_description="DCO sign-off missing"
