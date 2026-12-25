@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleCombiner.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 136,
-    "lines": 99.26470588235294,
-    "instructions": 98.13664596273291,
+    "executableLines": 140,
+    "lines": 99.28571428571429,
+    "instructions": 98.16700610997964,
     "branches": 91.60583941605839,
-    "sourceBlob": "df7394d9da89f488c69df403b34236e750fc9d34"
+    "sourceBlob": "e256e4c205a2cb29af21fc8d748ee1ca2b5ccb69"
   },
-  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/Timetable.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 79,
+    "executableLines": 85,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 97.5,
-    "sourceBlob": "c38264a3f64f76314ce59e26b0048899196703a2"
+    "sourceBlob": "f5e8d301115ac246daa4c0e6893db8234fbf7b2f"
   },
-  "evidenceSha256": "b7263b57ddf866be991ffc67ab6500fd62edd4df4949406686a1ae39703a404e"
+  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
 }

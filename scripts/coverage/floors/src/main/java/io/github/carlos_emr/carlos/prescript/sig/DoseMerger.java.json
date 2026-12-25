@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseMerger.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 120,
-    "lines": 99.16666666666667,
-    "instructions": 97.96610169491525,
+    "executableLines": 138,
+    "lines": 99.27536231884058,
+    "instructions": 98.0603448275862,
     "branches": 91.2,
-    "sourceBlob": "e6cc593646c345a65a3324fa581aa2291d7bb5bd"
+    "sourceBlob": "003f1c72f0e77973099377db2a4aff606682b692"
   },
-  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
 }

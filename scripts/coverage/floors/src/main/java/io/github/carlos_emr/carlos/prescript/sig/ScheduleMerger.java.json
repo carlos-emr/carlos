@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleMerger.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 200,
-    "lines": 98.5,
-    "instructions": 98.72994652406418,
-    "branches": 94.4,
-    "sourceBlob": "dc8b088faf9cf96bcf29edda1690e29666917a1f"
+    "executableLines": 221,
+    "lines": 98.64253393665159,
+    "instructions": 98.76783398184176,
+    "branches": 94.53441295546558,
+    "sourceBlob": "66a7d717c419ac5ee31227e2400b6b49446531e2"
   },
-  "evidenceSha256": "af38bfb20c4a8589bb7d223e6ab7334a7f42e5cb0667206fc567a3c145ef789b"
+  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
 }

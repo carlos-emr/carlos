@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigNoticeFormatter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 81,
+    "executableLines": 103,
     "lines": 100.0,
-    "instructions": 98.96373056994818,
-    "branches": 89.81481481481481,
-    "sourceBlob": "929dc0bb79aff99b8096c1b94e30550e6e5499d4"
+    "instructions": 99.16666666666667,
+    "branches": 90.44117647058823,
+    "sourceBlob": "afc6e249692bad405e331d2410f09e867280b2bf"
   },
-  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
 }

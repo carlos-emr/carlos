@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductDoseResolver.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 358,
+    "executableLines": 379,
     "lines": 97.16312056737588,
     "instructions": 93.80032206119162,
     "branches": 87.22002635046114,
-    "sourceBlob": "04d5be78158e11b8d36bfa661ca8bf4a1f69cb7d"
+    "sourceBlob": "4342db1a70446344b2342802acf3ee6fb4e95aca"
   },
-  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+  "evidenceSha256": "f76fabf13c357ba8d0273f18ed5d5c59844987e92f9f2905549d249a42b2f4f5"
 }
