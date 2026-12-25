@@ -380,7 +380,7 @@ async function workflow(s) {
     h.assert(await manager.locator(`#senderEmailAddress option[value="${sender}"]`).count() === 1, 'Manage Emails does not offer the owned sender');
     await fetchEmails('-1');
     h.assert(await cards().count() === 2, `Expected the 2 owned log rows, Manage Emails listed ${await cards().count()}`);
-    h.assert((await manager.locator(`#emailStatus${sentLog}`).innerText()).trim() === 'SUCCESS'
+    h.assert((await manager.locator(`#emailStatus${sentLog}`).innerText()).trim() === 'ACCEPTED BY THE MAIL SERVER'
       && (await manager.locator(`#emailStatus${failedLog}`).innerText()).trim() === 'FAILED', 'Card statuses differ from the log rows');
     h.assert(await cards().filter({hasText: subject}).count() === 1 && await cards().filter({hasText: failedSubject}).count() === 1,
       'Card subjects differ from the log rows');

@@ -67,7 +67,7 @@
                 <td class="status-and-date">
                     <div class="status-tag status-tag-${fn:toLowerCase(emailStatusResult.status)}" id="emailStatus${emailStatusResult.logId}" 
                         ${ empty emailStatusResult.errorMessage ? '' : "data-bs-toggle='popover'" } data-bs-trigger='hover click' data-bs-content="${carlos:forHtmlAttribute(emailStatusResult.errorMessage)}">
-                        ${carlos:forHtml(emailStatusResult.status)}
+                        <fmt:message key="admin.manageEmails.status.${emailStatusResult.status}"/>
                     </div>
                     <div class="date-time text-muted">
                         ${carlos:forHtml(emailStatusResult.createdDate)} &#x2022; ${carlos:forHtml(emailStatusResult.createdTime)} 

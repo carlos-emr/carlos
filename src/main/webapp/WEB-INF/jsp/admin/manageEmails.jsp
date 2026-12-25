@@ -176,7 +176,7 @@
         const manageEmailsNoData = "<fmt:message key='admin.manageEmails.noData'/>";
         const manageEmailsFetchFailed = "<fmt:message key='admin.manageEmails.fetchFailed'/>";
         const manageEmailsResolveConfirm = "<fmt:message key='admin.manageEmails.resolveConfirm'/>";
-        const manageEmailsResolved = "<fmt:message key='admin.manageEmails.resolved'/>";
+        const manageEmailsResolved = "<fmt:message key='admin.manageEmails.status.RESOLVED'/>";
         const manageEmailsResolveError = "<fmt:message key='admin.manageEmails.resolveError'/>";
         const manageEmailsServerError = "<fmt:message key='admin.manageEmails.serverError'/>";
 
@@ -343,7 +343,7 @@
                             <option value="-1"><fmt:message key="admin.manageEmails.all"/></option>
                             <c:forEach items="${ emailStatusList }" var="status">
                                 <option value="${ status }">
-                                    ${carlos:forHtml(status)}
+                                    <fmt:message key="admin.manageEmails.status.${status}"/>
                                 </option>
                             </c:forEach>
                         </select>

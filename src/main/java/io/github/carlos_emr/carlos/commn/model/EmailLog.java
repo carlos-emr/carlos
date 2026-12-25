@@ -71,7 +71,7 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
      * Used for tracking the lifecycle and delivery state of email communications.
      */
     public enum EmailStatus {
-        /** Email was successfully sent and delivered */
+        /** The mail server accepted the email. It can still be returned later, which CARLOS does not learn. */
         SUCCESS,
         /** Email failed to send due to an error */
         FAILED,

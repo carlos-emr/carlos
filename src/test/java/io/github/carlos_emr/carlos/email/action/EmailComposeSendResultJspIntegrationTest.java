@@ -96,7 +96,8 @@ class EmailComposeSendResultJspIntegrationTest {
     void shouldWarnAndStayOpen_whenTheNoteIsMissing() throws Exception {
         var page = result(true);
 
-        assertThat(page.select("#successMessage").text()).contains("was successfully sent");
+        assertThat(page.select("#successMessage").text())
+                .isEqualTo("Your email to recipient@example.invalid was accepted by the mail server.");
         assertThat(page.select("#chartNoteMissingMessage[role=alert]").text())
                 .contains("could not be added to the patient's chart", "Do not send the email again");
         assertThat(page.select("#windowCloseMessage")).isEmpty();
@@ -177,7 +178,8 @@ class EmailComposeSendResultJspIntegrationTest {
     void shouldConfirmAndClose_whenTheNoteWasWritten() throws Exception {
         var page = result(false);
 
-        assertThat(page.select("#successMessage").text()).contains("was successfully sent");
+        assertThat(page.select("#successMessage").text())
+                .isEqualTo("Your email to recipient@example.invalid was accepted by the mail server.");
         assertThat(page.select("#chartNoteMissingMessage")).isEmpty();
         assertThat(page.select("#windowCloseMessage")).hasSize(1);
         assertThat(page.select("script").html()).contains("window.close()");

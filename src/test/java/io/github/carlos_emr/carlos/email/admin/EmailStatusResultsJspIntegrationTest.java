@@ -30,6 +30,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Renders {@code emailStatusResults.jspf}, the cards of Manage Emails, from stored email logs. */
@@ -38,7 +41,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 @DisplayName("Manage Emails cards")
 class EmailStatusResultsJspIntegrationTest {
     private static final Path CARDS = Path.of("src/main/webapp/WEB-INF/jsp/admin/emailStatusResults.jspf");
+    private static final Path MANAGE_EMAILS = Path.of("src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp");
     private static final String PAGE = "/WEB-INF/jsp/test/emailStatusResults.jsp";
+    private static final String STATUS_FILTER = "/WEB-INF/jsp/test/emailStatusFilter.jsp";
 
     @TempDir
     static Path directory;
@@ -46,10 +51,18 @@ class EmailStatusResultsJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        String header = "<%@ page contentType=\"text/html; charset=UTF-8\" pageEncoding=\"UTF-8\" %>\n";
+        String search = Files.readString(MANAGE_EMAILS);
+        int filter = search.indexOf("<select class=\"form-select\" name=\"emailStatus\"");
         server = JspRenderServer.builder(directory)
-                .file(PAGE, "<%@ page contentType=\"text/html; charset=UTF-8\" pageEncoding=\"UTF-8\" %>\n"
-                        + Files.readString(CARDS))
-                .jsp(PAGE)
+                .file(PAGE, header + Files.readString(CARDS))
+                .file(STATUS_FILTER, header + """
+                        <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+                        <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+                        <%@ taglib uri="carlos" prefix="carlos" %>
+                        <fmt:setBundle basename="oscarResources"/>
+                        """ + search.substring(filter, search.indexOf("</select>", filter)) + "</select>")
+                .jsp(PAGE, STATUS_FILTER)
                 .start();
     }
 
@@ -80,6 +93,10 @@ class EmailStatusResultsJspIntegrationTest {
 
     /** The list as the page gets it: read through the manager, then rendered. */
     private static Document cards(EmailLog log) throws Exception {
+        return cards(log, "en");
+    }
+
+    private static Document cards(EmailLog log, String language) throws Exception {
         LoggedInInfo user = new LoggedInInfo();
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_email", SecurityInfoManager.READ, null)).thenReturn(true);
@@ -90,7 +107,36 @@ class EmailStatusResultsJspIntegrationTest {
         ReflectionTestUtils.setField(manager, "emailLogDao", logs);
         List<EmailStatusResult> results = manager.getEmailStatusByDateDemographicSenderStatus(
                 user, "2026-01-01", "2026-12-31", null, null, null);
-        return server.render(PAGE, request -> request.setAttribute("emailStatusResults", results)).assertOk().document();
+        return server.request(PAGE).header("Accept-Language", language)
+                .render(request -> request.setAttribute("emailStatusResults", results)).assertOk().document();
+    }
+
+    /** The mail server can still return the email later, so the list must not read as proof of delivery. */
+    @ParameterizedTest
+    @CsvSource({"en,ACCEPTED BY THE MAIL SERVER", "es,ACEPTADO POR EL SERVIDOR DE CORREO",
+            "fr,ACCEPT\u00c9 PAR LE SERVEUR DE MESSAGERIE", "pl,PRZYJ\u0118TY PRZEZ SERWER POCZTY",
+            "pt-BR,ACEITO PELO SERVIDOR DE E-MAIL"})
+    @DisplayName("should say that the mail server accepted a sent email")
+    void shouldNameTheMailServer_forASentEmail(String language, String shown) throws Exception {
+        Document page = cards(storedEmail(EmailLog.EmailStatus.SUCCESS), language);
+
+        assertThat(page.select("#emailStatus7003").text()).isEqualTo(shown);
+        assertThat(page.select("#emailStatus7003").hasClass("status-tag-success")).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "es", "fr", "pl", "pt-BR"})
+    @DisplayName("should offer every status in the filter under the name the cards use")
+    void shouldNameEveryStatus_inTheFilterAsOnTheCards(String language) throws Exception {
+        Document filter = server.request(STATUS_FILTER).header("Accept-Language", language)
+                .render(request -> request.setAttribute("emailStatusList", EmailLog.EmailStatus.values()))
+                .assertOk().document();
+
+        for (EmailLog.EmailStatus status : EmailLog.EmailStatus.values()) {
+            assertThat(filter.select("option[value=" + status + "]").text())
+                    .isEqualTo(cards(storedEmail(status), language).select("#emailStatus7003").text())
+                    .isNotEqualTo("SUCCESS").doesNotContain("???");
+        }
     }
 
     @Test
