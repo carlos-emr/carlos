@@ -11,7 +11,6 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
-import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -125,13 +124,10 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         String history = "select billingstatus from billing_history where billingmaster_no=?";
         jdbc.update("update billing set billingtype='MSP' where billing_no=?", billId);
         // The action gives a claim the type WCB only when it has a form with its service code and a BC health number.
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var form = new WCB();
-            form.setBilling_no(billId);
-            form.setStatus("O");
-            form.setW_feeitem("19937");
-            entityManager.persist(form);
-        });
+        // The BC table requires these dates.
+        jdbc.update("insert into wcb (billing_no, demographic_no, provider_no, status, w_feeitem, formCreated, formEdited, "
+                + "w_dob, w_servicedate, w_doi) values (?, 0, '0', 'O', '19937', '2026-11-01 09:00:00', '2026-11-01 09:00:00', "
+                + "'2000-01-01', '2026-11-01', '2026-11-01')", billId);
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         request.addParameter("billingmasterNo", line);
         request.getSession().setAttribute("user", "BC54");
