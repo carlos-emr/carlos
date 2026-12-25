@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockConstruction;
@@ -227,6 +228,40 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(logs.events()).singleElement().satisfies(event ->
                     assertThat(event.getLevel()).isEqualTo(Level.WARN));
+        }
+    }
+
+    @Test
+    @DisplayName("should continue a validated request when the session is invalidated concurrently and getSession(false) returns null")
+    void shouldContinueValidatedRequest_whenSessionIsInvalidatedConcurrently() throws Exception {
+        try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration();
+             LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
+            MockHttpServletRequest request = scheduleRequest("GET");
+            HttpSession activeSession = request.getSession(false);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            CsrfGuard guard = spy(fixture.guard());
+            var tokens = spy(fixture.guard().getTokenService());
+            var sessionKey = fixture.guard().getLogicalSessionExtractor().extract(request).getKey();
+            var reached = new AtomicBoolean();
+            doReturn(tokens).when(guard).getTokenService();
+            doAnswer(_ -> {
+                activeSession.invalidate();
+                throw new IllegalStateException("getAttribute: Session already invalidated");
+            }).when(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());
+
+            try (MockedStatic<CsrfGuard> configured = mockStatic(CsrfGuard.class)) {
+                configured.when(CsrfGuard::getInstance).thenReturn(guard);
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+            }
+
+            assertThat(request.getSession(false)).as("container returns null after invalidation").isNull();
+            assertThat(reached).isTrue();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(logs.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getMessage().getFormattedMessage())
+                        .startsWith("Session ended during CSRF token generation for validated GET request");
+            });
         }
     }
 

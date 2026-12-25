@@ -197,14 +197,16 @@ public class CarlosCsrfGuardFilter implements Filter {
             }
 
             // Generate session/page tokens if not yet created for this request
+            HttpSession sessionBefore = null;
             try {
+                sessionBefore = httpRequest.getSession(false);
                 LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extract(httpRequest);
                 if (logicalSession != null) {
                     csrfGuard.getTokenService().generateTokensIfAbsent(
                             logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
                 }
             } catch (Exception e) {
-                if (e instanceof IllegalStateException && isSessionInvalidated(httpRequest)) {
+                if (e instanceof IllegalStateException && isSessionInvalidated(httpRequest, sessionBefore)) {
                     LOGGER.warn("Session ended during CSRF token generation for validated {} request — "
                             + "skipping token generation",
                             httpRequest.getMethod(), e);
@@ -285,21 +287,24 @@ public class CarlosCsrfGuardFilter implements Filter {
     /**
      * Reports whether the request's HTTP session was invalidated concurrently (for example, by a
      * logout in another tab between CSRF validation and token generation). Per the Jakarta Servlet
-     * specification, accessing session metadata on an invalidated session throws
-     * {@link IllegalStateException}.
+     * specification, accessing metadata on an invalidated {@link HttpSession} throws
+     * {@link IllegalStateException}, whereas {@link HttpServletRequest#getSession(boolean)} with
+     * {@code false} returns {@code null} once Tomcat marks the session invalid. Checking the
+     * {@code sessionBefore} reference captured before token generation handles both behaviors.
      *
-     * @param request the current request
+     * @param request       the current request
+     * @param sessionBefore the session present before token generation, or {@code null} if none was obtained
      * @return {@code true} if the container reports the session is invalidated
      */
-    private static boolean isSessionInvalidated(HttpServletRequest request) {
+    private static boolean isSessionInvalidated(HttpServletRequest request, HttpSession sessionBefore) {
         try {
-            HttpSession session = request.getSession(false);
+            HttpSession session = sessionBefore != null ? sessionBefore : request.getSession(false);
             if (session == null) {
                 return false;
             }
             session.getCreationTime();
             return false;
-        } catch (IllegalStateException e) {
+        } catch (IllegalStateException _) {
             return true;
         }
     }
