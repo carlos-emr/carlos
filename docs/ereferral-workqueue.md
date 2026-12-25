@@ -157,6 +157,17 @@ arrive at `$process-message`.
 - **Task and referral status.** The status of a Task is shown as the Task status and never changes
   the status of the referral. That one follows `ServiceRequest.status` in the messages about the
   referral. A Task erases nothing; only `revoke-service-request` withdraws a referral.
+- **Which referral a Task is about.** `Task.focus` or `Task.basedOn` must name the `ServiceRequest`:
+  by its address, by the `fullUrl` of its entry, or by `urn:uuid:` and its id. When they name
+  different ones, `focus` counts. A Task from CARLOS names the referral in both.
+- **What CARLOS sends when an eConsult is converted.** The partner gets
+  `notify-update-process-request` with the Task. The message also holds the referral, the patient,
+  and the people, organizations and places that the referral names, but only when the partner at the
+  address in the settings sent that referral: `MessageHeader.source.endpoint` of its last message
+  must be this address or one below it. Any other partner gets the Task alone, with the id of the
+  referral. The referral goes back as it was received, with its notes and with what is contained in
+  it. Entries of their own for form answers and files are not sent back. The Task in the answer to a
+  message names the referral by its id, without a copy of it.
 - **Messages between clinicians.** When a partner sends a `Communication` again with another text,
   the details page shows the new text and the earlier one. A `Communication` with the id of a
   message written in CARLOS is refused with 409.

@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrec
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action;
@@ -647,6 +648,26 @@ class EReferralMessageExchangeIntegrationTest {
                 .contains("FAKE first reason", HCN, "FAKE first answer").doesNotContain("mh-1\"");
     }
 
+    @Test
+    void shouldTellNewPartnerOnlyTheReferralId_whenAnotherPartnerSentTheConsult() throws Exception {
+        ServiceRequest consult = referral("FAKE first reason");
+        consult.addCategory(new CodeableConcept().addCoding(new Coding().setCode("econsult")));
+        Patient jane = jane(HCN);
+        consult.setSubject(new Reference("Patient/" + jane.getIdElement().getIdPart()));
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", consult, jane);
+        config.setPccgEndpointUrl("https://another-partner.example.test/$process-message");
+        convertOnPage();
+
+        delivery.processDueRetries();
+
+        ArgumentCaptor<Bundle> sent = ArgumentCaptor.forClass(Bundle.class);
+        verify(transport).redeliverViaDirectPartnerWithoutLogging(any(), any(), sent.capture(), any());
+        assertThat(sent.getValue().getEntry()).extracting(entry -> entry.getResource().fhirType())
+                .containsExactly("MessageHeader", "Task");
+        assertThat(EReferralMessageBundleBuilder.encode(sent.getValue()))
+                .contains("ServiceRequest/" + SR).doesNotContain("FAKE first reason", "FAKE-DOE", HCN);
+    }
+
     // ---- telling the partner that this clinic revoked a referral ---------------------------------------------------
 
     @Test
@@ -716,6 +737,101 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(sentTo()).isEmpty();
         assertThat(notices().getFirst().getErrorCategory()).isEqualTo("PARTNER_ADDRESS_UNKNOWN");
         assertThat(notices().getFirst().isDeadLettered()).isTrue();
+    }
+
+    // ---- which referral a Task is about ----------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "ServiceRequest/" + SR, "ServiceRequest/" + SR + "/_history/2", PARTNER + "/ServiceRequest/" + SR, "urn:uuid:" + SR
+    })
+    void shouldApplyTask_whenOnlyBasedOnNamesTheReferral(String reference) {
+        receiveReferral();
+        Bundle message = taskOf("mh-task", Task.TaskStatus.ACCEPTED, null, null);
+        Task task = taskIn(message);
+        task.setFocus(null).setBasedOn(List.of(new Reference(reference)));
+
+        receive(message);
+
+        assertThat(stored().getTaskStatus()).isEqualTo("accepted");
+    }
+
+    /** The second form is the one in samples of guide 1.0.0: the id of the referral, whose entry has another address. */
+    @ParameterizedTest
+    @ValueSource(strings = {"urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6a02", "urn:uuid:" + SR})
+    void shouldApplyTaskToItsOwnReferral_whenMessageHoldsAnotherOneToo(String reference) {
+        receiveReferral();
+        receiveReferralOfSam();
+        Bundle message = withTwoReferrals(taskOf("mh-task", Task.TaskStatus.ACCEPTED, null, null));
+        taskIn(message).setFocus(null).setBasedOn(List.of(new Reference(reference)));
+
+        receive(message);
+
+        assertThat(stored().getTaskStatus()).isEqualTo("accepted");
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getTaskStatus()).isEqualTo("received");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6a02", "urn:uuid:" + SR})
+    void shouldRefuseTask_whenOnlyAnotherReferralOfTheMessageIsKnown(String reference) {
+        receiveReferralOfSam();
+        Bundle message = withTwoReferrals(taskOf("mh-task", Task.TaskStatus.ACCEPTED, null, null));
+        taskIn(message).setFocus(null).setBasedOn(List.of(new Reference(reference)));
+
+        assertThat(refused(message, app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(404);
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getTaskStatus()).isEqualTo("received");
+    }
+
+    @Test
+    void shouldFileAppointmentWithItsReferral_whenMessageHoldsAnotherOneToo() {
+        receiveReferral();
+        receiveReferralOfSam();
+        Bundle message = withTwoReferrals(appointmentMessage("mh-a", Appointment.AppointmentStatus.BOOKED, null));
+        message.getEntry().stream().map(Bundle.BundleEntryComponent::getResource)
+                .filter(Appointment.class::isInstance).map(Appointment.class::cast)
+                .forEach(booked -> booked.setBasedOn(List.of(new Reference("urn:uuid:" + SR))));
+
+        receive(message);
+
+        assertThat(appointmentStatus()).isEqualTo("booked");
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getAppointmentsJson()).isNull();
+    }
+
+    @Test
+    void shouldAnswerAlike_whenUuidNamesReferralUnknownOrNotPermitted() {
+        receiveReferralOfSam();
+        when(security.isAllowedAccessToPatientRecord(any(), eq(OTHER_CHART))).thenReturn(false);
+        Bundle unknown = taskOf("mh-task-1", Task.TaskStatus.ACCEPTED, null, null);
+        taskIn(unknown).setFocus(null).setBasedOn(List.of(new Reference("urn:uuid:fake-sr-unknown")));
+        Bundle notPermitted = taskOf("mh-task-2", Task.TaskStatus.ACCEPTED, null, null);
+        taskIn(notPermitted).setFocus(null).setBasedOn(List.of(new Reference("urn:uuid:" + SAMS_SR)));
+
+        var answer = refused(unknown, app(EVERY_SCOPE));
+
+        assertThat(refused(notPermitted, app(EVERY_SCOPE)))
+                .hasMessage(answer.getMessage())
+                .extracting(EReferralMessageValidationException::getHttpStatus).isEqualTo(answer.getHttpStatus());
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getTaskStatus()).isEqualTo("received");
+    }
+
+    /** Adds the referral of the other patient and then the one the message is about. */
+    private static Bundle withTwoReferrals(Bundle message) {
+        ServiceRequest other = referral("FAKE reason of Sam");
+        other.setId(SAMS_SR);
+        message.addEntry().setFullUrl("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6a01").setResource(other);
+        message.addEntry().setFullUrl("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6a02")
+                .setResource(referral("FAKE first reason"));
+        return message;
+    }
+
+    @Test
+    void shouldRefuseTask_whenItNamesNoReferral() {
+        receiveReferral();
+        Bundle message = taskOf("mh-task", Task.TaskStatus.ACCEPTED, null, null);
+        taskIn(message).setFocus(new Reference("Patient/fake-partner-record")).setBasedOn(null);
+
+        assertThat(refused(message, app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(422);
+        assertThat(stored().getTaskStatus()).isNotEqualTo("accepted");
     }
 
     // ---- one message twice, and two messages with one id -----------------------------------------------------------
@@ -1466,7 +1582,11 @@ class EReferralMessageExchangeIntegrationTest {
     }
 
     private static Task replyOf(String reply) {
-        return EReferralMessageBundleBuilder.parseBundle(reply).getEntry().stream()
+        return taskIn(EReferralMessageBundleBuilder.parseBundle(reply));
+    }
+
+    private static Task taskIn(Bundle message) {
+        return message.getEntry().stream()
                 .map(Bundle.BundleEntryComponent::getResource)
                 .filter(Task.class::isInstance).map(Task.class::cast).findFirst().orElseThrow();
     }
@@ -1577,6 +1697,16 @@ class EReferralMessageExchangeIntegrationTest {
         session.flush();
         session.clear();
         return response.getHeader("Location");
+    }
+
+    /** Presses "Convert to eReferral". */
+    private void convertOnPage() throws Exception {
+        var action = new ConvertEConsultToReferral2Action(security, availability, requestDao, audit, clock);
+        action.setConfigDao(configDao);
+        action.setMessageLogDao(messageLogDao);
+        action.setServiceRequestId(SR);
+        run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());
+        assertThat(stored().getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
     }
 
     private boolean requeueNotice() {

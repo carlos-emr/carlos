@@ -32,8 +32,12 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageL
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStoredRequest;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,6 +60,9 @@ import org.hl7.fhir.r4.model.Task;
         value = "IMPROPER_UNICODE",
         justification = "ASCII FHIR TaskStatus code normalization using Locale.ROOT")
 public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWorkerService.RetryDeliveryHandler {
+
+    private static final String PROCESS_MESSAGE = "/$process-message";
+    private static final SmartOriginValidator ORIGINS = new SmartOriginValidator();
 
     private final EReferralOutboundTransport outboundTransport;
     private final SmartPlatformConfigDao configDao;
@@ -170,7 +177,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         }
         if (headerId != null && headerId.startsWith(EReferralMessageLog.CONVERSION_HEADER_PREFIX)) {
             // The consult has been answered, and the answer is that the patient must be seen.
-            return EReferralMessageBundleBuilder.buildTaskBundle(
+            Bundle answered = EReferralMessageBundleBuilder.buildTaskBundle(
                     eventCode,
                     headerId,
                     null,
@@ -181,6 +188,8 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                     EReferralRequest.WORKFLOW_ECONSULT,
                     "The patient needs to be seen in person",
                     true);
+            addReferral(answered, req, targetUrl);
+            return answered;
         }
         Task.TaskStatus taskStatus = Task.TaskStatus.REQUESTED;
         if (req.getTaskStatus() != null && !req.getTaskStatus().isBlank()) {
@@ -190,7 +199,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                 taskStatus = Task.TaskStatus.REQUESTED;
             }
         }
-        return EReferralMessageBundleBuilder.buildTaskBundle(
+        Bundle status = EReferralMessageBundleBuilder.buildTaskBundle(
                 eventCode,
                 headerId,
                 null,
@@ -201,6 +210,51 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                 req.getWorkflowKind(),
                 "Outbound status delivery",
                 false);
+        addReferral(status, req, targetUrl);
+        return status;
+    }
+
+    /**
+     * Puts the referral, its patient and the people it names into a status message, but only for the partner that sent
+     * the referral. Anybody else at the address learns no more than the id of the referral.
+     */
+    private static void addReferral(Bundle taskMessage, EReferralRequest req, String targetUrl) {
+        EReferralStoredRequest stored = EReferralStoredRequest.read(req);
+        if (isSentBy(targetUrl, stored.message())) {
+            EReferralMessageBundleBuilder.addReferral(taskMessage, stored.request(), stored.message());
+        }
+    }
+
+    /**
+     * Whether a received message names the address of the partner, or one below it, as its sender. The path counts too,
+     * because one server can hold the systems of several clinics.
+     */
+    private static boolean isSentBy(String partnerAddress, Bundle received) {
+        if (!(received.getEntryFirstRep().getResource() instanceof MessageHeader header)) {
+            return false;
+        }
+        String partner = serverAndPath(partnerAddress);
+        String sender = serverAndPath(header.getSource().getEndpoint());
+        return partner != null && sender != null && sender.startsWith(partner);
+    }
+
+    /**
+     * An address in one form, whether it is given with {@code $process-message} or without, or {@code null} when it is
+     * not the address of a server. The samples of the guide have {@code http}, so the scheme does not count.
+     */
+    private static String serverAndPath(String address) {
+        try {
+            URI uri = new URI(address == null ? "" : address.trim());
+            if (uri.getHost() == null) {
+                return null;
+            }
+            String path = uri.getPath();
+            String folder = path.endsWith(PROCESS_MESSAGE)
+                    ? path.substring(0, path.length() - PROCESS_MESSAGE.length()) : path;
+            return ORIGINS.canonicalOrigin(uri) + (folder.endsWith("/") ? folder : folder + "/");
+        } catch (URISyntaxException notAnAddress) {
+            return null;
+        }
     }
 
     /**

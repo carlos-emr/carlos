@@ -879,13 +879,16 @@ public class EReferralDirectMessagingService {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_TASK_STATUS", "Task.status is required");
         }
-        String srId = extractServiceRequestRefId(task.getFocus());
-        if (srId == null || srId.isBlank()) {
-            srId = resolveTargetServiceRequestId(bundle, header);
-        }
+        // The guide requires the referral in basedOn. Not every sender fills focus, and it can name something else.
+        String srId = Stream.concat(Stream.of(task.getFocus()), task.getBasedOn().stream())
+                .map(reference -> serviceRequestIdOf(reference, bundle, caller))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElseGet(() -> resolveTargetServiceRequestId(bundle, header));
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
-                    422, ISSUE_REQUIRED, "MISSING_TASK_FOCUS", "Task.focus must reference a ServiceRequest");
+                    422, ISSUE_REQUIRED, "MISSING_TASK_FOCUS",
+                    "Task.basedOn or Task.focus must reference a ServiceRequest");
         }
 
         EReferralRequest entity =
@@ -895,7 +898,7 @@ public class EReferralDirectMessagingService {
         // Messages can overtake each other. An older report still brings what no newer one has answered.
         boolean overtaken = reportedAt != null && entity.getTaskAppliedAt() != null
                 && reportedAt.isBefore(entity.getTaskAppliedAt());
-        boolean allAppointments = !carriesAppointment || storeAppointments(bundle, entity, now, () -> caller);
+        boolean allAppointments = !carriesAppointment || storeAppointments(bundle, entity, now, caller, () -> caller);
 
         Extension answer = findNeedToBeSeenAnswer(task);
         if (overtaken) {
@@ -980,7 +983,7 @@ public class EReferralDirectMessagingService {
             LocalDateTime now,
             Supplier<CallerAuthorization> forChanges) {
         Appointment appt = requireFirstResource(bundle, Appointment.class, "MISSING_APPOINTMENT");
-        String srId = basedOnServiceRequestIds(appt).stream().findFirst()
+        String srId = basedOnServiceRequestIds(appt, bundle, caller).stream().findFirst()
                 .orElseGet(() -> resolveTargetServiceRequestId(bundle, header));
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
@@ -989,7 +992,7 @@ public class EReferralDirectMessagingService {
         }
         EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot attach Appointment to a revoked ServiceRequest");
-        boolean allApplied = storeAppointments(bundle, entity, now, forChanges);
+        boolean allApplied = storeAppointments(bundle, entity, now, caller, forChanges);
 
         // Preserve ServiceRequest.status (e.g. "active") rather than overwriting it with Appointment.status.
         entity.setLastUpdateUser(actor);
@@ -1023,7 +1026,8 @@ public class EReferralDirectMessagingService {
      * @return boolean false when a newer report of an appointment was known and has been kept
      */
     private boolean storeAppointments(
-            Bundle bundle, EReferralRequest entity, LocalDateTime now, Supplier<CallerAuthorization> forChanges) {
+            Bundle bundle, EReferralRequest entity, LocalDateTime now, CallerAuthorization caller,
+            Supplier<CallerAuthorization> forChanges) {
         LocalDateTime reportedAt = timeOf(bundle, now);
         List<EReferralAppointments.Entry> reported = new ArrayList<>();
         List<Appointment> appointments = bundle.getEntry().stream()
@@ -1037,7 +1041,7 @@ public class EReferralDirectMessagingService {
                 throw new EReferralMessageValidationException(
                         422, ISSUE_REQUIRED, "MISSING_APPOINTMENT_STATUS", "Appointment.status is required");
             }
-            List<String> basedOn = basedOnServiceRequestIds(appointment);
+            List<String> basedOn = basedOnServiceRequestIds(appointment, bundle, caller);
             if (!basedOn.isEmpty() && !basedOn.contains(entity.getFhirServiceRequestId())) {
                 throw new EReferralMessageValidationException(
                         422, "invariant", "APPOINTMENT_REFERRAL_MISMATCH",
@@ -1808,13 +1812,40 @@ public class EReferralDirectMessagingService {
         return null;
     }
 
-    /** The referrals an appointment names, by address or by the entry of the message that holds them. */
-    private static List<String> basedOnServiceRequestIds(Appointment appointment) {
+    /** The referrals an appointment names. */
+    private List<String> basedOnServiceRequestIds(
+            Appointment appointment, Bundle message, CallerAuthorization caller) {
         return appointment.getBasedOn().stream()
-                .map(ref -> ref.getResource() instanceof ServiceRequest sr
-                        ? extractResourceId(sr) : extractServiceRequestRefId(ref))
+                .map(reference -> serviceRequestIdOf(reference, message, caller))
                 .filter(Objects::nonNull)
                 .toList();
+    }
+
+    /**
+     * The referral a reference names, by address or by the entry of the message that holds it, or null. Samples of
+     * guide 1.0.0 name it by {@code urn:uuid:} and its id, while its entry has another address. Such a reference does not
+     * say that it means a referral, so the id must be the one of a referral in the message or one the caller may touch.
+     */
+    private String serviceRequestIdOf(Reference ref, Bundle message, CallerAuthorization caller) {
+        if (ref.getResource() instanceof ServiceRequest sr) {
+            return extractResourceId(sr);
+        }
+        String address = ref.hasReference() ? ref.getReference().trim() : "";
+        String id = withoutUuidPrefix(address);
+        if (ref.getResource() != null || id.equals(address)) {
+            return extractServiceRequestRefId(ref);
+        }
+        return message.getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(ServiceRequest.class::isInstance)
+                .map(EReferralDirectMessagingService::extractResourceId)
+                .filter(id::equalsIgnoreCase)
+                .findFirst()
+                // Locked at once: a row read without the lock would later be used as it was then.
+                .or(() -> requestDao.findByFhirServiceRequestIdForUpdate(id)
+                        .filter(found -> isAuthorizedForPatient(caller, found.getDemographicNo()))
+                        .map(EReferralRequest::getFhirServiceRequestId))
+                .orElse(null);
     }
 
     private static String extractServiceRequestRefId(Reference ref) {

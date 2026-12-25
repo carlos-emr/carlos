@@ -45,6 +45,7 @@ import java.util.Date;
 import java.util.List;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.CanonicalType;
 import org.hl7.fhir.r4.model.CapabilityStatement;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Identifier;
@@ -53,6 +54,7 @@ import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.Questionnaire;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.StringType;
 import org.hl7.fhir.r4.model.Task;
@@ -221,6 +223,28 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
             assertThat(coding.getSystem()).isEqualTo("https://ehealthontario.ca/fhir/CodeSystem/task-code");
             assertThat(coding.getCode()).isEqualTo(code);
         });
+    }
+
+    @Test
+    void shouldLinkTheTaskToItsReferral_asTheGuideRequires() {
+        Bundle message = statusMessage(EReferralRequest.WORKFLOW_EREFERRAL);
+
+        Task task = taskIn(message);
+        assertThat(task.getBasedOn()).extracting(Reference::getReference).containsExactly("ServiceRequest/fake-sr");
+        assertThat(task.getFocus().getReference()).as("read by CARLOS and by the Task search")
+                .isEqualTo("ServiceRequest/fake-sr");
+        assertThat(task.getIntent()).as("fixed in guide 1.0.0, allowed in the earlier ones")
+                .isEqualTo(Task.TaskIntent.PROPOSAL);
+        MessageHeader header = (MessageHeader) message.getEntryFirstRep().getResource();
+        assertThat(header.getFocus()).extracting(Reference::getReference)
+                .containsExactly(message.getEntry().get(1).getFullUrl());
+    }
+
+    @Test
+    void shouldNameTheProfileOfTheGuide_inTaskMessages() {
+        assertThat(taskIn(statusMessage(EReferralRequest.WORKFLOW_EREFERRAL)).getMeta().getProfile())
+                .extracting(CanonicalType::getValue)
+                .containsExactly("http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eReferral-profile-Task");
     }
 
     private static Bundle statusMessage(String workflow) {

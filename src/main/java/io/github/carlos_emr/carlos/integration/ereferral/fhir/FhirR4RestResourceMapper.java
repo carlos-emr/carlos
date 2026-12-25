@@ -206,6 +206,7 @@ public final class FhirR4RestResourceMapper {
         task.setIntent(Task.TaskIntent.ORDER);
         task.setStatus(req.isRevoked()
                 ? Task.TaskStatus.CANCELLED : FhirR4ReferralStatuses.ofTask(req.getTaskStatus()));
+        task.addBasedOn(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
         task.setFocus(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
         if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
             task.setFor(new Reference("Patient/" + req.getDemographicNo()));

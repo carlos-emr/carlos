@@ -13,7 +13,9 @@ import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResource
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import java.time.LocalDateTime;
+import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.ServiceRequest;
+import org.hl7.fhir.r4.model.Task;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -198,6 +200,15 @@ class FhirR4ReferralContentUnitTest {
                     assertThat(coding.getSystem()).isEqualTo(TASK_CODES);
                     assertThat(coding.getCode()).isEqualTo(code);
                 });
+    }
+
+    @Test
+    @DisplayName("should name the referral of a Task where the guide has it, and where a search by focus finds it")
+    void shouldNameTheReferral_inBasedOnAndFocus() {
+        Task task = FhirR4RestResourceMapper.toFhirTask(referral(MESSAGE));
+
+        assertThat(task.getBasedOn()).extracting(Reference::getReference).containsExactly("ServiceRequest/fake-sr");
+        assertThat(task.getFocus().getReference()).isEqualTo("ServiceRequest/fake-sr");
     }
 
     private static JsonNode json(EReferralRequest referral) {

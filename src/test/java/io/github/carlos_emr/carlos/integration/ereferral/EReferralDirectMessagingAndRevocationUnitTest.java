@@ -36,6 +36,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
@@ -83,9 +85,11 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
@@ -105,7 +109,9 @@ import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Location;
 import org.hl7.fhir.r4.model.MessageHeader;
+import org.hl7.fhir.r4.model.Organization;
 import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.Practitioner;
 import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.Quantity;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
@@ -143,6 +149,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @DisplayName("Track 2 Batch 11b — FHIR Direct Messaging ($process-message) & Revocation PHI Erasure")
 class EReferralDirectMessagingAndRevocationUnitTest {
 
+    private static final String PARTNER_ADDRESS = "https://partner.example.test/$process-message";
     private static final String CANARY_NAME = "FAKE-CANARY-PATIENT-NAME";
     private static final String CANARY_HIN = "9991112222";
     private static final String OTHER_PATIENT_HIN = "8882223333";
@@ -990,6 +997,119 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @Test
+    void shouldSendTheReferralItIsAbout_whenEconsultIsConverted() throws Exception {
+        storeReferral("fake-sr-consult", EReferralRequest.WORKFLOW_ECONSULT, "completed")
+                .setPayloadJson(consultWithPeopleAndAnswers("fake-sr-consult"));
+        convert("fake-sr-consult", 1);
+
+        Bundle sent = sentTo(PARTNER_ADDRESS, msgLogStore.values().iterator().next());
+
+        Map<String, Resource> entries = new LinkedHashMap<>();
+        sent.getEntry().forEach(entry -> entries.put(entry.getFullUrl(), entry.getResource()));
+        assertThat(entries.values()).extracting(Resource::fhirType)
+                .as("as the guide lists them, without the answers and files of the referral")
+                .containsExactlyInAnyOrder("MessageHeader", "Task", "ServiceRequest", "Patient",
+                        "PractitionerRole", "Practitioner", "Organization");
+        Task task = (Task) sent.getEntry().get(1).getResource();
+        assertThat(List.of(task.getBasedOnFirstRep(), task.getFocus())).allSatisfy(link ->
+                assertThat(entries.get(link.getReference())).isInstanceOfSatisfying(ServiceRequest.class, referral -> {
+                    assertThat(referral.getIdElement().getIdPart()).isEqualTo("fake-sr-consult");
+                    assertThat(referral.getReasonCodeFirstRep().getText()).isEqualTo(CANARY_REASON);
+                }));
+        assertThat(entries.values()).allSatisfy(resource -> assertThat(EReferralMessageBundleBuilder.FHIR_R4.newTerser()
+                .getAllPopulatedChildElementsOfType(resource, Reference.class))
+                .filteredOn(Reference::hasReference)
+                .extracting(Reference::getReference)
+                .allMatch(entries::containsKey, "an entry of the message"));
+    }
+
+    @Test
+    void shouldSendThePeople_whenReferralNamesThemByTheirIds() throws Exception {
+        // As in the samples of guide 1.0.0: urn:uuid: and the id of the resource, while its entry has another address.
+        ObjectNode consult = (ObjectNode) new ObjectMapper().readTree(consultWithPeopleAndAnswers("fake-sr-consult"));
+        consult.path("entry").forEach(entry -> ((ObjectNode) entry).put("fullUrl", "urn:uuid:" + UUID.randomUUID()));
+        storeReferral("fake-sr-consult", EReferralRequest.WORKFLOW_ECONSULT, "completed")
+                .setPayloadJson(consult.toString());
+        convert("fake-sr-consult", 1);
+
+        Bundle sent = sentTo(PARTNER_ADDRESS, msgLogStore.values().iterator().next());
+
+        assertThat(sent.getEntry()).extracting(entry -> entry.getResource().fhirType())
+                .containsExactlyInAnyOrder("MessageHeader", "Task", "ServiceRequest", "Patient",
+                        "PractitionerRole", "Practitioner", "Organization");
+        assertThat(sent.getEntry()).extracting(Bundle.BundleEntryComponent::getFullUrl)
+                .contains(((ServiceRequest) sent.getEntry().get(2).getResource()).getRequester().getReference());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        // The guide's samples have the sender's own $process-message address, with http.
+        "http://partner.example.test/fhir/$process-message, https://partner.example.test/fhir/$process-message",
+        "https://PARTNER.example.test:443/fhir/r4, https://partner.example.test/fhir/r4/$process-message",
+        "https://partner.example.test/fhir/r4/, https://partner.example.test/fhir/r4"
+    })
+    void shouldSendTheReferral_whenItCameFromThePartner(String sender, String partner) throws Exception {
+        Bundle sent = noticeOfConversion(sender, partner);
+
+        assertThat(sent.getEntry()).extracting(entry -> entry.getResource().fhirType())
+                .contains("ServiceRequest", "Patient", "PractitionerRole");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "https://other-partner.example.test/$process-message, https://partner.example.test/$process-message",
+        "https://partner.example.test:8443/$process-message, https://partner.example.test/$process-message",
+        // Two clinics on the server of one vendor.
+        "https://vendor.example.test/clinic-a/$process-message, https://vendor.example.test/clinic-b/$process-message",
+        "https://vendor.example.test/clinic-b2/$process-message, https://vendor.example.test/clinic-b/$process-message",
+        "https://vendor.example.test, https://vendor.example.test/clinic-b/$process-message",
+        "urn:oid:2.16.840.1.113883.3.239, https://partner.example.test/$process-message",
+        "not an address, https://partner.example.test/$process-message"
+    })
+    void shouldNotSendTheReferral_whenItCameFromSomebodyElse(String sender, String partner) throws Exception {
+        Bundle sent = noticeOfConversion(sender, partner);
+
+        assertThat(sent.getEntry()).extracting(entry -> entry.getResource().fhirType())
+                .containsExactly("MessageHeader", "Task");
+        assertThat(((Task) sent.getEntry().get(1).getResource()).getBasedOnFirstRep().getReference())
+                .isEqualTo("ServiceRequest/fake-sr-consult");
+        assertThat(EReferralMessageBundleBuilder.encode(sent)).doesNotContain(CANARY_REASON, CANARY_NAME, CANARY_HIN);
+    }
+
+    /** What the partner gets after a clinician converted the consult of the given sender. */
+    private Bundle noticeOfConversion(String sender, String partner) throws Exception {
+        Bundle consult = EReferralMessageBundleBuilder.parseBundle(consultWithPeopleAndAnswers("fake-sr-consult"));
+        ((MessageHeader) consult.getEntryFirstRep().getResource()).getSource().setEndpoint(sender);
+        storeReferral("fake-sr-consult", EReferralRequest.WORKFLOW_ECONSULT, "completed")
+                .setPayloadJson(EReferralMessageBundleBuilder.encode(consult));
+        convert("fake-sr-consult", 1);
+        return sentTo(partner, msgLogStore.values().iterator().next());
+    }
+
+    /** A partner's consult with its patient, the clinician who asks, and the answers and notes that came with it. */
+    private static String consultWithPeopleAndAnswers(String srId) {
+        ServiceRequest consult = buildFakeServiceRequest(srId, "eConsult");
+        consult.setSubject(new Reference("Patient/fake-partner-patient"));
+        consult.setRequester(new Reference("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b01"));
+        consult.addSupportingInfo(new Reference("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b04"));
+        PractitionerRole role = new PractitionerRole();
+        role.setId("0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b01");
+        role.setPractitioner(new Reference("urn:uuid:0C9C6B5E-6A7E-4B53-9D1F-0D0D8A3F6B02"));
+        role.setOrganization(new Reference("Organization/fake-clinic"));
+        Practitioner clinician = new Practitioner();
+        clinician.setId("0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b02");
+        clinician.addName().setFamily("FAKE-REQUESTER");
+        Organization clinic = new Organization();
+        clinic.setId("fake-clinic");
+        clinic.setName("FAKE Clinic");
+        QuestionnaireResponse answers = buildFakeQr("0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6b04");
+        return EReferralMessageBundleBuilder.encode(EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "fake-mh-consult", PARTNER_ADDRESS,
+                "https://emr.example.test/carlos/fhir/r4", consult, buildFakePatient("fake-partner-patient"),
+                List.of(role, clinician, clinic, answers)));
+    }
+
+    @Test
     void shouldQueueNothing_whenConsultIsAlreadyReferral() throws Exception {
         storeReferral("fake-sr-referral", EReferralRequest.WORKFLOW_EREFERRAL, "active");
 
@@ -1031,7 +1151,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private MockHttpServletResponse convert(String srId, int convertedRows) throws Exception {
         when(requestDao.convertToReferralIfActive(anyString(), any(), any())).thenReturn(convertedRows);
-        configDao.findSingleton().orElseThrow().setPccgEndpointUrl("https://partner.example.test/$process-message");
+        configDao.findSingleton().orElseThrow().setPccgEndpointUrl(PARTNER_ADDRESS);
         var action = new ConvertEConsultToReferral2Action(
                 securityInfoManager, onAvailability, requestDao, null, fixedClock);
         action.setConfigDao(configDao);
@@ -1044,7 +1164,12 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     /** Hands a queued message to the delivery handler and returns what would go to the partner. */
     private Bundle deliver(EReferralMessageLog queued) {
-        configDao.findSingleton().orElseThrow().setPccgEndpointUrl("https://partner.example.test/$process-message");
+        return sentTo(PARTNER_ADDRESS, queued);
+    }
+
+    /** The same while the settings name the given partner. */
+    private Bundle sentTo(String partnerAddress, EReferralMessageLog queued) {
+        configDao.findSingleton().orElseThrow().setPccgEndpointUrl(partnerAddress);
         EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
         when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
                 new EReferralOutboundTransport.DeliveryResult(true, 200, "mh", "corr", null, null, false));
