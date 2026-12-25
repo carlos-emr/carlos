@@ -172,3 +172,4 @@ on/V1.0.59.116__store_ereferral_appointments.sql
 on/V1.0.59.117__recognise_replaced_hrm_files.sql
 common/V1.0.59.118__separate_independent_hrm_reports.sql
 on/V1.0.59.119__record_when_ereferral_content_was_applied.sql
+common/V1.0.59.120__date_cdl_reports_from_their_message.sql
