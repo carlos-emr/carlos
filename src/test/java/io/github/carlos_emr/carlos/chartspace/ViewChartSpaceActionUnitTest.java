@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -96,8 +97,10 @@ class ViewChartSpaceActionUnitTest {
         demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(fakePatient());
         layoutService = mock(ChartSpaceLayoutService.class);
+        // The versions come with the layout they were read with (one snapshot), never looked up apart.
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
-                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true, false,
+                new ChartSpaceLayoutService.Versions("p-version", "c-version")));
         headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
         when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of(
                 "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
@@ -209,6 +212,8 @@ class ViewChartSpaceActionUnitTest {
         assertThat(page().chart().canAddPhoto()).as("no _edoc w for the patient in this test").isEqualTo(false);
         assertThat(page().layout().presets()).containsExactly(ChartSpacePreset.values());
         assertThat(page().layout().source()).isEqualTo("PROVIDER");
+        assertThat(page().layout().version()).as("the saves' basedOn").isEqualTo("p-version");
+        assertThat(page().layout().clinicVersion()).isEqualTo("c-version");
         assertThat(page().layout().customised()).isEqualTo(true);
     }
 

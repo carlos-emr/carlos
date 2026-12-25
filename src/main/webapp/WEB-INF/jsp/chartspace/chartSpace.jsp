@@ -1,19 +1,20 @@
 <%--
 
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+    SPDX-License-Identifier: AGPL-3.0-or-later
 
-    This software is published under the GPL GNU General Public License.
+    This software is published under the GNU Affero General Public License.
     This program is free software; you can redistribute it and/or
-    modify it under the terms of the GNU General Public License
+    modify it under the terms of the GNU Affero General Public License
     as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
     but WITHOUT ANY WARRANTY; without even the implied warranty of
     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-    GNU General Public License for more details.
+    GNU Affero General Public License for more details.
 
-    You should have received a copy of the GNU General Public License
+    You should have received a copy of the GNU Affero General Public License
     along with this program; if not, write to the Free Software
     Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
@@ -241,6 +242,10 @@
 <fmt:message key="chartspace.edit.saving" var="csEdit_saving"/>
 <fmt:message key="chartspace.edit.saved" var="csEdit_saved"/>
 <fmt:message key="chartspace.edit.saveFailed" var="csEdit_saveFailed"/>
+<fmt:message key="chartspace.edit.changedElsewhere" var="csEdit_changedElsewhere"/>
+<fmt:message key="chartspace.edit.changedElsewhereDraft" var="csEdit_changedElsewhereDraft"/>
+<fmt:message key="chartspace.edit.clinicChangedElsewhere" var="csEdit_clinicChangedElsewhere"/>
+<fmt:message key="chartspace.edit.clinicResetChangedElsewhere" var="csEdit_clinicResetChangedElsewhere"/>
 <fmt:message key="chartspace.edit.clinicSaved" var="csEdit_clinicSaved"/>
 <fmt:message key="chartspace.edit.resetDone" var="csEdit_resetDone"/>
 <fmt:message key="chartspace.edit.edited" var="csEdit_edited"/>
@@ -267,6 +272,7 @@
 <fmt:message key="chartspace.photo.unknown" var="csPhoto_unknown"/>
 <fmt:message key="chartspace.photo.failed" var="csPhoto_failed"/>
 <fmt:message key="chartspace.photo.wrongType" var="csPhoto_wrongType"/>
+<fmt:message key="chartspace.photo.unreadable" var="csPhoto_unreadable"/>
 <fmt:message key="chartspace.photo.open" var="csPhoto_open"/>
 <fmt:message key="chartspace.header.name" var="csHeader_name"/>
 <fmt:message key="chartspace.header.age" var="csHeader_age"/>
@@ -521,7 +527,7 @@
      chartspace-editor.js and chartspace-note-hits.js. --%>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-A46nobHw0h+ICzcOWmT0E3HrGuDyZ/q6BlDN3w7VAmJ2qr76a3iaysEyGhezNErS"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-mf+OsCPOCTnmh3XPwZtehkKpDYhL5cBAo23ZYLWO8+Dr8opmEKDbxnEb2xtTGjh1"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-KPSH6qFcGBf9c8G8PxuKaOI5YcRz8XULvxxi4i3WkH8/xJc8G/AStFwJqB6Lbulj"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-Tt8fyLpHiJj7aE44A/ZxmjKA97YZwSPjZ9hhPajOBo6qKkh/7njUUwpSNJsFIy4W"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-JOSsEC847AzuEKDNcgcX69gp9deUZKYjMtxUbqM7aI6Ugag/oF+Wz25HH8FCoKML"></script>
@@ -531,16 +537,16 @@
 </c:if>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-igMkr0L9dXUFGtE5t3s7vDZdiQ2cNTuJjH86U8hixtUYddyAo3hxDSsP4Rt5lEd9"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-yaL/0GLknhXKXKFioE57gOAUpzK0oTFSFzjJBz1njt/HJiz+HgY3Sba6pt6lf4Ra"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-roWI6SUVQaJChz8W7WpQtCyI56FwhLKSzD4ZLi6jKkjiCOZ9G1w7T0WoX5ETN0a0"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-HNLboVYnxPDpONr5QSYIEKNdPoBWtPVlSAfm6N8y4Zd9RFgHi4PfWUBH0+KHNhgx"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-0KJGJcSBq8pftv58DK9P7Il+tMWIvWgjq/rpnKN/usPdtKLCVBDF/fTrur9Adbqw"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-B9rCL05kTsLXJ+oyHmKQIueXvEl+E3EDC2VYpGOOWzqAz65jcsAzyelalIkuVWyS"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-xMXGdOD65DVmq8WxvnaJCIWkZ8pzgLisFNutF3RI7NecCdJ7UUEeUdpGOMupBhhp"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-fkCe/NeEa4eOVwk5eXFFoP1tfjeG2h9casKNT+eY4We+tr7jjDv3Dbeyj+hCxB5G"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-pSssg5hcxpVh0CS6gyraLGQl7g0Fx1omyCE3mJFAmyXQR+KVw/CmjJFqiqIC0F0U"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-8Qcg+kAk5qRPOqrw4pP215LayY3PSV5AmE6PgnDaNbk4A94RESIsOKQxIAz6bLhz"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-EKg+zL/BAafMo985jSdppkPbaFdF5U2ni5O/nmorVKp1ztCnHi8IIHpWwwEWLu2b"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-GHX9j3yWwEfi8ubcfxloIxmhIc30VQlaiAiqxoOf8+rlSn3OVIx195ttixtcTQy+"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-widgets.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-/xyFAjD94pOYyWIhEp1u6mwdn51bGKKtWW2bdCk45IHmcmMMys0XHQpZ671iRiQk"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-2VKeJlpuftxHE+MwLdt8OVruTCUEsTU0JfcSATyqKh780b252mi675akUqZGjqWN"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-KQYmKbMiHP8372omakWbfCnt0376rtajMC5a5exblw9c1sTGKlMX8HbOKRF6oHbQ"></script>
 <%-- Non-executable page data. The browser decodes attributes before JSON.parse.
      Label paths below are fixed by the view. Translations are text, never code. --%>
 <div hidden id="cs-config"
@@ -556,10 +562,12 @@
      data-expand-on-hover="${csPage.layout.expandOnHover ? 'true' : 'false'}"
      data-can-edit="${csPage.layout.canEdit ? 'true' : 'false'}"
      data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"
-     data-editor-integrity="sha384-8bO2m2HY3ms0hmLQ+AxVbz/DIXtNLizgzvOMo52PbFlZAKi+H0hPph2YDOVfDai1"
+     data-editor-integrity="sha384-dWSst27Q9XfypCqCX9nRSNn3FyOp8ZLUI0/Rvc4KJeP3/SUv4dMEiK9cGk6/2Ud5"
      data-can-save-clinic="${csPage.layout.canSaveClinic ? 'true' : 'false'}"
      data-layout-source="${carlos:forHtmlAttribute(csPage.layout.source)}"
      data-layout-customised="${csPage.layout.customised ? 'true' : 'false'}"
+     data-layout-version="${carlos:forHtmlAttribute(csPage.layout.version)}"
+     data-clinic-layout-version="${carlos:forHtmlAttribute(csPage.layout.clinicVersion)}"
      data-legacy-boxes="${carlos:forHtmlAttribute(csPage.chart.legacyBoxesJson)}"
      data-ocean-configured="${csPage.ocean.configured ? 'true' : 'false'}"
      data-ocean-shown="${csPage.ocean.shown ? 'true' : 'false'}"
@@ -629,6 +637,7 @@
     <span data-label="photo.saved"><carlos:encode value="${csPhoto_saved}"/></span>
     <span data-label="photo.failed"><carlos:encode value="${csPhoto_failed}"/></span>
     <span data-label="photo.wrongType"><carlos:encode value="${csPhoto_wrongType}"/></span>
+    <span data-label="photo.unreadable"><carlos:encode value="${csPhoto_unreadable}"/></span>
     <span data-label="photo.open"><carlos:encode value="${csPhoto_open}"/></span>
     <span data-label="photo.cameraStarting"><carlos:encode value="${csPhoto_cameraStarting}"/></span>
     <span data-label="photo.noCamera"><carlos:encode value="${csPhoto_noCamera}"/></span>
@@ -731,6 +740,10 @@
     <span data-label="edit.saving"><carlos:encode value="${csEdit_saving}"/></span>
     <span data-label="edit.saved"><carlos:encode value="${csEdit_saved}"/></span>
     <span data-label="edit.saveFailed"><carlos:encode value="${csEdit_saveFailed}"/></span>
+    <span data-label="edit.changedElsewhere"><carlos:encode value="${csEdit_changedElsewhere}"/></span>
+    <span data-label="edit.changedElsewhereDraft"><carlos:encode value="${csEdit_changedElsewhereDraft}"/></span>
+    <span data-label="edit.clinicChangedElsewhere"><carlos:encode value="${csEdit_clinicChangedElsewhere}"/></span>
+    <span data-label="edit.clinicResetChangedElsewhere"><carlos:encode value="${csEdit_clinicResetChangedElsewhere}"/></span>
     <span data-label="edit.clinicSaved"><carlos:encode value="${csEdit_clinicSaved}"/></span>
     <span data-label="edit.resetDone"><carlos:encode value="${csEdit_resetDone}"/></span>
     <span data-label="edit.edited"><carlos:encode value="${csEdit_edited}"/></span>
@@ -830,7 +843,7 @@
     <span data-label="severity.none"><carlos:encode value="${csSevNone}"/></span>
     <span data-label="severity.unknown"><carlos:encode value="${csSevUnknown}"/></span>
 </div>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-init.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-fKyuqMRGeET2eIgm60MJcHPy2XIi+W29LK8OfAwxHjcQcHv5ftfQuhdNKDhNWoZ8"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-init.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-71GzWnZbbKjqs5FE+zMln+HR8QCoKnyhoVfYiCeyjxbNVyx5WswRJNcKy2oA/KeJ"></script>
 <%-- Name the section in chartspace-init before the optional Ocean loader runs. --%>
 <c:if test="${csPage.ocean.script}">
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>

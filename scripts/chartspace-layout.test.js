@@ -429,3 +429,11 @@ test('chart startup preserves the text of every nested label declared by the JSP
   assert.equal(rendered.size, labels.length);
   assert.deepEqual(rendered, new Map(labels.map(element => [element.dataset.label, element.textContent])));
 });
+
+test('an off box that failed to load is in hidden and flagged, as one with data is', () => {
+  const layout = normalizeLayout({ right: ['a', 'b'], boxes: { a: { mode: 'off' }, b: { mode: 'off' } } }, ['a', 'b']);
+  const out = partition(layout, { a: 'ERROR', b: 'EMPTY' });
+  assert.deepEqual(out.hidden, ['a']);
+  assert.equal(out.hiddenHasError, true);
+  assert.equal(out.hiddenHasData, false);
+});
