@@ -401,6 +401,44 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
                     .containsExactly(last.getId(), middle.getId(), first.getId());
         }
 
+        @ParameterizedTest
+        @CsvSource({
+                "%, unrestricted", "%, provider", "%, site",
+                ", unrestricted", ", provider", ", site"
+        })
+        @Tag("query")
+        @DisplayName("should include rows without a content type when every content type is asked for")
+        void shouldReturnRowsWithoutContent_whenAllContentTypesAreRequested(String content, String scope)
+                throws Exception {
+            Date now = new Date();
+            OscarLog typed = createOscarLog(null, "edge", "update", "admin", "1", now);
+            OscarLog untyped = createOscarLog(null, "edge", "olis.config.save", null, null,
+                    new Date(now.getTime() - 1_000));
+            if (!"unrestricted".equals(scope)) {
+                createOscarLog(null, "outside", "olis.config.save", null, null, now);
+            }
+
+            List<OscarLog> result = dao.findForReport(
+                    new Date(now.getTime() - 10_000), new Date(now.getTime() + 10_000), content,
+                    "provider".equals(scope) ? "edge" : null,
+                    "site".equals(scope) ? List.of("edge") : null);
+
+            assertThat(result).extracting(OscarLog::getId).containsExactly(typed.getId(), untyped.getId());
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should leave out rows without a content type when one content type is asked for")
+        void shouldLeaveOutRowsWithoutContent_whenOneContentTypeIsRequested() throws Exception {
+            Date now = new Date();
+            OscarLog login = createOscarLog(null, "edge", "log in", "login", null, now);
+            createOscarLog(null, "edge", "olis.config.save", null, null, now);
+
+            assertThat(dao.findForReport(new Date(now.getTime() - 10_000), new Date(now.getTime() + 10_000),
+                    "login", null, null))
+                    .extracting(OscarLog::getId).containsExactly(login.getId());
+        }
+
         @Test
         @Tag("query")
         @DisplayName("should return matching logs when filtered by site providers")
