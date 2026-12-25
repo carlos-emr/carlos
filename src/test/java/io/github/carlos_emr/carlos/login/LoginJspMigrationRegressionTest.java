@@ -476,6 +476,17 @@ class LoginJspMigrationRegressionTest {
     }
 
     @Test
+    @DisplayName("third party login and consent should use the shared CARLOS branding and project link")
+    void shouldShowCarlosBranding_forThirdPartyLogin() throws IOException {
+        assertThat(Files.readString(THIRD_PARTY_LOGIN_JSP, StandardCharsets.UTF_8))
+                .contains("/WEB-INF/jspf/login-shell-head.jspf")
+                .contains("/WEB-INF/jspf/login-brand-panel.jspf")
+                .contains("your CARLOS account")
+                .contains("href=\"https://github.com/carlos-emr/carlos\"")
+                .contains("rel=\"noopener noreferrer\"");
+    }
+
+    @Test
     @DisplayName("third party login should rely on rotated session cookie")
     void shouldUseRotatedSessionCookie_forThirdPartyLogin() throws IOException {
         String thirdPartyLoginJsp = Files.readString(THIRD_PARTY_LOGIN_JSP, StandardCharsets.UTF_8);

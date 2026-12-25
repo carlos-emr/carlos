@@ -208,7 +208,6 @@ public class LoginFilter implements Filter {
             "/images/Oscar.ico",
             "/images/Logo.png",
             "/images/favicon.ico",
-            "/images/OSCAR-LOGO.gif",
             "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
