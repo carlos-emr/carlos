@@ -20,6 +20,9 @@ import static org.mockito.Mockito.mockStatic;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import io.github.carlos_emr.CarlosProperties;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -94,9 +97,10 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
         assertThat(dao.findDisabledNames(java.util.List.of("on", "off", "missing"))).containsExactly("off");
     }
 
-    @Test
-    @DisplayName("should use catalogue keys and honour disabled settings for all three flowsheet groups")
-    void shouldUseCatalogueKeys_whenStoredCodesDiffer() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should use catalogue keys and honour disabled flowsheets with or without Health Tracker")
+    void shouldUseCatalogueKeys_whenStoredCodesDiffer(boolean trackerEnabled) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         var user = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
@@ -155,8 +159,11 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.when(flowsheetConfig.getDisplayName("prog_on")).thenReturn("Program Flowsheet");
 
         var panel = new NavBarDisplayDAO();
+        var properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
+        org.mockito.Mockito.doReturn(trackerEnabled).when(properties).getBooleanProperty("health_tracker", "true");
 
-        try (var servlet = mockStatic(ServletActionContext.class);
+        try (var settings = mockStatic(CarlosProperties.class);
+             var servlet = mockStatic(ServletActionContext.class);
              var flowsheets = mockStatic(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
              var dx = org.mockito.Mockito.mockConstruction(io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler.class,
                      (handler, ctx) -> org.mockito.Mockito.when(handler.getActiveCodeListWithCodingSystem())
@@ -165,22 +172,26 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
                      io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler.class,
                      (handler, ctx) -> org.mockito.Mockito.when(handler.getMeasurementsDataVector())
                              .thenReturn(new java.util.Vector<>(java.util.List.of(bpType, missingType))))) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             flowsheets.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
                     .thenReturn(flowsheetConfig);
             var action = org.mockito.Mockito.spy(new EctDisplayMeasurements2Action(security, flowsheetDao));
-            org.mockito.Mockito.doReturn("Measurements").when(action).getText(org.mockito.ArgumentMatchers.anyString());
+            org.mockito.Mockito.doAnswer(call -> "encounter.LeftNavBar.Tracker".equals(call.getArgument(0))
+                    ? "Health Tracker" : "Measurements").when(action).getText(org.mockito.ArgumentMatchers.anyString());
             assertThat(action.getInfo(bean, request, panel)).isTrue();
         }
 
         org.mockito.Mockito.verify(flowsheetDao, org.mockito.Mockito.never()).findAll();
-        assertThat(panel.numItems()).isEqualTo(4);
         java.util.List<String> titles = new java.util.ArrayList<>();
         for (int i = 0; i < panel.numItems(); i++) {
             titles.add(panel.getItem(i).getLinkTitle());
         }
-        assertThat(titles).contains("COPD", "Diabetes", "Program Flowsheet")
-                .doesNotContain("hypertension", "dx_off", "prog_off")
-                .anyMatch(t -> t.startsWith("BP 122/78 "));
+        if (trackerEnabled) {
+            assertThat(titles).startsWith("Health Tracker");
+            titles.remove(0);
+        }
+        assertThat(titles).hasSize(4).startsWith("COPD", "Diabetes", "Program Flowsheet");
+        assertThat(titles.get(3)).startsWith("BP 122/78 ");
     }
 }

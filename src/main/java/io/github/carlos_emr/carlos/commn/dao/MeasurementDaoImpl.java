@@ -1127,6 +1127,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         }
         // Rank only IDs for this patient. Join the winning rows to the same catalogue
         // revision as findMeasurementsTypes, so the map has the panel's exact keys.
+        // Hibernate's MariaDB dialect otherwise infers Object for the window result.
         List<Object[]> rows = entityManager.createQuery("""
                 select t.type, m
                   from Measurement m join MeasurementType t on t.type = m.type
@@ -1135,8 +1136,8 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                    and m.id in (
                        select ranked.readingId from (
                            select r.id as readingId,
-                                  row_number() over (partition by r.type
-                                      order by r.dateObserved desc, r.createDate desc, r.id desc) as rn
+                                  cast(row_number() over (partition by r.type
+                                      order by r.dateObserved desc, r.createDate desc, r.id desc) as Long) as rn
                              from Measurement r where r.demographicId = :patient
                        ) ranked where ranked.rn = 1
                    )
