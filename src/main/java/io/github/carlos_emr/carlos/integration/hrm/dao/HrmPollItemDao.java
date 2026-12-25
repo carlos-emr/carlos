@@ -29,6 +29,7 @@ import jakarta.persistence.TypedQuery;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Persistence DAO for {@link HrmPollItem} per-file audit rows ({@code hrm_poll_item}).
@@ -126,12 +127,30 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
      * @return int number of files released
      */
     public int releaseQuarantinedFiles(String requestedBy, Instant now) {
+        return release("", query -> { }, requestedBy, now);
+    }
+
+    /**
+     * As {@link #releaseQuarantinedFiles}, but only for files that were larger than the maximum file size.
+     *
+     * @param requestedBy String provider number or system tag for the audit column
+     * @param now         Instant time of the request
+     * @return int number of files released
+     */
+    public int releaseFilesRefusedForSize(String requestedBy, Instant now) {
+        return release("AND i.errorCode IN (:sizeErrorCodes) ",
+                query -> query.setParameter("sizeErrorCodes", List.of("FILE_TOO_LARGE", "PAYLOAD_TOO_LARGE")),
+                requestedBy, now);
+    }
+
+    private int release(String condition, Consumer<TypedQuery<?>> binder, String requestedBy, Instant now) {
         TypedQuery<Tuple> query = entityManager.createQuery(
                 "SELECT i.remoteFilenameSha256 AS filenameHash, MAX(i.pollRunId) AS lastRunId FROM HrmPollItem i "
-                        + "WHERE " + QUARANTINED
+                        + "WHERE " + QUARANTINED + condition
                         + "GROUP BY i.remoteFilenameSha256",
                 Tuple.class);
         bindQuarantineParameters(query);
+        binder.accept(query);
         List<Tuple> files = query.getResultList();
         for (Tuple file : files) {
             HrmPollItem release = new HrmPollItem();

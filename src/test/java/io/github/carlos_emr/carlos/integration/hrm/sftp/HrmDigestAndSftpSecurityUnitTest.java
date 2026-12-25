@@ -116,8 +116,17 @@ class HrmDigestAndSftpSecurityUnitTest {
     }
 
     @Test
+    @DisplayName("dots inside a name lead to no other directory, and OntarioMD asks not to judge file names")
+    void shouldAcceptConsecutiveDots_insideAFilename() throws HrmSftpException {
+        for (String name : new String[]{"FAKE_report..2026.xml", "..FAKE.xml", "FAKE.."}) {
+            assertThat(HrmRemoteFilenameValidator.validateRemoteFilename(name)).isEqualTo(name);
+            assertThat(HrmRemoteFilenameValidator.buildRemoteFilePath("Test", name)).isEqualTo("Test/" + name);
+        }
+    }
+
+    @Test
     void shouldRejectTraversalPaths_forRemoteFilenamesAndDirectories() {
-        for (String bad : new String[]{"", " ", ".", "..", "../evil.xml", "a/b.xml", "a\\b.xml", "x..y.xml", "bad\0name"}) {
+        for (String bad : new String[]{"", " ", ".", "..", "../evil.xml", "a/b.xml", "a\\b.xml", "bad\0name"}) {
             assertThatThrownBy(() -> HrmRemoteFilenameValidator.validateRemoteFilename(bad))
                     .isInstanceOf(HrmSftpException.class)
                     .extracting("category").isEqualTo(Category.INVALID_FILENAME);

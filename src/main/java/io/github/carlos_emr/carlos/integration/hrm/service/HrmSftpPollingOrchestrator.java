@@ -479,9 +479,8 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
-            if (failed > 0 && decryptionKeyWasReplaced(creds)) {
-                // Saving the new key released only the failures known by then, not those of this run.
-                releaseSkippedFiles(auditUser);
+            if (failed > 0) {
+                releaseFilesRefusedUnderFormerSettings(creds, auditUser);
             }
             if (leaseLost) {
                 return finalizeCompletedRun(
@@ -504,12 +503,34 @@ public class HrmSftpPollingOrchestrator {
         }
     }
 
-    private boolean decryptionKeyWasReplaced(HrmDecryptedCredentials used) {
+    /**
+     * Saving a new key or a higher maximum size released only the failures known by then, not those of a run that
+     * was still working with the settings from before.
+     */
+    private void releaseFilesRefusedUnderFormerSettings(HrmDecryptedCredentials used, String auditUser) {
         try (HrmDecryptedCredentials current = credentialVaultService.loadDecryptedCredentials()) {
-            return !used.getAesDecryptionKeyHex().equals(current.getAesDecryptionKeyHex());
+            if (!used.getAesDecryptionKeyHex().equals(current.getAesDecryptionKeyHex())) {
+                releaseSkippedFiles(auditUser);
+            } else if (current.getMaxFileSizeBytes() > used.getMaxFileSizeBytes()) {
+                inNewTransaction(() -> Integer.valueOf(
+                        pollItemDao.releaseFilesRefusedForSize(auditUser, clock.instant())));
+            }
         } catch (HrmCredentialVaultException e) {
-            return false;
+            logger.debug("HRM settings are no longer complete; skipped files stay skipped");
         }
+    }
+
+    /** What to tell about a file that CARLOS will not fetch as it is, or {@code null} for any other outcome. */
+    private static String refusalNotice(String errorCode) {
+        return switch (errorCode == null ? "" : errorCode) {
+            case "FILE_TOO_LARGE", "PAYLOAD_TOO_LARGE" ->
+                    "An HRM report was not received because it is larger than the maximum file size. It stays on the"
+                            + " server. Raise the maximum file size, or ask for the report to be sent another way";
+            case "INVALID_FILENAME" ->
+                    "An HRM report was not received because CARLOS cannot use its file name. It stays on the server."
+                            + " Ask for the report to be sent again under another name";
+            default -> null;
+        };
     }
 
     private static boolean isTerminalPoisonErrorCode(String errorCode) {
@@ -559,6 +580,11 @@ public class HrmSftpPollingOrchestrator {
             item.setLastUpdateDate(now);
             pollItemDao.persist(item);
 
+            String refusal = refusalNotice(itemResult.errorCode());
+            if (refusal != null) {
+                persistAlert(AlertType.FILE_REFUSED, Severity.WARNING, pollRunId, refusal, auditUser, now);
+                return null;
+            }
             switch (itemResult.outcome()) {
                 case DECRYPT_FAILED:
                     persistAlert(AlertType.DECRYPT_FAILURE, Severity.WARNING, pollRunId,

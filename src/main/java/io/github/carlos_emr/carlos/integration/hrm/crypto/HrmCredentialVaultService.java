@@ -171,6 +171,7 @@ public class HrmCredentialVaultService {
         config.setSftpUsername(trimToNull(request.getSftpUsername()));
         config.setRemoteDirectory(HrmRemoteFilenameValidator.normalizeRemoteDirectory(request.getRemoteDirectory()));
         config.setPollIntervalMinutes(request.getPollIntervalMinutes());
+        boolean largerFilesAllowed = request.getMaxFileSizeBytes() > config.getMaxFileSizeBytes();
         config.setMaxFileSizeBytes(request.getMaxFileSizeBytes());
         if (request.isClearKnownHosts()) {
             config.setKnownHostsEntry(null);
@@ -230,6 +231,8 @@ public class HrmCredentialVaultService {
             // The skipped files may have failed only because of the key. All are released, not just those that
             // failed to decrypt: a wrong key now and then yields garbage that fails validation instead.
             pollItemDao.releaseQuarantinedFiles(trimToNull(actor), now);
+        } else if (largerFilesAllowed) {
+            pollItemDao.releaseFilesRefusedForSize(trimToNull(actor), now);
         }
         return toVaultStatus(persisted);
     }

@@ -87,6 +87,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private static String sshPrivateKeyPem;
 
     private static final String NOT_UTF8 = "FAKE windows-1252";
+    private static final int MEGABYTE = 1024 * 1024;
 
     /** File name to content, as the hospital server holds them. */
     private final Map<String, String> server = new TreeMap<>();
@@ -103,6 +104,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private HrmSftpPollingOrchestrator orchestrator;
     private LoggedInInfo admin;
     private Runnable duringNextFile = () -> { };
+    private int maximumSize = 25 * MEGABYTE;
     private boolean deleteRemote = true;
 
     @BeforeAll
@@ -227,6 +229,58 @@ class HrmSkippedReportRetryIntegrationTest {
         assertThat(status().lastFailureAt()).isNotNull();
     }
 
+    @Test
+    @DisplayName("each file that is not fetched because of its size or name raises one alert")
+    void shouldRaiseOneAlert_forEachRefusedFile() {
+        saveKey(RIGHT_KEY);
+        server.put("report_1.enc", "FAKE report 1");
+        list("large.enc", "FAKE report 2", 30L * MEGABYTE, 1_700_000_000L);
+        server.put("FAKE*name.enc", "FAKE report 3");
+
+        assertThat(orchestrator.runScheduledPoll().getStatus()).isEqualTo(RunStatus.PARTIAL.name());
+        assertThat(orchestrator.runScheduledPoll().getFilesDiscovered()).isZero();
+
+        assertThat(openAlerts()).extracting(HrmAlertEvent::getAlertType).containsExactly("FILE_REFUSED", "FILE_REFUSED");
+        assertThat(openAlerts()).extracting(HrmAlertEvent::getMessage)
+                .anyMatch(text -> text.contains("maximum file size"))
+                .anyMatch(text -> text.contains("file name"))
+                .noneMatch(text -> text.contains(".enc"));
+        assertThat(status().skippedFileCount()).as("offered for another try").isEqualTo(2);
+    }
+
+    @Test
+    void shouldFetchALargeReport_afterTheMaximumSizeIsRaised() {
+        maximumSize = MEGABYTE;
+        saveKey(RIGHT_KEY);
+        list("large.enc", "FAKE report 1", 2L * MEGABYTE, 1_700_000_000L);
+        server.put("report_2.enc", UNREADABLE);
+        assertThat(orchestrator.runScheduledPoll().getFilesFailed()).isEqualTo(2);
+
+        saveKey(null);
+        assertThat(orchestrator.runScheduledPoll().getFilesDiscovered()).as("same maximum").isZero();
+        maximumSize = 25 * MEGABYTE;
+        saveKey(null);
+
+        HrmPollRun run = orchestrator.runScheduledPoll();
+        assertThat(run.getFilesIngested()).isEqualTo(1);
+        assertThat(run.getFilesFailed()).as("a file refused for another reason stays skipped").isZero();
+    }
+
+    @Test
+    void shouldFetchALargeReport_whenTheMaximumIsRaisedDuringAPoll() {
+        maximumSize = MEGABYTE;
+        saveKey(RIGHT_KEY);
+        list("large.enc", "FAKE report 1", 2L * MEGABYTE, 1_700_000_000L);
+        duringNextFile = () -> {
+            maximumSize = 25 * MEGABYTE;
+            saveKey(null);
+        };
+
+        assertThat(orchestrator.runScheduledPoll().getFilesFailed()).isEqualTo(1);
+
+        assertThat(orchestrator.runScheduledPoll().getFilesIngested()).isEqualTo(1);
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource({"longer, 900, 1700000000", "as long but newer, 800, 1700003600"})
     @DisplayName("with files left on the server, a corrected report under the same name is fetched once")
@@ -318,6 +372,7 @@ class HrmSkippedReportRetryIntegrationTest {
         request.setKnownHostsEntry("sftp.fake.invalid ssh-ed25519 AAAAFAKEHOSTKEY");
         request.setSshPrivateKeyPem(sshPrivateKeyPem);
         request.setAesDecryptionKeyHex(aesKey);
+        request.setMaxFileSizeBytes(maximumSize);
         request.setDeleteRemoteAfterCommit(deleteRemote);
         transaction.executeWithoutResult(ignored -> vault.saveConfigInternal(request, "999998"));
     }
@@ -353,6 +408,14 @@ class HrmSkippedReportRetryIntegrationTest {
                     meanwhile.run();
                     HrmRemoteFile file = call.getArgument(2);
                     String nameHash = HrmRemoteFilenameValidator.sha256Hex(file.filename());
+                    if (file.filename().contains("*")) {
+                        return new HrmIngestionResult(
+                                Outcome.STORAGE_FAILED, null, null, nameHash, null, false, "INVALID_FILENAME");
+                    }
+                    if (file.sizeBytes() > call.<Integer>getArgument(4)) {
+                        return new HrmIngestionResult(
+                                Outcome.STORAGE_FAILED, null, null, nameHash, null, false, "FILE_TOO_LARGE");
+                    }
                     if (!RIGHT_KEY.equals(call.getArgument(3))) {
                         return new HrmIngestionResult(
                                 Outcome.DECRYPT_FAILED, null, null, nameHash, null, false, "BAD_PADDING_OR_KEY");
