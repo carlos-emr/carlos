@@ -91,7 +91,7 @@
             <tbody>
                 <c:forEach var="row" items="${oneIdAuditRows}">
                     <tr>
-                        <td><carlos:encode value="${row.createdAt}" context="html"/></td>
+                        <td><carlos:encode value="${row.eventTime}" context="html"/></td>
                         <td><carlos:encode value="${row.eventType}" context="html"/></td>
                         <td><carlos:encode value="${row.outcome}" context="html"/></td>
                         <td><carlos:encode value="${row.reasonCode}" context="html"/></td>

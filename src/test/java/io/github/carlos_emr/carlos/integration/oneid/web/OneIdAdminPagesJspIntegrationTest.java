@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdGatewayTransactionLog;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityAudit;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -53,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("ONE ID administration pages: refusals and the gateway log's columns")
 class OneIdAdminPagesJspIntegrationTest {
 
+    private static final String AUDIT = "/WEB-INF/jsp/admin/oneid/audit.jsp";
     private static final String GATEWAY_LOG = "/WEB-INF/jsp/admin/oneid/gatewayLog.jsp";
     private static final String UAO = "/WEB-INF/jsp/admin/oneid/uao.jsp";
     private static final String RECOVERY = "/WEB-INF/jsp/admin/oneid/recovery.jsp";
@@ -64,7 +66,7 @@ class OneIdAdminPagesJspIntegrationTest {
 
     @BeforeAll
     static void start() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(GATEWAY_LOG, UAO, RECOVERY).start();
+        server = JspRenderServer.builder(directory).jsp(AUDIT, GATEWAY_LOG, UAO, RECOVERY).start();
     }
 
     @AfterAll
@@ -139,6 +141,31 @@ class OneIdAdminPagesJspIntegrationTest {
     @DisplayName("should say in the operator's language why a link was not removed")
     void shouldSayWhyTheLinkWasNotRemoved_forEachLanguage(String error) throws Exception {
         assertExplainedInEveryLanguage(RECOVERY, "oneIdRecoveryErrorKey", "oneid.admin.recovery.unlink." + error);
+    }
+
+    @Test
+    @DisplayName("should list a recorded event with its time")
+    void shouldListTheEvent_withItsTime() throws Exception {
+        OneIdSecurityAudit event = event("ONEID_LINK");
+
+        Document html = server.render(AUDIT, request -> request.setAttribute("oneIdAuditRows", List.of(event)))
+                .assertOk().document();
+
+        List<String> headings = html.select("thead th").eachText();
+        Element row = html.selectFirst("tbody tr");
+        assertThat(cell(row, headings, "Timestamp (UTC)")).isEqualTo("2026-12-05T15:05:00Z");
+        assertThat(cell(row, headings, "Event Type")).isEqualTo("ONEID_LINK");
+        assertThat(cell(row, headings, "Support Reference")).isEqualTo("FAKE-REF-1");
+    }
+
+    private static OneIdSecurityAudit event(String type) {
+        OneIdSecurityAudit event = new OneIdSecurityAudit();
+        event.setEventTime(Instant.parse("2026-12-05T15:05:00Z"));
+        event.setEventType(type);
+        event.setOutcome("SUCCESS");
+        event.setReasonCode("USER_REQUEST");
+        event.setSupportRef("FAKE-REF-1");
+        return event;
     }
 
     private static void assertExplainedInEveryLanguage(String page, String attribute, String key) throws Exception {
