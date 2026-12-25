@@ -234,6 +234,7 @@ class FhirR4RestAndRetryUnitTest {
         EReferralMessageLogDao msgDao = mock(EReferralMessageLogDao.class);
         when(msgDao.findDueRetries(any(), anyInt())).thenReturn(List.of(pending));
         when(msgDao.claimForDelivery(any(), any(), any())).thenReturn(1);
+        when(msgDao.finishDelivery(any(), any())).thenReturn(1);
         when(msgDao.find(77L)).thenReturn(pending);
         SmartAuditService audit = mock(SmartAuditService.class);
 
@@ -666,6 +667,7 @@ class FhirR4RestAndRetryUnitTest {
         EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
         when(msgLogDao.findDueRetries(any(), anyInt())).thenReturn(List.of(sharedLog));
         when(msgLogDao.claimForDelivery(any(), any(), any())).thenReturn(1);
+        when(msgLogDao.finishDelivery(any(), any())).thenReturn(1);
         when(msgLogDao.findOutbound("mh-single-inc-88")).thenReturn(Optional.of(sharedLog));
 
         var realTransport = new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport(

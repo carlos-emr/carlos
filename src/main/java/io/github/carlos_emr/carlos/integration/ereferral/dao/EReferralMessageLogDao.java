@@ -119,7 +119,10 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
         query.setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT);
         query.setParameter("now", now);
         query.setMaxResults(Math.max(1, Math.min(maxResults, 100)));
-        return query.getResultList();
+        List<EReferralMessageLog> due = query.getResultList();
+        // The delivery works on copies. What it learns reaches the table only through finishDelivery.
+        due.forEach(entityManager::detach);
+        return due;
     }
 
     /**
@@ -145,6 +148,39 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
                 .setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT)
                 .setParameter("now", now)
                 .setParameter("leaseUntil", leaseUntil)
+                .executeUpdate();
+    }
+
+    /**
+     * Writes how a delivery attempt ended, but only while the message is still reserved for it. A message that was
+     * cancelled meanwhile, or taken over by another server after the reservation ran out, stays as it is. One the partner
+     * accepted is recorded as sent also when it was cancelled meanwhile, because the partner has it.
+     *
+     * @param attempted     EReferralMessageLog the message with the result of the attempt
+     * @param reservedUntil LocalDateTime the {@code leaseUntil} the attempt claimed the message with
+     * @return int 1 if written, 0 if the message changed meanwhile
+     */
+    public int finishDelivery(EReferralMessageLog attempted, LocalDateTime reservedUntil) {
+        return entityManager.createQuery(
+                "UPDATE EReferralMessageLog m SET m.outcome = :outcome, m.httpStatus = :httpStatus, "
+                        + "m.retryCount = :retryCount, m.nextRetryAt = :nextRetryAt, "
+                        + "m.deadLettered = :deadLettered, m.errorCategory = :errorCategory, "
+                        + "m.lastUpdateUser = :lastUpdateUser, m.lastUpdateDate = :lastUpdateDate "
+                        + "WHERE m.id = :id AND ((m.outcome = :inFlight AND m.nextRetryAt = :reservedUntil) "
+                        + "OR (m.outcome = :cancelled AND :accepted = TRUE))")
+                .setParameter("outcome", attempted.getOutcome())
+                .setParameter("httpStatus", attempted.getHttpStatus())
+                .setParameter("retryCount", attempted.getRetryCount())
+                .setParameter("nextRetryAt", attempted.getNextRetryAt())
+                .setParameter("deadLettered", attempted.isDeadLettered())
+                .setParameter("errorCategory", attempted.getErrorCategory())
+                .setParameter("lastUpdateUser", attempted.getLastUpdateUser())
+                .setParameter("lastUpdateDate", attempted.getLastUpdateDate())
+                .setParameter("id", attempted.getId())
+                .setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT)
+                .setParameter("reservedUntil", reservedUntil)
+                .setParameter("cancelled", EReferralMessageLog.OUTCOME_CANCELLED)
+                .setParameter("accepted", EReferralMessageLog.OUTCOME_SENT.equals(attempted.getOutcome()))
                 .executeUpdate();
     }
 

@@ -65,10 +65,13 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionSupport;
@@ -134,6 +137,7 @@ class EReferralMessageExchangeIntegrationTest {
     private SessionFactory factory;
     private Session session;
     private Instant now = Instant.parse("2027-01-04T14:30:00Z");
+    private Clock clock;
     private final Map<Integer, Demographic> charts = new TreeMap<>();
 
     private final EReferralRequestDao requestDao = new EReferralRequestDao();
@@ -192,7 +196,7 @@ class EReferralMessageExchangeIntegrationTest {
                                 && chart.getDateOfBirth().equals(call.getArgument(4)))
                         .toList());
 
-        Clock clock = new Clock() {
+        clock = new Clock() {
             @Override
             public ZoneId getZone() {
                 return ZoneOffset.UTC;
@@ -832,6 +836,120 @@ class EReferralMessageExchangeIntegrationTest {
 
         assertThat(refused(message, app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(422);
         assertThat(stored().getTaskStatus()).isNotEqualTo("accepted");
+    }
+
+    // ---- what happens to a queued message while it is being sent ---------------------------------------------------
+
+    @ParameterizedTest
+    @ValueSource(ints = {503, 400})
+    void shouldLeaveMessageCancelled_whenReferralIsRevokedWhileItIsSent(int answer) {
+        receiveReferral();
+        queue("mh-out-1");
+        whenSent(() -> revocation.revokeAndErasePhi(SR, "999998", null, "corr", false), answer);
+
+        var sweep = delivery.processDueRetries();
+
+        assertThat(outbound("mh-out-1").getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_CANCELLED);
+        assertThat(outbound("mh-out-1").getErrorCategory()).isEqualTo("SERVICE_REQUEST_REVOKED");
+        assertThat(outbound("mh-out-1").getNextRetryAt()).isNull();
+        assertThat(messageLogDao.findDeadLettered(50)).as("nothing for the administrator to look into").isEmpty();
+        assertThat(sweep.rescheduled() + sweep.deadLettered()).isZero();
+    }
+
+    @Test
+    void shouldRecordMessageAsSent_whenPartnerTookItBeforeRevocation() {
+        receiveReferral();
+        queue("mh-out-1");
+        whenSent(() -> revocation.revokeAndErasePhi(SR, "999998", null, "corr", false), 200);
+
+        assertThat(delivery.processDueRetries().delivered()).isEqualTo(1);
+
+        assertThat(outbound("mh-out-1").getOutcome()).as("the partner has it").isEqualTo(EReferralMessageLog.OUTCOME_SENT);
+        assertThat(outbound("mh-out-1").getErrorCategory()).isNull();
+    }
+
+    @Test
+    void shouldKeepResultOfOtherServer_whenItTookTheMessageOver() {
+        receiveReferral();
+        queue("mh-out-1");
+        EReferralRetryWorkerService otherServer = otherServer();
+        AtomicInteger sends = new AtomicInteger();
+        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenAnswer(call -> {
+            if (sends.incrementAndGet() > 1) {
+                return answered(200);
+            }
+            // This server stands still for longer than its reservation lasts.
+            now = now.plus(Duration.ofMinutes(6));
+            session.clear();
+            assertThat(otherServer.processDueRetries().delivered()).isEqualTo(1);
+            return answered(503);
+        });
+
+        delivery.processDueRetries();
+
+        assertThat(outbound("mh-out-1").getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_SENT);
+        assertThat(outbound("mh-out-1").getRetryCount()).isZero();
+    }
+
+    @Test
+    void shouldLeaveTheReservation_whenOtherServerIsStillSending() {
+        receiveReferral();
+        queue("mh-out-1");
+        LocalDateTime[] otherReservation = new LocalDateTime[1];
+        whenSent(() -> {
+            // This server stands still for longer than its reservation lasts, and the other one starts to send.
+            now = now.plus(Duration.ofMinutes(6));
+            LocalDateTime claimedAt = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+            otherReservation[0] = claimedAt.plusMinutes(5);
+            assertThat(messageLogDao.claimForDelivery(
+                    messageLogDao.findOutbound("mh-out-1").orElseThrow().getId(), claimedAt, otherReservation[0]))
+                    .isEqualTo(1);
+        }, 503);
+
+        assertThat(delivery.processDueRetries().rescheduled()).isZero();
+
+        EReferralMessageLog taken = outbound("mh-out-1");
+        assertThat(taken.getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_IN_FLIGHT);
+        assertThat(taken.getNextRetryAt()).as("the time of the other server").isEqualTo(otherReservation[0]);
+        assertThat(taken.getRetryCount()).isZero();
+    }
+
+    @Test
+    void shouldSendEachMessageOnce_whenOtherServerLooksDuringALongRun() {
+        receiveReferral();
+        List<String> queued = IntStream.rangeClosed(1, 10).mapToObj(i -> "mh-out-" + i).toList();
+        queued.forEach(this::queue);
+        EReferralRetryWorkerService otherServer = otherServer();
+        List<String> sent = new ArrayList<>();
+        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenAnswer(call -> {
+            sent.add(call.<Bundle>getArgument(2).getEntryFirstRep().getResource().getIdElement().getIdPart());
+            now = now.plusSeconds(40);
+            if (sent.size() == queued.size()) {
+                session.clear();
+                otherServer.processDueRetries();
+            }
+            return answered(200);
+        });
+
+        assertThat(delivery.processDueRetries().delivered()).isEqualTo(queued.size());
+
+        assertThat(sent).containsExactlyInAnyOrderElementsOf(queued);
+    }
+
+    @Test
+    void shouldWaitTheFullTime_whenPartnerWasSlowToFail() {
+        receiveReferral();
+        queue("mh-out-1");
+        now = Instant.parse("2027-01-04T14:30:00.123456789Z");
+        whenSent(() -> now = now.plusSeconds(40), 503);
+
+        assertThat(delivery.processDueRetries().rescheduled()).isEqualTo(1);
+
+        EReferralMessageLog tried = outbound("mh-out-1");
+        assertThat(tried.getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        assertThat(tried.getRetryCount()).isEqualTo(1);
+        assertThat(tried.getNextRetryAt()).as("a minute after the attempt ended")
+                .isEqualTo(LocalDateTime.parse("2027-01-04T14:31:40.123"));
     }
 
     // ---- one message twice, and two messages with one id -----------------------------------------------------------
@@ -1714,6 +1832,54 @@ class EReferralMessageExchangeIntegrationTest {
         session.flush();
         session.clear();
         return queued;
+    }
+
+    /** Puts a status notice to the partner into the queue. */
+    private void queue(String headerId) {
+        LocalDateTime queuedAt = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+        EReferralMessageLog notice = new EReferralMessageLog();
+        notice.setMessageHeaderId(headerId);
+        notice.setEventCode(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST.getCode());
+        notice.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+        notice.setServiceRequestRef(SR);
+        notice.setCorrelationId("corr");
+        notice.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        notice.setNextRetryAt(queuedAt);
+        notice.setCreatedAt(queuedAt);
+        notice.setLastUpdateDate(queuedAt);
+        messageLogDao.persist(notice);
+        session.flush();
+        session.clear();
+    }
+
+    private EReferralMessageLog outbound(String headerId) {
+        session.flush();
+        session.clear();
+        return messageLogDao.findOutbound(headerId).orElseThrow();
+    }
+
+    /** Lets something happen while a message is on its way, and then the partner answer. */
+    private void whenSent(Runnable meanwhile, int httpStatus) {
+        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenAnswer(call -> {
+            meanwhile.run();
+            session.flush();
+            session.clear();
+            return answered(httpStatus);
+        });
+    }
+
+    private static EReferralOutboundTransport.DeliveryResult answered(int httpStatus) {
+        boolean accepted = httpStatus == 200;
+        return new EReferralOutboundTransport.DeliveryResult(
+                accepted, httpStatus, "FAKE", "corr", null, accepted ? null : "FAKE_REFUSED", false);
+    }
+
+    /** A second server on the same database. */
+    private EReferralRetryWorkerService otherServer() {
+        var other = new EReferralRetryWorkerService(availability, configDao, messageLogDao, null, clock);
+        other.setRetryDeliveryHandler(
+                new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao));
+        return other;
     }
 
     /** Runs the delivery once and returns the addresses it sent something to. */
