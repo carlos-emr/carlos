@@ -224,8 +224,8 @@ the PDF differ for them:
   form as it was written.
 - For an imported form, fields can therefore have another size or place in the PDF than on
   screen. The largest shifts come from positions without a unit (`left:300`), which only quirks
-  mode accepts, and from widths that count borders and padding in quirks mode only. The PDF is
-  the one that matches the OSCAR 19 printout.
+  mode accepts. The size of an input field also differs: it includes the border and padding in
+  quirks mode only. The PDF is the side that follows OSCAR 19.
 - Saving in CARLOS stores the document type with the form. When an imported form is edited and
   saved again, the PDF of the new copy can look different from the PDF of the imported one.
 
