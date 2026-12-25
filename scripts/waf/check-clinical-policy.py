@@ -65,7 +65,7 @@ from unittest.mock import patch
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 import uuid
 
 
@@ -201,6 +201,8 @@ class Case:
     request_content_type: str = "application/x-www-form-urlencoded"
     # Text of the request that the audit log must not hold, whatever the answer. Unique per case.
     withheld: tuple[str, ...] = ()
+    # The audit log must hold a record of the request, so that an empty log cannot pass for a clean one.
+    recorded: bool = False
 
 
 def request_case(name, issue, route, field, value, method="POST", extra=(), **kw):
@@ -476,7 +478,59 @@ def credential_cases():
         secret = f"FAKEsecret{form}"
         cases.append(request_case(f"credential-{form}-refused-not-logged", 7483, route, field, secret + "/../../etc/passwd",
                                   extra=settings, expect="inbound", signatures=("930100", "930110", "930120"),
-                                  withheld=(secret,)))
+                                  withheld=(secret,), recorded=True))
+    return cases
+
+
+def unlogged_cases():
+    """Requests of a connected app and of a ONE ID sign-in, which the audit log must not hold.
+
+    Their address carries a health card number, a birth date or a sign-in code, their Authorization
+    header a token, and the JSON audit format writes the address whatever audit parts a rule removes.
+    """
+    cases = []
+
+    def unlogged(name, target, secrets, status=401, bearer=True, headers=(), **kw):
+        kw.setdefault("method", "GET")
+        authorization = (("Authorization", f"Bearer FAKE{name}Bearer"),) if bearer else ()
+        cases.append(Case(f"unlogged-{name}", 7483, target=target, response_status=status,
+                          headers=(*authorization, *headers),
+                          withheld=(*secrets, *((f"FAKE{name}Bearer",) if bearer else ())), **kw))
+
+    def patient(name):
+        return (f"/carlos/fhir/r4/Patient?identifier=urn:x%7CFAKEhcn{name}&family=FAKEfamily{name}",
+                (f"FAKEhcn{name}", f"FAKEfamily{name}"))
+
+    for status in (401, 403, 429, 503):
+        unlogged(f"patient{status}", *patient(status), status=status)
+    # Every type that FhirR4RestService answers, a message, and an address nothing answers.
+    for path in ("Appointment", "Communication", "DocumentReference", "HealthcareService", "Location", "Organization",
+                 "Practitioner", "PractitionerRole", "Questionnaire", "QuestionnaireResponse", "ServiceRequest", "Task",
+                 "Bundle", "metadata", "Unknown"):
+        unlogged(path, f"/carlos/fhir/r4/{path}?_id=FAKE{path}Id", (f"FAKE{path}Id",))
+    unlogged("readById", "/carlos/fhir/r4/Location/FAKEreadById", ("FAKEreadById",), status=500)
+    unlogged("authorize", "/carlos/fhir/r4/smart/authorize?state=FAKEstateA&launch=FAKElaunchA",
+             ("FAKEstateA", "FAKElaunchA"), status=400, bearer=False)
+    unlogged("consent", "/carlos/smart/consent?request=FAKEconsentA", ("FAKEconsentA", "FAKEcookieA"), status=400,
+             bearer=False, headers=(("Cookie", "JSESSIONID=FAKEcookieA"),))
+    unlogged("callback", "/carlos/oneId/callback?code=FAKEcodeA&state=FAKEstateB", ("FAKEcodeA", "FAKEstateB"),
+             status=503, bearer=False)
+    # Refused by the rule set, and by the header check that runs before the exclusions are read.
+    refused = {"expect": "inbound", "signatures": ("941100", "941110")}
+    target, secrets = patient("refused")
+    unlogged("refused", target + "&given=" + quote(XSS), secrets, **refused)
+    unlogged("callbackRefused", "/carlos/oneId/callback", ("FAKEcodeB",), bearer=False, method="POST",
+             body=urlencode({"code": "FAKEcodeB" + XSS}), **refused)
+    unlogged("logoutToken", "/carlos/oneId/backchannelLogout", ("FAKElogoutToken",), bearer=False, method="POST",
+             body=urlencode({"logout_token": "FAKElogoutToken" + XSS}), **refused)
+    target, secrets = patient("malformed")
+    unlogged("malformed", target, secrets, headers=(("Content-Type", "application/fhir+json;"),), expect="reject400",
+             signatures=("10091",))
+    # The same answers on other addresses keep their record.
+    for name, target in (("page", "/carlos/tickler/ListTicklers"), ("lookalike", "/carlos/oneIdOther/callback"),
+                         ("consentlookalike", "/carlos/smart/consentOther")):
+        cases.append(Case(f"logged-{name}", 7483, "GET", target, response_status=503, recorded=True,
+                          withheld=("FAKEnowhere",)))
     return cases
 
 
@@ -954,6 +1008,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(olis_reason_cases(variants, inbound))
     cases.extend(ereferral_message_cases(variants, inbound))
     cases.extend(credential_cases())
+    cases.extend(unlogged_cases())
     cases.extend(fhir_version_cases())
     cases.extend(fhir_message_cases(variants, inbound))
 
@@ -2180,8 +2235,15 @@ def run_case(prefix, server, port, case, token, args):
     if case.withheld:
         # nginx writes the audit record beside the access-log line that ended the wait above.
         time.sleep(0.05)
-        for index in logged_secrets(case, read_since(paths["audit"])):
+        audit = read_since(paths["audit"])
+        transactions = audit_rules(audit, "", token)[1]
+        for index in logged_secrets(case, audit):
             reasons.append(f"the audit log holds withheld text {index + 1}")
+        if case.recorded and not transactions:
+            reasons.append("the audit log holds no record of the request")
+        # Whoever looks for the reason of a refusal must find it somewhere.
+        if case.expect in ("inbound", "reject400") and not transactions and "[error]" not in correlated:
+            reasons.append("neither the audit log nor the error log shows the refusal")
     return {
         "case": asdict(case), "transaction_id": token, "passed": not reasons, "reasons": reasons,
         "status": status, "transport_error": error, "rules": sorted(rules),

@@ -335,6 +335,15 @@ request or response bodies (SecAuditLogParts ABFHZ). That is the PHI decision
 described under "Log retention", and it is checkable on a running system:
 every record has `request.headers` and no `request.body`.
 
+Requests of a ONE ID sign-in (/carlos/oneId/) and of a connected app
+(/carlos/fhir/r4/ and /carlos/smart/consent) have NO audit record, because
+their addresses carry sign-in codes and health card numbers. `waf tail` does
+not show it when one of them is refused. Look for "ModSecurity: Access denied"
+in nginx's error log instead: it names the address, the time and the score.
+For the rule that matched, set the error_log level in /etc/nginx/nginx.conf to
+`info` for the time of a test with FAKE data, then set it back: at that level
+the log also repeats the text that matched.
+
 Reaching the server by IP address, and when you must not
 
 Most clinics run this on their own LAN and reach it at its address on the
@@ -1157,10 +1166,12 @@ rate-limits /ws/services and /ws/oauth/authorize per client address
     path but NOT the query string, because query strings on this application
     carry PHI-correlating identifiers.
   - the ModSecurity audit log (/var/log/carlos-emr/modsec/) records the
-    request line, headers and matched rule for blocked requests. It is
-    configured with SecAuditLogParts ABFHZ, which excludes request and
-    response BODIES — those are where clinical free text and health-card
-    numbers would land on every false positive.
+    request line WITH its query string, the headers and the matched rule for
+    blocked requests and for error answers. It is configured with
+    SecAuditLogParts ABFHZ, which excludes request and response BODIES — those
+    are where clinical free text and health-card numbers would land on every
+    false positive. ONE ID sign-ins and connected apps are not recorded there
+    (section 5).
 
 Only the ModSecurity logs are handled by logrotate. Tomcat's access log, the
 JULI container log and the application's own Log4j2 files each rotate and
@@ -1169,8 +1180,9 @@ on top of a file its writer already manages is how audit trails end up
 truncated. The relevant settings are in /etc/carlos-emr/tomcat/server.xml,
 /etc/carlos-emr/tomcat/logging.properties, and the application's log4j2.xml.
 
-All of them are included in the encrypted backup. Match the retention here,
-and in backup.env, to your own obligations.
+None of these logs is part of the backup that carlos-emr-backup makes: it takes
+the database, the documents and the configuration. If your obligations ask for
+a longer retention or an offsite copy of the logs, arrange that separately.
 
 
 10. What this package deliberately does not do
@@ -1234,8 +1246,9 @@ Which log holds what
                                        render failure often leaves nothing in the
                                        application log at all.
     /var/log/carlos-emr/modsec/        the WAF. A blocked request never reaches
-                                       the application, so it appears here and
-                                       nowhere else.
+                                       the application, so it is not in the
+                                       application log. For ONE ID and connected
+                                       apps, see nginx's error log (section 5).
     journalctl -u nginx                TLS and the front door, before either.
 
   Everything the JVM writes to stdout is in the journal, so `carlos-ctl logs`

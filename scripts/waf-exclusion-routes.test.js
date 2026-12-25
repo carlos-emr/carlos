@@ -26,8 +26,9 @@ const path = require('node:path');
  *     src/main/webapp/WEB-INF/classes/struts*.xml package, joined to the package namespace
  *     (struts.action.extension is empty, so the action name IS the path); or
  *   - a <servlet-mapping> url-pattern in WEB-INF/web.xml, exact or `/prefix/*`.
- * <filter-mapping> patterns are deliberately NOT accepted. A filter never produces a response,
+ * <filter-mapping> patterns are deliberately NOT accepted. A filter rarely produces a response,
  * and web.xml maps most filters on the catch-all `/*`, which would make every string resolve.
+ * The pages that a filter does answer are listed by name in FILTER_PAGES.
  *
  * REGEX ROUTES. A few exclusions name a family of URLs (`ws/rs/eform/(?:[0-9]+/)?json`). The
  * pattern is expanded into concrete routes: every alternation branch is its own route, and an
@@ -40,6 +41,9 @@ const ROOT = path.resolve(__dirname, '..');
 const WAF_DIR = path.join(ROOT, 'debian', 'assets', 'modsecurity');
 const CLASSES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'classes');
 const WEB_XML = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'web.xml');
+
+/** Pages that a filter answers itself; each must be an exact <filter-mapping> url-pattern in web.xml. */
+const FILTER_PAGES = ['/smart/consent'];
 
 const { CONTEXT, TERMINATOR, exemptArguments, wafRouteRules } = require('./lib/waf-exclusion-rules');
 
@@ -196,6 +200,14 @@ function servletPatterns(file = WEB_XML) {
     }
   }
   return patterns;
+}
+
+/** FILTER_PAGES, after checking that web.xml still maps a filter on exactly that address. */
+function filterPages(file = WEB_XML) {
+  const mapped = [...withoutXmlComments(fs.readFileSync(file, 'utf8')).matchAll(/<filter-mapping>([\s\S]*?)<\/filter-mapping>/g)]
+    .flatMap((mapping) => [...mapping[1].matchAll(/<url-pattern>\s*([^<\s]+)\s*<\/url-pattern>/g)].map((pattern) => pattern[1]));
+  for (const page of FILTER_PAGES) assert.ok(mapped.includes(page), `web.xml maps no filter on ${page}`);
+  return FILTER_PAGES;
 }
 
 function servletMatches(pattern, candidate) {
@@ -780,7 +792,7 @@ function loadedRoutes() {
   const topology = registeredCxfTopology();
   return {
     actions: strutsActions(),
-    servlets: servletPatterns(),
+    servlets: [...servletPatterns(), ...filterPages()],
     jaxrs: jaxrsRoutes(topology.busesByFqcn),
     jaxws: topology.jaxwsPaths,
   };
@@ -817,7 +829,9 @@ test('shouldFindEveryAnchoredRoute_inTheExclusionFiles', () => {
     assert.ok(routes.has(known), `the parser did not find the known route "${known}"`);
   }
   assert.ok(rules.every((rule) => /^\d+$/.test(rule.id)), 'every rule must carry the id of its head rule');
-  assert.ok(rules.every((rule) => rule.shape === 'exact'),
+  // 1091, 1312 and 10092 remove no inspection. They only keep the audit record out for a whole family of
+  // addresses, new ones included; WafAuditLogPrivacyRegressionTest pins that they do nothing else.
+  assert.deepEqual(rules.filter((rule) => rule.shape !== 'exact').map((rule) => rule.id).sort(), ['10092', '1091', '1312'],
     'every exclusion is anchored with the (?:[;?]|$) terminator; a prefix match would also exclude unrelated URLs');
   assert.ok(fs.existsSync(path.join(WAF_DIR, 'REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf')));
 });
