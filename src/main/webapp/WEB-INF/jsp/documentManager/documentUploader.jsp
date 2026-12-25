@@ -244,21 +244,29 @@
                 msgEl.textContent = MSG_ONLY_PDF;
                 continue;
             }
-            queuedFiles.push({ file: f, statusText: "", uploaded: false });
+            queuedFiles.push({ file: f, statusText: "", uploaded: false, tried: false });
         }
         renderFileList();
     }
 
-    function uploadSequential(index) {
-        while (index < queuedFiles.length && queuedFiles[index] && queuedFiles[index].uploaded) {
-            index++;
-        }
-        if (index >= queuedFiles.length) {
+    function isDone(entry) {
+        return entry.uploaded || entry.tried;
+    }
+
+    function showUploadProgress() {
+        setProgress(queuedFiles.length ? (queuedFiles.filter(isDone).length / queuedFiles.length) * 100 : 0);
+    }
+
+    // Rows can be removed or added while a file is being sent, so the next file is looked up in the list as it
+    // is now. A position in the list would skip a waiting file as soon as a row before it is removed.
+    function uploadNext() {
+        var entry = queuedFiles.find(function (candidate) { return !isDone(candidate); });
+        if (!entry) {
             btnUpload.disabled = false;
-            setProgress(100);
+            showUploadProgress();
             return;
         }
-        var entry = queuedFiles[index];
+        entry.tried = true;
         var formData = new FormData();
         formData.append("filedata", entry.file);
         formData.append("destination", destinationInput.value);
@@ -297,9 +305,9 @@
                 entry.statusText = MSG_UPLOAD_FAILED;
                 msgEl.textContent = MSG_UPLOAD_FAILED;
             }
-            setProgress(((index + 1) / queuedFiles.length) * 100);
+            showUploadProgress();
             renderFileList();
-            uploadSequential(index + 1);
+            uploadNext();
         };
         xhr.send(formData);
     }
@@ -358,7 +366,8 @@
         msgUEl.textContent = "";
         btnUpload.disabled = true;
         setProgress(0);
-        uploadSequential(0);
+        queuedFiles.forEach(function (entry) { entry.tried = false; });
+        uploadNext();
     });
 
     btnReset.addEventListener("click", function () {
