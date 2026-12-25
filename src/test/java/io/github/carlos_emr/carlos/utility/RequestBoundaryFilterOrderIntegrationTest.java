@@ -378,7 +378,8 @@ public class RequestBoundaryFilterOrderIntegrationTest {
             String logoutTarget = PRODUCTION + "/logoutPage?autoLogout=true&errorMessage=logged%20out%20due%20to%20inactivity";
             assertThat(action.statusCode()).isEqualTo(302);
             assertThat(action.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith(logoutTarget));
-            assertThat(heartbeat.statusCode()).isEqualTo(302);
+            assertThat(heartbeat.statusCode()).isEqualTo(200);
+            assertThat(heartbeat.body()).isEqualTo("{\"valid\":false,\"idle\":true}");
             assertThat(Probe.actionRuns.get()).as("neither request may reach its action").isZero();
 
             HttpResponse<String> logoutPage = get(client, PRODUCTION + "/logoutPage?autoLogout=true");

@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -352,6 +353,9 @@ public class LoginFilter implements Filter {
      */
     private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll", SCHEDULE_PAGE};
 
+    /** The poll of every open window, told by its answer and not by a redirect that the sign-in is over. */
+    private static final String[] HEARTBEAT = {SessionHeartbeat2Action.PATH};
+
     /**
      * URLs exempt from inactivity timeout redirect.
      *
@@ -447,7 +451,8 @@ public class LoginFilter implements Filter {
      * <p>Inactivity timeout:
      * <ul>
      *   <li>Compares current time to "last_request_time" session attribute</li>
-     *   <li>If exceeded INACTIVITY_LIMIT_MINS → redirect to {@code /logoutPage}</li>
+     *   <li>If exceeded INACTIVITY_LIMIT_MINS → redirect to {@code /logoutPage}; the heartbeat is
+     *       answered that the sign-in is no longer valid, so that open windows close</li>
      *   <li>Updates "last_request_time" unless URL is in EXEMPT_URLS_FOR_REQUEST_TIMEOUT</li>
      * </ul>
      *
@@ -575,6 +580,10 @@ public class LoginFilter implements Filter {
                     if (timeSinceLastRequest > timeBeforeExpire
                             && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)
                             && !isSignInFrameAsset(requestURI, contextPath)) {
+                        if (matchesExemption(requestURI, contextPath, HEARTBEAT)) {
+                            SessionHeartbeat2Action.answerIdle(httpResponse);
+                            return;
+                        }
                         httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
                         return;
                     }

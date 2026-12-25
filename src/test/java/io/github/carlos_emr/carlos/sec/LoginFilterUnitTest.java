@@ -909,6 +909,34 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        @Test
+        @DisplayName("should tell the heartbeat of a session past the limit that the sign-in is over")
+        void shouldAnswerNoLongerValid_whenSessionPastLimitSendsHeartbeat() throws Exception {
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + "/status/SessionHeartbeat");
+            request.setParameter("autoRefresh", "true");
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 61 * 60_000L);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+            }
+
+            assertThat(response.getRedirectedUrl()).as("a script follows a redirect without noticing").isNull();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentType()).startsWith("application/json");
+            assertThat(response.getContentAsString()).isEqualTo("{\"valid\":false,\"idle\":true}");
+            assertThat(response.getHeader("Cache-Control")).contains("no-store");
+            assertThat(chain.getRequest()).isNull();
+            assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(lastRequestDate);
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"/logoutPage", "/logout", "/index", "/loginfailed"})
         @DisplayName("should let a session past the limit reach the sign-out and sign-in pages, without restarting its timer")

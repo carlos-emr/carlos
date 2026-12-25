@@ -60,7 +60,9 @@ session alive. Its rules (issue #5305):
 - It never redirects `/logout`, `/logoutPage`, `/index` or `/loginfailed` (the logout page posts
   to `/logout`, so redirecting it would loop).
 - It writes one audit row (`logged out due to inactivity`) per inactive session; later requests
-  from that session, such as the heartbeat, are redirected to `/logoutPage` without another row.
+  from that session are redirected to `/logoutPage` without another row.
+- Both filters answer the heartbeat of an idle session with `{"valid":false,"idle":true}` instead of
+  redirecting it, because a script follows a redirect without noticing.
 - A session whose timeout is zero or negative never expires, so it is never judged inactive.
 
 ## Architecture
@@ -69,7 +71,7 @@ session alive. Its rules (issue #5305):
 
 #### `SessionHeartbeat2Action`
 - Location: `io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action`
-- Returns `{"valid": true}` or `{"valid": false}`. A valid session awaiting facility selection also returns `"facilitySelectionPending": true`.
+- Returns `{"valid": true}` or `{"valid": false}`; for a session past its inactivity limit the filters answer `{"valid": false, "idle": true}`. A valid session awaiting facility selection also returns `"facilitySelectionPending": true`.
 - Called with `?autoRefresh=true` to bypass `UserActivityFilter` activity tracking
 - Added to LoginFilter's `EXEMPT_URLS` (accessible without auth) and `EXEMPT_URLS_FOR_REQUEST_TIMEOUT` (doesn't reset inactivity timer)
 
@@ -104,10 +106,11 @@ The script injected by `LogoutBroadcastFilter` does two things:
 **2. Session Heartbeat**
 - Polls `status/SessionHeartbeat?autoRefresh=true` every 60 seconds
 - On `{"valid": true}`: updates `lastSuccessfulHeartbeat` timestamp
-- On `{"valid": false}`: broadcasts logout to all windows
-- When the poll is sent on to `/logoutPage` (the session is past its inactivity limit): covers the page and
-  goes to `/logoutPage` itself, which broadcasts the logout and ends the session. The window is not closed
-  first: until that session has ended, the server turns the next sign-in away too
+- On `{"valid": false}`, 401 or 403: broadcasts logout to all windows
+- On `{"valid": false, "idle": true}` (the session is past its inactivity limit), or when the poll is sent on
+  to `/logoutPage`: covers the page and goes to `/logoutPage` itself, which broadcasts the logout and ends the
+  session. The window is not closed first: until that session has ended, the server turns the next sign-in
+  away too
 - On network error: silently retries next cycle (no false logout)
 - If no successful response for longer than `INACTIVITY_LIMIT_MINS`: triggers logout (safety net)
 
@@ -136,9 +139,10 @@ The script sets `window.__carlosLogoutActive = true` at the start. If the script
 3. Same as manual logout from step 2 onward
 
 ### Inactivity Timeout (Heartbeat-Detected)
-1. User idle. Heartbeat polls every 60s. Past the limit LoginFilter redirects the poll, like every other
-   request, to `/logoutPage`; the session is over its limit but not ended yet.
-2. The first window whose poll is redirected goes to `/logoutPage`, within a minute of the limit
+1. User idle. Heartbeat polls every 60s without moving the timer. Once the limit has passed, `LoginFilter`
+   refuses the session but does not end it.
+2. The next heartbeat poll, at most a minute later, returns `{"valid": false, "idle": true}`, and its window
+   goes to `/logoutPage`
 3. Same as manual logout from step 2 onward
 
 A session the container itself has ended answers `{"valid": false}`: that window calls

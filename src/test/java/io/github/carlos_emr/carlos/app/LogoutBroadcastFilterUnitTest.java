@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.app;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import jakarta.servlet.FilterChain;
@@ -344,7 +345,9 @@ class LogoutBroadcastFilterUnitTest {
         String hash = java.util.Base64.getEncoder().encodeToString(
                 java.security.MessageDigest.getInstance("SHA-384").digest(bytes));
         assertThat(response.getContentAsString())
-                .contains("nonce=\"test-nonce\"", "integrity=\"sha384-" + hash + "\"");
+                .contains("nonce=\"test-nonce\"", "integrity=\"sha384-" + hash + "\"")
+                .as("a copy kept from another build would fail the integrity check")
+                .contains("/share/javascript/logoutBroadcast.js?v=" + BuildInfo.assetVersion() + "\"");
     }
 
     @Test

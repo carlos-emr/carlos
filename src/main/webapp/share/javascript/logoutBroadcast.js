@@ -42,15 +42,16 @@
         }
         try {
             const response = await fetch(context + '/status/SessionHeartbeat?autoRefresh=true',
-                owner.controller ? {signal: owner.controller.signal} : {});
+                {signal: owner.controller?.signal});
             if (owner.retired) return;
-            // Past the inactivity limit the server sends every request on to the sign-out page, this one too.
+            // A filter that sends this request on to the sign-out page says the same as an idle answer.
             if (response.redirected && /\/(?:logoutPage|index)(?:[?#;]|$)/.test(response.url)) endSession();
             if (response.status === 401 || response.status === 403) logout(true);
             if (done || !response.ok) return;
             const data = await response.json();
             if (owner.retired) return;
             if (data?.valid === true) lastOk = Date.now();
+            if (data?.valid === false && data.idle === true) endSession();
             if (data?.valid === false) logout(true);
         } catch (error) {
             if (!owner.retired) console.warn('CARLOS session heartbeat error:', error);

@@ -41,6 +41,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -76,8 +77,9 @@ import jakarta.servlet.http.HttpSession;
  *       files those pages are drawn with ({@link LoginFilter#isSignInFrameAsset}): the logout page
  *       loads them while the session is still signed in, and would otherwise show unstyled.</li>
  *   <li>An inactive session is recorded in the audit log once. Later requests from the same
- *       session, such as the heartbeat each minute, are redirected without another audit row
- *       until {@code /logout} invalidates the session.</li>
+ *       session are redirected without another audit row until {@code /logout} invalidates the
+ *       session. The heartbeat is not redirected but answered that the sign-in is over, so that
+ *       the page that sent it signs out.</li>
  * </ul>
  *
  * <p>{@code LoginFilter}'s {@code INACTIVITY_LIMIT_MINS} timer is separate and normally fires
@@ -113,7 +115,7 @@ public final class UserActivityFilter implements Filter {
      * {@code /JavaScriptServlet} is its pre-4.x name). The heartbeat and {@code /csrfguard} are listed in both.
      */
     private static final Set<String> NON_USER_ACTIVITY_PATHS =
-            Set.of("/status/SessionHeartbeat", "/csrfguard", "/JavaScriptServlet");
+            Set.of(SessionHeartbeat2Action.PATH, "/csrfguard", "/JavaScriptServlet");
 
     /**
      * Striped locks for the per-session check-and-set steps. They are keyed by session id, so every
@@ -143,7 +145,8 @@ public final class UserActivityFilter implements Filter {
     }
 
     /**
-     * Redirects an inactive authenticated session to the logout page; otherwise records user
+     * Sends an inactive authenticated session to the logout page (its heartbeat learns that the
+     * sign-in is over); otherwise records user
      * activity when the request is the user's own and continues the chain.
      */
     // FindSecBugs UNVALIDATED_REDIRECT: the redirect target is the fixed same-origin logout page; no request data reaches it.
@@ -169,6 +172,10 @@ public final class UserActivityFilter implements Filter {
         Object lastActivity = session.getAttribute(LAST_USER_ACTIVITY);
         if (lastActivity instanceof Long last && isInactive(now, last, session.getMaxInactiveInterval())) {
             auditInactivityOnce(session, providerNo, httpRequest.getRemoteAddr());
+            if (SessionHeartbeat2Action.PATH.equals(path)) {
+                SessionHeartbeat2Action.answerIdle(httpResponse);
+                return;
+            }
             String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
             httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, INACTIVITY_LOGOUT_PATH));
             return;

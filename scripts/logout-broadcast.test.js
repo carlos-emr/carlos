@@ -57,6 +57,15 @@ for (const stage of ['request', 'json']) {
   });
 }
 
+test('a heartbeat that fails for a while leaves the page open', async () => {
+  const p = page();
+  for (const answer of [{status: 503, ok: false}, {status: 200, ok: true, json: async () => ({valid: true})}]) {
+    p.context.fetch = async () => answer;
+    await p.heartbeat();
+  }
+  assert.deepEqual(p.calls, []);
+});
+
 test('a storage logout is handled once without rebroadcasting', () => {
   const p = page();
   p.listeners.storage({key: 'other'});
@@ -71,10 +80,13 @@ test('a storage logout is handled once without rebroadcasting', () => {
 const redirectedTo = (address) => async () => ({ok: true, status: 200, redirected: true, url: 'https://clinic.invalid' + address,
   json: async () => { throw new SyntaxError('Unexpected token <'); }});
 
-for (const address of ['/clinic/logoutPage', '/clinic/logoutPage?autoLogout=true&errorMessage=logged%20out']) {
-  test('a heartbeat sent on to ' + address + ' covers the page and ends the session there', async () => {
+for (const [what, answer] of [
+  ['answered as idle', async () => ({ok: true, status: 200, json: async () => ({valid: false, idle: true})})],
+  ['sent on to the sign-out page', redirectedTo('/clinic/logoutPage')],
+  ['sent on to it with a message', redirectedTo('/clinic/logoutPage?autoLogout=true&errorMessage=logged%20out')]]) {
+  test('a heartbeat ' + what + ' covers the page and ends the session there', async () => {
     const p = page();
-    p.context.fetch = redirectedTo(address);
+    p.context.fetch = answer;
     await p.heartbeat();
     assert.deepEqual(p.calls, ['Signed out'], 'nothing is readable any more, and the window stays to end the session');
     assert.equal(p.context.window.location.href, '/clinic/logoutPage');

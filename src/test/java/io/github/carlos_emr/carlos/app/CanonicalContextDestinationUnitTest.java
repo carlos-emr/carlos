@@ -308,7 +308,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
 
         String html = response.getContentAsString();
         assertThat(html)
-                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"",
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js?v=", "data-context-path=\"/carlos\"",
                         "integrity=\"sha384-")
                 .doesNotContain("evil.example");
 
@@ -323,7 +323,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             httpResp.getWriter().write("<html><body>ok</body></html>");
         });
         assertThat(mismatchResp.getContentAsString())
-                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"");
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js?v=", "data-context-path=\"/carlos\"");
     }
 
     @Test

@@ -279,8 +279,11 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest heartbeat = request("/status/SessionHeartbeat", session);
             heartbeat.setParameter("autoRefresh", "true");
             MockHttpServletResponse response = new MockHttpServletResponse();
-            filter.doFilter(heartbeat, response, new MockFilterChain());
-            assertThat(response.getRedirectedUrl()).startsWith(CONTEXT + "/logoutPage?");
+            MockFilterChain chain = new MockFilterChain();
+            filter.doFilter(heartbeat, response, chain);
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getRedirectedUrl()).as("a script follows a redirect without noticing").isNull();
+            assertThat(response.getContentAsString()).isEqualTo("{\"valid\":false,\"idle\":true}");
         }
 
         logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(),
