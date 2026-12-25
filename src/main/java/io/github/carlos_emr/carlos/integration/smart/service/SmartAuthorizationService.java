@@ -62,8 +62,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Core SMART-on-FHIR v2.0 OAuth2/OIDC Authorization Server orchestration service.
@@ -219,6 +222,7 @@ public class SmartAuthorizationService {
     private final Clock clock;
     private final Cache<String, PendingConsent> pendingConsents;
     private AccountLivenessResolver accountLivenessResolver;
+    private TransactionOperations grantTransaction = TransactionOperations.withoutTransaction();
 
     /**
      * Constructs the SMART-on-FHIR v2.0 authorization server service with an inline fallback
@@ -298,6 +302,17 @@ public class SmartAuthorizationService {
      */
     public void setAccountLivenessResolver(AccountLivenessResolver accountLivenessResolver) {
         this.accountLivenessResolver = accountLivenessResolver;
+    }
+
+    /**
+     * Injects the transaction manager for the part of the token exchange that reads and writes the grant.
+     *
+     * @param transactionManager PlatformTransactionManager Spring bean
+     */
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.grantTransaction = template;
     }
 
     /**
@@ -618,18 +633,25 @@ public class SmartAuthorizationService {
      * Handles {@code POST /fhir/r4/smart/token} for {@code authorization_code} and
      * {@code refresh_token} grants.
      *
-     * <p>Runs at {@code READ_COMMITTED}: {@link SmartReplayProtectionService} uses up the code in a
+     * <p>The client is authenticated before the transaction begins: that step may ask the partner's server
+     * for its keys, and a request that waits for it must not hold a database connection meanwhile.</p>
+     *
+     * <p>The grant runs at {@code READ_COMMITTED}: {@link SmartReplayProtectionService} uses up the code in a
      * transaction of its own, and this one then writes the same row. On the default repeatable
      * snapshot MariaDB 11.8 refuses that second write with error 1020
      * ({@code innodb_snapshot_isolation}).</p>
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> exchangeToken(TokenRequest request, String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
         String fhirBaseUrl = resolveFhirBaseUrl(config, request.requestBaseUrl());
         String tokenEndpoint = fhirBaseUrl + "/smart/token";
         SmartClient client = authenticateClient(request, tokenEndpoint);
+        return grantTransaction.execute(
+                status -> exchangeGrant(config, fhirBaseUrl, client, request, correlationId));
+    }
 
+    private Map<String, Object> exchangeGrant(SmartPlatformConfig config, String fhirBaseUrl, SmartClient client,
+            TokenRequest request, String correlationId) {
         if ("authorization_code".equals(request.grantType())) {
             return handleAuthorizationCodeGrant(config, fhirBaseUrl, client, request, correlationId);
         }

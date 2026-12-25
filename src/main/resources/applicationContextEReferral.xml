@@ -157,6 +157,7 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <bean id="smartAdminService"

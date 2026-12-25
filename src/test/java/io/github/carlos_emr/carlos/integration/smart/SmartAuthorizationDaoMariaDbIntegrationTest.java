@@ -25,6 +25,15 @@ package io.github.carlos_emr.carlos.integration.smart;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
@@ -56,8 +65,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,6 +91,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -103,6 +116,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SmartAuthorizationDaoMariaDbIntegrationTest {
 
     private static final String CLIENT_ID = "FAKE-partner-app";
+    private static final String KEY_CLIENT_ID = "FAKE-partner-app-with-keys";
     private static final String CLIENT_SECRET = "FAKE-partner-secret";
     private static final String REDIRECT_URI = "https://partner.example.test/callback";
     private static final String BASE_URL = "https://emr.example.test/carlos/fhir/r4";
@@ -114,6 +128,8 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     @Autowired private SmartClientDao clientDao;
     @Autowired private SmartPlatformConfigDao configDao;
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private PartnerKeyServer partnerKeyServer;
+    @Autowired private EntityManagerFactory entityManagers;
 
     @BeforeEach
     void seedPlatformAndClient() {
@@ -198,12 +214,57 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         assertThat(stored(code).getAccessTokenHash()).isNull();
     }
 
+    @Test
+    @DisplayName("should hold no database connection while the partner's key server is asked")
+    void shouldAskKeyServer_withoutOpenTransaction() throws Exception {
+        ECKey partnerKey = new ECKeyGenerator(Curve.P_384).keyID("FAKE-kid").generate();
+        AtomicReference<Boolean> transactionOpen = new AtomicReference<>();
+        partnerKeyServer.answer = () -> {
+            transactionOpen.set(TransactionSynchronizationManager.isActualTransactionActive()
+                    || TransactionSynchronizationManager.hasResource(entityManagers));
+            return new JWKSet(partnerKey.toPublicJWK()).toString();
+        };
+        if (clientDao.findByClientId(KEY_CLIENT_ID).isEmpty()) {
+            Instant now = Instant.now();
+            SmartClient client = new SmartClient();
+            client.setClientId(KEY_CLIENT_ID);
+            client.setDisplayName("FAKE partner application with a key address");
+            client.setAuthMethod(SmartClient.AUTH_PRIVATE_KEY_JWT);
+            client.setJwksUri("https://partner.example.test/jwks");
+            client.setRedirectUrisJson("[\"" + REDIRECT_URI + "\"]");
+            client.setAllowedScopes("launch user/ServiceRequest.cruds");
+            client.setCreatedAt(now);
+            client.setLastUpdateDate(now);
+            clientDao.persist(client);
+        }
+        String code = issueCode(KEY_CLIENT_ID, "launch user/ServiceRequest.cruds");
+        SignedJWT assertion = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.ES384).keyID("FAKE-kid").build(),
+                new JWTClaimsSet.Builder().issuer(KEY_CLIENT_ID).subject(KEY_CLIENT_ID)
+                        .audience(BASE_URL + "/smart/token").jwtID(UUID.randomUUID().toString())
+                        .expirationTime(Date.from(Instant.now().plusSeconds(120))).build());
+        assertion.sign(new ECDSASigner(partnerKey));
+
+        Map<String, Object> token = service.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", code, REDIRECT_URI, VERIFIER, null, null,
+                SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, assertion.serialize(),
+                null, BASE_URL), "corr-keys");
+
+        assertThat(token.get("access_token")).isNotNull();
+        assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_ACTIVE);
+        assertThat(transactionOpen.get()).isFalse();
+    }
+
     private String issueCode(String scopes) throws Exception {
+        return issueCode(CLIENT_ID, scopes);
+    }
+
+    private String issueCode(String clientId, String scopes) throws Exception {
         String code = "FAKE-code-" + UUID.randomUUID();
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         SmartAuthorization grant = new SmartAuthorization();
         grant.setGrantId(UUID.randomUUID().toString());
-        grant.setClientId(CLIENT_ID);
+        grant.setClientId(clientId);
         grant.setProviderNo("999998");
         grant.setSecurityNo(128);
         grant.setDemographicNo(PATIENT);
@@ -254,6 +315,11 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
             return super.activateConsumedCodeAtomically(id, accessTokenHash, accessExpiresAt,
                     refreshTokenHash, refreshFamilyId, grantExpiresAt, now);
         }
+    }
+
+    /** Stands in for the address at which a partner publishes its keys. */
+    static class PartnerKeyServer {
+        private volatile Supplier<String> answer = () -> null;
     }
 
     @Configuration
@@ -321,16 +387,24 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
             return new SmartReplayProtectionService(authorizationDao, jtiReplayDao);
         }
 
+        @Bean PartnerKeyServer partnerKeyServer() {
+            return new PartnerKeyServer();
+        }
+
         @Bean SmartAuthorizationService authorizationService(SmartPlatformConfigDao configDao,
                 SmartClientDao clientDao, SmartLaunchContextDao launchContextDao,
                 SmartAuthorizationDao authorizationDao, SmartReplayProtectionService replayProtectionService,
-                SmartAuditService auditService) {
-            return new SmartAuthorizationService(new SmartFeatureAvailability(() -> "ON"), configDao, clientDao,
+                SmartAuditService auditService, PartnerKeyServer partnerKeyServer,
+                PlatformTransactionManager transactionManager) {
+            var service = new SmartAuthorizationService(new SmartFeatureAvailability(() -> "ON"), configDao, clientDao,
                     launchContextDao, authorizationDao, replayProtectionService,
-                    new SmartJwtAssertionVerifier(replayProtectionService, Clock.systemUTC()),
+                    new SmartJwtAssertionVerifier(replayProtectionService,
+                            uri -> partnerKeyServer.answer.get(), Clock.systemUTC()),
                     Mockito.mock(SmartIdTokenIssuer.class), Mockito.mock(SmartDirectOneIdVerifier.class),
                     new SmartOriginValidator(), Mockito.mock(SecurityInfoManager.class), auditService,
                     Clock.systemUTC());
+            service.setTransactionManager(transactionManager);
+            return service;
         }
     }
 }

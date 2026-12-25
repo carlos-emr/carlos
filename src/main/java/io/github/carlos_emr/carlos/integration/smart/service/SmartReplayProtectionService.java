@@ -32,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Separate Spring-managed {@code REQUIRES_NEW} transaction boundary for security-critical
  * OAuth2 replay revocations and single-use {@code private_key_jwt} {@code jti} recording.
  *
- * <p>Because {@link SmartAuthorizationService#exchangeToken} runs inside an outer
- * {@code @Transactional} boundary and throws unchecked {@code SmartProtocolException} on
+ * <p>Because {@link SmartAuthorizationService#exchangeToken} handles the grant inside an outer
+ * transaction and throws unchecked {@code SmartProtocolException} on
  * protocol errors (replay detection, bad PKCE verifier, expired code, etc.), executing replay
  * revocations and {@code jti} consumption in {@link Propagation#REQUIRES_NEW} ensures those
  * persistent security state transitions commit independently and are never rolled back.</p>
