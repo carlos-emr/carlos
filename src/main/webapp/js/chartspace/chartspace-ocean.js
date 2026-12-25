@@ -66,6 +66,9 @@
     if (viewModel.state === 'OK' && !root.document.getElementById(PLACEHOLDER_ID)) {
       var placeholder = element('div', 'cs-ocean');
       placeholder.setAttribute('id', PLACEHOLDER_ID);
+      // What the loader shows here when it cannot get the toolbar.
+      placeholder.setAttribute('data-unavailable-message', labels.oceanUnavailable || '');
+      placeholder.setAttribute('data-address-refused-message', labels.oceanAddressRefused || '');
       bodyEl.appendChild(placeholder);
       return true;
     }

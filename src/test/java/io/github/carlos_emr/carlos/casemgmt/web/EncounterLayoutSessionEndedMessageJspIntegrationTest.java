@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +21,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
@@ -41,10 +43,13 @@ import org.junit.jupiter.params.provider.ValueSource;
  * {@code echart-cpp-issue-refresh.test.js}) exercise when a reply from the sign-in page triggers
  * the warning and leaves typed text on screen.
  *
- * <p>The four chart panels the layout includes ({@code newEncounterHeader.jsp},
- * {@code rightColumn.jsp}, {@code newNavigation.jsp}, {@code newCaseManagementView.jsp}) each need
- * the whole chart's data and are not what this change touched, so they are replaced by empty
- * stand-ins; everything the layout itself prints runs as in production. The layout loads no class
+ * <p>The notes panel ({@code newCaseManagementView.jsp}) is the real page: it carries the two
+ * messages that {@code cme.js} shows as they stand when there is no Ocean toolbar.
+ * {@code chartspace-ocean.test.js} exercises when each of them appears.</p>
+ *
+ * <p>The three other chart panels the layout includes ({@code newEncounterHeader.jsp},
+ * {@code rightColumn.jsp}, {@code newNavigation.jsp}) each need the whole chart's data, so they are
+ * replaced by empty stand-ins; everything the layout itself prints runs as in production. The layout loads no class
  * that keeps a {@code SpringUtils} bean in a static field ({@code CppPreferencesUIBean} looks its
  * {@code UserPropertyDAO} up per instance).</p>
  */
@@ -52,6 +57,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("casemgmt")
 class EncounterLayoutSessionEndedMessageJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp";
+    private static final String NOTES_PANEL = "/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp";
     private static final String NOTE_SCRIPT = "/js/newCaseManagementView.js.jsp";
     private static final String KEY = "encounter.sessionEndedNotSaved.msg";
     private static final String PATIENT = "1001";
@@ -86,12 +92,12 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
         // The eChart display preferences and the OSCAR 19 window title (#4741) read these.
         EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
+        when(preferences.isOceanShown(any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .file("/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp", "<div id=\"stand-in-header\"></div>\n")
                 .file("/WEB-INF/jsp/casemgmt/rightColumn.jsp", "<div id=\"stand-in-right-column\"></div>\n")
                 .file("/WEB-INF/jsp/casemgmt/newNavigation.jsp", "<div id=\"stand-in-navigation\"></div>\n")
-                .file("/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp", "<div id=\"stand-in-notes\"></div>\n")
-                .jsp(PAGE, NOTE_SCRIPT)
+                .jsp(PAGE, NOTES_PANEL, NOTE_SCRIPT)
                 .grantRole("doctor", "x")
                 .bean(UserPropertyDAO.class, userProperties)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
@@ -112,7 +118,7 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
     void shouldPublishTheLocalizedSessionEndedMessage_forTheSignedOutSave(String language) throws Exception {
         String expected = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language)).getString(KEY);
 
-        assertThat(openChart(language).select("script[src=\"%s%s\"]".formatted(JspRenderServer.CONTEXT_PATH, NOTE_SCRIPT)))
+        assertThat(open(PAGE, language).select("script[src=\"%s%s\"]".formatted(JspRenderServer.CONTEXT_PATH, NOTE_SCRIPT)))
                 .singleElement()
                 .satisfies(handler -> assertThat(handler.attr("type")).isIn("", "text/javascript"));
 
@@ -123,6 +129,23 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
                 .body();
         assertThat(expected).isNotBlank();
         assertThat(evaluateWarning(script)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr-CA", "es", "pt-BR", "pl"})
+    void shouldCarryTheLocalizedOceanMessages_forAChartWithoutTheToolbar(String language) throws Exception {
+        ResourceBundle texts = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language));
+
+        // The panel inside the chart, and the panel on its own (casemgmt/ViewNewCaseManagementView).
+        for (String page : List.of(PAGE, NOTES_PANEL)) {
+            assertThat(open(page, language).select("#ocean_placeholder")).as(page).singleElement()
+                    .satisfies(placeholder -> {
+                        assertThat(placeholder.attr("data-unavailable-message"))
+                                .isEqualTo(texts.getString("chartspace.chartSpace.oceanUnavailable"));
+                        assertThat(placeholder.attr("data-address-refused-message"))
+                                .isEqualTo(texts.getString("chartspace.chartSpace.oceanAddressRefused"));
+                    });
+        }
     }
 
     private static String evaluateWarning(String script) throws Exception {
@@ -140,8 +163,8 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
         return output;
     }
 
-    private static Document openChart(String language) throws Exception {
-        return server.request(PAGE)
+    private static Document open(String page, String language) throws Exception {
+        return server.request(page)
                 .header("Accept-Language", language)
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)

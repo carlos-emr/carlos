@@ -27,6 +27,10 @@
   // The element Ocean's toolbar draws itself into.
   const TOOLBAR_ID = 'ocean_div';
   const TOOLBAR_SCRIPT_ID = 'carlosOceanToolbarScript';
+  const MESSAGE_ID = 'ocean_message';
+  // The page puts its own words for a toolbar that cannot be shown on the placeholder.
+  const UNAVAILABLE_TEXT = 'data-unavailable-message';
+  const ADDRESS_REFUSED_TEXT = 'data-address-refused-message';
   const POLL_INTERVAL_MS = 250;
   const MAX_POLL_ATTEMPTS = 40; // 10 seconds total matching chartspace-ocean.js contract
 
@@ -78,7 +82,38 @@
     }
   }
 
-  function injectToolbarScript(doc, origin) {
+  /** Shows the page's words for a missing toolbar in the placeholder; without them it stays as it is. */
+  function showMessage(doc, placeholder, attribute) {
+    const text = placeholder.getAttribute(attribute);
+    if (!text || doc.getElementById(MESSAGE_ID)) {
+      return;
+    }
+    const message = doc.createElement('p');
+    message.setAttribute('id', MESSAGE_ID);
+    message.setAttribute('role', 'status');
+    message.textContent = text;
+    placeholder.appendChild(message);
+    placeholder.style.display = '';
+  }
+
+  /** Calls back with the placeholder once the page has it and is ready, for at most ten seconds. */
+  function whenPlaceholder(doc, isReady, callback) {
+    let attempts = 0;
+    function look() {
+      const placeholder = doc.getElementById(PLACEHOLDER_ID);
+      if (placeholder && isReady()) {
+        callback(placeholder);
+        return;
+      }
+      attempts += 1;
+      if (attempts < MAX_POLL_ATTEMPTS && typeof root.setTimeout === 'function') {
+        root.setTimeout(look, POLL_INTERVAL_MS);
+      }
+    }
+    look();
+  }
+
+  function injectToolbarScript(doc, origin, onFailure) {
     if (doc.getElementById(TOOLBAR_SCRIPT_ID)) {
       return;
     }
@@ -86,6 +121,7 @@
     script.setAttribute('id', TOOLBAR_SCRIPT_ID);
     script.setAttribute('type', 'text/javascript');
     script.async = true;
+    script.onerror = onFailure;
     script.src = origin + '/oscar_resources/OscarToolbar.js';
     const parent = doc.head || doc.body;
     if (parent) {
@@ -104,34 +140,27 @@
     }
     const origin = normalizeHttpsOrigin(mainScript.getAttribute('ocean-host'));
     if (!origin) {
+      whenPlaceholder(targetDoc, function () { return true; }, function (placeholder) {
+        showMessage(targetDoc, placeholder, ADDRESS_REFUSED_TEXT);
+      });
       return false;
     }
 
-    let attempts = 0;
-    function waitForPlaceholder() {
-      const placeholder = targetDoc.getElementById(PLACEHOLDER_ID);
-      // The toolbar uses the page's jQuery as soon as it runs.
-      if (placeholder && typeof root.jQuery === 'function') {
-        placeholder.setAttribute('data-ocean-origin', origin);
-        // The toolbar also reads its host from here, and does not create its own container.
-        root.oceanHost = origin;
-        if (!targetDoc.getElementById(TOOLBAR_ID)) {
-          const toolbar = targetDoc.createElement('div');
-          toolbar.setAttribute('id', TOOLBAR_ID);
-          placeholder.appendChild(toolbar);
-        }
-        placeholder.style.display = '';
-        injectToolbarScript(targetDoc, origin);
-        return true;
+    // The toolbar uses the page's jQuery as soon as it runs.
+    whenPlaceholder(targetDoc, function () { return typeof root.jQuery === 'function'; }, function (placeholder) {
+      placeholder.setAttribute('data-ocean-origin', origin);
+      // The toolbar also reads its host from here, and does not create its own container.
+      root.oceanHost = origin;
+      if (!targetDoc.getElementById(TOOLBAR_ID)) {
+        const toolbar = targetDoc.createElement('div');
+        toolbar.setAttribute('id', TOOLBAR_ID);
+        placeholder.appendChild(toolbar);
       }
-      attempts += 1;
-      if (attempts < MAX_POLL_ATTEMPTS && typeof root.setTimeout === 'function') {
-        root.setTimeout(waitForPlaceholder, POLL_INTERVAL_MS);
-      }
-      return false;
-    }
-
-    waitForPlaceholder();
+      placeholder.style.display = '';
+      injectToolbarScript(targetDoc, origin, function () {
+        showMessage(targetDoc, placeholder, UNAVAILABLE_TEXT);
+      });
+    });
     return true;
   }
 

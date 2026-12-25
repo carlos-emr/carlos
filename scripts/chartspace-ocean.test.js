@@ -193,6 +193,46 @@ test('the Ocean loaders refuse a host that is not a public HTTPS name', () => {
   }
 });
 
+/** The placeholder of the page itself: the eChart's own markup, or the one a ChartSpace Ocean box makes. */
+const PLACEHOLDERS = {
+  eChart: /<div id="ocean_placeholder"[\s\S]*?<\/div>/.exec(fs.readFileSync(path.join(__dirname,
+    '../src/main/webapp/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp'), 'utf8'))[0]
+    .replace(/\$\{carlos:forHtmlAttribute\((\w+)\)\}/g, 'FAKE $1'),
+  ChartSpace: `<div id="box"></div><script>${fs.readFileSync(SOURCE_PATH, 'utf8')}</script><script>
+    ChartSpace.oceanBlock('w1', true).render(document.getElementById('box'), { state: 'OK', items: [] },
+      { oceanUnavailable: 'FAKE oceanUnavailable', oceanAddressRefused: 'FAKE oceanAddressRefused' });</script>`
+};
+
+for (const [chart, placeholder] of Object.entries(PLACEHOLDERS)) {
+  test(`the ${chart} says so when the Ocean toolbar cannot be shown`, async (t) => {
+    const browser = await require('playwright').chromium.launch();
+    t.after(() => browser.close());
+    /** Opens the chart with this Ocean address and answer to the toolbar's script; returns the text to read. */
+    async function shown(host, answer) {
+      const page = await browser.newPage();
+      await page.route('**/*', (route) => (route.request().url().endsWith('/OscarToolbar.js') ? answer(route)
+        : route.fulfill({ contentType: 'text/html', body: `<!DOCTYPE html><html><body>${placeholder}
+          <script>window.jQuery = function () {};</script>
+          <script id="mainScript" ocean-host="${encodeURIComponent(host)}">${
+  fs.readFileSync(path.join(OCEAN_SCRIPTS, 'cme.js'), 'utf8')}</script></body></html>` })));
+      await page.goto('http://carlos.invalid/chart', { waitUntil: 'networkidle' });
+      const text = await page.locator('#ocean_placeholder').innerText();
+      const visible = await page.locator('#ocean_placeholder').isVisible();
+      await page.close();
+      return visible ? text.trim() : '(hidden)';
+    }
+    const toolbar = (route) => route.fulfill({ contentType: 'text/javascript',
+      body: "document.getElementById('ocean_div').textContent = 'FAKE toolbar';" });
+    const host = 'https://ocean.example.test';
+    assert.equal(await shown(host, (route) => route.abort()), 'FAKE oceanUnavailable');
+    assert.equal(await shown(host, (route) => route.fulfill({ status: 404, body: '' })), 'FAKE oceanUnavailable');
+    assert.equal(await shown(host, toolbar), 'FAKE toolbar');
+    for (const refused of ['http://ocean.example.test', 'https://10.1.2.3', 'https://ocean.clinic.local', 'https://oceanhost', '']) {
+      assert.equal(await shown(refused, toolbar), 'FAKE oceanAddressRefused', refused);
+    }
+  });
+}
+
 /**
  * The consultation form as ConsultationFormRequest.jsp renders it, with its attachments, and a stand-in
  * for the toolbar's Refer link: it runs the page's eRefer first, then opens Ocean.

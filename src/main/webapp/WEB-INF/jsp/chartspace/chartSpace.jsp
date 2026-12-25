@@ -305,6 +305,8 @@
 <fmt:message key="chartspace.photo.noCamera" var="csPhoto_noCamera"/>
 <fmt:message key="chartspace.photo.sample" var="csPhoto_sample"/>
 <fmt:message key="chartspace.chartSpace.oceanOff" var="csOceanOff"/>
+<fmt:message key="chartspace.chartSpace.oceanUnavailable" var="csOceanUnavailable"/>
+<fmt:message key="chartspace.chartSpace.oceanAddressRefused" var="csOceanAddressRefused"/>
 <fmt:message key="chartspace.edit.widgetTitle" var="csEdit_widgetTitle"/>
 <fmt:message key="chartspace.edit.widgetSearch" var="csEdit_widgetSearch"/>
 <fmt:message key="chartspace.edit.widgetChoices" var="csEdit_widgetChoices"/>
@@ -532,7 +534,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-roWI6SUVQaJChz8W7WpQtCyI56FwhLKSzD4ZLi6jKkjiCOZ9G1w7T0WoX5ETN0a0"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-0KJGJcSBq8pftv58DK9P7Il+tMWIvWgjq/rpnKN/usPdtKLCVBDF/fTrur9Adbqw"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-B9rCL05kTsLXJ+oyHmKQIueXvEl+E3EDC2VYpGOOWzqAz65jcsAzyelalIkuVWyS"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-jm7JYdttoaxqHcYBanoz4AvfRYJt9woX05G2+T2wxH8G42LfSAi8NcYw3TTmp7BF"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-xMXGdOD65DVmq8WxvnaJCIWkZ8pzgLisFNutF3RI7NecCdJ7UUEeUdpGOMupBhhp"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-fkCe/NeEa4eOVwk5eXFFoP1tfjeG2h9casKNT+eY4We+tr7jjDv3Dbeyj+hCxB5G"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-8Qcg+kAk5qRPOqrw4pP215LayY3PSV5AmE6PgnDaNbk4A94RESIsOKQxIAz6bLhz"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-EKg+zL/BAafMo985jSdppkPbaFdF5U2ni5O/nmorVKp1ztCnHi8IIHpWwwEWLu2b"></script>
@@ -566,7 +568,7 @@
      data-jquery-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js"
      data-jquery-integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"
      data-loader-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js"
-     data-loader-integrity="sha384-ik3ovevJxAFqu0hz++EQv8DDya021Mhqghc+r0eTGhoFI5gVl0NX3HjGy+XJDdqb"
+     data-loader-integrity="sha384-iSSpAOMlXt8kxfsOO4xNvgXg0oL+WVFYbLz5axm7zzVRDyBE29JShc/8C4DpyjOD"
      data-can-write="${csPage.chart.canAddPhoto ? 'true' : 'false'}"
      data-header-values="${carlos:forHtmlAttribute(csPage.headerValuesJson)}">
     <span data-label="header.clickToCopy"><carlos:encode value="${csHeader_clickToCopy}"/></span>
@@ -612,6 +614,8 @@
     <span data-label="msgIncomplete"><carlos:encode value="${csMsgIncomplete}"/></span>
     <span data-label="msgChanged"><carlos:encode value="${csMsgChanged}"/></span>
     <span data-label="oceanOff"><carlos:encode value="${csOceanOff}"/></span>
+    <span data-label="oceanUnavailable"><carlos:encode value="${csOceanUnavailable}"/></span>
+    <span data-label="oceanAddressRefused"><carlos:encode value="${csOceanAddressRefused}"/></span>
     <span data-label="photo.take"><carlos:encode value="${csPhoto_take}"/></span>
     <span data-label="photo.upload"><carlos:encode value="${csPhoto_upload}"/></span>
     <span data-label="photo.snap"><carlos:encode value="${csPhoto_snap}"/></span>
@@ -830,7 +834,7 @@
 <%-- Name the section in chartspace-init before the optional Ocean loader runs. --%>
 <c:if test="${csPage.ocean.script}">
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-<script id="mainScript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js" integrity="sha384-ik3ovevJxAFqu0hz++EQv8DDya021Mhqghc+r0eTGhoFI5gVl0NX3HjGy+XJDdqb"
+<script id="mainScript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js" integrity="sha384-iSSpAOMlXt8kxfsOO4xNvgXg0oL+WVFYbLz5axm7zzVRDyBE29JShc/8C4DpyjOD"
         ocean-host="${carlos:forUriComponent(csPage.ocean.host)}"></script>
 </c:if>
 </body>
