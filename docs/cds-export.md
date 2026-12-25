@@ -755,7 +755,7 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   list shows it (`PartialDateDao.getDatePartial`), and a precision row of another field (the
   registry writes only field 4) names no date the list shows; both stay in the residual. A start
   date that is not a calendar day (MariaDB's zero date, which the packaged non-strict `sql_mode`
-  stores for a date the column cannot hold, as `dxResearchUpdate2Action` saves for a mistyped
+  stores for a date the column cannot hold, as earlier releases of the registry saved for a mistyped
   five-digit year), and a marker with no start date stored, give no OnsetDate, the stored values
   in the residual (rule `STORED_DATE_NOT_A_CALENDAR_DAY_CARRIED_IN_RESIDUAL`). These held the
   patient (`CDS_EXPORT_NATIVE_PROBLEM_REGISTRY_DATE_PRECISION_REQUIRES_REVIEW`,

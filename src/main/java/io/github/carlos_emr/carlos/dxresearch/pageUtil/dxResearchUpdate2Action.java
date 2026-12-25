@@ -49,14 +49,23 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import org.apache.commons.lang3.StringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class dxResearchUpdate2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
+
+    /** Refuses a day the calendar does not have, where a lenient parser takes a day of the next month. */
+    private static final DateTimeFormatter CALENDAR_DAY = DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private final transient PartialDateDao partialDateDao = (PartialDateDao) SpringUtils.getBean(PartialDateDao.class);
     private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -77,7 +86,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
         String did = request.getParameter("did");
         String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
         String providerNo = request.getParameter("providerNo");
-        String startDate = request.getParameter("startdate");
+        String typedDate = StringUtils.trimToEmpty(request.getParameter("startdate"));
 
         if (did == null || !did.matches("\\d+")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid did parameter");
@@ -103,21 +112,22 @@ public class dxResearchUpdate2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        partialDateDao.setPartialDate(startDate, PartialDate.DXRESEARCH, Integer.valueOf(did), PartialDate.DXRESEARCH_STARTDATE);
-        startDate = partialDateDao.getFullDate(startDate);
-
         if (status != null && (status.equals("C") || status.equals("D"))) {
             research.setStatus(status.charAt(0));
         }
-        if (startDate != null) {
-            if (research.getStatus() == 'A') {
-                try {
-                    SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
-                    research.setStartDate(fmt.parse(startDate));
-                } catch (ParseException e) {
-
-                }
+        // One form serves Update, Resolve and Delete, and the last two post no date: then the stored
+        // date and its precision stay as they are.
+        if (research.getStatus() == 'A' && !typedDate.isEmpty()) {
+            String submitted = typedDate.replace('/', '-');
+            LocalDate startDate = firstDay(submitted);
+            if (startDate == null) {
+                request.setAttribute("actionErrors", List.of(getText(
+                        "oscarResearch.oscarDxResearch.dxResearch.msgStartDateNotSaved", new String[]{typedDate})));
+                dxSetupResearch2Action.publishPatient(request, demographicNo, Integer.toString(providerNoInt));
+                return "failure";
             }
+            research.setStartDate(java.sql.Date.valueOf(startDate));
+            partialDateDao.setPartialDate(submitted, PartialDate.DXRESEARCH, Integer.valueOf(did), PartialDate.DXRESEARCH_STARTDATE);
         }
         research.setUpdateDate(new Date());
 
@@ -136,6 +146,22 @@ public class dxResearchUpdate2Action extends ActionSupport {
 
         response.sendRedirect(forward.toString());
         return NONE;
+    }
+
+    /**
+     * The day to store for a typed YYYY, YYYY-MM or YYYY-MM-DD (a one-digit month or day is read as
+     * well), or {@code null} for any other text and for a date that does not exist.
+     */
+    private LocalDate firstDay(String submitted) {
+        String day = partialDateDao.getFullDate(submitted);
+        if (!day.matches("[1-9]\\d{3}-\\d{1,2}-\\d{1,2}")) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(day, CALENDAR_DAY);
+        } catch (DateTimeParseException noSuchDay) {
+            return null;
+        }
     }
 
 }
