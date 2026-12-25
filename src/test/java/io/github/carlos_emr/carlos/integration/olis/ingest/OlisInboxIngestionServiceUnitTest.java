@@ -472,6 +472,34 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(again.labNumber()).isEqualTo(lab);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "2, 2, 1, 20261219090000, F, F", "2, 2, '', 20261219090000, F, F", "2, 2, 1, 20261219, F, F",
+            "2, 2, '', '', '', ''", "2, 2, '', 20261219, '', F", "2, 2, '', 202612190900-0500, F, F",
+            "1, 1, '', 20261219, '', ''", "1, 1, '', '', '', ''",
+            "1, 2, '', 20261219090000, F, F", "1, 2, '', 20261219, F, F", "1, 2, 1, 202612190900-0500, F, F",
+            "1, 2, '', '', '', ''",
+            "2, 1, '', 20261219090000, F, F", "2, 1, '', 20261219, F, F", "2, 1, 1, 202612190900-0500, F, F",
+            "2, 1, '', '', '', ''"})
+    void shouldNotStoreAReportAgain_whenItComesBackInALaterAnswer(
+            int firstPage, int secondPage, String subId, String collected, String reportStatus, String resultStatus) {
+        String order = String.join("\r",
+                "ORC|RE||FAKE-FILL-1|FAKE-PGN-1",
+                "OBR|1||FAKE-FILL-1|TR10101-1^FAKE Panel^HL79901|||" + collected + "||||||||||||||||||" + reportStatus,
+                "OBX|1|NM|2345-7^FAKE Glucose^HL79902|" + subId + "|5.2|mmol/L|3.6-6.0|N|||" + resultStatus,
+                "OBX|2|NM|718-7^FAKE Hemoglobin^HL79902|" + subId + "|142|g/L|120-160||||" + resultStatus);
+        OlisNormalizedReport first = firstOfAnswer("20261222113000", "FAKE-1", order, firstPage);
+        OlisNormalizedReport later = firstOfAnswer("20261222121500", "FAKE-2", order, secondPage);
+        int lab = service.ingestNormalizedReport(first, 501, "999998", "999998").labNumber();
+
+        OlisIngestionResult again = service.ingestNormalizedReport(later, 501, "999998", "999998");
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(lab);
+        assertThat(storedMessages).hasSize(1);
+        assertThat(inbox(lab)).containsExactly("999998:N");
+    }
+
     @Test
     void shouldNotFileAnOrderedTestAgain_whenItIsFetchedLater() {
         String ordered = String.join("\r",
@@ -1027,15 +1055,21 @@ class OlisInboxIngestionServiceUnitTest {
 
     /** The first of two reports in one HL7 answer. CARLOS cannot store the answer as it came and writes a copy. */
     private static OlisNormalizedReport firstOfTwoReports(String answeredAt, String first) {
-        OlisNormalizedReport report = new OlisHl7v251ResponseParser().parse(String.join("\r",
-                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|" + answeredAt + "||ERP^R09|FAKE-1|P|2.3.1",
-                "PID|1||9999999991^^^^JHN^^^^^^HN||FAKE-PATIENT^FAKE-A||19850101|F",
-                first,
-                "ORC|RE||FAKE-FILL-2|FAKE-PGN-2",
-                "OBR|1||FAKE-FILL-2|TR10101-1^FAKE Panel^HL79901|||20261219090000||||||||||||||||||F",
-                "OBX|1|NM|718-7^FAKE Hemoglobin^HL79902||142|g/L|120-160||||F")).reports().getFirst();
+        OlisNormalizedReport report = firstOfAnswer(answeredAt, "FAKE-1", first, 2);
         assertThat(report.rawHl7Message()).isEmpty();
         return report;
+    }
+
+    /** The first report of an HL7 answer that holds one or two. */
+    private static OlisNormalizedReport firstOfAnswer(String answeredAt, String controlId, String first, int reports) {
+        String second = String.join("\r", "",
+                "ORC|RE||FAKE-FILL-2|FAKE-PGN-2",
+                "OBR|1||FAKE-FILL-2|TR10101-1^FAKE Panel^HL79901|||20261219090000||||||||||||||||||F",
+                "OBX|1|NM|718-7^FAKE Hemoglobin^HL79902||142|g/L|120-160||||F");
+        return new OlisHl7v251ResponseParser().parse(String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|" + answeredAt + "||ERP^R09|" + controlId + "|P|2.3.1",
+                "PID|1||9999999991^^^^JHN^^^^^^HN||FAKE-PATIENT^FAKE-A||19850101|F",
+                first) + (reports == 2 ? second : "")).reports().getFirst();
     }
 
     /** Puts what an earlier build stored of the first lab in its place. */

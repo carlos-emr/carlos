@@ -694,18 +694,22 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (existingVersions.isEmpty()) {
             return null;
         }
-        // A stored copy is compared as it reads now. Copies from earlier builds use other field positions
-        // (see OlisHl7Layout), times in UTC and no status of the whole report, so their text differs.
+        // A stored copy is compared as it reads now. A report that came with others in one answer was stored as
+        // the converter wrote it, and comes back as OLIS wrote it when it is alone in a later answer. Copies from
+        // earlier builds use other field positions (see OlisHl7Layout), times in UTC and no status of the whole
+        // report, so their text differs.
         Set<String> incomingFingerprints = new HashSet<>();
         incomingFingerprints.add(incoming.contentFingerprint());
         incomingFingerprints.add(readBack.contentFingerprint());
-        try {
-            for (OlisNormalizedReport earlier : hl7Parser.parse(
-                    fhirToHl7Converter.toHl7v251OruR01AsEarlierBuilds(incoming)).reports()) {
-                incomingFingerprints.add(earlier.contentFingerprint());
+        for (String storedForm : List.of(fhirToHl7Converter.toHl7v251OruR01(incoming),
+                fhirToHl7Converter.toHl7v251OruR01AsEarlierBuilds(incoming))) {
+            try {
+                for (OlisNormalizedReport asStored : hl7Parser.parse(storedForm).reports()) {
+                    incomingFingerprints.add(asStored.contentFingerprint());
+                }
+            } catch (IllegalArgumentException | OlisParseException ignored) {
+                // The other fingerprints still recognise the copies they stand for
             }
-        } catch (IllegalArgumentException | OlisParseException ignored) {
-            // The other two fingerprints still recognise the copies of this build
         }
         for (Hl7TextInfo existing : existingVersions) {
             Hl7TextMessage stored = hl7TextMessageDao.find(existing.getLabNumber());
