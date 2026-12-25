@@ -154,9 +154,15 @@ public final class ProviderPreferencesUIBean {
             }
         }
 
+        // Only the full Preferences form shows what is stored: a blank box there forgets the value, while a schedule
+        // switch or a single-setting page posts blanks it does not mean.
+        boolean fullForm = ProviderPropertyAction.isFullPreferenceForm(request);
+
         // default billing dxCode
         temp = StringUtils.trimToNull(request.getParameter("dxCode"));
-        if (temp != null) providerPreference.setDefaultDxCode(temp);
+        if (temp != null || (fullForm && request.getParameter("dxCode") != null)) {
+            providerPreference.setDefaultDxCode(temp);
+        }
 
         String startHourStr = StringUtils.trimToNull(request.getParameter("start_hour"));
         String endHourStr = StringUtils.trimToNull(request.getParameter("end_hour"));
@@ -205,7 +211,10 @@ public final class ProviderPreferencesUIBean {
         }
 
         temp = StringUtils.trimToNull(request.getParameter("mygroup_no"));
-        if (temp != null) providerPreference.setMyGroupNo(temp);
+        if (temp != null || (fullForm && request.getParameter("mygroup_no") != null)) {
+            // Null, not blank, for "no group": the day sheet falls back to its default schedule only for null.
+            providerPreference.setMyGroupNo(temp);
+        }
 
         temp = StringUtils.trimToNull(request.getParameter("default_servicetype"));
         if (temp != null) providerPreference.setDefaultServiceType(temp);
@@ -219,7 +228,6 @@ public final class ProviderPreferencesUIBean {
 
         // An unchecked box and an empty list are absent from a post, so only the full form may write
         // them; a schedule switch that omits them would otherwise turn them off (issue #6911).
-        boolean fullForm = ProviderPropertyAction.isFullPreferenceForm(request);
         if (fullForm) {
             providerPreference.setPrintQrCodeOnPrescriptions(WebUtils.isChecked(request, "prescriptionQrCodes"));
         }

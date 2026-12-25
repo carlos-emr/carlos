@@ -217,6 +217,46 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
     }
 
     /**
+     * The full form shows the stored diagnostic code and group, so an emptied box asks to forget them. They become
+     * NULL, not blank: the day sheet falls back to its default schedule only for a group that is not there.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void shouldForgetDxCodeAndGroup_whenFullFormPostsThemEmpty(String emptied) throws Exception {
+        preference.setDefaultDxCode("250");
+        preference.setMyGroupNo("Group A");
+        request.setParameter(io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("dxCode", emptied);
+        request.setParameter("mygroup_no", emptied);
+
+        savePreferences();
+
+        assertThat(preference.getDefaultDxCode()).isNull();
+        assertThat(preference.getMyGroupNo()).isNull();
+        verify(preferenceDao).merge(preference);
+    }
+
+    /** A post that is not the full form, or a form without the two boxes, does not ask to forget anything. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepDxCodeAndGroup_whenNotEmptiedOnTheFullForm(boolean fullForm) throws Exception {
+        preference.setDefaultDxCode("250");
+        preference.setMyGroupNo("Group A");
+        if (fullForm) {
+            request.setParameter(
+                    io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        } else {
+            request.setParameter("dxCode", "");
+            request.setParameter("mygroup_no", "");
+        }
+
+        savePreferences();
+
+        assertThat(preference.getDefaultDxCode()).isEqualTo("250");
+        assertThat(preference.getMyGroupNo()).isEqualTo("Group A");
+    }
+
+    /**
      * The full form saves the ticked appointment-screen eForms by id with their current names, skipping an id that
      * no longer names an eForm or is not a number rather than failing the save.
      */
