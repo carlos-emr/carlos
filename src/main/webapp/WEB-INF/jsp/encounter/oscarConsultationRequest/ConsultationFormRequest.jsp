@@ -251,6 +251,17 @@
         }
 
         UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
+
+        // The provider of the saved letterhead likewise: without that option, the next Update would put
+        // the clinic on the letter. The name can also be the clinic's or a program's, which is no provider.
+        if (!StringUtils.isNullOrEmpty(consultUtil.letterheadName) && prList.stream()
+                .noneMatch(listed -> consultUtil.letterheadName.equalsIgnoreCase(listed.getProviderNo()))) {
+            Provider letterheadProvider = rx.getProvider(consultUtil.letterheadName);
+            if (letterheadProvider != null && letterheadProvider.getProviderNo() != null) {
+                prList.add(letterheadProvider);
+            }
+        }
+
         if (demo != null) {
             demoData = new DemographicData();
             demographic = demoData.getDemographic(loggedInInfo, demo);
@@ -2104,10 +2115,19 @@ for (Provider providerItem: prList) {
 }
 
 ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
-List<Program> programList = programDao.getAllActivePrograms();
-
+List<Program> programList = new ArrayList<>();
 if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_letterhead_enabled", "true")) {
-	if (programList != null) {
+	programList.addAll(programDao.getAllActivePrograms());
+}
+// A saved request keeps the letterhead of a program that is closed or no longer offered.
+if (consultUtil.letterheadName != null && consultUtil.letterheadName.matches("prog_[1-9][0-9]{0,8}")) {
+	Integer savedProgramId = Integer.valueOf(consultUtil.letterheadName.substring("prog_".length()));
+	Program savedProgram = programDao.getProgram(savedProgramId);
+	if (savedProgram != null && programList.stream().noneMatch(program -> savedProgramId.equals(program.getId()))) {
+		programList.add(savedProgram);
+	}
+}
+
 		for (Program program : programList) {
 			String progNo = "prog_" + program.getId();
             String programFax = program.getFax() == null || program.getFax().isBlank() ? clinic.getClinicFax() : program.getFax();
@@ -2120,8 +2140,7 @@ if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_lett
             '<carlos:encode value='<%= FaxDestination.selectContactSender(faxConfigs, faxAccountNumbers, programFax) %>' context="javaScriptBlock"/>';
         <%
 		}
-	}
-} %>
+        %>
 
         /**
          * Switches the displayed consultation letterhead for provider numbers, stored letterhead keys, and clinic fallback values.
@@ -3407,14 +3426,12 @@ if (userAgent != null) {
                                                 <% }
                                                 }
 
-                                                    if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_letterhead_enabled", "true")) {
                                                         for (Program p : programList) {
                                                 %>
                                                 <option value="prog_<%=p.getId() %>" <%=(thisForm.getLetterheadName() != null && thisForm.getLetterheadName().equalsIgnoreCase("prog_" + p.getId()) ? "selected" : "") %>>
                                                     <carlos:encode value='<%= p.getName() %>' context="html"/>
                                                 </option>
-                                                <% }
-                                                }%>
+                                                <% }%>
                                             </select>
                                             <%if (canFaxConsult) {%>
                                             <div>

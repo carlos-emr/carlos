@@ -44,6 +44,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
@@ -447,5 +448,56 @@ class ConsultationFormRequestJspIntegrationTest {
 
         assertThat(page().select("#appointmentInstructions option").eachAttr("value"))
                 .containsExactly("", "fake-current");
+    }
+
+    @Test
+    void shouldKeepTheStoredLetterhead_whenItsProviderIsNoLongerActive() throws Exception {
+        savedRequestOnLetterhead("900009");
+
+        Document page = page();
+
+        assertThat(selected(page, "letterheadName")).isEqualTo("900009");
+        assertThat(page.html()).contains("providerData['prov_900009'] = {}");
+        assertThat(selected(page, "providerNoSelect")).isEqualTo(SIGNED_IN);
+    }
+
+    @Test
+    void shouldListAnInactiveProviderOnce_whenReferralAndLetterheadNameTheSame() throws Exception {
+        savedRequestOnLetterhead("900009").setProviderNo("900009");
+
+        assertThat(page().select("#letterheadName option[value=900009]")).hasSize(1);
+    }
+
+    /** The clinic may have closed the program since, or stopped offering program letterheads. */
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "false"})
+    void shouldKeepTheStoredLetterhead_whenItsProgramIsNoLongerOffered(String offered) throws Exception {
+        setting("consultation_program_letterhead_enabled", offered);
+        when(PROGRAMS.getAllActivePrograms()).thenReturn(List.of(program(5, "FAKE Open program")));
+        Program closed = program(77, "FAKE Closed program");
+        when(PROGRAMS.getProgram(77)).thenReturn(closed);
+        savedRequestOnLetterhead("prog_77");
+
+        Document page = page();
+
+        assertThat(selected(page, "letterheadName")).isEqualTo("prog_77");
+        assertThat(page.html()).contains("providerData['prog_77'] = {}");
+        assertThat(page.select("#letterheadName option[value=prog_5]")).hasSize("true".equals(offered) ? 1 : 0);
+    }
+
+    private static Program program(int id, String name) {
+        Program program = new Program();
+        program.setId(id);
+        program.setName(name);
+        return program;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "", "FAKE Former clinic name", "prog_", "prog_x", "prog_99999999999", "900404"})
+    void shouldOfferOnlyTheUsualLetterheads_whenTheStoredNameMeansNoOne(String stored) throws Exception {
+        savedRequestOnLetterhead(stored);
+
+        assertThat(page().select("#letterheadName option").eachAttr("value"))
+                .containsExactly(CLINIC, "900000", SIGNED_IN, "900002");
     }
 }
