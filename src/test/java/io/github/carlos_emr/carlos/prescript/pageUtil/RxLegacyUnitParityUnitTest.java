@@ -60,6 +60,10 @@ class RxLegacyUnitParityUnitTest {
 
     private static final Pattern JS_STRENGTH_BLOCK = Pattern.compile(
             "const\\s+STRENGTH_UNITS\\s*=\\s*new\\s+Set\\(\\[([\\s\\S]*?)\\]\\);");
+    private static final Pattern JS_U_DENOM_BLOCK = Pattern.compile(
+            "const\\s+U_SLASH_DENOMINATORS\\s*=\\s*new\\s+Set\\(\\[([\\s\\S]*?)\\]\\);");
+    private static final Pattern JS_U_DENOM_VALUE = Pattern.compile(
+            "^\\s*(?:\\d+(?:\\.\\d+)?|\\.\\d+)?\\s*([a-z]+)(?:\\s|$|/)");
     private static final Pattern JS_GROUPS_BLOCK = Pattern.compile(
             "const\\s+CANONICAL_DISPENSING_UNITS\\s*=[\\s\\S]*?const\\s+groups\\s*=\\s*\\[([\\s\\S]*?)\\];");
     private static final Pattern JS_GROUP_ENTRY = Pattern.compile("\\['([^']+)',\\s*'([^']+)'\\]");
@@ -111,8 +115,11 @@ class RxLegacyUnitParityUnitTest {
 
     @Test
     void shouldMatchStrengthUnits_betweenJavaAndLegacyJs() throws IOException {
-        Set<String> jsStrengthUnits = parseJsStrengthUnits(readSource(JS_SOURCE));
+        String jsSource = readSource(JS_SOURCE);
+        Set<String> jsStrengthUnits = parseJsSet(jsSource, JS_STRENGTH_BLOCK, "STRENGTH_UNITS");
+        Set<String> jsUDenominators = parseJsSet(jsSource, JS_U_DENOM_BLOCK, "U_SLASH_DENOMINATORS");
         assertThat(jsStrengthUnits).hasSizeGreaterThanOrEqualTo(20);
+        assertThat(jsUDenominators).hasSizeGreaterThanOrEqualTo(20);
 
         String doseUnitJava = readSource(DOSE_UNIT_SOURCE);
         Set<String> allJavaUnitWords = parseDoseUnitWords(doseUnitJava);
@@ -120,16 +127,21 @@ class RxLegacyUnitParityUnitTest {
 
         Set<String> candidates = new LinkedHashSet<>(allJavaUnitWords);
         candidates.addAll(jsStrengthUnits);
-        candidates.addAll(Set.of("micg", "ug", "\u00b5g", "\u03bcg", "%", "% w/v", "mg/5mL", "UNIT/ML", "mEq/mL"));
+        candidates.addAll(Set.of("micg", "ug", "\u00b5g", "\u03bcg", "%", "% w/v", "mg/5mL", "UNIT/ML", "mEq/mL",
+                "U/mL", "u/5mL", "U", "u/foo", "U/0.5mL", "U/hr", "U/act", "u/ml2"));
 
         Map<String, Boolean> jsResults = new LinkedHashMap<>();
         Map<String, Boolean> javaResults = new LinkedHashMap<>();
         for (String candidate : candidates) {
-            jsResults.put(candidate, isJsKnownStrengthUnit(candidate, jsStrengthUnits));
+            jsResults.put(candidate, isJsKnownStrengthUnit(candidate, jsStrengthUnits, jsUDenominators));
             javaResults.put(candidate, RxUtil.isStrengthUnit(candidate));
         }
         assertThat(jsResults).as("JS isKnownStrengthUnit vs Java RxUtil.isStrengthUnit")
                 .containsExactlyInAnyOrderEntriesOf(javaResults);
+        assertThat(javaResults.get("U/mL")).isTrue();
+        assertThat(javaResults.get("u/5mL")).isTrue();
+        assertThat(javaResults.get("U")).isFalse();
+        assertThat(javaResults.get("u/foo")).isFalse();
     }
 
     private static String readSource(Path path) throws IOException {
@@ -153,9 +165,9 @@ class RxLegacyUnitParityUnitTest {
         return table;
     }
 
-    private static Set<String> parseJsStrengthUnits(String jsSource) {
-        Matcher block = JS_STRENGTH_BLOCK.matcher(jsSource);
-        assertThat(block.find()).as("STRENGTH_UNITS set in rx-legacy-sig.js").isTrue();
+    private static Set<String> parseJsSet(String jsSource, Pattern blockPattern, String name) {
+        Matcher block = blockPattern.matcher(jsSource);
+        assertThat(block.find()).as(name + " set in rx-legacy-sig.js").isTrue();
         Set<String> units = new LinkedHashSet<>();
         Matcher token = SINGLE_QUOTED.matcher(block.group(1));
         while (token.find()) {
@@ -191,7 +203,8 @@ class RxLegacyUnitParityUnitTest {
         return map;
     }
 
-    private static boolean isJsKnownStrengthUnit(String unit, Set<String> strengthUnits) {
+    private static boolean isJsKnownStrengthUnit(String unit, Set<String> strengthUnits,
+            Set<String> uSlashDenominators) {
         String lower = Normalizer.normalize(unit == null ? "" : unit.strip(), Normalizer.Form.NFC)
                 .toLowerCase(Locale.ROOT);
         if (lower.isEmpty()) {
@@ -204,6 +217,10 @@ class RxLegacyUnitParityUnitTest {
         }
         if (base.equals("%") || base.startsWith("% ")) {
             return true;
+        }
+        if (base.equals("u") && slash >= 0) {
+            Matcher matcher = JS_U_DENOM_VALUE.matcher(lower.substring(slash + 1));
+            return matcher.find() && uSlashDenominators.contains(matcher.group(1));
         }
         String normalizedToken = switch (base) {
             case "micg", "ug", "\u00b5g", "\u03bcg" -> "MCG";

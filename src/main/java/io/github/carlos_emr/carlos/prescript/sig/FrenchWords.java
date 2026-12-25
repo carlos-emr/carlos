@@ -212,9 +212,12 @@ final class FrenchWords {
      */
     static boolean appearIn(List<String> words) {
         for (int i = 0; i < words.size(); i++) {
+            String prev = i > 0 ? words.get(i - 1) : "";
             String next = i + 1 < words.size() ? words.get(i + 1) : "";
-            boolean year = words.get(i).equals("an") && (next.isEmpty() || !Character.isLetter(next.charAt(0)));
-            boolean days = i > 0 && words.get(i).equals("j") && Character.isDigit(words.get(i - 1).charAt(0));      // "10j"
+            boolean year = words.get(i).equals("an")
+                    && (prev.equals("1") || prev.equals("un") || prev.equals("par") || prev.equals("/"))
+                    && (next.isEmpty() || !Character.isLetterOrDigit(next.charAt(0)));
+            boolean days = i > 0 && words.get(i).equals("j") && Character.isDigit(prev.charAt(0));      // "10j"
             if (year || days || MARKERS.contains(words.get(i))) {
                 return true;
             }
@@ -338,13 +341,38 @@ final class FrenchWords {
      * @return int the position after the number, or {@code i} when there is none
      */
     static int number(SigTokens tokens, int i) {
-        int next = i;
-        int word = i;
-        while (NUMBERS.containsKey(tokens.at(word).word())) {
-            next = word + 1;
-            word = tokens.skip(next, "-", "et");
+        Integer first = NUMBERS.get(tokens.at(i).word());
+        if (first == null) {
+            return i;
         }
-        return next;
+        // Keep "quatre-vingt*" (80..99) fail-closed as one unreadable token rather than splitting into "4 - 20".
+        int afterQuatre = tokens.is(i + 1, "-") ? i + 2 : i + 1;
+        if (first == 4 && tokens.is(afterQuatre, "vingt", "vingts")) {
+            int end = afterQuatre + 1;
+            while (true) {
+                int candidate = tokens.skip(end, "-", "et");
+                if (NUMBERS.containsKey(tokens.at(candidate).word())) {
+                    end = candidate + 1;
+                } else {
+                    return end;
+                }
+            }
+        }
+        int sep = i + 1;
+        boolean hyphen = tokens.is(sep, "-");
+        boolean et = tokens.is(sep, "et");
+        int nextWord = hyphen || et ? sep + 1 : sep;
+        if (hyphen && tokens.is(nextWord, "et") && tokens.is(nextWord + 1, "-")) {
+            et = true;
+            nextWord += 2;
+        }
+        Integer second = NUMBERS.get(tokens.at(nextWord).word());
+        if (second == null || second >= 10) {
+            return i + 1;
+        }
+        boolean validTeen = first == 10 && !et && second > 6;
+        boolean validTens = (first == 20 || first == 30) && (!et || second == 1);
+        return validTeen || validTens ? nextWord + 1 : i + 1;
     }
 
     /**
@@ -361,8 +389,11 @@ final class FrenchWords {
         if (next == i + 1) {
             return first;
         }
-        int last = NUMBERS.get(tokens.at(next - 1).word());
-        boolean two = next <= i + 3 && last < 10 && (first == 10 ? last > 6 : first == 20 || first == 30);
+        Integer last = NUMBERS.get(tokens.at(next - 1).word());
+        if (last == null) {
+            return 0;
+        }
+        boolean two = next <= i + 5 && last < 10 && (first == 10 ? last > 6 : first == 20 || first == 30);
         return two ? first + last : 0;
     }
 

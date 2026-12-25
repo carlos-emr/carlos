@@ -189,7 +189,7 @@ class SigParserUnitTest {
         "1 drop OS q2h while awake x 7 days                  | ''              | false",
         "1 drop OU BID x 7 days, then 1 drop OU daily        | ''              | false",
         "1 drop OU BID x 7 days (20 drops)                   | COURSE          | true",
-        "2-1 drops OU BID x 7 days                           | REVERSED_BOUNDS | false",
+        "2-1 drops OU BID x 7 days                           | REVERSED_BOUNDS | true",
         "1 drop OU BID x 7 days                              | ''              | false",
         "1 drop OU BID xyzzy x 7 days                        | ''              | false",
         "1 drop OU BID and as needed x 7 days                | ''              | false",
@@ -203,18 +203,18 @@ class SigParserUnitTest {
         assertThat(answer.saveBlocker() != null).isEqualTo(blocked);
     }
 
-    @ParameterizedTest(name = "{0} -> {1}")
+    @ParameterizedTest(name = "{0} -> {1}, saving blocked: {2}")
     @CsvSource(delimiter = '|', value = {
-        "Take 1 tab daily x 30 days. Dispense 15 tablets. | DISPENSING",
-        "Take 2-1 tabs BID x 7 days                       | REVERSED_BOUNDS",
-        "Take 1 tab BID, increase as tolerated x 7 days   | ''",
-        "Take 1 tab BID x 7 days then 1 tab daily         | ''"})
-    void shouldNeverStopATablet_fromBeingSaved(String directions, String question) {
+        "Take 1 tab daily x 30 days. Dispense 15 tablets. | DISPENSING      | true",
+        "Take 2-1 tabs BID x 7 days                       | REVERSED_BOUNDS | true",
+        "Take 1 tab BID, increase as tolerated x 7 days   | ''              | false",
+        "Take 1 tab BID x 7 days then 1 tab daily         | ''              | false"})
+    void shouldBlockTabletSave_onlyWhenContradictionPresent(String directions, String question, boolean blocked) {
         ParsedSig answer = tablets(directions);
 
         assertThat(answer.clarifications()).extracting(SigClarification::name)
                 .containsExactlyElementsOf(question.isEmpty() ? List.of() : List.of(question));
-        assertThat(answer.saveBlocker()).isNull();
+        assertThat(answer.saveBlocker() != null).isEqualTo(blocked);
     }
 
     /** The same direction for other products: the unit of the dose must be a unit of the product. */
@@ -1446,6 +1446,49 @@ class SigParserUnitTest {
         assertThat(tablets("Take 1 tab every 620000000 weeks x 7 days").suggestedQuantity()).isZero();
         assertThat(tablets("Take 1 tab every 500000000 months x 30 days").suggestedQuantity()).isZero();
         assertThat(SigDispense.durationCoveredBy("1e100000000", ExactAmount.ONE, "OD", "D")).isNull();
+    }
+
+    @Test
+    void shouldEnforceWholeCourseAndMultiMaxima_whenParsingComplexCourses() {
+        // 4a: bare whole-course max without unit must check the full course rather than 1-day rolling window.
+        ParsedSig bareWholeCourse = tablets("Take 1 tab BID x 7 days, max 10");
+        assertThat(bareWholeCourse.suggestedQuantity()).isZero();
+        assertThat(bareWholeCourse.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        // 4b: simultaneous periodic PRN maxima use joint bottom-up DP (max 3/day + max 10/week over 10d = 19, not 20).
+        ParsedSig jointPrn = tablets("Take 1 tab q4h PRN, max 3 tabs/day, max 10 tabs/week x 10 days");
+        assertThat(jointPrn.suggestedQuantity()).isEqualTo(19);
+        assertThat(jointPrn.atMost()).isTrue();
+        ParsedSig jointPrn20 = tablets("Take 1 tab q4h PRN, max 4 tabs/day, max 10 tabs/week x 10 days");
+        assertThat(jointPrn20.suggestedQuantity()).isEqualTo(20);
+        // Non-periodic max (limit.days() == 0) still emits OVER_MAXIMUM on PRN when exceeded.
+        ParsedSig nonPeriodicPrn = tablets("Take 1 tab q4h PRN, max 10 tabs x 10 days");
+        assertThat(nonPeriodicPrn.suggestedQuantity()).isZero();
+        assertThat(nonPeriodicPrn.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+        // Stack-safe at 3,660-day upper bound.
+        ParsedSig longJointPrn = tablets("Take 1 tab q4h PRN, max 2 tabs/day, max 10 tabs/week x 3660 days");
+        assertThat(longJointPrn.suggestedQuantity()).isEqualTo(5230);
+
+        // 4c: 3-step taper with adjacent comma-separated restatement withholds quantity.
+        ParsedSig threeStepDuplicate = tablets("Take 1 tab BID x 7 days, 2 tabs daily x 7 days, 1 tab daily x 7 days");
+        assertThat(threeStepDuplicate.suggestedQuantity()).isZero();
+        assertThat(threeStepDuplicate.noQuantityReason()).isEqualTo(NoQuantityReason.LENGTH_UNCLEAR);
+
+        // 5b (D2 Option 1): multi-cycle with explicit daysOff includes rest days; unstated gap leaves duration 0.
+        ParsedSig multiStepCyclesWithRest = tablets(
+                "Take 1 tab BID x 5 days then 1 tab daily x 5 days, 4 days off x 3 cycles");
+        assertThat(multiStepCyclesWithRest.suggestedQuantity()).isEqualTo(45);
+        assertThat(multiStepCyclesWithRest.duration()).isEqualTo("42");
+        assertThat(multiStepCyclesWithRest.durationUnit()).isEqualTo("D");
+
+        ParsedSig unstatedGapCycles = tablets("Take 1 tab daily x 5 days x 3 cycles");
+        assertThat(unstatedGapCycles.suggestedQuantity()).isEqualTo(15);
+        assertThat(unstatedGapCycles.duration()).isEqualTo("0");
+
+        // Open repeat (cycles == 0 && daysOff > 0) keeps single-step course duration.
+        ParsedSig openRepeat = tablets("Take 1 tab daily x 21 days, 7 days off");
+        assertThat(openRepeat.duration()).isEqualTo("21");
+        assertThat(openRepeat.durationUnit()).isEqualTo("D");
     }
 
     private static ParsedSig tablets(String directions) {

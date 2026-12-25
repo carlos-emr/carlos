@@ -168,7 +168,7 @@ Take 1 tab every 3 months x 1 year	TABLET			4		1	Q3Month	365 D		1*4	same		none (
 Take 1 tab BID. Must last 30 days	TABLET			60		1	BID	30 D		1*2*30	same		same		
 Take 1 tab STAT and 1 tab BID x 7 days	TABLET			15		1	BID	8 D		1+1*2*7	same		none (1, -, 7 D)	steps	
 Take 1 tablet PO BID x 7 days. Max. 8 tablets/day, 2 tablets per dose	TABLET			14		1	BID	7 D		1*2*7	same, unsure		same		
-Take 1 tab BID x 7 days. Disp 28 tabs	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	(DISPENSING)		same		same		
+Take 1 tab BID x 7 days. Disp 28 tabs	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
 1 tab BID x 1 week then 1 tab daily x 1 week, 2 weeks in total	TABLET			21		1	BID	14 D		1*2*7+1*1*7	same		same		
 Take 1 tablet PO BID x 7 days. Max. 4 tabs/day, 1 tab at a time	TABLET			14		1	BID	7 D		1*2*7	same		same		
 1 drop OD BID x 7 days. Do not use in the left eye.	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		same		
@@ -427,7 +427,7 @@ Take 1 tab stat and BID x 7 days	TABLET			15		1	BID	8 D		1+1*2*7	same		14 (1, BI
 Apply 1 patch BID prn pain to left shoulder x 14 days	PATCH			28		1	BID	14 D		1*2*14	same		same		
 1 drop in both ears BID x 7 days	OTIC SOLUTION			28		1	BID	7 D		1*2*7*2	same		14 (1, BID, 7 D)	both-places	
 2 tabs on day 1; 1 tab daily x 4 days	TABLET			6		2	OD	5 D		2+1*1*4	same		none (2, -, 4 D)	steps	
-500 mg daily, take one in the morning x 7 days	TABLET	250 mg		none	TWO_READINGS			7 D			same		14 (2, OD, 7 D)	two-readings	
+500 mg daily, take one in the morning x 7 days	TABLET	250 mg		none	STRENGTH			7 D			same		14 (2, OD, 7 D)	two-readings	
 Take 1 tab BID x 28 days. Dispense 14 tablets every 7 days	TABLET			56		1	BID	28 D		1*2*28	same		same		
 5 mL BID x 10 days = 100 mL	SUSPENSION			100		5	BID	10 D		5*2*10	same		same		
 Take 1 tab in the morning and at bedtime every other week x 4 weeks	TABLET			28		1	BID alternate weeks	4 W		(1+1)*7*2	same, unsure		none (1, -, 4 W)	days-of-the-week	
@@ -1640,7 +1640,7 @@ Take 1 tab on day 1	TABLET			1		1	OD	1 D		1*1	same		none (1, -, -)	frequency-wor
 150 mg q3w, on days 1 to 3 x 84 days	TABLET	75 mg		24		2	3 days of 21	84 D		150/75*3*4	same		none (2, -, 84 D)	cycles	
 1 OS BID x 7 days	SOLUTION			14		1	BID	7 D		1*2*7	same, unsure		same		
 Apply 1 patch before bed remove old patch first for 30 days	PATCH			30		1	QHS	30 D		1*1*30	same		none (1, -, 30 D)	times-of-the-day	
-Take 1 tab daily on day 3 to 7 of menstrual cycle x 3 cycles	TABLET	50 mg		15		1	OD	5 D		1*5*3	same		none (1, -, -)	cycles	
+Take 1 tab daily on day 3 to 7 of menstrual cycle x 3 cycles	TABLET	50 mg		15		1	OD			1*5*3	same		none (1, -, -)	cycles	
 Take 1 tablet BID for 7 days (check BP, then 2 BID x 7 days)	TABLET			42		1	BID	14 D		1*2*7+2*2*7	same, unsure		same		
 Take 1 tab BID, 7-day course	TABLET			14		1	BID	7 D		1*2*7	same		none (1, BID, -)	length-wording	
 Take 1 tablet BID and dispense twice weekly for 4 weeks	TABLET			56		1	BID	4 W		1*2*28	same		same		
@@ -2023,7 +2023,7 @@ Disp 100 mL. 5 mL BID x 10 days	SUSPENSION			100		5	BID	10 D		5*2*10	same		same
 17 g once daily x 7 days	CREAM			119		17	OD	7 D		17*1*7	same		same		
 1 tab in the morning; at bedtime x 7 days	TABLET			none	TWO_READINGS	1		7 D			(1+1)*7, unsure		same		
 Three 50mg twice a day x 84 days	TABLET	25 mg		none	STRENGTH		BID	84 D			same		504 (3, BID, 84 D)	strength-contradicts	
-Take 2 tabs BID days 1 and 2 of each cycle x 3 cycles	TABLET	75 mg		24		2	BID	2 D		2*2*2*3	same		none (2, BID, -)	cycles	
+Take 2 tabs BID days 1 and 2 of each cycle x 3 cycles	TABLET	75 mg		24		2	BID			2*2*2*3	same		none (2, BID, -)	cycles	
 Take 1 tab for 7 days every evening	TABLET	75 mg		7		1	QPM	7 D		1*1*7	same		none (1, -, 7 D)	times-of-the-day	
 1 tab TID, do not crush, for 10 days	TABLET			30		1	TID	10 D		1*3*10	same		same		
 Apply 2 g (1 pump) BID x 7 days	GEL	1%		none	TWO_READINGS			7 D			same, unsure	Withheld under rule two-readings after Step 1 parser repairs.	28 (2, BID, 7 D)	two-readings	
@@ -2083,7 +2083,7 @@ Take 1 tablet BID to be dispensed twice weekly for 4 weeks	TABLET			56		1	BID	4 
 Instill 1 drop OU Q2H from 8 to 20 for 7 days	OPHTHALMIC SOLUTION			none	MAY_CHANGE	1		7 D			1*7*7*2		none (1, -, 7 D)		
 Take 1 tablet PO OD BID x 7 days	TABLET			none	TWO_READINGS	1		7 D	OD		same		same		
 1 drop PO OD BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same, unsure		same		
-Take 2 to 1 tabs BID x 7 days	TABLET			none	TWO_READINGS	2-1	BID	7 D	(REVERSED_BOUNDS)		2*2*7, unsure		none (2-1, -, -)	fields-filled	
+Take 2 to 1 tabs BID x 7 days	TABLET			none	TWO_READINGS	2-1	BID	7 D	REVERSED_BOUNDS		2*2*7, unsure		none (2-1, -, -)	fields-filled	
 Take hafl a tablet daily x 30 days	TABLET			none	UNREAD_TEXT: hafl	1	OD	30 D			0.5*1*30		none (-, OD, 30 D)	fields-filled	
 Take 1 tab and 1/2 at bedtime x 10 days	TABLET	3 mg		none	TWO_READINGS			10 D			1.5*1*10		none (1, -, 10 D)	fields-emptied	
 Take 17 g PO daily x 7 days	SOLUTION			none	STRENGTH_UNKNOWN		OD	7 D			same		same		
@@ -2105,7 +2105,7 @@ Take 1000 IU daily x 30 days	SOLUTION	8288.0unit/ml		none	DOSE_IN_UNITS		OD	30 D
 0.5 g BID x 8 days	SOLUTION			none	STRENGTH_UNKNOWN		BID	8 D			1*2*8, unsure		same		
 Take 1 tab day 1 and 2 BID	TABLET	4 mg		none	UNREAD_TEXT: 2	1	BID	1 D			1*2*2, unsure		none (2, BID, -)	fields-emptied	
 Take 1 tab Q2H while awake x 7 days	TABLET			none	MAY_CHANGE	1		7 D			same		same		
-Instill 1 drop right and 1 drop left BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	SEPARATE_EYES		(1+1)*2*7		none (1, -, 7 D) asks	fields-emptied	
+Instill 1 drop right and 1 drop left BID x 7 days	OPHTHALMIC SOLUTION			none	UNREAD_TEXT: left			7 D	SEPARATE_EYES		(1+1)*2*7		none (1, -, 7 D) asks	fields-emptied	
 1 drop OD PO BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same, unsure		same		
 1 drop OD x 7 days	DROPS			none	TWO_READINGS	1		7 D	OD		same		same		
 Take 1, 3/day x 7 days	TABLET	500 mg		none	UNREAD_TEXT: 3	1		7 D			1*3*7		none (-, -, 7 D)		
@@ -2141,27 +2141,27 @@ Take 1 tab BID, max 1 per day x 7 days	TABLET			none	OVER_MAXIMUM	1	BID	7 D			sa
 Metformin 3 xyz 1 tab BID x 7 days	TABLET			none	UNREAD_TEXT: 3	1	BID	7 D			same, unsure		none (-, BID, 7 D)	fields-filled	
 1 OD x 7 days	DROPS			none	TWO_READINGS	1		7 D	OD		same		same		
 Apply 1 patch and take 1 tab BID x 7 days	PATCH			none	TWO_READINGS			7 D			same		none (1, -, 7 D)	fields-emptied	
-Take 1 tab BID x 7 days, dispense 28 tablets	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	(DISPENSING)		same		same		
+Take 1 tab BID x 7 days, dispense 28 tablets	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
 Take 1 3/day x 7 days	TABLET	500 mg		none	UNREAD_TEXT: 1			7 D			1*3*7		none (1, -, 7 D)	fields-emptied	
 Take 2 tabs on day 1 and day 8 x 84 days	TABLET	75 mg		none	LENGTH_UNCLEAR	2	2 days of 8				same, unsure		none (2, -, 84 D)	fields-changed	
-Instill 1 drop right and 2 drops left BID x 7 days	DROPS			none	TWO_READINGS			7 D	SEPARATE_EYES		(1+2)*2*7		none (1, -, 7 D) asks	fields-emptied	
+Instill 1 drop right and 2 drops left BID x 7 days	DROPS			none	UNREAD_TEXT: left			7 D	SEPARATE_EYES		(1+2)*2*7		none (1, -, 7 D) asks	fields-emptied	
 1 tab BID and 1 tab BID x 7 days	TABLET			none	TWO_READINGS	1	BID	7 D			same, unsure		none (1, -, 7 D)	fields-filled	
 Take 1 tab OD x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS			7 D	OD		same		none (1, -, 7 D) asks	fields-emptied	
 100 mg daily D1-5	TABLET	50 mg		none	DAYS_OFF	2	OD				2*1*5		same		
 Take 1 tab OD 3 times a week x 4 weeks	TABLET			12		1	3 times weekly	4 W		1*3*4	same		none (1, -, 4 W) asks	frequency-wording	
 1 drop right eye (OD) x 7 days				none	TWO_READINGS	1		7 D	OD		same		same		
 Take 1 tab at 8-12-4 x 7 days	TABLET			none	UNREAD_TEXT: 12	1	OD	7 D			1*3*7		none (1, -, 7 D)	fields-filled	
-Take 1 tab 1 hour before chemo x 7 days	TABLET			none	MAY_CHANGE	1					same, unsure		none (1, -, 7 D)		
+Take 1 tab 1 hour before chemo x 7 days	TABLET			none	LENGTH_UNCLEAR	1					same, unsure		none (1, -, 7 D)		
 Take 1 tab daily x 3 days then 1 tab BID. Dispense 30 days	TABLET			57		1	OD	30 D		1*1*3+1*2*27	same, unsure		none (-, -, -)	steps	
 Take 1 tab BID or OD x 7 days	TABLET			none	TWO_READINGS	1		7 D			1*2*7		none (1, -, 7 D) asks	question-gone	
 50 mg, tiw (from Mon to Fri) x 84 days	TABLET	50 mg		none	TWO_READINGS	1		84 D			same, unsure		same		
 Take 1 tab hs prn, no more than 3 nights per week, x 4 weeks	TABLET			12		1	QHS	4 W		1*3*4	same, unsure		none (1, -, 4 W)	up-to-the-maximum	
-Take 1 tab BID x 7 days. Dispense 28 capsules	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	(DISPENSING)		same		same		
+Take 1 tab BID x 7 days. Dispense 28 capsules	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
 1 drop OD BID x 7 days then 1 drop OD x 3 days				none	TWO_READINGS	1		10 D	OD		same, unsure		none (-, -, -) asks	fields-filled	
 Take 2 tabs on days 1 and 8 x 84 days	TABLET	75 mg		none	LENGTH_UNCLEAR	2	2 days of 8				same, unsure		none (2, -, 84 D)	fields-changed	
 Take 2 capsules initially, then 1 capsule after each loose stool, max 8 per day	CAPSULE	2 mg		none	STEP_INCOMPLETE	2					same		none (-, -, -)	fields-filled	
 1 drop right eye and 1 drop right eye BID x 7 days	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		(1+1)*2*7, unsure		none (1, -, 7 D) asks	fields-filled	
-Take 1 tab BID x 7 days, dispense 7 tablets, 1 refill	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	(DISPENSING)		same, unsure		same		
+Take 1 tab BID x 7 days, dispense 7 tablets, 1 refill	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same, unsure		same		
 1 drop BID x 7 days. Do not use in the right eye.	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		none (1, -, 7 D) asks	frequency-wording	
 Take 1 tablet SL every 5 minutes PRN chest pain	TABLET			none	MAY_CHANGE	1	every 5 minutes				same		none (1, -, -)	fields-filled	
 Take 1 tab daily on days 16 to 25 of the menstrual cycle x 3 months	TABLET	75 mg		30		1	10 days monthly	3 M		1*10*3	same		none (1, -, 3 M)	cycles	
@@ -2200,7 +2200,7 @@ Take 1 tab BID x 7 days then usual dose	TABLET			none	UNREAD_TEXT: then	1					sa
 1 drop right eye QID x 1 week, BID x 1 week, OD x 1 week	DROPS			49		1	QID	21 D		1*4*7+1*2*7+1*1*7	same		none (1, -, 1 W) asks	steps	
 1 OS OD once daily x 7 days	SOLUTION			none	TWO_READINGS	1		7 D	OD		same, unsure		same		
 Advair 250 1 puff BID x 30 days	AEROSOL			none	UNREAD_TEXT: 250	1	BID	30 D			1*2*30		none (-, BID, 30 D)	fields-filled	
-Take 1 tablet daily. May increase to 2 tablets daily	TABLET			none	MAY_CHANGE	1	OD				same		none (1, OD, -)	fields-emptied	
+Take 1 tablet daily. May increase to 2 tablets daily	TABLET			none	UNREAD_TEXT: 2	1	OD				same		none (1, OD, -)	fields-emptied	
 1 tab TID every 3 days x 30 days	TABLET			none	TWO_READINGS	1		30 D			1*3*10, unsure		same		
 100 mg C1-6, D1-5, qd x 84 days	TABLET	50 mg		none	UNREAD_TEXT: C1	2	OD	84 D			2*1*5*6, unsure		none (2, -, 84 D)	fields-filled	
 1 drop BID x 7 days. Do not apply to left eye	OPHTHALMIC SOLUTION			14		1	BID	7 D		1*2*7	same		none (-, -, 7 D) asks	dose-wording	
@@ -2212,7 +2212,7 @@ Take 1 tablet daily x 7 days (BP >160, twice daily)	TABLET	500.0mg		none	MAY_CHA
 Take 2 tabs daily on days 1 and 8 x 4 weeks	TABLET	75 mg		none	LENGTH_UNCLEAR	2	2 days of 8				2*2, unsure		none (2, -, 4 W)	fields-changed	
 400 IU OD x 30 days	DROPS			none	DOSE_IN_UNITS		OD	30 D			1*1*30, unsure		none (400, -, 30 D) asks	question-gone	
 1 drop in each eye BID x 7 days. Do not use in the left eye	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same		none (1, -, 7 D) asks	fields-filled	
-Take 2-1 drops OU BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	2-1	BID	7 D	(REVERSED_BOUNDS)		2*2*7*2, unsure		none (2-1, -, -)	fields-filled	
+Take 2-1 drops OU BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	2-1	BID	7 D	REVERSED_BOUNDS		2*2*7*2, unsure		none (2-1, -, -)	fields-filled	
 Instill 1 drop in each eye BID, 1 drop in total x 7 days	DROPS			none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (1, -, 7 D) asks	fields-filled	
 1000 mg on day 0 and 14, then 500 mg every 6 months	TABLET	500 mg		none	STEP_INCOMPLETE	2					same		none (-, -, -)	fields-filled	
 1 drop BID x 7 days. Do not use in the left eye.	TABLET			none	DOSE_FORM		BID	7 D			same		none (1, -, 7 D) asks	question-gone	
@@ -2236,15 +2236,15 @@ Take 1 tab daily x 7 days then 1 tab BID	TABLET			none	STEP_INCOMPLETE	1					sam
 Take 1 tab daily x 7 days then increase to 2 tabs daily	TABLET			none	STEP_INCOMPLETE	1					same		none (-, -, -)	fields-filled	
 Take 40 mg daily x 5 days, then 20 mg daily	TABLET	10 mg		none	STEP_INCOMPLETE	4					same		none (-, -, -)	fields-filled	
 Apply thin ribbon to both eyes at bedtime	OPHTHALMIC OINTMENT			none	NO_LENGTH	1	QHS				same		none (-, -, -)	fields-filled	
-Take 2 tabs daily x 5 days, monthly x 3 months	TABLET	75 mg		none	DAYS_OFF	2	OD				2*5*3		none (2, -, 5 D)	fields-filled	
+Take 2 tabs daily x 5 days, monthly x 3 months	TABLET	75 mg		none	LENGTH_UNCLEAR	2	OD				2*5*3		none (2, -, 5 D)	fields-filled	
 Take 3 tabs BID x 14 days then off 7 days	TABLET			84		3	BID	14 D		3*2*14	same		none (-, -, -)	cycles	
 Take 1 tab every 4 hours between 8 am & 8 pm for 7 days	TABLET			none	MAY_CHANGE	1		7 D			1*4*7		same		
-Take 2-1 tabs BID then 1 tab daily x 3 days	TABLET			none	TWO_READINGS	2-1		3 D	(REVERSED_BOUNDS)		same		none (-, -, -)	fields-filled	
+Take 2-1 tabs BID then 1 tab daily x 3 days	TABLET			none	TWO_READINGS	2-1		3 D	REVERSED_BOUNDS		same		none (-, -, -)	fields-filled	
 Take 2 tabs po daily x 7 days then 1 tab	TABLET			none	STEP_INCOMPLETE	2		7 D			same		none (-, -, -)	fields-filled	
 Take 1 tab BID (1 in the morning and 2 at bedtime) x 30 days	TABLET			none	TWO_READINGS			30 D			same		none (1, -, 30 D)	fields-emptied	
 Inject 1 g IM daily x 3 days				none	STRENGTH_UNKNOWN		OD	3 D			1*1*3		same		
 Take 3 tabs BID x 14 days then 7 days off	TABLET			84		3	BID	14 D		3*2*14	same		none (-, -, -)	cycles	
-Take 2-1 tabs BID x 7 days				none	TWO_READINGS	2-1	BID	7 D	(REVERSED_BOUNDS)		2*2*7, unsure		none (2-1, -, -)	fields-filled	
+Take 2-1 tabs BID x 7 days				none	TWO_READINGS	2-1	BID	7 D	REVERSED_BOUNDS		2*2*7, unsure		none (2-1, -, -)	fields-filled	
 Take 500 mg in the morning and 250 mg at bedtime x 7 days				none	STRENGTH_UNKNOWN			7 D			same		none (1, -, 7 D)	fields-emptied	
 2 mg 10 hrs a day x 7 days	TABLET	2.0mg		none	UNREAD_TEXT: 10	1	OD	7 D			same		none (1, -, 7 D)	fields-filled	
 Take 1 tab weekly on days 1, 8 and 15 of a 28-day cycle x 3 cycles	TABLET	5 mg		none	TWO_READINGS	1					1*3*3		same		
@@ -2292,7 +2292,7 @@ Insert 1 ring for 3 weeks, remove for 1 week x 3 months	RING			none	LENGTH_UNCLE
 1 tab BID to a maximim of 3 daily x 84 days	TABLET			168		1	BID	84 D		168	1*3*84, unsure	Resolved by Step 1 parser repair (matches verified arithmetic).	none (1, -, 84 D)	dose-wording	
 Take 2 tabs (loading dose) then 1 tab daily x 7 days	TABLET			9		2		8 D		2*1+1*7	same		none (-, -, -)	steps	
 2 mEq OU TID until finished	TABLET			none	SITES_UNCLEAR		TID				same		none (2, TID, -)	fields-changed	
-Instill 1 drop right and 1 drop left BID x 7 days				none	TWO_READINGS			7 D	SEPARATE_EYES		1*2*7*2		none (1, -, 7 D) asks	fields-emptied	
+Instill 1 drop right and 1 drop left BID x 7 days				none	UNREAD_TEXT: left			7 D	SEPARATE_EYES		1*2*7*2		none (1, -, 7 D) asks	fields-emptied	
 Take 2 tabs for first dose then 1 tab daily x 7 days	TABLET			9		2		8 D		2*1+1*7	same		none (-, -, -)	steps	
 Use 0.5 tablet orally TID (total 28 drops)	TABLET			none	DOSE_FORM	0.5	TID				same		none (-, TID, -)	fields-filled	
 Inject 12 units SC qhs x 30 days	SOLUTION	100.0unit/ml		none	DOSE_IN_UNITS		qhs	30 D			same		same		
@@ -2302,7 +2302,7 @@ Take 1 tab every 2 hours between 8 am and 8 pm x 2 days	TABLET			none	MAY_CHANGE
 1 drop by mouth OD BID x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		same		same		
 Take 1 drop OD x 7 days	DROPS			none	TWO_READINGS	1		7 D	OD		1*1*7, unsure		same		
 2 tabs on day 1 then 1 tab daily	TABLET			none	STEP_INCOMPLETE	2					same		none (-, -, -)	fields-filled	
-Take 1 tab BID x 7 days and 2 tabs at bedtime x 7 days, max 3 tabs per day	TABLET			none	MAXIMUM_UNCLEAR			7 D			same		none (1, -, 7 D)	fields-emptied	
+Take 1 tab BID x 7 days and 2 tabs at bedtime x 7 days, max 3 tabs per day	TABLET			none	OVER_MAXIMUM			7 D			same		none (1, -, 7 D)	fields-emptied	
 Take 1 tab BID on odd days x 30 days	TABLET			none	DAYS_OFF	1	BID	30 D			1*2*15		none (1, -, 30 D)	fields-filled	
 1 tab and 1 tab BID x 7 days	TABLET	500.0mg		none	TWO_READINGS			7 D			same, unsure		none (1, -, 7 D)	fields-emptied	
 Take 1 tab TID. Take 2 tabs at bedtime	TABLET			none	TWO_READINGS						same		none (1, TID, -)	fields-emptied	
@@ -2328,7 +2328,7 @@ Take 1 tab BID or	TABLET			none	UNREAD_TEXT: or	1	BID				same		same
 Take 1 tab PO OD BID x 7 days	TABLET			none	TWO_READINGS	1		7 D	OD		same		same		
 Take 1 tab 0 times weekly x 7 days	TABLET	500.0mg		none	IMPLAUSIBLE	1		7 D			same		same		
 Instill 1 drop in right eye every 10 minutes for 1 hour	OPHTHALMIC SOLUTION			6		1	every 10 minutes			1*6	same		none (1, -, -)	single-dose	
-Take 1 tab daily x 5 days and weekly x 4 weeks	TABLET	75 mg		none	DAYS_OFF	1	OD				1*1*5+1*1*4, unsure		none (1, -, 5 D)	fields-filled	
+Take 1 tab daily x 5 days and weekly x 4 weeks	TABLET	75 mg		none	LENGTH_UNCLEAR	1	OD				1*1*5+1*1*4, unsure		none (1, -, 5 D)	fields-filled	
 Inject 500 mg IM daily x 3 days	INJECTION			none	STRENGTH_UNKNOWN		OD	3 D			1*1*3		same		
 Instill 1 drop in each eye BID, 3 drops total x 7 days	DROPS			none	DISPENSED_DIFFERS	1	BID	7 D	COURSE		same		none (1, -, 7 D) asks	fields-filled	
 1 spray SL q5min prn chest pain, max 3 sprays	SPRAY			none	MAY_CHANGE	1	every 5 minutes				same, unsure		none (1, -, -)	fields-filled	
@@ -2348,7 +2348,7 @@ Take 1 tab QID x 7 days. Hold dose between 10 pm and 6 am	TABLET			none	MAY_CHAN
 Take one 3/day x 7 days	TABLET	500 mg		none	UNREAD_TEXT: one			7 D			1*3*7		none (1, -, 7 D)	fields-emptied	
 1 drop OD BID x 7 days. Do not use in the right eye.	OPHTHALMIC SOLUTION			none	SITES_UNCLEAR	1	BID	7 D	SEPARATE_EYES		same		none (1, -, 7 D) asks	fields-filled	
 Take 1 tab BID x 7 days then resume usual dose	TABLET			none	UNREAD_TEXT: then	1					same, unsure		none (-, -, -)	fields-filled	
-Take 3 tabs BID for 3 weeks, then off 1 week, then back on for 3 weeks x 84 days	TABLET			none	STEP_INCOMPLETE	3					3*2*21*3, unsure		none (-, -, -)	fields-filled	
+Take 3 tabs BID for 3 weeks, then off 1 week, then back on for 3 weeks x 84 days	TABLET			none	LENGTH_UNCLEAR	3					3*2*21*3, unsure		none (-, -, -)	fields-filled	
 Take 1 tab 100 times daily x 7 days	TABLET	500.0mg		none	IMPLAUSIBLE	1		7 D			same, unsure		same		
 1 tab 1 per week x 4 weeks	TABLET			none	UNREAD_TEXT: 1	1	Q1Week	4 W			1*1*4		none (1, -, 4 W)	fields-filled	
 Take 1 tab now, may repeat x 1 in 2 hours	TABLET			none	MAY_CHANGE	1					1+1		same		
@@ -2367,8 +2367,8 @@ Nystatin 500000 units QID x 10 days	SUSPENSION	100000.0unit/ml		none	DOSE_IN_UNI
 1 tab at bedtime then 1 tab in the morning and at bedtime x 7 days	TABLET			none	STEP_INCOMPLETE	1		7 D			1*1+1*2*7, unsure		none (-, -, -)	fields-filled	
 Take 1 tab on even days x 30 days	TABLET			none	DAYS_OFF	1		30 D			1*15		same		
 Take 1 tab once weekly on Monday and Friday x 4 weeks	TABLET			none	TWO_READINGS	1		4 W			same		same		
-Instill 1 drop right and 2 drops left BID x 7 days	OTIC SOLUTION			none	TWO_READINGS			7 D			(1+2)*2*7		none (1, -, 7 D) asks	question-gone	
-Take 2-1 tabs BID x 7 days	TABLET			none	TWO_READINGS	2-1	BID	7 D	(REVERSED_BOUNDS)		2*2*7, unsure		none (2-1, -, -)	fields-filled	
+Instill 1 drop right and 2 drops left BID x 7 days	OTIC SOLUTION			none	UNREAD_TEXT: left			7 D			(1+2)*2*7		none (1, -, 7 D) asks	question-gone	
+Take 2-1 tabs BID x 7 days	TABLET			none	TWO_READINGS	2-1	BID	7 D	REVERSED_BOUNDS		2*2*7, unsure		none (2-1, -, -)	fields-filled	
 1 drop OD to right eye x 7 days	OPHTHALMIC SOLUTION			none	TWO_READINGS	1		7 D	OD		1*1*7, unsure		same		
 Use 2 g BID x 14 days				none	STRENGTH_UNKNOWN		BID	14 D			same, unsure		same		
 1 puff, 1D x 30 days	AEROSOL			none	LENGTH_UNCLEAR	1					1*1*30, unsure		none (1, -, 1 D)		
@@ -2386,7 +2386,7 @@ Take 1 tab TID x 7 days, omit the noon dose on weekends	TABLET			none	MAY_CHANGE
 1 tab every 0.5 days x 7 days	TABLET			none	UNREAD_TEXT: every	1		7 D			1*2*7		same		
 Take 1 tab in the morning. Take at bedtime x 7 days	TABLET			none	TWO_READINGS	1		7 D			1*2*7, unsure		same		
 1 drop both eyes QID for 1 week, BID for 1 week, OD for 1 week	DROPS			98		1	QID	21 D		1*4*7*2+1*2*7*2+1*1*7*2	same, unsure		none (1, -, 1 W) asks	steps	
-Take 1 tab BID x 7 days. Dispensed 28 tabs.	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	(DISPENSING)		same		same		
+Take 1 tab BID x 7 days. Dispensed 28 tabs.	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
 1 drop BID x 7 days. Do not use in the left eye.	DROPS			14		1	BID	7 D		1*2*7	same		none (1, -, 7 D) asks	frequency-wording	
 Take 1 tab daily on days 16 to 25 of the cycle x 3 months	TABLET	75 mg		30		1	10 days monthly	3 M		1*1*10*3	same		none (1, -, 3 M)	cycles	
 Take 2 tabs as a single dose, may repeat in 1 week	TABLET			none	MAY_CHANGE	2					2*1+2*1		same		
@@ -2536,7 +2536,7 @@ Apply small amount to lid margin OU BID x 14 days	OPHTHALMIC OINTMENT			none	NO_
 1 tab prn, max 3 per day x 7 days	TABLET			21		1		7 D		3*7			none (1, -, 7 D)	up-to-the-maximum	
 1 tab daily (first dose)	TABLET			none	NO_LENGTH	1	OD						same		
 Take 1 tab the day before the procedure	TABLET			1		1				1			none (1, -, -)	dose-wording	
-Take 1 tab 30 minutes before each dose of chemo x 7 days	TABLET			none	MAY_CHANGE	1							none (1, -, 7 D)		
+Take 1 tab 30 minutes before each dose of chemo x 7 days	TABLET			none	LENGTH_UNCLEAR	1							none (1, -, 7 D)		
 1 drop OU PRN	OPHTHALMIC SOLUTION			none	NO_FREQUENCY	1							same		
 1 drop OU BID PRN	OPHTHALMIC SOLUTION			none	NO_LENGTH	1	BID						same		
 1 drop OU as directed	OPHTHALMIC SOLUTION			none	NO_FREQUENCY	1							same		

@@ -265,9 +265,11 @@ public final class SigDispense {
         return request.dose().times(request.sites()).times(administrations);
     }
 
+    private static final BigDecimal MAX_ROUNDING_TOLERANCE = new BigDecimal("0.01");
+
     private static BigDecimal wholeWhenNearly(BigDecimal administrations) {
         BigDecimal whole = administrations.setScale(0, RoundingMode.HALF_UP);
-        BigDecimal rounding = administrations.movePointLeft(6);
+        BigDecimal rounding = administrations.movePointLeft(6).min(MAX_ROUNDING_TOLERANCE);
         return whole.subtract(administrations).abs().compareTo(rounding) <= 0 ? whole : administrations;
     }
 

@@ -19,6 +19,17 @@ var RxLegacySig = (function () {
         'MMOL', 'MILLIMOLE', 'MILLIMOLES'
     ]);
 
+    const U_SLASH_DENOMINATORS = new Set([
+        'ml', 'mls', 'cc', 'l', 'milliliter', 'milliliters', 'millilitre', 'millilitres',
+        'act', 'acts', 'actuation', 'actuations', 'puff', 'puffs', 'spray', 'sprays', 'squirt', 'squirts',
+        'inh', 'inhalation', 'inhalations', 'blister', 'blisters', 'metered', 'dose', 'doses',
+        'g', 'gm', 'gms', 'gram', 'grams', 'kg',
+        'h', 'hr', 'hrs', 'hour', 'hours',
+        'tab', 'tabs', 'tablet', 'tablets', 'cap', 'caps', 'capsule', 'capsules',
+        'drop', 'drops', 'gtt', 'gtts', 'vial', 'vials', 'amp', 'amps', 'ampoule', 'ampoules',
+        'ampule', 'ampules', 'syringe', 'syringes', 'pen', 'pens', 'patch', 'patches'
+    ]);
+
     function isBareQuantity(amount) {
         return /^(?:\d+(?:\.\d+)?|\.\d+|\d+\/0*[1-9]\d*)$/.test(String(amount || '').trim());
     }
@@ -41,23 +52,39 @@ var RxLegacySig = (function () {
             ['pump', 'pump pumps'],
             ['scoop', 'scoop scoops scoopful scoopfuls capful capfuls'],
             ['ml', 'ml mls cc milliliter milliliters millilitre millilitres'],
+            ['tsp', 'tsp tsps teaspoon teaspoons teaspoonful teaspoonfuls teaspoonsful'],
+            ['tbsp', 'tbsp tbsps tablespoon tablespoons tablespoonful tablespoonfuls'],
             ['mg', 'mg mgs milligram milligrams'],
             ['mcg', 'mcg mcgs \u00b5g \u03bcg ug microgram micrograms'],
             ['g', 'g gm gms gram grams'],
             ['unit', 'iu unit units'],
+            ['meq', 'meq milliequivalent milliequivalents'],
+            ['mmol', 'mmol millimole millimoles'],
+            ['dose', 'dose doses'],
             ['inhaler', 'inhalers'],
             ['bottle', 'bottles'],
             ['tube', 'tubes'],
             ['vial', 'vials'],
-            ['ampoule', 'ampoules'],
-            ['ampule', 'ampules'],
-            ['amp', 'amps'],
+            ['ampoule', 'amp amps ampule ampules ampoule ampoules'],
             ['nebule', 'nebules'],
             ['neb', 'nebs'],
             ['syringe', 'syringes'],
             ['pen', 'pens'],
             ['pack', 'packs'],
             ['box', 'boxes'],
+            ['strip', 'strips'],
+            ['lancet', 'lancets'],
+            ['film', 'films'],
+            ['wafer', 'wafers'],
+            ['gummy', 'gummies'],
+            ['ring', 'rings'],
+            ['insert', 'inserts'],
+            ['pessary', 'pessaries'],
+            ['ovule', 'ovules'],
+            ['enema', 'enemas'],
+            ['tampon', 'tampons'],
+            ['can', 'cans'],
+            ['piece', 'pieces'],
             ['day', 'days'],
             ['week', 'weeks'],
             ['month', 'months']
@@ -85,6 +112,11 @@ var RxLegacySig = (function () {
         return lower.toUpperCase();
     }
 
+    function isValidUnitDenominator(denom) {
+        const match = /^\s*(?:\d+(?:\.\d+)?|\.\d+)?\s*([a-z]+)(?:\s|$|\/)/.exec(denom);
+        return Boolean(match && U_SLASH_DENOMINATORS.has(match[1]));
+    }
+
     function isKnownStrengthUnit(unit) {
         const lower = String(unit || '').trim().normalize('NFC').toLowerCase();
         if (!lower) return false;
@@ -92,6 +124,9 @@ var RxLegacySig = (function () {
         const base = (slash >= 0 ? lower.slice(0, slash) : lower).trim();
         if (!base) return false;
         if (base === '%' || base.startsWith('% ')) return true;
+        if (base === 'u' && slash >= 0) {
+            return isValidUnitDenominator(lower.slice(slash + 1));
+        }
         return STRENGTH_UNITS.has(normalizeStrengthUnitToken(base));
     }
 

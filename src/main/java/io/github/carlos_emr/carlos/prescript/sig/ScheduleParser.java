@@ -67,7 +67,8 @@ final class ScheduleParser {
         code("bid bd bds", Schedule.rate(2, 1));
         code("tid tds", Schedule.rate(3, 1));
         code("qid qds", Schedule.rate(4, 1));
-        code("od qd daily everyday qday qdaily die", Schedule.rate(1, 1));
+        code("od", Schedule.rate(1, 1).withFromOd());
+        code("qd daily everyday qday qdaily die", Schedule.rate(1, 1));
         code("qwk qw weekly qweekly qweek q1week", Schedule.rate(1, 7));
         code("fortnightly q2week", Schedule.rate(1, 14));
         code("monthly qmonthly qmonth q1month", Schedule.rate(1, 30));

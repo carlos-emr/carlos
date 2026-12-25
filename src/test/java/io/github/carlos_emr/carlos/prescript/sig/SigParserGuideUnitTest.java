@@ -41,7 +41,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -174,8 +173,7 @@ class SigParserGuideUnitTest {
                     ? dose(answer.maxDose()) : dose(answer.minDose()) + "-" + dose(answer.maxDose());
             case "Frequency" -> answer.frequencyCode();
             case "Length" -> answer.duration() + answer.durationUnit();
-            case "Question" -> Stream.concat(answer.clarifications().stream(), Stream.ofNullable(answer.saveBlocker()))
-                    .map(SigClarification::message).distinct().collect(Collectors.joining(" "));
+            case "Question" -> answer.saveBlocker() == null ? "" : answer.saveBlocker().message();
             case "Reason on the card" -> String.valueOf(answer.noQuantityReason());
             default -> messages.getProperty("WriteScript.noQuantity." + answer.noQuantityReason())
                     .replace("{0}", answer.unreadText());

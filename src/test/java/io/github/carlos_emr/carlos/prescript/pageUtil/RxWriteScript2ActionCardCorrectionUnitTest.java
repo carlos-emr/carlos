@@ -4078,6 +4078,61 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(409);
     }
 
+    @Test
+    void shouldEnforceDispensingConflictBeforeSaveBlocker_whenValidatingDirectPersistStash() throws Exception {
+        // Dispensing footer conflict must return 409 even when ParsedSig.saveBlocker() is DISPENSING (D1).
+        card.setDrugForm("TABLET");
+        card.setSpecial("SYNTHETIC DRUG\nTake 1 tab daily x 30 days. Dispense 15 tablets.\nQty:30 Repeats:0");
+        card.setQuantity("30");
+        card.setTakeMin(1f);
+        card.setTakeMax(1f);
+        request.setMethod("POST");
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+
+        assertThat(action.validateStashForDirectPersist(bean)).isFalse();
+        assertThat(response.getStatus()).isEqualTo(409);
+
+        // Structured reversed dose range must return 400 InvalidDoseRange before saveBlockerMessage.
+        card.setSpecial("SYNTHETIC DRUG\nTake 2-1 tabs BID x 7 days\nQty:14 Repeats:0");
+        card.setQuantity("14");
+        card.setTakeMin(2f);
+        card.setTakeMax(1f);
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).validateStashForDirectPersist(bean)).isFalse();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).doesNotContain("AMBIGUOUS_RX_DIRECTIONS");
+
+        // Unconflicted directions with contradictory written dispense count triggers D1 DISPENSING saveBlocker (400).
+        card.setSpecial("SYNTHETIC DRUG\nTake 1 tab daily x 30 days. Dispense 15 tablets.");
+        card.setQuantity("15");
+        card.setTakeMin(1f);
+        card.setTakeMax(1f);
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).validateStashForDirectPersist(bean)).isFalse();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+
+        // Valid structured min/max with reversed free-text bounds triggers D1 REVERSED_BOUNDS saveBlocker (400).
+        card.setSpecial("SYNTHETIC DRUG\nTake 2-1 tabs BID x 7 days");
+        card.setQuantity("14");
+        card.setTakeMin(1f);
+        card.setTakeMax(2f);
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).validateStashForDirectPersist(bean)).isFalse();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+    }
+
     /** Exercises Spring synchronization/rollback callbacks without database writes in the unit fixture. */
     private static class NoDatabaseTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
         @Override protected Object doGetTransaction() { return new Object(); }

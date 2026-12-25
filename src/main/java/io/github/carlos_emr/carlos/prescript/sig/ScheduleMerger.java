@@ -304,9 +304,13 @@ final class ScheduleMerger {
         } else if (ended && !state.underHeader
                 && (state.step.course != null || state.step.doseCount > 0 || link == Link.AND)) {
             state.repeatDose(stated, link);
-        } else {
+        } else if (known.isMoments() || stated.isMoments()) {
             // "daily, in the morning and evening" may be one dose a day or two; "BID TID" is a contradiction
-            state.doubt(known.isMoments() || stated.isMoments() ? SigDoubt.TIMES_UNCLEAR : SigDoubt.SCHEDULES_DIFFER);
+            state.doubt(SigDoubt.TIMES_UNCLEAR);
+        } else if (known.fromOd() || stated.fromOd() || state.current.odSite) {
+            state.doubt(SigDoubt.RIGHT_EYE_OR_DAILY);
+        } else {
+            state.doubt(SigDoubt.SCHEDULES_DIFFER);
         }
     }
 
@@ -347,7 +351,9 @@ final class ScheduleMerger {
             return false;
         }
         if (state.step.doses.stream().mapToInt(dose -> dose.schedule.times()).sum() != stated.times()) {
-            state.doubt(SigDoubt.SCHEDULES_DIFFER);
+            boolean fromOd = stated.fromOd()
+                    || state.step.doses.stream().anyMatch(dose -> dose.odSite || dose.schedule.fromOd());
+            state.doubt(fromOd ? SigDoubt.RIGHT_EYE_OR_DAILY : SigDoubt.SCHEDULES_DIFFER);
         }
         return true;
     }

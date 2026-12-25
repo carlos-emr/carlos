@@ -44,7 +44,7 @@ Take 2 tabs now and 1 tab 12 hours later	TABLET			3		2		2 D		2+1	same		none (2, 
 Take loading dose 500 mg, then 250 mg daily x 4 days	TABLET	250 mg		6		2		5 D		2+1*1*4	same		none (-, -, -)	steps	
 1 tab BID x 28 days. Do not take for 7 days	TABLET			none	DAYS_OFF	1	BID	28 D			same, unsure		56 (1, BID, 28 D)	days-off-not-clear	
 Take 1 tab every 4 hours in the morning x 7 days	TABLET			none	TWO_READINGS	1		7 D			same		42 (1, Q4H, 7 D)	two-readings	
-Take 1 tab BID. Repeat #2 of 3	TABLET			none	MAY_CHANGE	1	BID				same		same		
+Take 1 tab BID. Repeat #2 of 3	TABLET			none	UNREAD_TEXT: 3	1	BID				same		same		
 1 application BID x 7 days	POWDER			14		1	BID	7 D		1*2*7	same		same		
 1 tab twice weekly on Mon and Thu x 4 weeks	TABLET			8		1	2 days weekly	4 W		1*2*4	same		none (1, -, 4 W)	days-of-the-week	
 Take 1 tab at 8 am, 12 noon and 8 pm x 7 days	TABLET			21		1	TID	7 D		1*3*7	same		none (1, -, 7 D)	times-of-the-day	
@@ -111,7 +111,7 @@ Take 2 daily x 7 days			Novolin 30/70	14		2	OD	7 D		2*7	none	The card holds no f
 1 spray BID x 7 days	CAPSULE	250mg		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 1 sachet BID x 7 days	GEL			14		1	BID	7 D		1*2*7	same		same		
 Take 1 tab BID, may add sugar x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		same		
-Take 1 tab BID x 7 days. Disp 0.5 tab	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	(DISPENSING)		same		none (1, -, 7 D)	fields-filled	
+Take 1 tab BID x 7 days. Disp 0.5 tab	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		none (1, -, 7 D)	fields-filled	
 1 drop OU BID x 7 days then 1 drop OU QID x 7 days, max 4 times daily	OPHTHALMIC SOLUTION			84		1	BID	14 D		1*2*7*2+1*4*7*2	same		none (-, -, -) asks	up-to-the-maximum	
 Use 1 strip BID x 30 days				60		1	BID	30 D		1*2*30	same		same		
 Take 1 tab at 8 am and at bedtime x 7 days	TABLET			14		1	BID	7 D		(1+1)*7	same		none (1, -, 7 D)	times-of-the-day	
@@ -135,7 +135,7 @@ Take 1 tab BID with food and as needed for pain x 7 days	TABLET			none	MAY_CHANG
 1 sachet BID x 7 days	AEROSOL	100mcg/act		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 Take 1 tab BID x 7 days			Coenzyme Q10	14		1	BID	7 D		1*2*7	same		same		
 1 lozenge BID x 7 days	CAPSULE	250mg		14		1	BID	7 D		1*2*7	none	Tablet, capsule and lozenge are used for one another. The number is the same.	same		
-Take 1 tablet PO every 8 hours for 7 days. Disp 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Disp 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Take 1 tab BID and prn for pain at bedtime x 7 days	TABLET			none	MAY_CHANGE	1	BID	7 D			1*(2+1)*7		14 (1, BID, 7 D)	dose-may-change	
 Take 1 tab BID with an extra tab at bedtime if needed x 7 days	TABLET			none	MAY_CHANGE	1		7 D			(1*2+1)*7		14 (1, BID, 7 D)	word-not-understood	
 1 supp BID x 7 days	PATCH	25mcg/hr		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
@@ -244,7 +244,7 @@ Insert 1 enema rectally qhs x 30 days	ENEMA	4.0g/60.0ml		30		1	qhs	30 D		1*1*30	
 Loading dose of 2 tabs, then 1 tab daily x 5 days	TABLET			7		2		6 D		2+1*1*5	same		none (-, -, -)	steps	
 Take 2 tabs BID, may reduce to 1 tab x 7 days	TABLET			28		2	BID	7 D		2*2*7	same		same		
 1 drop OU QID x 7 days (28 drops total)	OPHTHALMIC SOLUTION			none	DISPENSED_DIFFERS	1	QID	7 D	COURSE		same		none (-, -, -) asks	fields-filled	
-1 tab QID on MWF up to twice daily x 4 weeks	TABLET	500mg		none	TWO_READINGS	1		4 W			same		same		
+1 tab QID on MWF up to twice daily x 4 weeks	TABLET	500mg		none	UNREAD_TEXT: 1 tab QID on MWF up to twice daily x 4 weeks	1		4 W			same		same		
 Take 1 tab BID, may take another antacid x 7 days	TABLET			14		1	BID	7 D		1*2*7	same, unsure		same		
 2 drops BID x 7 days then 1 tab daily x 7 days	TABLET	500mg		none	DOSE_FORM		BID	14 D			same		35 (2, BID, 14 D)	form-contradicts	
 1 tab BID x 7 days	CREAM	1%		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
@@ -291,7 +291,7 @@ Take 1 tab q4h x 7 days. Do not take during the night. Take with food	TABLET			n
 500 mg tab. Take 1 BID x 7 days	TABLET	500mg		14		1	BID	7 D		1*2*7	same		same		
 Take 1 Tylenol 3 q4h x 5 days	TABLET	300.0mg 30.0mg 15.0mg	TYLENOL WITH CODEINE NO. 3 TAB	30		1	q4h	5 D		1*6*5	same		90 (3, q4h, 5 D)	name-is-no-dose	
 Take 1 tab biw x 2 weeks	TABLET			none	TWO_READINGS	1		2 W			1*2*2		same		
-Take 1 tab BID x 7 days. Dispense 20 tablets	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	(DISPENSING)		same		same		
+Take 1 tab BID x 7 days. Dispense 20 tablets	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		same		
 Take 2 tabs po daily x 7 days, then daily x 14 days				none	STEP_INCOMPLETE	2		21 D			2*1*7+2*1*14, unsure		none (-, -, -)	fields-filled	
 Take 1 tab BID. Amount: #60	TABLET			60		1	BID			60	same		none (1, BID, -)	written-count	
 Take one metformin BID x 30 days	TABLET	500.0 MG		none	UNREAD_TEXT: one metformin		BID	30 D			1*2*30		60 (1, BID, 30 D)	word-not-understood	
@@ -334,10 +334,10 @@ Last INR on 1/4 = 2.5. Take 1 tab daily x 30 days	TABLET	5 mg		30		1	OD	30 D		1*
 Take 1 tab 2 or 3 times a day x 7 days	TABLET			21		1	TID	7 D		1*3*7	same		none (1, -, 7 D)	frequency-wording	
 1 tab BID x 7 days	ORAL SUSPENSION	250mg/5mL		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 Take 1 tab BID and HS prn x 7 days	TABLET			21		1	TID	7 D		1*(2+1)*7	same		14 (1, BID, 7 D)	frequency-wording	
-Take 1 tablet PO every 8 hours for 7 days. Qty 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Qty 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 4 g rectally qhs x 30 days	ENEMA			none	STRENGTH_UNKNOWN		qhs	30 D			same	Owner decision 5: unknown strength withholds quantity.	30 (1, qhs, 30 D)	strength-not-known	
 1 tab on Mondays x 4 weeks	TABLET	500mg		4		1	Q1Week	4 W		1*1*4	same		none (1, -, 4 W)	days-of-the-week	
-Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets with no refills.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets with no refills.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Take 2 tabs loading dose	TABLET			2		2				2	same, unsure		none (2, -, -)	single-dose	
 Instill 1 drop OU q2h x 7 days. Do not use at night	DROPS			none	MAY_CHANGE	1		7 D			same		168 (1, q2h, 7 D)	hourly-by-day	
 1 tab daily/evening x 7 days	TABLET			7		1	OD	7 D		1*1*7	same, unsure		none (1, -, 7 D)	frequency-wording	
@@ -426,7 +426,7 @@ Take 1 tab TID pc and hs x 7 days	TABLET			28		1	QID	7 D		1*4*7	same		21 (1, TID
 Take 1 tab BID x 7 days for 2 reasons	TABLET			none	UNREAD_TEXT: 2 reasons	1	BID	7 D			1*2*7		14 (1, BID, 7 D)	word-not-understood	
 1-2 tabs BID x 30 days, dispense 60-120 tabs	TABLET	500mg		120		1-2	BID	30 D		2*2*30	same		same		
 1 vial BID x 7 days	SOLUTION	100unit/mL		14		1	BID	7 D		1*2*7	same, unsure		same		
-Take 1/2 tablet daily x 7 days, disp 1/2 tablet	TABLET			none	DISPENSED_DIFFERS	0.5	OD	7 D	(DISPENSING)		same		4 (0.5, OD, 7 D)	pharmacy-count-differs	
+Take 1/2 tablet daily x 7 days, disp 1/2 tablet	TABLET			none	DISPENSED_DIFFERS	0.5	OD	7 D	DISPENSING		same		4 (0.5, OD, 7 D)	pharmacy-count-differs	
 Take 1 tablet PO every 8 hours for 7 days. Supply 7 tablets	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D			same		21 (1, Q8H, 7 D)	pharmacy-count-differs	
 Take 1 tab TID spaced throughout the day x 7 days	TABLET			21		1	TID	7 D		1*3*7	same		same		
 2 tabs now, then 1 tab daily to complete 5 days	TABLET			6		2		5 D		2+1*4	same		none (-, -, -)	steps	
@@ -464,7 +464,7 @@ Inject 1 vial daily x 7 days				7		1	OD	7 D		1*1*7	same		none (-, OD, 7 D)	dose-
 1 tab daily x week 1, 2 tabs daily x week 2	TABLET	500mg		21		1	OD	14 D		1*7+2*7	same		none (1, OD, -)	steps	
 Take 2 daily x 7 days			Tylenol #3	14		2	OD	7 D		2*1*7	same		same		
 Take 2 daily x 7 days			Coenzyme Q10	14		2	OD	7 D		2*1*7	same		same		
-Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets total.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets total.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Take 1 tab BID x 7 days			Tylenol #3	14		1	BID	7 D		1*2*7	same		same		
 2 drops BID x 7 days	SPRAY	50mcg/spray		none	DOSE_FORM		BID	7 D			same		28 (2, BID, 7 D)	form-contradicts	
 Take vitamin B12 1 tab daily x 30 days	TABLET		VITAMIN B12	30		1	OD	30 D		1*1*30	same		none (-, OD, 30 D)	name-is-no-dose	
@@ -503,7 +503,7 @@ Take 1 tab q8h x 7 days. Do not take at night if drowsy	TABLET			21		1	q8h	7 D		
 INR 2.5, take 1 tab daily x 30 days	TABLET	5 mg		30		1	OD	30 D		1*1*30	same		same		
 Take 2 daily x 7 days			Advair 250/50	14		2	OD	7 D		2*1*7	same		same		
 1 vial BID x 7 days	TABLET	500mg		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
-Take 1/2 tablet daily (dispense 0 tabs for 1 days)	TABLET			none	DISPENSED_DIFFERS	0.5	OD	1 D	(DISPENSING)		same		same		
+Take 1/2 tablet daily (dispense 0 tabs for 1 days)	TABLET			none	DISPENSED_DIFFERS	0.5	OD	1 D	DISPENSING		same		same		
 500 mg tablet, take one twice daily x 7 days	TABLET	500mg		14		1	BID	7 D		1*2*7	same		same		
 1 tab BID x 7 days then 1 puff BID x 7 days				none	UNITS_DIFFER	1	BID	14 D			same		28 (1, BID, 14 D)	steps-do-not-add-up	
 Prendre 1 co à 8h et à 20h x 7 jours	TABLET			14		1	BID	7 D		1*2*7	same		none (-, -, -)	french	
@@ -520,11 +520,11 @@ Take 1 tab BID x 30 days, not on sick days	TABLET			60		1	BID	30 D		1*2*30	same	
 Take 1 tab q4h only while awake x 7 days	TABLET			none	MAY_CHANGE	1		7 D			same		same		
 Take 1 tab BID, may take 1/2 tab if drowsy x 7 days	TABLET			14		1	BID	7 D		1*2*7	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	14 (1, BID, 7 D)		none
 Take 1 tab for pain, and fever BID x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		same		
-Take 1 tablet PO every 8 hours for 7 days. Mitte: 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Mitte: 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Take 1 tab daily x 30 days. Last INR on 1/4: 2.5.	TABLET	5 mg		30		1	OD	30 D		1*1*30	same		same		
 Take 1 tab BID x 7 days. Do not take at night	TABLET			14		1	BID	7 D		1*2*7	same		same		
 1 vial BID x 7 days	PATCH	25mcg/hr		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
-Take 1 tablet PO every 8 hours for 7 days. Quantity 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Quantity 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Take 1 tab TID ac & hs x 7 days	TABLET			28		1	QID	7 D		1*4*7	same		21 (1, TID, 7 D)	frequency-wording	
 Take 1 tab q4h by day x 7 days	TABLET			none	MAY_CHANGE	1		7 D			same		42 (1, q4h, 7 D)	hourly-by-day	
 100 mg PR qhs x 21 days	ENEMA	100.0mg/60.0ml		21		1	qhs	21 D		1*21	60*1*21, unsure	Counted in enemas. One holds 100 mg.	none (-, qhs, 21 D)	one-container	
@@ -556,7 +556,7 @@ INR: 1 tab daily x 30 days	TABLET	5 mg		30		1	OD	30 D		1*1*30	same		none (-, OD,
 1 drop OU BID x 7 days, 28 drops in total	TABLET			none	SITES_UNCLEAR		BID	7 D			same		none (1, -, 7 D) asks	question-gone	
 Take 1 tab BID x 7 days Rx#445566	TABLET			14		1	BID	7 D		1*2*7	same		same		
 5 mL BID x 7 days	GEL			70		5	BID	7 D		5*2*7	same, unsure		same		
-Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed	TABLET			none	MAY_CHANGE		TID	1.5 W			same		126 (2, TID, 1.5 W)	dose-may-change	
+Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed	TABLET			none	SITES_UNCLEAR		TID	1.5 W			same		126 (2, TID, 1.5 W)	dose-may-change	
 Prendre 1 co à 8h, midi et 20h x 7 jours	TABLET			21		1	TID	7 D		1*3*7	same		none (-, -, -)	french	
 Take 1 tab BID and at bedtime x 7 days	TABLET			21		1	TID	7 D		1*3*7	same		14 (1, BID, 7 D)	frequency-wording	
 Instill 1 drop in the right eye twice weekly for 4 weeks	OPHTHALMIC SOLUTION			8		1	twice weekly	4 W		1*2*4	same		same		
@@ -643,7 +643,7 @@ Take 3 BID x 7 days			Vitamin D3	42		3	BID	7 D		3*2*7	same		same
 1 application BID x 7 days	TABLET	500mg		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 Take 1 tablet twice a day on Mondays and Thursdays for 4 weeks	TABLET			16		1	BID 2 days weekly	4 W		1*2*2*4	same		none (1, -, 4 W)	days-of-the-week	
 1 tab po or os BID x 7 days	TABLET	500mg		14		1	BID	7 D		1*2*7	same		same		
-Take 1 tablet PO every 8 hours for 7 days. Qty: 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Qty: 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 1 tab daily x 30 days for 2 broken ribs	TABLET			30		1	OD	30 D		1*1*30	same		same		
 Take 1 tablet PO every 8 hours for 7 days. Qty 7	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D			same		21 (1, Q8H, 7 D)	pharmacy-count-differs	
 Take 1 tab BID, repeat in 2 weeks x 7 days	TABLET			none	MAY_CHANGE	1	BID	7 D			1*2*7*2, unsure		14 (1, BID, 7 D)	dose-may-change	
@@ -662,7 +662,7 @@ Take 1/2 to 1 1/2 tabs daily x 7 days	TABLET			11		0.5-1.5	OD	7 D		(1+1/2)*1*7	s
 Take 1 tab at 2 pm, in the morning x 7 days	TABLET			none	TWO_READINGS	1		7 D			same, unsure		same		
 Take 1 tab q4h 5 times a day x 7 days	TABLET			35		1	5 times daily	7 D		1*5*7	same		none (1, -, 7 D)	frequency-wording	
 Instill 1 drop in each eye BID for 7 days then 1 drop in each eye QID for 7 days (84 drops total). Monitor IOP weekly. Maximum 2 drops daily.	OPHTHALMIC SOLUTION			none	OVER_MAXIMUM	1	BID	14 D	COURSE		same		none (-, -, -) asks	fields-filled	
-Take 1 tablet PO every 8 hours for 7 days. Qty. 7 tabs	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Qty. 7 tabs	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 1 supp PR qhs x 30 days	SUPPOSITORY	1.0g		30		1	qhs	30 D		1*1*30	same		same		
 Take 1 tab BID x 7 days for two infections	TABLET			14		1	BID	7 D		1*2*7	same		same		
 Take 1 tab q4h day and night x 7 days	TABLET			42		1	q4h	7 D		1*6*7	same		same		
@@ -747,7 +747,7 @@ Take 1 tab at 8 am and with supper x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		
 Take 1 tab qnoon x 8 days	TABLET			8		1	OD	8 D		1*1*8	same		none (1, -, 8 D)	times-of-the-day	
 Take 1 tab q12h x 7 days, avoid late night doses	TABLET			14		1	q12h	7 D		1*2*7	same		same		
 1 patch weekly x 4 weeks	TABLET	500mg		none	DOSE_FORM		Q1Week	4 W			same		4 (1, Q1Week, 4 W)	form-contradicts	
-Take 1 tablet PO every 8 hours for 7 days. Disp. 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Disp. 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 1 tab BID x 7 days then 1 tab daily x 7 days. Total 21 tabs	TABLET			21		1	BID	14 D		1*2*7+1*1*7	same		same		
 1 scoop BID x 7 days	ORAL SUSPENSION	250mg/5mL		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 Take 1 tab BID x 7 days. For 2 separate infections.	TABLET			14		1	BID	7 D		1*2*7	same		same		
@@ -803,7 +803,7 @@ Take 1 tab BID, 30 minutes later drink water x 7 days	TABLET			14		1	BID	7 D		1*
 Starting dose 1 tab daily x 30 days	TABLET			30		1	OD	30 D		1*1*30	same		none (-, OD, 30 D)	dose-wording	
 Take 1 tab at bedtime and 1 tab 4 hours later x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		none (1, -, 7 D)	times-of-the-day	
 1 tab BID Mon to Fri in the morning and evening x 4 weeks	TABLET	500mg		40		1	BID 5 days weekly	4 W		1*2*5*4	same		none (1, -, 4 W)	days-of-the-week	
-Take 1/2 tablet daily x 7 days. Dispense 0 tablets	TABLET			none	DISPENSED_DIFFERS	0.5	OD	7 D	(DISPENSING)		same		same		
+Take 1/2 tablet daily x 7 days. Dispense 0 tablets	TABLET			none	DISPENSED_DIFFERS	0.5	OD	7 D	DISPENSING		same		same		
 Take 1 tab q2week x 8 weeks	TABLET			4		1	q2week	8 W		1*8/2	same		same		
 2 g IV daily x 7 days	SOLUTION			none	STRENGTH_UNKNOWN		OD	7 D			1*1*7		same		
 Take 1 tab BID x 7 days, may repeat if needed	TABLET			14		1	BID	7 D		1*2*7	same, unsure		same		
@@ -845,11 +845,11 @@ Take 1 tab at bedtime and again 30 minutes later x 7 days	TABLET			none	MAY_CHAN
 1 tab daily 5 days a week (Mon-Fri) x 4 weeks	TABLET			20		1	5 days weekly	4 W		1*5*4	same		none (1, -, 4 W)	days-of-the-week	
 1 tab once daily on weekdays at 8 am and 8 pm x 4 weeks	TABLET	500mg		none	TWO_READINGS	1		4 W			same		same		
 Take 1 tab BID. Take with food #30	TABLET			30		1	BID			30	same		none (1, BID, -)	written-count	
-Take 1 tab BID x 7 days. Qty:1/2 tablet	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	(DISPENSING)		same		14 (1, BID, 7 D)	pharmacy-count-differs	
+Take 1 tab BID x 7 days. Qty:1/2 tablet	TABLET			none	DISPENSED_DIFFERS	1	BID	7 D	DISPENSING		same		14 (1, BID, 7 D)	pharmacy-count-differs	
 TSH 1/4: 2.5. Take 1 tab daily x 30 days	TABLET	5 mg		30		1	OD	30 D		1*1*30	same		same		
 1 tab in the morning and 2 puffs at bedtime x 7 days	TABLET	500mg		none	DOSE_FORM			7 D			same		none (1, -, 7 D)	fields-emptied	
 Take 1 tab BID 7 days 2 refills	TABLET			14		1	BID	7 D		1*2*7	same		same		
-Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets with 2 refills	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same, unsure		same		
+Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets with 2 refills	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same, unsure		same		
 1 tab TID on weekdays with breakfast, lunch and supper x 4 weeks	TABLET	500mg		60		1	TID 5 days weekly	4 W		1*3*5*4	same		none (1, -, 4 W)	days-of-the-week	
 1 supp BID x 7 days	GEL			none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 1 tab BID x 7 days (14 tabs) then 1 tab daily x 7 days (7 tabs)	TABLET			21		1	BID	14 D		1*2*7+1*1*7	same		same		
@@ -872,7 +872,7 @@ Take 1 OD x 7 days	SOLUTION			none	TWO_READINGS		OD	7 D			same, unsure		7 (1, OD
 Take 17 g daily x 30 days	POWDER FOR SOLUTION	100 %		510		17	OD	30 D		17*1*30	same		none (-, OD, 30 D)	grams-as-written	
 1 BID x 7 days	TABLET	500mg		14		1	BID	7 D		1*2*7	same		same		
 1 drop BID x 7 days, not in the left eye	DROPS			14		1	BID	7 D		1*2*7	same		same		
-Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets (no refills).	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets (no refills).	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Take Tylenol #3 1 tab q6h x 5 days	TABLET		TYLENOL WITH CODEINE NO. 3	20		1	q6h	5 D		1*4*5	same		none (-, q6h, 5 D)	name-is-no-dose	
 1 tab BID x 5 days of 7	TABLET	500mg		none	NO_LENGTH	1	BID 5 days weekly				1*2*5, unsure		10 (1, BID, 5 D)	belongs-to-something-else	
 Take 1 tab BID x 7 days. May take 2 tabs at bedtime	TABLET			none	STEP_INCOMPLETE	1					1*1*7+2*1*7, unsure		14 (1, BID, 7 D)	steps-do-not-add-up	
@@ -951,7 +951,7 @@ Take 1 tab BID x 7 days, may repeat x 2	TABLET			14		1	BID	7 D		1*2*7	same, unsu
 Take 1 tab BID in the morning and evening, at 8 am and 8 pm x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		same		
 Take 1 tab of Tylenol #3 q6h x 5 days	TABLET		TYLENOL WITH CODEINE NO. 3	20		1	q6h	5 D		1*4*5	same		same		
 Take 1 tablet PO every 8 hours for 7 days. Mitte 7 tablets weekly.	TABLET	100 mg		21		1	Q8H	7 D		1*3*7	none	The weekly amount does not agree with the doses. A test of release 2026.08 holds this answer.	same		
-Take 1 tablet PO every 8 hours for 7 days. Mitte 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Mitte 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Take 1 tablet BID x 30 days. Hold if HR < 60	TABLET			60		1	BID	30 D		1*2*30	same		same		
 2 pumps BID x 7 days	DROPS	0.5%		none	DOSE_FORM		BID	7 D			same		28 (2, BID, 7 D)	form-contradicts	
 1 cap BID x 7 days	SOLUTION	100unit/mL		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
@@ -1052,7 +1052,7 @@ Take 5 mL os BID x 7 days	SUSPENSION	250mg/5mL		70		5	BID	7 D		5*2*7	same		same
 Take 1 tab of metformin BID x 7 days	TABLET		METFORMIN HCL	14		1	BID	7 D		1*2*7	same		same		
 Take a single dose of 2 tabs	TABLET			2		2				2*1	same		none (-, -, -)	single-dose	
 1 BID x 7 days	SOLUTION			none	TWO_READINGS		BID	7 D			same, unsure		14 (1, BID, 7 D)	two-readings	
-Take 1 tab BID x 7 days. May increase to 2 tabs	TABLET			none	MAY_CHANGE	1	BID	7 D			same		14 (1, BID, 7 D)	dose-may-change	
+Take 1 tab BID x 7 days. May increase to 2 tabs	TABLET			none	UNREAD_TEXT: 2	1	BID	7 D			same		14 (1, BID, 7 D)	dose-may-change	
 1 tab weekly in week 1 and 2 x 84 days	TABLET	500mg		none	DAYS_OFF	1	Q1Week	84 D			same, unsure		12 (1, Q1Week, 84 D)	days-off-not-clear	
 Take 1 tab po bid x 7 days. Take with food	OPHTHALMIC SOLUTION			none	DOSE_FORM		bid	7 D			same		14 (1, bid, 7 D)	form-contradicts	
 Take 1 tab daily x 5 days then daily prn x 5 days	TABLET			10		1	OD	10 D		1*1*5+1*1*5	same		none (-, -, -)	steps	
@@ -1073,7 +1073,7 @@ Take 1 tab weekly and again 2 hours later x 4 weeks	TABLET			none	MAY_CHANGE	1	Q
 2 mgtablets po tid x 7 days	TABLET	2 mg		none	UNREAD_TEXT: 2 mgtablets		tid	7 D			1*3*7, unsure		42 (2, tid, 7 D)	word-not-understood	
 1 drop OU QID x 7 days then QID x 7 days				none	STEP_INCOMPLETE	1		14 D	TAPER		1*4*7*2+1*4*7*2, unsure		none (-, -, -) asks	fields-filled	
 1 spray BID x 7 days	CREAM	1%		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
-Take 1 tablet PO every 8 hours for 7 days. Disp: 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Disp: 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 1 drop OU QID x 7 days then BID x 7 days	OPHTHALMIC SOLUTION			84		1	QID	14 D		1*4*7*2+1*2*7*2	same		none (-, -, -) asks	steps	
 1 tab BID x 7 days	CAPSULE	250mg		14		1	BID	7 D		1*2*7	same, unsure		same		
 Take 1 tab BID and as needed for pain x 7 days	TABLET			none	MAY_CHANGE	1	BID	7 D			same		14 (1, BID, 7 D)	dose-may-change	
@@ -1123,7 +1123,7 @@ Take 1 tab in the morning and 20h x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		n
 Last weight: 70 kg. Take 1 tab daily x 30 days	TABLET	5 mg		30		1	OD	30 D		1*1*30	same		same		
 1 tab daily / at bedtime x 7 days	TABLET			7		1	OD	7 D		1*1*7	same, unsure		same		
 1 tab daily x 30 days for 2 bad knees	TABLET			30		1	OD	30 D		1*1*30	same		same		
-Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Last HbA1c on 1/4: 7.5. Take 1 tab daily x 30 days	TABLET	5 mg		30		1	OD	30 D		1*1*30	same		same		
 500 mg OS BID x 7 days	TABLET	500mg		14		1	BID	7 D		1*2*7	same, unsure		same		
 Take 3 BID x 7 days			Premarin 0.625	42		3	BID	7 D		3*2*7	same		same		
@@ -1152,7 +1152,7 @@ Take 1 tab at 8 am and at bedtime 2 tabs x 7 days	TABLET			none	TWO_READINGS			7
 Take 1 tab BID, plus 1 extra tab prn x 7 days	TABLET			none	MAY_CHANGE	1	BID	7 D			1*(2+1)*7, unsure		14 (1, BID, 7 D)	dose-may-change	
 Take 1 tab BID am and hs x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		same		
 Take 1 tab daily x 7 days, not on dialysis days	TABLET			none	DAYS_OFF	1	OD	7 D			same		7 (1, OD, 7 D)	days-off-not-clear	
-Take 1 tab, first dose tonight, then daily x 5 days	TABLET			none	TWO_READINGS	1		5 D			1*1+1*1*5, unsure		none (-, -, -)	fields-filled	
+Take 1 tab, first dose tonight, then daily x 5 days	TABLET			none	UNREAD_TEXT: ,	1		5 D			1*1+1*1*5, unsure		none (-, -, -)	fields-filled	
 Take 1 tablet PO every 8 hours for 7 days. Disp. #7 tabs	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D			same		21 (1, Q8H, 7 D)	pharmacy-count-differs	
 Take 1 tab on weekdays x 4 weeks	TABLET			20		1	5 days weekly	4 W		1*1*5*4	same		none (1, -, 4 W)	days-of-the-week	
 1 cap BID x 7 days	AEROSOL	100mcg/act		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
@@ -1163,7 +1163,7 @@ Prednisone starting dose of 40 mg daily x 5 days	TABLET	20 mg		10		2	OD	5 D		40/
 500 mg PO 2/day x 7 days	TABLET	250 mg		28		2	BID	7 D		500/250*2*7	same		none (2, -, 7 D)	frequency-wording	
 1 tab daily weeks 1 to 4, 2 tabs daily weeks 5 to 8	TABLET	500mg		84		1	OD	56 D		1*1*28+2*1*28	same		none (1, OD, -)	steps	
 Take 1 tab in the morning, 2 hours before food x 7 days	TABLET			7		1	QAM	7 D		1*1*7	same		none (1, -, 7 D)	times-of-the-day	
-Take 1 tablet PO every 8 hours for 7 days. Dispense: 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	(DISPENSING)		same		same		
+Take 1 tablet PO every 8 hours for 7 days. Dispense: 7 tablets.	TABLET	100 mg		none	DISPENSED_DIFFERS	1	Q8H	7 D	DISPENSING		same		same		
 Instill 1 drop in both BID x 7 days	DROPS			28		1	BID	7 D		1*2*7*2	same		14 (1, BID, 7 D)	both-places	
 1 tab daily x 2 weeks on/off	TABLET			none	DAYS_OFF	1	OD	2 W			same		14 (1, OD, 2 W)	days-off-not-clear	
 Last INR on 1/4: 2.5. Take 1 tab daily x 30 days	TABLET	5 mg		30		1	OD	30 D		1*1*30	same		same		
@@ -1202,7 +1202,7 @@ Take 2 tabs po BID x 7 days then daily x 7 days	TABLET			42		2	BID	14 D		2*2*7+2
 1 tab BID x 7 days	SOLUTION	100unit/mL		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts	
 Take 1 tab BID. Please dispense #60	TABLET			60		1	BID			60	same		none (1, BID, -)	written-count	
 Take 1 Tylenol No. 3 q4h x 5 days	TABLET	300.0mg 30.0mg 15.0mg	TYLENOL WITH CODEINE NO. 3 TAB	30		1	q4h	5 D		1*6*5	same		90 (3, q4h, 5 D)	name-is-no-dose	
-10 mg 2x/day (M-F daily, S/S BID) x 28 days	TABLET	10mg		none	TWO_READINGS	1		28 D			same		same		
+10 mg 2x/day (M-F daily, S/S BID) x 28 days	TABLET	10mg		none	UNREAD_TEXT: S	1		28 D			same		same		
 2 pumps BID x 7 days	CAPSULE	250mg		none	DOSE_FORM		BID	7 D			same		28 (2, BID, 7 D)	form-contradicts	
 Take 1 tab BID x 30 days. Do not take on sick days	TABLET			60		1	BID	30 D		1*2*30	same		same		
 500 mg tablet, take 1 BID x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		same		

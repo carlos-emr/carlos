@@ -109,6 +109,28 @@ class RouteResolverUnitTest {
         assertThat(route(directions, "TABLET")).isEmpty();
     }
 
+    @Test
+    void shouldWithholdQuantity_whenDropOrSpraySiteContradictsPoRouteOrOrganProduct() {
+        ParsedSig earPo = SigParser.parse("2 drops AD PO BID x 7 days", ProductContext.ofForm("OTIC SOLUTION"));
+        assertThat(earPo.suggestedQuantity()).isZero();
+        assertThat(earPo.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+
+        ParsedSig nasalPo = SigParser.parse("1 spray each nostril PO BID x 7 days",
+                ProductContext.ofForm("NASAL SPRAY"));
+        assertThat(nasalPo.suggestedQuantity()).isZero();
+        assertThat(nasalPo.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+
+        ParsedSig nostrilOnEye = SigParser.parse("1 drop in each nostril BID x 7 days",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+        assertThat(nostrilOnEye.suggestedQuantity()).isZero();
+        assertThat(nostrilOnEye.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+
+        ParsedSig nostrilOnEar = SigParser.parse("1 drop in each nostril BID x 7 days",
+                ProductContext.ofForm("OTIC SOLUTION"));
+        assertThat(nostrilOnEar.suggestedQuantity()).isZero();
+        assertThat(nostrilOnEar.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+    }
+
     private static String route(String directions, String form) {
         return SigParser.parse(directions, ProductContext.ofForm(form)).route();
     }

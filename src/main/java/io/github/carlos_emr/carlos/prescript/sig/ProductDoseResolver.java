@@ -334,7 +334,7 @@ final class ProductDoseResolver {
 
     /** {@code 5 mg-10 mg} looks like a range, but is the name of a tablet with 5 mg and 10 mg. */
     private boolean isWrittenAsBothIngredients(Dose dose) {
-        if (dose.isFixed() || strength.ingredients().size() != 2) {
+        if (!dose.hyphenated() || dose.second() != null || dose.isFixed() || strength.ingredients().size() != 2) {
             return false;
         }
         return strength.isHeldBy(dose.min(), dose.unit(), ExactAmount.ONE)
@@ -578,11 +578,35 @@ final class ProductDoseResolver {
             return null;
         }
         if (strength.ingredients().size() > 1) {                                   // "875 BID" of 875 mg/125 mg
-            boolean one = strength.ingredients().stream().anyMatch(each -> each.amount().sameValue(dose.max()));
-            return one && dose.max().isAbove(MOST_UNITS) ? ExactAmount.ONE : null;
+            return comboUnitNamedByStrength(dose);
         }
         ExactAmount units = dose.max().dividedBy(strength.ingredients().getFirst().amount());
-        return units.wholeValue() > 0 && !units.isAbove(MOST_NAMED_UNITS) ? units : null;
+        return units.wholeValue() > 0 && !units.isAbove(MOST_UNITS) && !units.isAbove(MOST_NAMED_UNITS) ? units : null;
+    }
+
+    private ExactAmount comboUnitNamedByStrength(Dose dose) {
+        if (!dose.max().isAbove(MOST_UNITS) || strength.isNumberOnly()) {
+            return null;
+        }
+        List<ProductStrength.Ingredient> matched = strength.ingredients().stream()
+                .filter(each -> each.amount().sameValue(dose.max())).toList();
+        if (matched.size() != 1) {
+            return null;
+        }
+        ProductStrength.Ingredient candidate = matched.getFirst();
+        if (!candidate.unit().isStrength() || candidate.unit() == DoseUnit.INTERNATIONAL_UNIT
+                || !strength.ingredients().stream().allMatch(each -> candidate.unit().measuresSameAs(each.unit()))) {
+            return null;
+        }
+        ExactAmount candidateBase = candidate.unit().inBaseUnits(candidate.amount());
+        if (strength.ingredients().stream()
+                .anyMatch(each -> each.unit().inBaseUnits(each.amount()).isAbove(candidateBase))) {
+            return null;
+        }
+        UnitCount resolved = new CombinationDoseResolver(strength, form.is(Trait.SPLITTABLE))
+                .resolve(Dose.of(dose.max(), dose.max(), candidate.unit(), false));
+        return resolved != null && resolved.min().sameValue(ExactAmount.ONE)
+                && resolved.max().sameValue(ExactAmount.ONE) ? ExactAmount.ONE : null;
     }
 
     /** {@code 2 pumps (2.5 g)}, {@code 1 capful (17 g)}: a cream or a powder is dispensed by weight. */
@@ -612,9 +636,21 @@ final class ProductDoseResolver {
             case UNSAID -> each || total;
             case BESIDE -> true;
             // "1 tab (total dose 75 mg)" of a 25 mg tablet: the rest comes from another one
-            case IN_ALL -> total || strength.ingredients().size() > 1
-                    || !dose.max().times(one).isAbove(strength.holding(beside.amount(), beside.unit()));
+            case IN_ALL -> total || isAtMost(beside, dose.max().times(one));
         };
+    }
+
+    private boolean isAtMost(Dose.Strength beside, ExactAmount units) {
+        List<ProductStrength> parts = strength.parts(beside.unit());
+        if (parts.isEmpty()) {
+            return false;
+        }
+        boolean firstFits = parts.stream()
+                .anyMatch(part -> !units.isAbove(part.holding(beside.amount(), beside.unit())));
+        if (!firstFits || beside.second() == null) {
+            return firstFits;
+        }
+        return parts.stream().anyMatch(part -> !units.isAbove(part.holding(beside.second(), beside.unit())));
     }
 
     /** Both amounts have to fit a combination product: {@code 50/500 mg} is no tablet with 50 mg and 1000 mg. */
@@ -725,7 +761,7 @@ final class ProductDoseResolver {
     private ExactAmount drugInStrengthDose(Dose dose, UnitCount units, DoseUnit unit, int ingredient) {
         List<ProductStrength> parts = strength.isComparableWith(unit) && !strength.hourly()
                 ? strength.parts(unit) : List.of();
-        ExactAmount resolvedPart = drugInResolvedIngredient(dose, units, parts, ingredient);
+        ExactAmount resolvedPart = drugInResolvedIngredient(dose, units, unit, parts, ingredient);
         if (resolvedPart != null) {
             return resolvedPart;
         }
@@ -738,10 +774,11 @@ final class ProductDoseResolver {
         return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.max()) : null;
     }
 
-    private ExactAmount drugInResolvedIngredient(Dose dose, UnitCount units,
+    private ExactAmount drugInResolvedIngredient(Dose dose, UnitCount units, DoseUnit unit,
                                                  List<ProductStrength> parts, int ingredient) {
         if (units == null || parts.size() <= ingredient
-                || (parts.size() <= 1 && dose.second() == null && !isWrittenAsBothIngredients(dose))) {
+                || (parts.size() <= 1 && dose.unit().measuresSameAs(unit)
+                        && dose.second() == null && !isWrittenAsBothIngredients(dose))) {
             return null;
         }
         ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();

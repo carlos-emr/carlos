@@ -9,7 +9,7 @@ directions	quantity	reason	dose	frequency	length	question
 /i gramme par jour	none	NO_DOSE		OD		
 /i gramme par jour en intraveineuse pendant 5 jours	none	NO_DOSE		OD	5 D	
 /i jours par mois	none	NO_DOSE		Q1Month		
-/inulet 1 comprimé le premier jour des règles puis pendant 21 jours puis arrêt pendant 7 jours	none	STEP_INCOMPLETE	1			
+/inulet 1 comprimé le premier jour des règles puis pendant 21 jours puis arrêt pendant 7 jours	none	UNREAD_TEXT: règles	1			
 /ne vous voulez qu'on prenne	none	NO_DOSE				
 /omprimés matin et soir pendant 12 semaines	none	NO_DOSE		BID	12 W	
 /peg forte 2 sachets le matin quantité suffisante pour 1 mois	none	UNREAD_TEXT: suffisante	2	QAM		
@@ -270,7 +270,7 @@ aldactazine 1 comprimé matin et soir pendant 3 mois	180		1	BID	3 M
 aldactazine 1 comprimé matin et soir pendant 3 semaines	42		1	BID	3 W	
 aldactazine 1 comprimé par jour pendant 1 semaine	7		1	OD	1 W	
 aldactone 50 milligrammes 1 comprimé à midi pour 2 semaines	14		1	OD	2 W	
-aldactone 50 milligrammes en comprimés point prendre 5/ 150 milligrammes par jour pendant 6 mois	none	TWO_READINGS			6 M	
+aldactone 50 milligrammes en comprimés point prendre 5/ 150 milligrammes par jour pendant 6 mois	none	UNREAD_TEXT: point			6 M	
 aldactone 500 milligrammes 1 comprimé le matin pendant 5 jours	5		1	QAM	5 D	
 alepsal	none	NO_DOSE				
 alfuzoline parce que donc c'est moi l'auteur on peut regarder ça marche	none	NO_DOSE				
@@ -296,7 +296,7 @@ alvityl comprimés	none	NO_DOSE
 alvityl en comprimés 1 comprimé le matin 1 au goûter pour une durée de 1 mois	none	UNREAD_TEXT: 1	1	QAM		
 am/ amiodarone	none	NO_DOSE		QAM		
 amikacine 300 milligrammes par jour en intraveineuse pendant 5 jours	none	UNREAD_TEXT: intraveineuse		OD	5 D	
-amiodarone comprimé 200 milligrammes prendre 3 comprimés par jour pendant 8 jours puis 1 comprimé par jour pendant 4 jours puis 1 comprimé par jour du lundi au vendredi pour au total 1 mois de traitement	none	TWO_READINGS	3		30 D	
+amiodarone comprimé 200 milligrammes prendre 3 comprimés par jour pendant 8 jours puis 1 comprimé par jour pendant 4 jours puis 1 comprimé par jour du lundi au vendredi pour au total 1 mois de traitement	none	UNREAD_TEXT: 1 comprimé par jour du lundi au vendredi pour au total 1 mois de traitement	3		30 D	
 amlodipine 10 milligrammes gélule 1 gélule par jour pendant 14 jours	14		1	OD	14 D	
 amlodipine 5 milligrammes 1 comprimé le soir pendant 1 mois	30		1	QPM	1 M	
 amlodipine 5 milligrammes 1 gélule le matin pendant 3 mois	90		1	QAM	3 M	
@@ -740,7 +740,7 @@ eurelix 6 milligrammes 1 gélule par jour pendant 1 mois	30		1	OD	1 M
 eurobiol 12 500 unités internationales 2 gélules la première en début de chaque repas traitement pendant 30 jours	none	UNREAD_TEXT: début	2	TID	30 D	
 eurobiol 25 mille unités 8 gélules par jour pendant 1 mois	none	UNREAD_TEXT: 25	8	OD	1 M	
 exacyl 1000 milligrammes en ampoules 3 ampoules par jour pendant 2 semaines	42		3	OD	2 W	
-faire 1 injection de trulicity 1,5 milligrammes par jour en injection le même jour de la semaine pendant 4 semaines	none	TWO_READINGS	1		4 W	
+faire 1 injection de trulicity 1,5 milligrammes par jour en injection le même jour de la semaine pendant 4 semaines	none	UNREAD_TEXT: trulicity	1		4 W	
 feldene 200 milligrammes 1 gélule le matin pendant 4 mois	120		1	QAM	4 M	
 femseptcombi 1 patch par semaine commencer par les patch de phase un traitement pour 4 semaines à renouveler 2 fois	none	UNREAD_TEXT: commencer	1		4 W	
 fenoterol 100 micro 3 fois par jour pendant 6 mois	none	NO_DOSE		TID	6 M	
@@ -881,7 +881,7 @@ ivermectine 1 comprimé à jeune 1 fois par jour pour 14 jours	14		1	OD	14 D
 ivermectine 10 milligrammes 3 comprimés le matin pendant 1 jour puis 3 comprimés le matin 3 mois après	none	STEP_INCOMPLETE	3			
 ivermectine 10 milligrammes 3 comprimés le matin pendant 1 jour puis encore 3 comprimés le matin pendant 1 jour 3 mois après	none	MAY_CHANGE	3	QAM	1 D	
 ixprim	none	NO_DOSE				
-ixprim 1 comprimé 1 à 2 comprimés matin midi et soir en fonction des douleurs pendant 3 jours	none	TWO_READINGS			3 D	
+ixprim 1 comprimé 1 à 2 comprimés matin midi et soir en fonction des douleurs pendant 3 jours	none	UNREAD_TEXT: fonction			3 D	
 ixprim 1 comprimé matin midi et soir en fonction des douleurs	none	UNREAD_TEXT: fonction	1	TID		
 ixprim 1 comprimé matin midi et soir en fonction des douleurs pendant 3 jours	none	UNREAD_TEXT: fonction	1	TID	3 D	
 ixprim 1 ou 2 comprimés matin midi et soir en fonction des douleurs pendant 3 jours	none	UNREAD_TEXT: fonction	1-2	TID	3 D	
@@ -917,7 +917,7 @@ kayexalate en poudre 1 cuillère au dîner à soupe 3 mois	none	UNREAD_TEXT: sou
 kayexalate poudre orale 1 cuillerée au dîner pendant 3 semaines	none	UNREAD_TEXT: cuillerée		OD	3 W	
 keksalat poudre orale 1 cuillère en dîner pendant 3 semaines	none	UNREAD_TEXT: cuillère		OD	3 W	
 kelaxat poudre orale 1 cuillère au dîner pendant 3 semaines	none	UNREAD_TEXT: cuillère		OD	3 W	
-ketoprofene cachets alors 2 comprimés le matin pendant 7 jours à prendre pendant les repas semaine 2 huitième jour à prendre 1 fois le matin pendant 3 semaines	none	DAYS_OFF	2			
+ketoprofene cachets alors 2 comprimés le matin pendant 7 jours à prendre pendant les repas semaine 2 huitième jour à prendre 1 fois le matin pendant 3 semaines	none	UNREAD_TEXT: huitième	2			
 la durée est 1 mois pendant 1 mois	none	NO_DOSE				
 la partie euh posologie est sur 6 ou 8 semaines là il n'est écrit que 8 semaines par contre le qsp 6 semaines a été rajouté en remarque pharmaceutique	none	NO_DOSE				
 la posologie est 2 gélules par jour pendant 1 an	730		2	OD	365 D	
@@ -1017,7 +1017,7 @@ lévothyroxine 125 microgrammes 1 comprimé par jour pendant 4 semaines	28		1	OD
 lévothyroxine 150 microgrammes 1 comprimé par jour pendant 6 semaines	42		1	OD	6 W	
 lévothyroxine sodique 50 microgrammes 1 comprimé à prendre le matin à jeun pendant 6 semaines	42		1	QAM	6 W	
 lévémir	none	NO_DOSE				
-lévémir 300 unités en sous-cutanée injection de 10 unités le soir pendant 3 mois	none	TWO_READINGS			3 M	
+lévémir 300 unités en sous-cutanée injection de 10 unités le soir pendant 3 mois	none	UNREAD_TEXT: sous			3 M	
 lévémir flexpen 300 unités injection sous-cutanée de 10 unités le soir pendant 3 mois	none	UNREAD_TEXT: sous			3 M	
 maalox 1 comprimé après chaque repas	none	NO_LENGTH	1	TID		
 maalox 1 comprimé après chaque repas pendant 1 mois	90		1	TID	1 M	
@@ -1054,7 +1054,7 @@ metformine embonate 700 milligrammes 1 comprimé matin midi et soir pendant 3 mo
 mettre le patch le matin l'enlever à 22 heures pendant 6 mois	none	UNREAD_TEXT: patch		QAM	6 M	
 micropakine 1 sachet matin et soir pendant 2 mois puis 1 sachet le soir pendant 2 semaines	134		1	BID	74 D	
 micropakine lp 1000 milligrammes 1 sachet matin et soir pendant 2 mois puis 1 sachet le soir 2 semaines puis arrêt	134		1	BID	74 D	
-mignolet 1 comprimé le premier jour des règles et pendant 21 jours puis arrêt 7 jours et recommencer le traitement avec la plaquette suivante	none	LENGTH_UNCLEAR	1	OD		
+mignolet 1 comprimé le premier jour des règles et pendant 21 jours puis arrêt 7 jours et recommencer le traitement avec la plaquette suivante	none	UNREAD_TEXT: règles	1	OD		
 milligrammes par kilo pour un enfant de 20 kilo	none	NO_DOSE				
 minidril 1 comprimé par jour pendant 21 jours	21		1	OD	21 D	
 minidril 1 comprimé par jour pendant 21 jours à l'arrêt des règles	none	UNREAD_TEXT: l'arrêt	1	OD	21 D	
@@ -1078,12 +1078,12 @@ modopar 50 milligrammes 1 comprimé le matin pendant 7 jours puis 1 comprimé le
 modopar 50 milligrammes 1 gélule le matin pendant	none	NO_LENGTH	1	QAM		
 modopar 50 milligrammes 1 gélule le matin pendant 1 semaine puis 1 gélule matin et soir pendant 1 semaine puis 1 gélule matin midi et soir pendant 2 mois	201		1	QAM	74 D	
 modopar 50 milligrammes en gélules matin midi et soir pendant 3 semaines	none	STRENGTH_UNKNOWN		TID	3 W	
-modopar 62,5 gélules 1 gélule le matin pendant 1 semaine puis 1 gélule matin et soir pendant 1 semaine puis 1 gélule matin midi et soir pendant encore 1 semaine	none	TWO_READINGS			21 D	
+modopar 62,5 gélules 1 gélule le matin pendant 1 semaine puis 1 gélule matin et soir pendant 1 semaine puis 1 gélule matin midi et soir pendant encore 1 semaine	none	IMPLAUSIBLE			21 D	
 moduretic 1 comprimé matin et soir pendant 1 mois	60		1	BID	1 M	
 moi	none	NO_DOSE				
 monazol en crème 1 application par jour pendant 8 jours puis arrêt du traitement	8		1	OD	8 D	
 monazol gélules 1 gélule le soir pendant 1 semaine la première semaine 1 gélule le soir pendant 1 semaine la troisième semaine	none	UNREAD_TEXT: semaine	1	QPM	14 D	
-moneva 1 comprimé le premier jour des règles et pendant 21 jours puis arrêt 7 jours et recommencer le traitement avec la plaquette suivante	none	LENGTH_UNCLEAR	1	OD		
+moneva 1 comprimé le premier jour des règles et pendant 21 jours puis arrêt 7 jours et recommencer le traitement avec la plaquette suivante	none	UNREAD_TEXT: règles	1	OD		
 moneva 1 comprimé le premier jour des règles pendant 21 jours puis arrêt 7 jours	none	UNREAD_TEXT: règles	1	OD		
 mono tildiem lp 200 milligrammes le matin pendant 1 semaine	none	STRENGTH_UNKNOWN		QAM	1 W	
 monosept 1 goutte 4 fois par jour pendant 8 jours	32		1	QID	8 D	
@@ -1216,7 +1216,7 @@ paracétamol 1 dose par jour pendant 1 semaine	none	NO_DOSE		OD	1 W
 paracétamol 1 gramme 4 comprimés par jour en cas de douleurs pendant 2 semaines	none	UNREAD_TEXT: cas	4	OD	2 W	
 paracétamol 1 gramme comprimés 1 gramme à 7 heures 1 gramme à midi 1 gramme à 18 heures et 1 gramme à 23 heures si douleur pendant la nuit quantité suffisante pour 1 mois	none	UNREAD_TEXT: 7		OD		
 paracétamol 1 gramme comprimés effervescents 1 à 4 par 24 heures pour 14 jours	none	UNREAD_TEXT: effervescents		OD	14 D	
-paracétamol 1 gramme en cas de fièvre ou de douleur 2 à 6 comprimés de 1 gramme par jour pendant 15 jours	none	TWO_READINGS		OD	15 D	
+paracétamol 1 gramme en cas de fièvre ou de douleur 2 à 6 comprimés de 1 gramme par jour pendant 15 jours	none	UNREAD_TEXT: cas		OD	15 D	
 paracétamol 1 gramme en comprimés maximum 4 par jour en fonction des douleurs c'est ce que je dis	none	UNREAD_TEXT: fonction				
 paracétamol 1 gramme à prendre en fonction des douleurs pendant 2 semaines	none	UNREAD_TEXT: fonction			2 W	
 paracétamol 1 grammes 4 fois par jour pendant 10 jours	none	STRENGTH_UNKNOWN		QID	10 D	
@@ -1291,7 +1291,7 @@ praziquantel 1 comprimé 1 fois à prendre après le repas	none	UNREAD_TEXT: 1	1
 praziquantel 1 comprimé aj/	none	UNREAD_TEXT: aj	1			
 praziquantel 1 comprimé en 1 prise à prendre après le repas	none	NO_FREQUENCY	1			
 praziquantel 1 comprimé en prise unique après le repas	none	UNREAD_TEXT: unique	1			
-praziquantel 1 comprimé la/ la première semaine puis 1 comprimé la semaine 5 à prendre après le repas	none	DAYS_OFF	1			
+praziquantel 1 comprimé la/ la première semaine puis 1 comprimé la semaine 5 à prendre après le repas	none	STEP_INCOMPLETE	1			
 praziquantel 1 comprimé pendant 1 jour puis 1 comprimé 5 semaines après à prendre après les repas	none	STEP_INCOMPLETE	1		1 D	
 praziquantel 1 comprimé tenormine 100 mg 1 comprimé le matin pendant 2 semaines	none	UNREAD_TEXT: tenormine			2 W	
 praziquantel comprimés à 600 milligrammes 2 comprimés en 1 seule prise	2		2			
@@ -1427,7 +1427,7 @@ sectral 400 milligrammes 1 comprimé le matin	none	NO_LENGTH	1	QAM
 sectral lp 500 milligrammes 1 comprimé chaque matin pendant 3 semaines	21		1	QAM	3 W	
 segam	none	NO_DOSE				
 semaine	none	NO_DOSE				
-semaine 1 pendant 7 jours 2 comprimés le matin avec prise avaler à partir du quatorzième jour 1 comprimé le matin pendant le repas	none	DAYS_OFF	2	QAM	7 D	
+semaine 1 pendant 7 jours 2 comprimés le matin avec prise avaler à partir du quatorzième jour 1 comprimé le matin pendant le repas	none	UNREAD_TEXT: partir	2	QAM	7 D	
 serecor 1 gélule matin et soir pendant 2 semaines	28		1	BID	2 W	
 serenoa réponse comprimés à 160 milligrammes 1 gélule 2 fois par jour au cours des repas pendant 12 semaines consécutives	none	UNREAD_TEXT: cours	1	BID	12 W	
 serevent 100 microgrammes 2 inhalations à 7 heures et à 20 heures pendant 6 semaines	none	UNREAD_TEXT: 7	2		6 W	
@@ -1590,10 +1590,10 @@ triatec 5 milligrammes 1 comprimé le midi pendant le repas attention ne pas pre
 triazolam	none	NO_DOSE				
 triazolam 1 comprimé le soir au coucher pendant 2 mois	60		1	QPM	2 M	
 triclabendazole comprimés à 200 milligrammes 2 comprimés en 1 prise à prendre au cours d'un repas pendant 5 jours	none	UNREAD_TEXT: cours	2		5 D	
-triclabendazole comprimés à 250 milligrammes 10 milligrammes par kilogrammes en prise unique pendant 1 mois	none	TWO_READINGS			1 M	
+triclabendazole comprimés à 250 milligrammes 10 milligrammes par kilogrammes en prise unique pendant 1 mois	none	UNREAD_TEXT: kilogrammes			1 M	
 trimebutine ruscogenine pommade 1 application 2 fois par jour pendant 6 semaines	84		1	BID	6 W	
 trimetazidine 20 milligrammes 3 comprimés par jour pendant 3 semaines	63		3	OD	3 W	
-triquilar 0,15 milligrammes 0,03 milligrammes 1 plaquette pendant 1 mois	none	TWO_READINGS			1 M	
+triquilar 0,15 milligrammes 0,03 milligrammes 1 plaquette pendant 1 mois	none	UNREAD_TEXT: 1 plaquette			1 M	
 triquilar 0,15 slash 0,03 milligrammes	none	NO_DOSE				
 trivastal lp 50 milligrammes 2 comprimés à prendre pendant 14 jours	none	NO_FREQUENCY	2		14 D	
 tropatepine chloridrate 1o milligrammes 1 comprimé le midi	none	UNREAD_TEXT: 1	1	OD		
@@ -1622,7 +1622,7 @@ ultraproct en pommade 3 prises euh le premier jour puis 2 prises le pre/ le deux
 ultraproct pommade 3 applications par jour le premier jour et 2 applications le deuxième jour pendant 3 semaines	none	UNREAD_TEXT: deuxième	3	OD	22 D	
 ulé	none	NO_DOSE				
 un alfa 1,5 microgramme le midi au cours du repas pendant 14 jours	none	UNREAD_TEXT: un alfa		OD	14 D	
-un/ 1 gélule le matin la première semaine 1 gélule le matin et soir la deuxième semaine 1 gélule le matin 1 gélule le midi et 1 gélule le soir pendant la troisième semaine quatrimème semaine et cinquième semaine ah putain mais il y a 2 mois encore	none	TWO_READINGS				
+un/ 1 gélule le matin la première semaine 1 gélule le matin et soir la deuxième semaine 1 gélule le matin 1 gélule le midi et 1 gélule le soir pendant la troisième semaine quatrimème semaine et cinquième semaine ah putain mais il y a 2 mois encore	none	UNREAD_TEXT: semaine				
 unicordium 200 1 comprimé par jour pendant 15 jours	none	UNREAD_TEXT: 200	1	OD	15 D	
 unicordium 200 milligrammes	none	NO_DOSE				
 unicordium 200 milligrammes commencer avec 1 comprimé par jour pendant 1 mois	none	UNREAD_TEXT: commencer		OD	1 M	
@@ -1673,7 +1673,7 @@ xanax 0,5 milligrammes 2 comprimés renouvelables 3 fois en 12 heures traitement
 xanax 0,5 milligrammes 2 comprimés renouvelables 3 fois par tranche de 12 heures traitement pendant 4 mois	none	UNREAD_TEXT: tranche	2			
 xarelto 15 milligrammes 1 comprimé 3 fois par jour pendant 1 mois	90		1	TID	1 M	
 xarelto 15 milligrammes 2 fois par jour pendant 21 jours puis 20 milligrammes 1 fois par jour pendant 3 mois	none	STRENGTH_UNKNOWN		BID	111 D	
-xarelto 15 milligrammes plus 20 milligrammes 15 milligrammes 2 fois par jour pendant 21 jours puis 20 milligrammes et fois par jour pendant 3 mois	none	TWO_READINGS			111 D	
+xarelto 15 milligrammes plus 20 milligrammes 15 milligrammes 2 fois par jour pendant 21 jours puis 20 milligrammes et fois par jour pendant 3 mois	none	UNREAD_TEXT: fois			111 D	
 xatral alfuzosine 2,5 milligrammes 1 comprimé le matin 1 comprimé le soir pendant 1 mois	60		1	BID	1 M	
 xeloda 500 milligrammes comprimés 4 comprimés le matin 4 comprimés le soir pendant 2 semaines à prendre dans les 30 minutes qui suivent le repas	none	UNREAD_TEXT: qui	4		2 W	
 xenical 120 milligrammes 1 comprimé au début de chaque repas comprenant des graisses pendant 6 mois	none	UNREAD_TEXT: début	1	TID	6 M	

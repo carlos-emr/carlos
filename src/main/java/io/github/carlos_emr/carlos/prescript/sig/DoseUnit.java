@@ -279,28 +279,53 @@ enum DoseUnit {
             "act", "acts", "actuation", "actuations", "puff", "puffs", "spray", "sprays", "squirt", "squirts",
             "inh", "inhalation", "inhalations", "blister", "blisters", "metered", "dose", "doses");
 
+    private static final Set<String> U_SLASH_DENOMINATORS = Set.of(
+            "ml", "mls", "cc", "l", "milliliter", "milliliters", "millilitre", "millilitres",
+            "act", "acts", "actuation", "actuations", "puff", "puffs", "spray", "sprays", "squirt", "squirts",
+            "inh", "inhalation", "inhalations", "blister", "blisters", "metered", "dose", "doses",
+            "g", "gm", "gms", "gram", "grams", "kg",
+            "h", "hr", "hrs", "hour", "hours",
+            "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
+            "drop", "drops", "gtt", "gtts", "vial", "vials", "amp", "amps", "ampoule", "ampoules",
+            "ampule", "ampules", "syringe", "syringes", "pen", "pens", "patch", "patches");
+
     private static final Map<String, String> SINGULAR_CONTAINERS = Map.ofEntries(
             Map.entry("inhalers", "inhaler"),
             Map.entry("bottles", "bottle"),
             Map.entry("tubes", "tube"),
             Map.entry("vials", "vial"),
             Map.entry("ampoules", "ampoule"),
-            Map.entry("ampules", "ampule"),
-            Map.entry("amps", "amp"),
+            Map.entry("ampules", "ampoule"),
+            Map.entry("ampule", "ampoule"),
+            Map.entry("amps", "ampoule"),
+            Map.entry("amp", "ampoule"),
             Map.entry("nebules", "nebule"),
             Map.entry("nebs", "neb"),
             Map.entry("syringes", "syringe"),
             Map.entry("pens", "pen"),
             Map.entry("packs", "pack"),
             Map.entry("boxes", "box"),
+            Map.entry("strips", "strip"),
+            Map.entry("lancets", "lancet"),
+            Map.entry("films", "film"),
+            Map.entry("wafers", "wafer"),
+            Map.entry("gummies", "gummy"),
+            Map.entry("rings", "ring"),
+            Map.entry("inserts", "insert"),
+            Map.entry("pessaries", "pessary"),
+            Map.entry("ovules", "ovule"),
+            Map.entry("enemas", "enema"),
+            Map.entry("tampons", "tampon"),
+            Map.entry("cans", "can"),
+            Map.entry("pieces", "piece"),
             Map.entry("days", "day"),
             Map.entry("weeks", "week"),
             Map.entry("months", "month"));
 
     /**
      * Whether {@code text} represents a DrugRef or written strength/concentration unit (such as {@code MG},
-     * {@code µg}, {@code mg/5mL}, {@code %}, or {@code UNIT/ML}). Folds to lowercase before matching so Unicode
-     * micro signs ({@code \u00B5g}, {@code \u03BCg}) are never mangled to uppercase Greek Mu.
+     * {@code µg}, {@code mg/5mL}, {@code %}, {@code U/mL}, or {@code UNIT/ML}). Folds to lowercase before matching
+     * so Unicode micro signs ({@code \u00B5g}, {@code \u03BCg}) are never mangled to uppercase Greek Mu.
      *
      * @param text String unit text, possibly {@code null}
      * @return boolean {@code true} when {@code text} is a recognized strength or concentration unit
@@ -318,8 +343,51 @@ enum DoseUnit {
         if (base.equals("%") || base.startsWith("% ") || base.equals("micg")) {
             return true;
         }
+        if (base.equals("u") && slash >= 0) {
+            return isValidUnitDenominator(lower.substring(slash + 1));
+        }
         Written written = of(base);
         return written != null && written.unit().isStrength();
+    }
+
+    private static boolean isValidUnitDenominator(String denom) {
+        int i = 0;
+        int len = denom.length();
+        while (i < len && Character.isWhitespace(denom.charAt(i))) {
+            i++;
+        }
+        int digitsStart = i;
+        boolean seenDot = false;
+        boolean seenDigit = false;
+        while (i < len) {
+            char c = denom.charAt(i);
+            if (c >= '0' && c <= '9') {
+                seenDigit = true;
+                i++;
+            } else if (c == '.' && !seenDot) {
+                seenDot = true;
+                i++;
+            } else {
+                break;
+            }
+        }
+        if (i > digitsStart && !seenDigit) {
+            return false;
+        }
+        while (i < len && Character.isWhitespace(denom.charAt(i))) {
+            i++;
+        }
+        int wordStart = i;
+        while (i < len && Character.isLetter(denom.charAt(i))) {
+            i++;
+        }
+        if (i == wordStart) {
+            return false;
+        }
+        if (i < len && !Character.isWhitespace(denom.charAt(i)) && denom.charAt(i) != '/') {
+            return false;
+        }
+        return U_SLASH_DENOMINATORS.contains(denom.substring(wordStart, i));
     }
 
     /**
@@ -461,11 +529,14 @@ enum DoseUnit {
             case APPLICATION -> "application";
             case PUMP -> "pump";
             case SCOOP -> "scoop";
-            case MILLILITRE -> written.scale() == 1 ? "ml" : token;
+            case MILLILITRE -> written.scale() == 1 ? "ml" : written.scale() == 5 ? "tsp" : "tbsp";
             case MILLIGRAM -> "mg";
             case MICROGRAM -> "mcg";
             case GRAM -> "g";
             case INTERNATIONAL_UNIT -> "unit";
+            case MILLIEQUIVALENT -> "meq";
+            case MILLIMOLE -> "mmol";
+            case DOSE -> "dose";
             default -> token;
         };
     }

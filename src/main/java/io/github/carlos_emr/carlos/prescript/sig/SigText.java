@@ -60,16 +60,17 @@ record SigText(String text) {
     }
 
     private static String normalise(String written) {
-        int length = written.length();
+        String composed = composeLatinAccents(written);
+        int length = composed.length();
         StringBuilder out = null;
         int i = 0;
         while (i < length) {
-            char c = written.charAt(i);
+            char c = composed.charAt(i);
             if (!Character.isWhitespace(c)) {
                 char folded = isApostrophe(c) ? '\'' : c;
                 if (folded != c && out == null) {
                     out = new StringBuilder(length);
-                    out.append(written, 0, i);
+                    out.append(composed, 0, i);
                 }
                 if (out != null) {
                     out.append(folded);
@@ -79,8 +80,8 @@ record SigText(String text) {
             }
             int runEnd = i;
             boolean lineBreak = false;
-            while (runEnd < length && Character.isWhitespace(written.charAt(runEnd))) {
-                char w = written.charAt(runEnd);
+            while (runEnd < length && Character.isWhitespace(composed.charAt(runEnd))) {
+                char w = composed.charAt(runEnd);
                 lineBreak |= w == '\n' || w == '\r';
                 runEnd++;
             }
@@ -89,14 +90,14 @@ record SigText(String text) {
             if (!unchanged && out == null) {
                 // Copy lazily: most directions are already in normal form and are returned as they are.
                 out = new StringBuilder(length);
-                out.append(written, 0, i);
+                out.append(composed, 0, i);
             }
             if (out != null) {
                 out.append(separator);
             }
             i = runEnd;
         }
-        return out == null ? written : out.toString();
+        return out == null ? composed : out.toString();
     }
 
     private static boolean isApostrophe(char c) {
@@ -250,7 +251,13 @@ record SigText(String text) {
         StringBuilder out = null;
         for (int i = 0; i < length; i++) {
             char c = value.charAt(i);
-            Character combined = i + 1 < length ? LATIN_COMPOSED.get((c << 16) | value.charAt(i + 1)) : null;
+            Character combined = null;
+            if (i + 1 < length) {
+                char next = value.charAt(i + 1);
+                if (next >= '\u0300' && next <= '\u036F') {
+                    combined = LATIN_COMPOSED.get((c << 16) | next);
+                }
+            }
             if (combined != null) {
                 if (out == null) {
                     out = new StringBuilder(length);

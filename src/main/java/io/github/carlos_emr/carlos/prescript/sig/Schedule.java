@@ -26,6 +26,7 @@ import java.time.DayOfWeek;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -47,14 +48,34 @@ import java.util.Set;
  * @param parts     Parts what the schedule was combined from, or {@code null} when it was said in one piece
  * @param numbered  BitSet the days of a cycle that are named by their number, 0 for the first, or {@code null}
  * @param doubt     SigDoubt why the schedule cannot be counted, or {@code null}
+ * @param fromOd    boolean whether this schedule came from the abbreviation {@code OD}
  * @since 2026-12-22
  */
 record Schedule(String code, Basis basis, int times, int days, int timesADay, Set<DayMoment> moments,
-        Set<DayOfWeek> weekdays, Parts parts, BitSet numbered, SigDoubt doubt) implements SigPhrase {
+        Set<DayOfWeek> weekdays, Parts parts, BitSet numbered, SigDoubt doubt, boolean fromOd) implements SigPhrase {
 
     /** Defensively copies the mutable {@link BitSet} component so {@code Schedule} remains deeply immutable. */
     Schedule {
         numbered = numbered == null ? null : (BitSet) numbered.clone();
+    }
+
+    Schedule(String code, Basis basis, int times, int days, int timesADay, Set<DayMoment> moments,
+            Set<DayOfWeek> weekdays, Parts parts, BitSet numbered, SigDoubt doubt) {
+        this(code, basis, times, days, timesADay, moments, weekdays, parts, numbered, doubt, false);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return this == other || other instanceof Schedule s
+                && Objects.equals(code, s.code) && basis == s.basis && times == s.times && days == s.days
+                && timesADay == s.timesADay && Objects.equals(moments, s.moments)
+                && Objects.equals(weekdays, s.weekdays) && Objects.equals(parts, s.parts)
+                && Objects.equals(numbered, s.numbered) && doubt == s.doubt;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(code, basis, times, days, timesADay, moments, weekdays, parts, numbered, doubt);
     }
 
     /**
@@ -115,7 +136,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     /** A schedule that is said in one piece. */
     private Schedule(String code, Basis basis, int times, int days, int timesADay, Set<DayMoment> moments,
             Set<DayOfWeek> weekdays, SigDoubt doubt) {
-        this(code, basis, times, days, timesADay, moments, weekdays, null, null, doubt);
+        this(code, basis, times, days, timesADay, moments, weekdays, null, null, doubt, false);
     }
 
     // ---- the kinds of schedule
@@ -280,7 +301,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule
      */
     Schedule onDays(BitSet which) {
-        return new Schedule(code, Basis.CYCLE, times, days, timesADay, moments, weekdays, parts, which, doubt);
+        return new Schedule(code, Basis.CYCLE, times, days, timesADay, moments, weekdays, parts, which, doubt, fromOd);
     }
 
     /**
@@ -357,7 +378,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the doubtful schedule
      */
     Schedule doubted(SigDoubt why) {
-        return new Schedule(code, basis, times, days, timesADay, moments, weekdays, parts, numbered, why);
+        return new Schedule(code, basis, times, days, timesADay, moments, weekdays, parts, numbered, why, fromOd);
     }
 
     /**
@@ -367,7 +388,16 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the same schedule
      */
     Schedule named(String other) {
-        return new Schedule(other, basis, times, days, timesADay, moments, weekdays, parts, numbered, doubt);
+        return new Schedule(other, basis, times, days, timesADay, moments, weekdays, parts, numbered, doubt, fromOd);
+    }
+
+    /**
+     * Marks this schedule as coming from the abbreviation {@code OD}.
+     *
+     * @return Schedule this schedule with {@link #fromOd} set
+     */
+    Schedule withFromOd() {
+        return new Schedule(code, basis, times, days, timesADay, moments, weekdays, parts, numbered, doubt, true);
     }
 
     // ---- questions
@@ -482,7 +512,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the time of day, or this schedule when it is not once a day at a named time
      */
     Schedule atItsTime() {
-        return isRate() && isOnceADayAtANamedTime() ? at(moments) : this;
+        return isRate() && isOnceADayAtANamedTime() ? (fromOd ? at(moments).withFromOd() : at(moments)) : this;
     }
 
     /**

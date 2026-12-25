@@ -188,7 +188,7 @@ final class MaximumDoseValidator {
         }
         SigDoubt overDoubt = maximum.days() == 0 && (query.singleStep() || maximum.unit() == DoseUnit.UNSTATED)
                 ? SigDoubt.MAXIMUM_NOT_COMPARABLE : SigDoubt.OVER_MAXIMUM;
-        if (maximum.days() == 0 && maximum.unit() != DoseUnit.UNSTATED && !query.openLength()) {
+        if (maximum.days() == 0 && !query.openLength()) {
             return checkWholeCourse(query, overDoubt);
         }
         if (query.totalDays().isAbove(Timetable.LONGEST)) {
@@ -811,6 +811,93 @@ final class MaximumDoseValidator {
             return null;
         }
         return acrossCourse(step, dose, resolved, limit, each, first);
+    }
+
+    /**
+     * What a step comes to when every periodic maximum in {@code maxima} holds simultaneously, computed by an
+     * iterative bottom-up shortest-path DP over {@code [0, courseDays]}.
+     *
+     * @param step     SigReading.Step the step
+     * @param resolved UnitCount resolved dispensing units for the step's single dose
+     * @param maxima   List of SigPhrase.Maximum periodic maxima (all with {@code days() > 0})
+     * @param first    DayOfWeek first day of the step, or {@code null} when unknown
+     * @return ExactAmount tightest achievable course amount across all periodic maxima, or {@code null} when unclear
+     */
+    ExactAmount upToAll(SigReading.Step step, UnitCount resolved, List<SigPhrase.Maximum> maxima, DayOfWeek first) {
+        if (maxima.isEmpty()) {
+            return null;
+        }
+        if (maxima.size() == 1) {
+            return upTo(step, resolved, maxima.getFirst(), first);
+        }
+        if (step.doses().size() != 1) {
+            return null;
+        }
+        SigReading.TimedDose dose = step.doses().getFirst();
+        boolean open = dose.dose() != null && resolved != null && !resolved.max().isZero()
+                && step.course() != null && step.doseCount() == 0
+                && (dose.site() == null || dose.site().places() == 1);
+        if (!open) {
+            return null;
+        }
+        int courseDays = step.course().days().wholeValue();
+        if (courseDays <= 0 || courseDays > Timetable.LONGEST.wholeValue()) {
+            return null;
+        }
+        int[] periods = new int[maxima.size()];
+        ExactAmount[] caps = new ExactAmount[maxima.size()];
+        boolean hasDailyLimit = false;
+        for (int k = 0; k < maxima.size(); k++) {
+            SigPhrase.Maximum limit = maxima.get(k);
+            if (limit.days() <= 0 || isStrengthWithoutUnit(limit)) {
+                return null;
+            }
+            ExactAmount cap = perPeriodCap(dose.dose(), resolved, limit);
+            if (cap == null || cap.isZero()) {
+                return null;
+            }
+            periods[k] = limit.days();
+            caps[k] = cap;
+            hasDailyLimit |= limit.days() == 1;
+        }
+        Schedule schedule = dose.schedule();
+        if (schedule == null && !hasDailyLimit) {
+            return null;
+        }
+        ExactAmount[] dp = new ExactAmount[courseDays + 1];
+        dp[0] = ExactAmount.ZERO;
+        boolean multiDaySchedule = schedule != null && !schedule.isHourly() && schedule.days() > 1;
+        ExactAmount dailyMax = multiDaySchedule
+                ? resolved.max().times(maxWindowDoses(schedule, ExactAmount.ONE, first)) : null;
+        ExactAmount periodMax = multiDaySchedule
+                ? resolved.max().times(maxWindowDoses(schedule, ExactAmount.of(schedule.days()), first)) : null;
+        for (int d = 1; d <= courseDays; d++) {
+            ExactAmount best = null;
+            if (schedule != null) {
+                if (schedule.isHourly() || schedule.days() <= 1) {
+                    best = resolved.max().times(schedule.mostInWindow(ExactAmount.of(d), 0, first));
+                } else {
+                    best = dp[d - 1].plus(dailyMax);
+                    int schedPeriod = schedule.days();
+                    ExactAmount byPeriod = d <= schedPeriod ? periodMax : dp[d - schedPeriod].plus(periodMax);
+                    if (best.isAbove(byPeriod)) {
+                        best = byPeriod;
+                    }
+                }
+            }
+            for (int k = 0; k < periods.length; k++) {
+                int p = periods[k];
+                ExactAmount candidate = d <= p ? caps[k] : dp[d - p].plus(caps[k]);
+                if (best == null || best.isAbove(candidate)) {
+                    best = candidate;
+                }
+            }
+            if (best == null) {
+                return null;
+            }
+            dp[d] = best;
+        }
+        return dp[courseDays];
     }
 
     /** Achievable dispensing units allowed within one period of {@code limit}, or {@code null} when unclear. */

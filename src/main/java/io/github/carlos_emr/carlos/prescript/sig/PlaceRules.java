@@ -156,10 +156,10 @@ final class PlaceRules {
         }
         return switch (od) {
             case RIGHT_EYE -> endsTaper(scan, i)
-                    ? scan.dosing(Schedule.rate(1, 1), i + 1) : scan.dosing(scan.sites.site(i));
+                    ? scan.dosing(Schedule.rate(1, 1).withFromOd(), i + 1) : scan.dosing(scan.sites.site(i));
             case EITHER -> {
                 if (endsTaper(scan, i)) {
-                    yield scan.dosing(Schedule.rate(1, 1), i + 1);
+                    yield scan.dosing(Schedule.rate(1, 1).withFromOd(), i + 1);
                 }
                 scan.doubt(SigDoubt.RIGHT_EYE_OR_DAILY, i);
                 scan.enter(Mode.DOSING);
@@ -327,6 +327,9 @@ final class PlaceRules {
         if (either) {
             scan.doubt(SigDoubt.TIMES_UNCLEAR, i);
         }
+        if (site.phrase().side() == Site.Side.EITHER && hasDisjunctiveOr(scan.tokens, i, site.next())) {
+            scan.doubt(SigDoubt.SITES_DIFFER, i);
+        }
         if (sharesAVial(scan, site.phrase())) {
             if (scan.tokens.is(i, "for")) {
                 scan.add(new SigPhrase.WholeDose(false));                          // "1 vial for both eyes"
@@ -335,6 +338,16 @@ final class PlaceRules {
             }
         }
         return scan.dosing(site);
+    }
+
+    /** Whether a site phrase span uses a disjunctive {@code or} between sides: {@code left or right eye}. */
+    private static boolean hasDisjunctiveOr(SigTokens tokens, int from, int to) {
+        for (int at = from; at < to; at++) {
+            if (tokens.is(at, "or")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether one vial of drops goes into two eyes, and nothing said yet whether each eye gets its own. */

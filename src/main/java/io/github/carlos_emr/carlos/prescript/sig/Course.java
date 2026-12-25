@@ -52,6 +52,8 @@ record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counte
     private static final int MONTHS_A_YEAR = 12;
     private static final int DAYS_A_WEEK = 7;
     private static final int WEEKS_A_YEAR = 52;
+    /** Maximum days in 1..12 consecutive Gregorian calendar months (indexed by month count). */
+    private static final int[] MAX_DAYS_IN_MONTHS = {0, 31, 62, 92, 123, 153, 184, 215, 245, 276, 306, 337, 366};
 
     /**
      * What the number under the line of a written length stands for: {@code 10/7} is 10 days, {@code 2/52} is 2 weeks
@@ -106,9 +108,10 @@ record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counte
         if (unitDays == DAYS_A_YEAR && schedule.days() % DAYS_A_WEEK == 0) {
             return amount.times(WEEKS_A_YEAR * DAYS_A_WEEK);
         }
-        int months = days.wholeValue() / DAYS_A_MONTH;
-        boolean calendarMonths = schedule.days() % DAYS_A_MONTH == 0 && months > 0
-                && days.wholeValue() - months * DAYS_A_MONTH <= months;
+        int wholeDays = days.wholeValue();
+        int months = wholeDays / DAYS_A_MONTH;
+        boolean calendarMonths = schedule.days() % DAYS_A_MONTH == 0 && months > 0 && months <= MONTHS_A_YEAR
+                && wholeDays <= MAX_DAYS_IN_MONTHS[months];
         return calendarMonths ? ExactAmount.of((long) months * DAYS_A_MONTH) : days;
     }
 

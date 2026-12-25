@@ -50,7 +50,7 @@ QID x 14 days 1 tab, 15-30 min before meals and at hs	TABLET	5 MG	METOCLOPRAMIDE
 50-100 mg q4-6h prn vertigo, max 400 mg/day, x 2 days	TABLET	50 MG	DIMENHYDRINATE	16		1-2	q4-6h	2 D		400/50*2	same, unsure	Owner decision 3: PRN strength cap converted through product strength in whole doses.	none (1-2, q4-6h, 2 D)	up-to-the-maximum	
 2 tabs now then 1 tab 1 hour later	TABLET	0.6 MG	COLCHICINE	3		2		2 D		2+1	same		none (-, -, -)	steps	
 1 tab BID until the flare settles, stop if diarrhea	TABLET	0.6 MG	COLCHICINE	none	NO_LENGTH	1	BID				same		same		
-100 mg daily, increase by 100 mg every 2 weeks to 300 mg daily and stay there. 8 weeks in total	TABLET	100 MG	ALLOPURINOL	none	MAY_CHANGE	1	OD				1*14+2*14+3*28		none (1, -, 8 W)	fields-emptied	
+100 mg daily, increase by 100 mg every 2 weeks to 300 mg daily and stay there. 8 weeks in total	TABLET	100 MG	ALLOPURINOL	none	UNREAD_TEXT: 8	1	OD				1*14+2*14+3*28		none (1, -, 8 W)	fields-emptied	
 1 tab BID for the first 5 days then once a day to finish 2 weeks	TABLET	500 MG	NAPROXEN	19		1	BID	14 D		1*2*5+1*1*9	same		none (-, -, -)	steps	
 1 g TID regularly x 2 weeks for knee OA, not more than 4 g a day from all sources	TABLET	500 MG	ACETAMINOPHEN	84		2	TID	2 W		1000/500*3*14	same		none (2, TID, 2 W)	up-to-the-maximum	
 2 tabs q8h prn, max 6 tabs/day x 30 days	TABLET (EXTENDED-RELEASE)	650 MG	TYLENOL ARTHRITIS PAIN	180		2	q8h	30 D		2*3*30	same		same		
@@ -110,7 +110,7 @@ Alesse 28: 1 tab daily, 3 packs, RF x 3	TABLET	100 MCG / 20 MCG	ALESSE 28	none	U
 1 tab PV nightly x 2 weeks then twice weekly x 10 weeks	TABLET	10 MCG	VAGIFEM 10	34		1	QHS	84 D		1*14+1*2*10	same		none (-, -, -)	steps	
 1 tab ASAP, single dose, within 72 h	TABLET	1.5 MG	PLAN B	1		1				1	same		none (1, -, -)	single-dose	
 1 tab od x 10 days for withdrawal bleed	TABLET	10 MG	PROVERA	10		1	OD	10 D		1*1*10	same		same		
-2 tabs TID on heavy days, up to 4 days per cycle x 3 cycles	TABLET	500 MG	TRANEXAMIC ACID	72		2	TID	4 D		2*3*4*3	same		none (2, TID, 4 D)	up-to-the-maximum	
+2 tabs TID on heavy days, up to 4 days per cycle x 3 cycles	TABLET	500 MG	TRANEXAMIC ACID	72		2	TID			2*3*4*3	same		none (2, TID, 4 D)	up-to-the-maximum	
 Sig: 0.4 mg hs\nMitte: 3 months\nCareful getting up at night	TABLET (EXTENDED-RELEASE)	0.4 MG	FLOMAX CR	90		1	QHS	3 M		0.4/0.4*1*90	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (-, -, -)	strength-converts	none
 1 cap od x 90 d, takes about 6 months to work	CAPSULE	0.5 MG	DUTASTERIDE	90		1	OD	90 D		1*1*90	same		same		
 one tab daily with or without food, 6 month supply pls, BP check in 1 month	TABLET (EXTENDED-RELEASE)	25 MG	MYRBETRIQ	180		1	OD	6 M		1*1*180	same		same		
@@ -132,14 +132,14 @@ Taper: 150 mg daily x 2 wks, 112.5 mg x 2 wks, 75 mg x 2 wks, 37.5 mg x 2 wks, t
 1 tab at 8 am, 1 tab at noon, ½ tab at 4 pm x 30 days	TABLET	10 MG	RITALIN	75				30 D		(1+1+0.5)*30	same		none (1, -, 30 D)	different-doses	
 1 cap q am, 30 day supply, not to be filled before Jan 15	CAPSULE (EXTENDED-RELEASE)	20 MG	ADDERALL XR	30		1	QAM	30 D		1*1*30	same		none (1, -, 30 D)	times-of-the-day	
 1-2 puffs QID prn, 2 inhalers	METERED-DOSE AEROSOL	100 MCG	SALBUTAMOL	none	NO_LENGTH	1-2	QID				same, unsure		same		
-1 inh BID plus 1 inh prn, max 8 inh per day in total, x 30 days	POWDER (METERED DOSE)	200 MCG / 6 MCG	SYMBICORT	none	MAY_CHANGE	1	BID	30 D			8*30, unsure		none (1, BID, 30 D)	fields-emptied	
+1 inh BID plus 1 inh prn, max 8 inh per day in total, x 30 days	POWDER (METERED DOSE)	200 MCG / 6 MCG	SYMBICORT	none	UNREAD_TEXT: max 8 inh per day in total	1	BID	30 D			8*30, unsure		none (1, BID, 30 D)	fields-emptied	
 2 puffs BID every day even when well x 60 days, rinse + spit	METERED-DOSE AEROSOL	125 MCG	FLOVENT HFA	240		2	BID	60 D		2*2*60	same		none (2, -, 60 D)	frequency-wording	
 PREDNISONE 50 MG OD X 5 DAYS	TABLET	50 MG	PREDNISONE	5		1	OD	5 D		50/50*1*5	same		none (-, OD, 5 D)	strength-converts	
 q6h via nebulizer x 5 days, 1 nebule each time	SOLUTION		COMBIVENT UDV	20		1	q6h	5 D		1*4*5	same		none (-, q6h, 5 D)	dose-wording	
 apply thin layer BID x 2 weeks	CREAM	0.1 %	BETAMETHASONE VALERATE	none	NO_DOSE		BID	2 W			same		same		
 apply sparingly to face od-bid prn, 30 g	CREAM	1 %	HYDROCORTISONE	30			OD-bid			30	same		none (-, OD, -)	written-count	
 1 sachet hs 3x/week, wash off after 6-10 h, x 16 weeks	CREAM	5 %	ALDARA	48		1	3 times weekly	16 W		1*3*16	same		same		
-2 drops to big toenail + 1 drop to each of the other 4 nails daily x 30 days	SOLUTION	10 %	JUBLIA	none	TWO_READINGS			30 D	SEPARATE_EYES		(2+1*4)*30		none (2, -, 30 D) asks	fields-emptied	
+2 drops to big toenail + 1 drop to each of the other 4 nails daily x 30 days	SOLUTION	10 %	JUBLIA	none	UNREAD_TEXT: other			30 D	SEPARATE_EYES		(2+1*4)*30		none (2, -, 30 D) asks	fields-emptied	
 apply neck down overnight, wash off after 8-14 h, repeat in 7 days. 2 x 30 g tubes	CREAM	5 %	NIX DERMAL	60						2*30	same		none (-, -, -)	written-count	
 2 fingertip units (1 g) to L elbow BID x 14 days	OINTMENT	0.05 %	CLOBETASOL	28		1	BID	14 D		1*2*14	same		56 (2, BID, 14 D)	grams-as-written	
 2 sprays each nostirl OD x 60 days	SPRAY	50 MCG	NASONEX	240		2	OD	60 D		2*1*60*2	same		120 (2, OD, 60 D)	misspelt	
@@ -164,7 +164,7 @@ Start 3 months before trying to conceive. 1 tab daily, #100	TABLET	1 MG	FOLIC AC
 1 tab weekly x 3 months	TABLET	35 MG	RISEDRONATE	13		1	Q1Week	3 M		1*13	same, unsure		same		
 81 mg daily lifelong	TABLET (ENTERIC-COATED)	81 MG	ASA	none	NO_LENGTH	1	OD				same		same		
 Take as per colonoscopy instruction sheet, start at 2 pm the day before	POWDER FOR SOLUTION		PICO-SALAX	none	NO_DOSE						same		none (-, -, -)	fields-filled	
-8 tabs daily x 2 d, then 6, 4, 2, 1 each x 2 days	TABLET	5 MG	PREDNISONE	none	TWO_READINGS			4 D			(8+6+4+2+1)*2		none (-, -, -)	fields-filled	
+8 tabs daily x 2 d, then 6, 4, 2, 1 each x 2 days	TABLET	5 MG	PREDNISONE	none	UNREAD_TEXT: 1			4 D			(8+6+4+2+1)*2		none (-, -, -)	fields-filled	
 50 mg daily x 5 days then decrease by 10 mg every 2 days until off	TABLET	5 MG	PREDNISONE	90		10	OD	13 D		50/5*5+(40+30+20+10)/5*2	same		none (-, -, -)	steps	
 20 mg daily then taper over 2 weeks	TABLET	5 MG	PREDNISONE	none	MAY_CHANGE	4	OD				same		none (-, -, -)	fields-filled	
 Taper as discussed, 60 tabs	TABLET	5 MG	PREDNISONE	60						60	same		none (-, -, -)	written-count	
@@ -358,7 +358,7 @@ Methotrexate 15 mg (6 tabs) ONCE WEEKLY on Mondays x 12 weeks. NOT DAILY	TABLET	
 folic acid 1 tab daily except on methotrexate day x 12 weeks	TABLET	1 MG	FOLIC ACID	72		1	6 days weekly	12 W		1*6*12	same		none (-, -, 12 W)	days-of-the-week	
 Vancomycin 125 mg po QID x 14 days, then BID x 7 days, then daily x 7 days, then every other day x 14 days	CAPSULE	125 MG	VANCOMYCIN	84		1	QID	42 D		1*4*14+1*2*7+1*1*7+1*14/2	same		none (-, -, -)	steps	
 Nystatin 5 mL swish and swallow QID x 10 days	SUSPENSION	100000 UNIT / ML	NYSTATIN	200		5	QID	10 D		5*4*10	same		none (-, QID, 10 D)	name-is-no-dose	
-ondansetron 8 mg BID on days 1 to 3 of each chemo cycle, 4 cycles	TABLET	8 MG	ONDANSETRON	24		1	BID	3 D		1*2*3*4	same		none (-, -, -)	cycles	
+ondansetron 8 mg BID on days 1 to 3 of each chemo cycle, 4 cycles	TABLET	8 MG	ONDANSETRON	24		1	BID			1*2*3*4	same		none (-, -, -)	cycles	
 1 tab q8h prn nasuea x 5 days	TABLET (ORALLY DISINTEGRATING)	4 MG	ONDANSETRON ODT	15		1	q8h	5 D		1*3*5	same		same		
 Donepezil 5 mg PO qam x 28 days, weekly blister packs x 4	TABLET	5 MG	DONEPEZIL	28		1	qam	28 D		1*1*28	same		none (-, -, 28 D)	strength-converts	
 1/2 tab at 1600 and 1 tab at HS x 28 days	TABLET	25 MG	QUETIAPINE	42				28 D		(0.5+1)*28	same		none (0.5, -, 28 D)	different-doses	
@@ -403,9 +403,9 @@ Vagifem 1 tab PV nightly x 2 weeks then twice a week x 10 weeks	TABLET	10 MCG	VA
 Premarin cream 0.5 g PV at bedtime Mon and Thurs x 12 weeks	CREAM	0.625 MG / G	PREMARIN VAGINAL CREAM	12		0.5	2 days weekly	12 W		0.5*2*12	same		none (-, -, 12 W)	days-of-the-week	
 1 applicatorful vaginally at bedtime for 6 nights	CREAM	1 %	CLOTRIMAZOLE	6		1	QHS	6 D		1*1*6	same, unsure		none (1, -, -)	times-of-the-day	
 Fluconazole 150 mg po today and again in 72 hrs	CAPSULE	150 MG	FLUCONAZOLE	2		1				1+1	same		none (-, -, -)	single-dose	
-letrozole 5 mg daily on cycle days 3-7 x 3 cycles	TABLET	2.5 MG	LETROZOLE	30		2	OD	5 D		2*5*3	same		none (-, OD, -)	cycles	
+letrozole 5 mg daily on cycle days 3-7 x 3 cycles	TABLET	2.5 MG	LETROZOLE	30		2	OD			2*5*3	same		none (-, OD, -)	cycles	
 misoprostol 800 mcg buccally x 1 dose	TABLET	200 MCG	MISOPROSTOL	4		4				4*1	same		none (-, -, -)	single-dose	
-2 tabs TID during heavy days, up to 5 days per cycle x 3 cycles	TABLET	500 MG	TRANEXAMIC ACID	90		2	TID	5 D		2*3*5*3	same		none (2, TID, 5 D)	up-to-the-maximum	
+2 tabs TID during heavy days, up to 5 days per cycle x 3 cycles	TABLET	500 MG	TRANEXAMIC ACID	90		2	TID			2*3*5*3	same		none (2, TID, 5 D)	up-to-the-maximum	
 Diclectin 2 tabs at bedtime, 1 in the AM and 1 mid-afternoon\n30 days	TABLET (DELAYED-RELEASE)	10 MG / 10 MG	DICLECTIN	120				30 D		(2+1+1)*30	same		none (-, -, 30 D)	different-doses	
 Nuvaring: 1 ring PV x 21 days, out for 7 days, then new ring. Mitte 3 rings, RF x 3	RING (SLOW-RELEASE)	11.7 MG / 2.7 MG	NUVARING	3		1		21 D		3	same		none (-, -, -)	written-count	
 Evra 1 patch weekly x 3 weeks then 1 week off, x 4 cycles	PATCH	6 MG / 0.6 MG	EVRA	12		1	Q1Week 21 days of 28	112 D		1*3*4	same		none (-, -, -)	cycles	
@@ -421,7 +421,7 @@ Toradol 10mg po q6h x 48h then switch to Tylenol	TABLET	10 MG	TORADOL	8		1	q6h	2
 cephalexin 500 mg QID x 5/7	TABLET	500 MG	CEPHALEXIN	20		1	QID	5 D		1*4*5	same		none (-, QID, 5 D)	strength-converts	
 1 prefilled syringe SC daily, start 12 h after surgery, 10 days total	SOLUTION	100 MG / ML	LOVENOX	10		1	OD	10 D		1*1*10	same		same		
 Disp 20 tabs. 1 tab q6h prn for severe pain only	TABLET	50 MG	TRAMADOL	20		1	q6h			20	same		none (1, q6h, -)	written-count	
-clindamycin 300 mg QID x 7 days\nDisp: 20 caps	CAPSULE	300 MG	CLINDAMYCIN	none	DISPENSED_DIFFERS	1	QID	7 D	(DISPENSING)		same		none (-, QID, 7 D)	fields-filled	
+clindamycin 300 mg QID x 7 days\nDisp: 20 caps	CAPSULE	300 MG	CLINDAMYCIN	none	DISPENSED_DIFFERS	1	QID	7 D	DISPENSING		same		none (-, QID, 7 D)	fields-filled	
 Docusate 100 mg BID while on opioids	CAPSULE	100 MG	DOCUSATE	none	NO_LENGTH	1	BID				same		none (-, BID, -)	fields-filled	
 Apply 4 g to knee QID x 14 days	GEL	1.16 %	VOLTAREN EMULGEL	224		4	QID	14 D		4*4*14	same		same		
 Colchicine 0.6 mg bid x 3 montsh	TABLET	0.6 MG	COLCHICINE	180		1	bid	3 M		1*2*90	same		none (-, bid, -)	misspelt	
@@ -498,7 +498,7 @@ rizatriptan 10 mg wafer: 1 prn migraine, max 2/day and max 3 days per week x 4 w
 phenytoin 300 mg via NG daily x 14 days, hold feeds 1 h before and 1 h after	SUSPENSION	125 MG / 5 ML	DILANTIN-125	168		12	OD	14 D		12*1*14	same		none (-, OD, 14 D)	strength-converts	
 tamsulosin .4 mg qhs x 30d	CAPSULE (SUSTAINED-RELEASE)	0.4 MG	TAMSULOSIN	30		1	qhs	30 D		1*1*30	same		none (-, qhs, 30 D)	strength-converts	
 dexamethasone 4 mg BID, taper over 2 weeks	TABLET	4 MG	DEXAMETHASONE	none	MAY_CHANGE	1	BID				same		none (-, BID, 2 W)	fields-emptied	
-amitriptyline 10 mg hs, increase by 10 mg every week to 40 mg, 8 weeks total	TABLET	10 MG	AMITRIPTYLINE	none	MAY_CHANGE	1	QHS				(1+2+3)*7+4*5*7		none (-, Q1Week, 8 W)	fields-emptied	
+amitriptyline 10 mg hs, increase by 10 mg every week to 40 mg, 8 weeks total	TABLET	10 MG	AMITRIPTYLINE	none	UNREAD_TEXT: 8 weeks total	1	QHS				(1+2+3)*7+4*5*7		none (-, Q1Week, 8 W)	fields-emptied	
 Salofalk enema 1 PR qhs x 8 weeks, retain overnight	ENEMA	4 G / 60 ML	SALOFALK	56		1	qhs	8 W		1*1*56	same		none (-, qhs, 8 W)	name-is-no-dose	
 LTC bowel protocol: day 2 no BM give MOM 30 mL, day 3 bisacodyl supp 10 mg, day 4 Fleet enema	SUSPENSION	400 MG / 5 ML	MILK OF MAGNESIA	none	NO_DOSE			1 D			same		none (-, -, -)	fields-filled	
 pantoprazole 1 tab TID (twice a day) x 14 days	TABLET (DELAYED-RELEASE)	40 MG	PANTOPRAZOLE	none	TWO_READINGS	1		14 D			same		none (-, -, 14 D)	fields-filled	

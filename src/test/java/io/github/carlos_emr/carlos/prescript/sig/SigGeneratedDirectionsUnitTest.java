@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -193,7 +194,8 @@ class SigGeneratedDirectionsUnitTest {
                 steps.add(step);
             }
             text.append(random.nextInt(3) == 0 ? " then stop" : "");
-            boolean saidTwice = link.equals(", ") && count == 2 && steps.getLast().maySayAgain(steps.getFirst());
+            boolean saidTwice = link.equals(", ") && IntStream.range(1, steps.size())
+                    .anyMatch(i -> steps.get(i).maySayAgain(steps.get(i - 1)));
             int halves = steps.stream().mapToInt(Step::halves).sum();
             check(remarked(random, text.toString()), saidTwice ? 0 : (halves + 1) / 2);
         }

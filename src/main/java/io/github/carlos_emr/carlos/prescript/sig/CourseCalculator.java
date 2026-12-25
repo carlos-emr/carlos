@@ -85,7 +85,9 @@ final class CourseCalculator {
         List<MaximumDoseValidator.StepSpan> spans = new ArrayList<>();
         StepTotals totals = evaluateSteps(timeline, spans);
         checkCourseMaxima(spans, timeline.days(), timeline.firstDay());
-        ExactAmount totalDays = reading.cycles() > 0 ? timeline.days().times(reading.cycles()) : timeline.days();
+        ExactAmount cycleDays = reading.cycles() > 0 && !timeline.days().isZero()
+                ? timeline.days().plus(ExactAmount.of(reading.daysOff())) : timeline.days();
+        ExactAmount totalDays = reading.cycles() > 0 ? cycleDays.times(reading.cycles()) : timeline.days();
         checkCourseDoubts(totalDays);
         return new Total(repeated(totals.amount()), totalDays, totals.complete(),
                 totals.complete() ? List.copyOf(totals.each()) : List.of());
@@ -237,30 +239,77 @@ final class CourseCalculator {
         boolean open = last.course() == null && !last.doses().isEmpty()
                 && last.doses().stream().map(SigReading.TimedDose::schedule)
                 .allMatch(often -> often != null && !often.isOnce() && !often.isEveryFewMinutes());
-        if (!open || last.alongside() || reading.asNeeded() || reading.onOccasion() || reading.again()) {
+        if (!open || last.alongside() || reading.asNeeded() || reading.onOccasion() || reading.again()
+                || reading.cycles() > 0 || reading.daysOff() > 0) {
             return null;
         }
-        // Whole weeks of a weekly dose, whole months of a monthly one, and otherwise whole days.
-        int days = last.doses().stream().map(SigReading.TimedDose::schedule)
-                .mapToInt(often -> often.basis() == Schedule.Basis.CYCLE ? 1 : often.days()).max().orElse(1);
-        int whole = days % 30 == 0 ? 30 : days % 7 == 0 ? 7 : 1;
+        int maxDays = Timetable.LONGEST.wholeValue();
+        long lcm = 1;
+        for (SigReading.TimedDose dose : last.doses()) {
+            long gran = stepGranularity(dose.schedule());
+            lcm = lcmCapped(lcm, gran, maxDays + 1L);
+            if (lcm > maxDays) {
+                return null;
+            }
+        }
+        int whole = (int) lcm;
         ExactAmount most = supply != null ? supply : total().amount();
         ExactAmount finished = lengthOfFirst(reading.steps().size() - 1);
         if (finished == null) {
             return null;
         }
         int low = 0;
-        int high = Timetable.LONGEST.wholeValue() / whole;
+        int high = maxDays / whole;
         while (low < high) {
             int middle = (low + high + 1) / 2;
-            ExactAmount used = amountWithLastStepOf(middle * whole);
+            ExactAmount used = amountWithLastStepOf(middle * whole, null);
             if (used == null) {
                 return null;
             }
             low = used.isAbove(most) ? low : middle;
             high = used.isAbove(most) ? middle - 1 : high;
         }
-        return low == 0 ? null : finished.plus(ExactAmount.of((long) low * whole));
+        if (low == 0) {
+            return null;
+        }
+        List<SigDoubt> finalDoubts = new ArrayList<>();
+        ExactAmount verified = amountWithLastStepOf(low * whole, finalDoubts);
+        if (verified == null || !finalDoubts.isEmpty()) {
+            return null;
+        }
+        return finished.plus(ExactAmount.of((long) low * whole));
+    }
+
+    private static long stepGranularity(Schedule often) {
+        if (often.basis() == Schedule.Basis.CYCLE) {
+            return 1;
+        }
+        int days = often.days();
+        if (days <= 0) {
+            return 1;
+        }
+        if (!often.weekdays().isEmpty() && days > 7) {
+            return days;
+        }
+        if (days % 30 == 0) {
+            return 30;
+        }
+        if (days % 7 == 0) {
+            return often.calendarDependent() ? days : 7;
+        }
+        return 1;
+    }
+
+    private static long lcmCapped(long a, long b, long cap) {
+        long x = a;
+        long y = b;
+        while (y != 0) {
+            long t = x % y;
+            x = y;
+            y = t;
+        }
+        long div = a / Math.max(1L, x);
+        return div > cap / b ? cap : div * b;
     }
 
     private ExactAmount lengthOfFirst(int steps) {
@@ -275,13 +324,14 @@ final class CourseCalculator {
         return days;
     }
 
-    private ExactAmount amountWithLastStepOf(int days) {
+    private ExactAmount amountWithLastStepOf(int days, List<SigDoubt> collected) {
         List<SigReading.Step> steps = new ArrayList<>(reading.steps());
         SigReading.Step last = steps.removeLast();
         steps.add(new SigReading.Step(last.doses(), Course.of(ExactAmount.of(days), 1), 0, null, false,
                 last.startDay()));
+        Consumer<SigDoubt> sink = collected == null ? why -> { } : collected::add;
         Total total = new CourseCalculator(new SigReading(steps, reading.method(), reading.routes(), reading.onBody(),
-                false, false, 0, 0, false, reading.maxima(), null, List.of()), product, why -> { }).total();
+                false, false, 0, 0, false, reading.maxima(), null, List.of()), product, sink).total();
         return total.complete() ? total.amount() : null;
     }
 
@@ -425,14 +475,25 @@ final class CourseCalculator {
                                         UnitCount firstUnit, ExactAmount sum) {
         boolean complete = sum != null;
         ExactAmount capped = complete ? sum : ExactAmount.ZERO;
+        List<SigPhrase.Maximum> periodic = new ArrayList<>();
+        boolean anyPeriodicOver = false;
         for (SigPhrase.Maximum maximum : reading.maxima()) {
             SigDoubt excess = maximums.check(step, units, maximum, first);
-            ExactAmount allowed = excess == SigDoubt.OVER_MAXIMUM && complete && reading.asNeeded()
-                    ? maximums.upTo(step, firstUnit, maximum, first) : null;
-            // For as-needed directions, cap at whole doses allowed by the written maximum (Decision 3).
-            if (excess != null && allowed == null) {
+            if (excess == SigDoubt.OVER_MAXIMUM && complete && reading.asNeeded() && maximum.days() > 0) {
+                anyPeriodicOver = true;
+            } else if (excess != null) {
                 doubts.accept(excess);
-            } else if (allowed != null && capped.isAbove(allowed)) {
+            }
+            if (maximum.days() > 0 && (excess == null || excess == SigDoubt.OVER_MAXIMUM)) {
+                periodic.add(maximum);
+            }
+        }
+        if (anyPeriodicOver) {
+            // For as-needed directions, cap at whole doses allowed across all periodic maxima (Decision 3).
+            ExactAmount allowed = maximums.upToAll(step, firstUnit, periodic, first);
+            if (allowed == null) {
+                doubts.accept(SigDoubt.OVER_MAXIMUM);
+            } else if (capped.isAbove(allowed)) {
                 capped = allowed;
             }
         }

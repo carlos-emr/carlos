@@ -25,16 +25,17 @@ package io.github.carlos_emr.carlos.prescript.sig;
 /**
  * How much is taken at one time.
  *
- * @param min      ExactAmount smallest amount
- * @param max      ExactAmount largest amount; equal to {@code min} unless a range is written
- * @param unit     DoseUnit what the amount counts or measures
- * @param second   ExactAmount the second amount of a combination, 125 in {@code 875/125 mg}, or {@code null}
- * @param strength Strength the strength written beside a count, or {@code null}
- * @param reversed boolean whether the range was written from high to low, which is usually a typing mistake
+ * @param min        ExactAmount smallest amount
+ * @param max        ExactAmount largest amount; equal to {@code min} unless a range is written
+ * @param unit       DoseUnit what the amount counts or measures
+ * @param second     ExactAmount the second amount of a combination, 125 in {@code 875/125 mg}, or {@code null}
+ * @param strength   Strength the strength written beside a count, or {@code null}
+ * @param reversed   boolean whether the range was written from high to low, which is usually a typing mistake
+ * @param hyphenated boolean whether a range was joined by a hyphen ({@code -})
  * @since 2026-12-22
  */
-record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second, Strength strength, boolean reversed)
-        implements SigPhrase {
+record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second, Strength strength, boolean reversed,
+        boolean hyphenated) implements SigPhrase {
 
     /** A bare number up to this one may count tablets, and doses of one drug seldom differ by more. */
     private static final ExactAmount FEW = ExactAmount.of(4);
@@ -42,6 +43,10 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
     private static final ExactAmount MOST_GRAMS = ExactAmount.of(5);
     /** Two tablespoons. */
     private static final ExactAmount MOST_MILLILITRES = ExactAmount.of(30);
+
+    Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second, Strength strength, boolean reversed) {
+        this(min, max, unit, second, strength, reversed, false);
+    }
 
     /** What the strength beside a count belongs to. */
     enum Scope {
@@ -83,7 +88,21 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the dose
      */
     static Dose of(ExactAmount min, ExactAmount max, DoseUnit unit, boolean reversed) {
-        return new Dose(min, max, unit, null, null, reversed);
+        return of(min, max, unit, reversed, false);
+    }
+
+    /**
+     * A dose without a strength beside it, recording whether a range used a hyphen separator.
+     *
+     * @param min        ExactAmount smallest amount
+     * @param max        ExactAmount largest amount
+     * @param unit       DoseUnit unit
+     * @param reversed   boolean whether the range was written from high to low
+     * @param hyphenated boolean whether the two limits were joined by {@code -}
+     * @return Dose the dose
+     */
+    static Dose of(ExactAmount min, ExactAmount max, DoseUnit unit, boolean reversed, boolean hyphenated) {
+        return new Dose(min, max, unit, null, null, reversed, hyphenated);
     }
 
     /**
@@ -95,7 +114,7 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the dose
      */
     static Dose ofCombination(ExactAmount first, ExactAmount second, DoseUnit unit) {
-        return new Dose(first, first, unit, second, null, false);
+        return new Dose(first, first, unit, second, null, false, false);
     }
 
     /**
@@ -113,7 +132,7 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
         boolean shared = before.unit == DoseUnit.MILLILITRE || counted
                 || before.unit.isStrength() && min.isAbove(FEW);
         boolean alike = !max.isAbove(before.max.times(FEW)) && !before.max.isAbove(max.times(FEW));
-        return unit == DoseUnit.UNSTATED && shared && alike ? of(min, max, before.unit, reversed) : this;
+        return unit == DoseUnit.UNSTATED && shared && alike ? of(min, max, before.unit, reversed, hyphenated) : this;
     }
 
     /**
@@ -125,7 +144,7 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the dose with its strength
      */
     Dose withStrength(ExactAmount amount, DoseUnit strengthUnit, Scope scope) {
-        return new Dose(min, max, unit, second, new Strength(amount, null, strengthUnit, scope), reversed);
+        return new Dose(min, max, unit, second, new Strength(amount, null, strengthUnit, scope), reversed, hyphenated);
     }
 
     /**
@@ -136,7 +155,8 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the count with its strength
      */
     Dose withStrengthOf(Dose drug, Scope scope) {
-        return new Dose(min, max, unit, second, new Strength(drug.max, drug.second, drug.unit, scope), reversed);
+        return new Dose(min, max, unit, second, new Strength(drug.max, drug.second, drug.unit, scope), reversed,
+                hyphenated);
     }
 
     /**
@@ -145,7 +165,7 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the amount and its unit
      */
     Dose alone() {
-        return new Dose(min, max, unit, second, null, reversed);
+        return new Dose(min, max, unit, second, null, reversed, hyphenated);
     }
 
     /**
@@ -175,7 +195,7 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      */
     Dose asCountOf(Dose whole) {
         return new Dose(min, max, unit, null, new Strength(whole.max, whole.second, whole.unit, Scope.TOTAL), reversed
-                || whole.reversed && !whole.isPairOrRange());
+                || whole.reversed && !whole.isPairOrRange(), hyphenated);
     }
 
     /**
@@ -198,7 +218,7 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the dose
      */
     static Dose ofPairOrRange(ExactAmount high, ExactAmount low, DoseUnit unit) {
-        return new Dose(high, high, unit, low, null, true);
+        return new Dose(high, high, unit, low, null, true, false);
     }
 
     /**

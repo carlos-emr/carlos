@@ -44,13 +44,18 @@ final class AmountParser {
     /**
      * A range of amounts, or one amount.
      *
-     * @param min      ExactAmount smaller limit
-     * @param max      ExactAmount larger limit
-     * @param reversed boolean whether the larger limit was written first
-     * @param start    int position of its first number
-     * @param next     int position after it
+     * @param min        ExactAmount smaller limit
+     * @param max        ExactAmount larger limit
+     * @param reversed   boolean whether the larger limit was written first
+     * @param hyphenated boolean whether two limits were joined by a hyphen ({@code -})
+     * @param start      int position of its first number
+     * @param next       int position after it
      */
-    record Range(ExactAmount min, ExactAmount max, boolean reversed, int start, int next) {
+    record Range(ExactAmount min, ExactAmount max, boolean reversed, boolean hyphenated, int start, int next) {
+        Range(ExactAmount min, ExactAmount max, boolean reversed, int start, int next) {
+            this(min, max, reversed, false, start, next);
+        }
+
         /**
          * The range as a whole number of things, such as days or times.
          *
@@ -136,11 +141,13 @@ final class AmountParser {
             return null;
         }
         if (second == null || eyes) {
-            return new Range(first.value(), first.value(), false, i, first.next());
+            return new Range(first.value(), first.value(), false, false, i, first.next());
         }
+        boolean hyphenated = !between && tokens.is(first.next(), "-");
         return first.value().isAbove(second.value())
-                ? new Range(second.value(), first.value(), !tokens.is(first.next(), "or", "ou"), i, second.next())
-                : new Range(first.value(), second.value(), false, i, second.next());
+                ? new Range(second.value(), first.value(), !tokens.is(first.next(), "or", "ou"), hyphenated,
+                        i, second.next())
+                : new Range(first.value(), second.value(), false, hyphenated, i, second.next());
     }
 
     /** {@code 1 t} is a tablet when the product is one, or may be. */

@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -266,6 +268,40 @@ class ScheduleUnitTest {
         assertThat(schedule.numbered().get(0)).isTrue();
         assertThat(schedule.hashCode()).isEqualTo(originalHash);
         assertThat(Schedule.rate(1, 1).numbered()).isNull();
+    }
+
+    @Test
+    void shouldUseExactGregorianMonthBounds_forCalendarLengths() {
+        assertThat(Course.of(ExactAmount.of(2), 30).days()).isEqualTo(ExactAmount.of(60));
+        // Exact Gregorian consecutive-month maxima: 2 months <= 62d, 3 months <= 92d, 12 months <= 366d.
+        assertThat(SigParser.parse("Take 1 tab monthly x 62 days", ProductContext.ofForm("TABLET"))
+                .suggestedQuantity()).isEqualTo(2);
+        assertThat(SigParser.parse("Take 1 tab monthly x 63 days", ProductContext.ofForm("TABLET"))
+                .suggestedQuantity()).isEqualTo(3);
+        assertThat(SigParser.parse("Take 1 tab monthly x 92 days", ProductContext.ofForm("TABLET"))
+                .suggestedQuantity()).isEqualTo(3);
+        assertThat(SigParser.parse("Take 1 tab monthly x 93 days", ProductContext.ofForm("TABLET"))
+                .suggestedQuantity()).isEqualTo(4);
+        assertThat(SigParser.parse("Take 1 tab monthly x 366 days", ProductContext.ofForm("TABLET"))
+                .suggestedQuantity()).isEqualTo(12);
+        assertThat(SigParser.parse("Take 1 tab monthly x 367 days", ProductContext.ofForm("TABLET"))
+                .suggestedQuantity()).isEqualTo(13);
+    }
+
+    @Test
+    void shouldExcludeFromOdFromEquality_andPropagateThroughTransforms() {
+        Schedule plain = Schedule.rate(1, 1);
+        Schedule fromOd = plain.withFromOd();
+        assertThat(fromOd).isEqualTo(plain);
+        assertThat(fromOd.hashCode()).isEqualTo(plain.hashCode());
+        assertThat(fromOd.fromOd()).isTrue();
+        assertThat(fromOd.named("QD").fromOd()).isTrue();
+        assertThat(fromOd.doubted(SigDoubt.TIMES_UNCLEAR).fromOd()).isTrue();
+        assertThat(fromOd.onDays(new java.util.BitSet()).fromOd()).isTrue();
+        Schedule combined = ScheduleCombiner.with(fromOd, Schedule.at(Set.of(DayMoment.Part.MORNING)));
+        assertThat(combined).isNotNull();
+        assertThat(combined.fromOd()).isTrue();
+        assertThat(combined.atItsTime().fromOd()).isTrue();
     }
 
     private static Schedule read(String words) {

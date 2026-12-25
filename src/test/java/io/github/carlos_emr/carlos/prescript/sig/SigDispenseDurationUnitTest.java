@@ -262,6 +262,55 @@ class SigDispenseDurationUnitTest {
         assertThat(DispenseCountParser.conflicts("Dispense 30 tablets", new BigDecimal("30"), "   ")).isFalse();
     }
 
+    @Test
+    void shouldEnforceLengthCoveredByGuards_whenComputingDurationPrecisionAndUnits() {
+        // 5a: null product, customNote, and product with quantity unit fail closed cleanly.
+        assertThat(SigParser.lengthCoveredBy("1 tab BID", null, BigDecimal.TEN)).isNull();
+        ProductContext customNote = new ProductContext("TABLET", "", "", "", true, "NOTE");
+        assertThat(SigParser.lengthCoveredBy("1 tab BID", customNote, BigDecimal.TEN)).isNull();
+        ProductContext bottled = new ProductContext("SOLUTION", "", "", "bottle", false, "MED");
+        assertThat(SigParser.lengthCoveredBy("5 mL BID", bottled, BigDecimal.TEN)).isNull();
+        // 5a: biweekly weekday schedule uses 14-day LCM granularity.
+        SigParser.Length biweekly = SigParser.lengthCoveredBy("1 tab on Mon, Wed and Fri every other week",
+                ProductContext.ofForm("TABLET"), BigDecimal.valueOf(6));
+        assertThat(biweekly).isEqualTo(new SigParser.Length("4", "W"));
+        SigParser.Length biweeklySingle = SigParser.lengthCoveredBy("1 tab every 2 weeks on Monday",
+                ProductContext.ofForm("TABLET"), BigDecimal.valueOf(6));
+        assertThat(biweeklySingle).isEqualTo(new SigParser.Length("12", "W"));
+        // 5a: cycles/daysOff rejected in lengthCoveredBy.
+        assertThat(SigParser.lengthCoveredBy("1 tab daily, 7 days off",
+                ProductContext.ofForm("TABLET"), BigDecimal.valueOf(28))).isNull();
+
+        // 5d: exact terminating decimals up to 6 decimal places.
+        ParsedSig fourDecimals = SigParser.parse("Take 0.0625 mL daily x 1 day",
+                ProductContext.ofForm("ORAL SOLUTION"));
+        assertThat(fourDecimals.suggestedQuantityText()).isEqualTo("0.0625");
+        ParsedSig sixDecimals = SigParser.parse("Take 0.015625 mL daily x 1 day",
+                ProductContext.ofForm("ORAL SOLUTION"));
+        assertThat(sixDecimals.suggestedQuantityText()).isEqualTo("0.015625");
+
+        // 5h: wholeWhenNearly caps rounding tolerance at 0.01 (never silently rounds 99999.95 -> 100000).
+        assertThat(SigDispense.durationCoveredBy(new BigDecimal("99999.995"), BigDecimal.ONE, "OD", "D"))
+                .isEqualTo("100000");
+        assertThat(SigDispense.durationCoveredBy(new BigDecimal("99999.95"), BigDecimal.ONE, "OD", "D"))
+                .isEqualTo("99999");
+        assertThat(SigDispense.durationCoveredBy(new BigDecimal("9.999995"), BigDecimal.ONE, "OD", "D"))
+                .isEqualTo("10");
+        assertThat(SigDispense.durationCoveredBy(new BigDecimal("9.995"), BigDecimal.ONE, "OD", "D"))
+                .isEqualTo("9");
+
+        // 5g: expanded canonical dispensing unit normalization.
+        assertThat(DoseUnit.comparableDispensingUnit("doses")).isEqualTo("dose");
+        assertThat(DoseUnit.comparableDispensingUnit("teaspoonfuls")).isEqualTo("tsp");
+        assertThat(DoseUnit.comparableDispensingUnit("tablespoonfuls")).isEqualTo("tbsp");
+        assertThat(DoseUnit.comparableDispensingUnit("milliequivalents")).isEqualTo("meq");
+        assertThat(DoseUnit.comparableDispensingUnit("millimoles")).isEqualTo("mmol");
+        assertThat(DoseUnit.comparableDispensingUnit("strips")).isEqualTo("strip");
+        assertThat(DoseUnit.comparableDispensingUnit("amp")).isEqualTo("ampoule");
+        assertThat(DoseUnit.comparableDispensingUnit("ampules")).isEqualTo("ampoule");
+        assertThat(DoseUnit.comparableDispensingUnit("ampoules")).isEqualTo("ampoule");
+    }
+
     private static ParsedSig parse(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

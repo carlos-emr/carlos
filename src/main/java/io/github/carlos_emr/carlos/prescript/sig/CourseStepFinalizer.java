@@ -54,9 +54,14 @@ final class CourseStepFinalizer {
         Link link = cursor.link();
         if (cursor.next() instanceof Dose && link != Link.NONE
                 && state.current.dose != null && state.current.schedule != null) {
+            if (link == Link.OR) {
+                state.doubt(SigDoubt.SITES_DIFFER);
+            }
             state.placeAhead = stated;                                             // "R eye 1 gtt BID, L eye 1 gtt HS"
+            state.placeAheadLink = link;
             return;
         }
+        state.current.odSite |= stated.fromOd();
         Site known = state.current.site;
         if (known != null && known.isSamePlaces(stated)) {
             return;                                                                // "1 drop OU in each eye"
@@ -67,6 +72,12 @@ final class CourseStepFinalizer {
             state.step.opening = link == Link.NONE ? Link.COMMA : link;
             state.addTo(state.step, same, Link.NONE);
             state.current.site = stated;
+            state.current.odSite = stated.fromOd();
+            return;
+        }
+        if (link == Link.OR && known != null) {
+            state.doubt(SigDoubt.SITES_DIFFER);
+            state.current.site = known.or(stated);
             return;
         }
         if (known != null && link == Link.NONE && !known.equals(stated) && known.organ() == stated.organ()) {
@@ -83,7 +94,7 @@ final class CourseStepFinalizer {
         Link link = cursor.link();
         boolean ended = state.step.course != null && state.current.dose != null
                 && state.current.schedule != null && !state.underHeader;
-        if (!ended || link == Link.BRACKET || cursor.beforeNextDose(Course.class) == null) {
+        if (!ended || link == Link.BRACKET || link == Link.OR || cursor.beforeNextDose(Course.class) == null) {
             return false;
         }
         return cursor.beforeNextDose(Schedule.class) instanceof Schedule schedule
@@ -147,8 +158,16 @@ final class CourseStepFinalizer {
 
     SigReading finish() {
         if (state.placeAhead != null) {
-            state.current.site = state.current.site == null
-                    ? state.placeAhead : state.current.site.and(state.placeAhead);
+            state.current.odSite |= state.placeAhead.fromOd();
+            if (state.current.site == null) {
+                state.current.site = state.placeAhead;
+            } else if (state.placeAheadLink == Link.OR) {
+                state.current.site = state.current.site.or(state.placeAhead);
+            } else {
+                state.current.site = state.current.site.and(state.placeAhead);
+            }
+            state.placeAhead = null;
+            state.placeAheadLink = Link.NONE;
         }
         state.keepScheduleWithoutDose();                                           // "BID x 7 days"
         if (state.steps.size() == 1 && state.step.counted != null) {
@@ -233,12 +252,14 @@ final class CourseStepFinalizer {
      * clear which is the quantity.
      */
     private void checkSteps() {
-        // Three steps or more are a taper.
-        StepDraft second = state.steps.size() == 2 ? state.steps.getLast() : null;
-        boolean unlinked = second != null && second.opening != Link.THEN && second.opening != Link.AND
-                && second.opening != Link.OR;
-        if (unlinked && second.maySayAgain(state.steps.getFirst())) {
-            state.doubt(SigDoubt.LENGTH_OPEN);
+        for (int i = 1; i < state.steps.size(); i++) {
+            StepDraft current = state.steps.get(i);
+            boolean unlinked = current.opening != Link.THEN && current.opening != Link.AND
+                    && current.opening != Link.OR;
+            if (unlinked && current.maySayAgain(state.steps.get(i - 1))) {
+                state.doubt(SigDoubt.LENGTH_OPEN);
+                break;
+            }
         }
         if (state.supply != null && state.steps.stream().allMatch(each -> each.course != null)) {
             ExactAmount days = state.steps.stream().map(each -> each.course.days())

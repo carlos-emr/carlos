@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Doubtful;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Objects;
 
 /**
@@ -61,15 +62,14 @@ final class QuestionResolver {
      * @return SigClarification the question, or {@code null}
      */
     SigClarification beforeSaving(ProductForm product) {
+        if (has(SigDoubt.RIGHT_EYE_OR_DAILY)) {
+            return SigClarification.OD;                                            // "1 tab OD BID"
+        }
         // "5 drops PO BID", "2 drops to the big toenail": the drops are not for an eye
         boolean elsewhere = reading.onBody() || reading.routes().stream().anyMatch(route -> !route.equals("TOP."));
         boolean eyes = product.is(ProductForm.Trait.EYE) || product.is(ProductForm.Trait.DROPS) && !elsewhere
-                || has(SigDoubt.RIGHT_EYE_OR_DAILY) || reading.steps().stream()
+                || reading.steps().stream()
                 .flatMap(step -> step.doses().stream()).anyMatch(dose -> isForAnEye(dose, product, elsewhere));
-        boolean writtenOd = tokens.asList().stream().anyMatch(token -> token.word().equals("od"));
-        if (writtenOd && has(SigDoubt.SCHEDULES_DIFFER)) {
-            return SigClarification.OD;                                            // "1 tab OD BID"
-        }
         if (!eyes) {
             return null;
         }
@@ -81,7 +81,7 @@ final class QuestionResolver {
             return SigClarification.COURSE;
         }
         return doubts.stream().map(doubt -> doubt.why().eyeQuestion()).filter(Objects::nonNull)
-                .findFirst().orElse(null);
+                .min(Comparator.naturalOrder()).orElse(null);
     }
 
     /**

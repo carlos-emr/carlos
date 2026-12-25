@@ -65,14 +65,14 @@ Give 1 1/2 tsp at bedtime for 5 nights	SYRUP	5 mg/5 mL		37.5		7.5	QHS	5 D		37.5	
 75 mg q AM, 150 mg q HS x 2 months	CAPSULE	75 mg		180				2 M		180	same		none (1, -, 2 M)	strength-converts	
 1/2 tab with breakfast and lunch, 1 tab with supper x 21 days	TABLET	600 mg		42				21 D		42	same		none (0.5, -, 21 D)	different-doses	
 1 tab daily but 1.5 tabs on Tues and Thurs x 8 weeks	TABLET	6 mg		64				8 W		64	same		none (1, -, 8 W)	days-of-the-week	
-Take 1 tablet on odd days and 2 tablets on even days x 1 month	TABLET	25 mcg		none	DAYS_OFF			1 M			45		none (1, -, 1 M)	fields-emptied	
+Take 1 tablet on odd days and 2 tablets on even days x 1 month	TABLET	25 mcg		none	TWO_READINGS			1 M			45		none (1, -, 1 M)	fields-emptied	
 one tab at noon & two at hs	TABLET (ENTERIC-COATED)	250 mg		none	NO_LENGTH						same		none (1, -, -)	fields-emptied	
 2 caps as first dose, then 1 cap daily for 9 more days	CAPSULE	200 mg		11		2		10 D		11	same		none (-, -, -)	steps	
 80 mg am + 40 mg early afternoon x 14 days	TABLET	80 mg		21				14 D		21	same		none (1, -, 14 D)	strength-converts	
 1 tab po bid + 1 tab po hs x 10 days	TABLET	1.5 mg		30		1		10 D		30	same		20 (1, bid, 10 D)	times-of-the-day	
 10 mg at 7am, 10 mg at 11am, 5 mg at 3pm	TABLET	5 mg		none	NO_LENGTH						same		none (2, -, -)	fields-emptied	
 Entocort 3 caps every morning for 8 weeks; then 2 caps for 2 weeks; then 1 cap for 2 weeks; stop.	CAPSULE (EXTENDED RELEASE)	3 mg		210		3	QAM	84 D		210	same		none (-, -, -)	steps	
-Week 1: 1 cap hs. Week 2: 2 caps hs. Week 3: 3 caps hs. Week 4 onward: 4 caps hs.	CAPSULE	0.25 mg		none	DAYS_OFF						same		same		
+Week 1: 1 cap hs. Week 2: 2 caps hs. Week 3: 3 caps hs. Week 4 onward: 4 caps hs.	CAPSULE	0.25 mg		none	UNREAD_TEXT: onward						same		same		
 wk 1 = 15 mg OD, wk 2 = 15 mg BID, wk 3 = 30 mg BID	CAPSULE	15 mg		49		1	OD	21 D		49	same		none (-, -, -) asks	steps	
 Prednisone taper 8-6-4-2-1 tabs, 3 days each	TABLET	5 mg		none	UNREAD_TEXT: 8	1					63		none (-, -, 3 D)	fields-emptied	
 1 tab OD x 7d --> BID x 7d --> TID x 14d	TABLET	125 mg		63		1	OD	28 D		63	same		none (1, -, 7 D) asks	steps	
@@ -136,7 +136,7 @@ Inject 26 units under the skin every evening for 90 days	INJECTION	200 unit/mL		
 Prolia 1 cc SC q 6 months, give in office	INJECTION	60 mg/mL		none	NO_LENGTH	1	every 180 days				same		none (-, -, 6 M)	fields-emptied	
 175 u/kg = 14,000 units sc od x 5 d	INJECTION	20000 unit/mL		none	UNREAD_TEXT: 175 u		OD	5 D			3.5, unsure		same		
 testosterone 100 mg IM every 2 weeks x 10 doses	INJECTION	200 mg/mL		5		0.5	Q2Week			5	same		none (-, Q2Week, -)	strength-converts	
-8 units TID ac meals; add 2 units if sugar >10, 4 units if >15	INJECTION	100 unit/mL		none	MAY_CHANGE						same		none (8, TID, -)	fields-emptied	
+8 units TID ac meals; add 2 units if sugar >10, 4 units if >15	INJECTION	100 unit/mL		none	DOSE_IN_UNITS						same		none (8, TID, -)	fields-emptied	
 one patch every 7 days for 4 weeks	PATCH	10 mcg/h		4		1	Q1Week	4 W		4	same		same		
 1 cap three times a week on dialysis days	CAPSULE	0.25 mcg		none	DAYS_OFF	1	3 times weekly				same		same		
 5 days on, 2 days off: 1 tab daily x 6 weeks	TABLET (EXTENDED-RELEASE)	36 mg		30		1	5 days of 7	6 W		30	same		25 (5, OD, 5 D)	cycles	

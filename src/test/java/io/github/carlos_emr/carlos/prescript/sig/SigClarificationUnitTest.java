@@ -76,4 +76,44 @@ class SigClarificationUnitTest {
         assertThat(messages().map(arguments -> arguments.get()[0]))
                 .containsExactlyInAnyOrder((Object[]) SigClarification.values());
     }
+
+    @Test
+    void shouldBlockDisjunctiveEyeSites_andPreserveEachAffectedEyeBehaviour() {
+        ProductContext eyeDrops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+
+        ParsedSig osOrOd = SigParser.parse("1 drop OS or OD BID x 7 days", eyeDrops);
+        assertThat(osOrOd.suggestedQuantity()).isZero();
+        assertThat(osOrOd.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+
+        ParsedSig leftOrRight = SigParser.parse("1 drop in the left or right eye BID x 7 days", eyeDrops);
+        assertThat(leftOrRight.suggestedQuantity()).isZero();
+        assertThat(leftOrRight.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+
+        ParsedSig twoDosesOr = SigParser.parse("1 drop OS BID x 7 days or OD 1 drop TID x 7 days", eyeDrops);
+        assertThat(twoDosesOr.suggestedQuantity()).isZero();
+        assertThat(twoDosesOr.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+
+        ParsedSig eachAffected = SigParser.parse("1 drop in each affected eye BID x 7 days",
+                ProductContext.ofForm("DROPS"));
+        assertThat(eachAffected.suggestedQuantity()).isZero();
+        assertThat(eachAffected.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+        assertThat(eachAffected.saveBlocker()).isNull();
+    }
+
+    @Test
+    void shouldTrackOdProvenance_withoutSpuriousRawTokenMatch() {
+        ProductContext tablet = ProductContext.ofForm("TABLET");
+        ProductContext eyeDrops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+
+        assertThat(SigParser.parse("1 tab OD BID x 7 days", tablet).saveBlocker()).isEqualTo(SigClarification.OD);
+        assertThat(SigParser.parse("1 drop OD BID TID x 7 days", eyeDrops).saveBlocker())
+                .isEqualTo(SigClarification.OD);
+        assertThat(SigParser.parse("1 tab OD, same day each week x 4 weeks", tablet).saveBlocker())
+                .isEqualTo(SigClarification.OD);
+
+        // Raw "od" in an unrelated remark must not trigger OD clarification when schedules differ without OD.
+        ParsedSig nonOdConflict = SigParser.parse("1 tab BID TID x 7 days (od)", tablet);
+        assertThat(nonOdConflict.suggestedQuantity()).isZero();
+        assertThat(nonOdConflict.saveBlocker()).isNull();
+    }
 }

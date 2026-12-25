@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.prescript.sig.SigReading.TimedDose;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -119,6 +118,9 @@ final class SigAnswerComposer {
     /** How long a supply lasts, or {@code null} when anything but the length is in doubt. */
     static Length lengthCoveredBy(SigTokens tokens, SigReading reading, ProductContext product,
             ProductForm form, ProductStrength strength, ExactAmount supply) {
+        if (product.hasQuantityUnit() || product.customNote()) {
+            return null;
+        }
         SigAnswerComposer answer = new SigAnswerComposer(tokens, reading, product, form, strength);
         if (!answer.doubts.stream().allMatch(doubt -> doubt.why() == SigDoubt.LAST_STEP_OPEN)) {
             return null;
@@ -131,7 +133,10 @@ final class SigAnswerComposer {
         }
         String unit = reading.steps().size() > 1 ? "D" : answer.unitOfPeriod(answer.frequencyCode());
         int each = unit.equals("M") ? 30 : unit.equals("W") ? 7 : 1;
-        int whole = days.wholeValue();
+        int whole = days.floorUnits();
+        if (whole <= 0) {
+            return null;
+        }
         return whole % each == 0 ? new Length(String.valueOf(whole / each), unit.isEmpty() ? "D" : unit)
                 : new Length(String.valueOf(whole), "D");
     }
@@ -143,10 +148,8 @@ final class SigAnswerComposer {
         SigClarification blocker = product.customNote()
                 && (question == SigClarification.COURSE || question == SigClarification.ALLOCATION) ? null : question;
         SigClarification contradiction = blocker != null || product.customNote() ? null : questions.aboutNumbers();
-        List<SigClarification> asked = new ArrayList<>();
-        if (blocker != null || contradiction != null) {
-            asked.add(blocker != null ? blocker : contradiction);
-        }
+        SigClarification effectiveBlocker = blocker != null ? blocker : contradiction;
+        List<SigClarification> asked = effectiveBlocker == null ? List.of() : List.of(effectiveBlocker);
         boolean ownQuantity = product.hasQuantityUnit() || product.customNote();
         ExactAmount rawAmount = ownQuantity || !asked.isEmpty() ? ExactAmount.ZERO : quantityAmount();
         String quantityUnit = rawAmount.isZero() ? "" : quantityUnit();
@@ -154,7 +157,7 @@ final class SigAnswerComposer {
         String quantityText = rawAmount.isZero() ? ""
                 : quantityUnit.isEmpty() ? String.valueOf(quantity) : decimal(rawAmount);
         boolean atMost = !rawAmount.isZero() && reading.asNeeded() && reading.dispensed() == null;
-        Doubtful why = doubts.isEmpty() ? null : doubts.iterator().next();
+        Doubtful why = primaryDoubt();
         NoQuantityReason reason = quantity > 0 || ownQuantity ? null : reason(why);
         UnitCount units = savedDose();
         String length = length();
@@ -166,10 +169,45 @@ final class SigAnswerComposer {
                 units == null ? ExactAmount.ZERO : units.max(),
                 reading.method().text(), new RouteResolver(tokens, reading, doubts).route(), frequency,
                 length, lasting ? lengthUnit() : unitOfPeriod(frequency), lasting, reading.asNeeded(), quantity,
-                reason, reason == NoQuantityReason.UNREAD_TEXT && why != null ? why.text() : "", asked, blocker, places,
+                reason, reason == NoQuantityReason.UNREAD_TEXT && why != null ? why.text() : "", asked,
+                effectiveBlocker, places,
                 places > 1 && firstSite != null ? firstSite.organ().word() : "",
                 reading.steps().stream().anyMatch(SigReading.Step::calendarDependent),
                 quantityText, quantityUnit, atMost, skipped);
+    }
+
+    /** Selects the highest-severity doubt (Tier 1 unread > Tier 2 contradiction > Tier 3 ambiguity > Tier 4 open). */
+    private Doubtful primaryDoubt() {
+        Doubtful best = null;
+        int bestTier = Integer.MAX_VALUE;
+        for (Doubtful candidate : doubts) {
+            int tier = severityTier(candidate.why());
+            if (tier < bestTier) {
+                best = candidate;
+                bestTier = tier;
+            }
+        }
+        return best;
+    }
+
+    private static int severityTier(SigDoubt doubt) {
+        return switch (doubt) {
+            case UNKNOWN_WORD, UNREAD_NUMBER, NOT_A_NUMBER, UNREAD_AMOUNT, UNREAD_SCHEDULING_WORD,
+                    UNREAD_STEP, UNFINISHED -> 1;
+            case REVERSED_RANGE, RIGHT_EYE_OR_DAILY, SITE_OF_AN_ORAL_PRODUCT, SITES_DIFFER, TOTAL_DIFFERS,
+                    SCHEDULES_DIFFER, TIMES_DIFFER, SAME_TIME_TWICE, SAME_DAY_TWICE, IMPLAUSIBLE_RATE,
+                    IMPLAUSIBLE_COUNT, COURSE_TOO_LONG, COURSE_TOO_SHORT, LENGTHS_DIFFER, OVER_MAXIMUM,
+                    UNIT_OF_ANOTHER_FORM, UNITS_DIFFER, STRENGTH_CONTRADICTS_COUNT, ACTIVITY_MASS_MISMATCH,
+                    DISPENSED_DIFFERS -> 2;
+            case ALTERNATIVE_DOSE, ALTERNATIVE_SCHEDULE, TWO_DOSES, TWO_AMOUNTS, PACKAGE_SIZE, TWO_SCHEDULES,
+                    TIMES_UNCLEAR, COUNT_OPEN, NUMBER_UNCLEAR, BIWEEKLY, SCHEDULE_WITHOUT_DOSE, OTHER_DAYS,
+                    UNIT_MISSING, SITES_UNKNOWN, TOTAL_WITHOUT_SCHEDULE, STRENGTH_NOT_CONVERTIBLE,
+                    STRENGTH_UNKNOWN, DOSE_IN_UNITS, STEP_INCOMPLETE, CALENDAR_UNRESOLVED,
+                    MAXIMUM_NOT_COMPARABLE -> 3;
+            case CONDITIONAL_DOSE, DOSE_CHANGE, FREQUENCY_CHANGE, EXTRA_DOSE, EXTRA_DOSE_AT_A_TIME, MAY_REPEAT,
+                    LIMITED_USE, DOSE_LEFT_OUT, HOURLY_WHILE_AWAKE, LENGTH_OPEN, DAYS_OFF, DAYS_OF_A_PERIOD,
+                    LAST_STEP_OPEN -> 4;
+        };
     }
 
     private boolean isEyeDoseWithoutSchedule() {
@@ -184,14 +222,14 @@ final class SigAnswerComposer {
         }
         DoseUnit unit = dose.dose() == null ? DoseUnit.UNSTATED : dose.dose().unit();
         boolean taken = reading.method().verb().equals("take") || reading.routes().contains("PO");
-        // "1 drop OU PO", "4 drops OU" on an otic product
-        boolean eyeByMouth = dose.site().organ() == Site.Organ.EYE && reading.routes().contains("PO");
-        boolean wrongOrgan = dose.site().organ() == Site.Organ.EYE
-                && form.is(ProductForm.Trait.EAR) && !form.is(ProductForm.Trait.EYE)
-                || dose.site().organ() == Site.Organ.EAR
-                && form.is(ProductForm.Trait.EYE) && !form.is(ProductForm.Trait.EAR);
+        // "1 drop OU PO", "2 drops AD PO", "1 spray each nostril PO", or wrong organ (e.g. nostril on eye/ear drops)
+        boolean byMouth = reading.routes().contains("PO");
+        Site.Organ organ = dose.site().organ();
+        boolean wrongOrgan = organ == Site.Organ.EYE && form.is(ProductForm.Trait.EAR) && !form.is(ProductForm.Trait.EYE)
+                || organ == Site.Organ.EAR && form.is(ProductForm.Trait.EYE) && !form.is(ProductForm.Trait.EAR)
+                || organ == Site.Organ.NOSTRIL && (form.is(ProductForm.Trait.EYE) || form.is(ProductForm.Trait.EAR));
         return form.is(ProductForm.Trait.ORAL_SOLID) || unit == DoseUnit.TABLET || unit == DoseUnit.CAPSULE
-                || eyeByMouth || wrongOrgan || taken && (unit == DoseUnit.MILLILITRE || unit.isStrength());
+                || byMouth || wrongOrgan || taken && (unit == DoseUnit.MILLILITRE || unit.isStrength());
     }
 
     // ---- the quantity
@@ -351,9 +389,9 @@ final class SigAnswerComposer {
         return certain && decided ? often.code() : "";
     }
 
-    /** The course of the only step, or {@code null} when the length is that of several steps together. */
+    /** The course of the only step, or {@code null} when the length is that of several steps or cycles together. */
     private Course onlyCourse() {
-        return reading.steps().size() == 1 ? firstStep.course() : null;
+        return reading.steps().size() == 1 && reading.cycles() == 0 ? firstStep.course() : null;
     }
 
     private String length() {
@@ -366,6 +404,9 @@ final class SigAnswerComposer {
             return "0";                                                            // "2 tabs daily x 30"
         }
         if (course == null) {
+            if (reading.cycles() > 0) {
+                return reading.daysOff() > 0 && !total.days().isZero() ? decimal(total.days()) : "0";
+            }
             return reading.steps().size() == 1 ? "0" : decimal(total.days());
         }
         return decimal(lengthUnit().equals("D") ? course.days() : course.amount());
@@ -393,7 +434,7 @@ final class SigAnswerComposer {
 
     /** {@code 1.5}; a length without a short decimal number, such as a third of a week, is rounded up. */
     private static String decimal(ExactAmount amount) {
-        BigDecimal value = amount.numerator().divide(amount.denominator(), 3, RoundingMode.CEILING);
+        BigDecimal value = amount.numerator().divide(amount.denominator(), 6, RoundingMode.CEILING);
         boolean exact = value.multiply(amount.denominator()).compareTo(amount.numerator()) == 0;
         BigDecimal shown = exact
                 ? value.min(BigDecimal.valueOf(Integer.MAX_VALUE)) : BigDecimal.valueOf(amount.ceilingUnits());

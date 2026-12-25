@@ -420,6 +420,9 @@ public final class RxWriteScript2Action extends ActionSupport {
 
             try {
                 if (!rx.isCustomNote()) {
+                    rx.requireOrderedDose();
+                    PrescriptionDispensingFooter.requireConsistentDispensing(rx.getSpecial(), rx.getRecordedQuantity(),
+                            rx.getRecordedUnitName(), rx.getRecordedRepeat());
                     // The legacy form includes the product heading and dispensing footer in the text area.
                     String trimmed = RxUtil.trimSpecial(rx);
                     boolean asIssued = current.isUnchangedIssuedRenewal()
@@ -428,8 +431,6 @@ public final class RxWriteScript2Action extends ActionSupport {
                         String blocker = StagedSigNoticeFormatter.saveBlockerMessage(trimmed, rx, request);
                         if (blocker != null) return reportEyeDirectionClarification(blocker);
                     }
-                    PrescriptionDispensingFooter.requireConsistentDispensing(rx.getSpecial(), rx.getRecordedQuantity(),
-                            rx.getRecordedUnitName(), rx.getRecordedRepeat());
                 }
                 if ("updateAndPrint".equals(getAction())) {
                     for (int index = 0; index < bean.getStashSize(); index++) {
@@ -440,14 +441,14 @@ public final class RxWriteScript2Action extends ActionSupport {
                             if (other.isFavoriteEndDateRequired() && !other.hasValidFavoriteEndDate()) {
                                 return reportLegacyFavoriteEndDate();
                             }
+                            other.requireOrderedDose();
+                            PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
+                                    other.getRecordedUnitName(), other.getRecordedRepeat());
                             if (!other.isUnchangedIssuedRenewal()) {
                                 String blocker = StagedSigNoticeFormatter.saveBlockerMessage(
                                         RxUtil.trimSpecial(other), other, request);
                                 if (blocker != null) return reportEyeDirectionClarification(blocker);
                             }
-                            other.requireOrderedDose();
-                            PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
-                                    other.getRecordedUnitName(), other.getRecordedRepeat());
                         }
                     }
                 }
@@ -2258,6 +2259,10 @@ public final class RxWriteScript2Action extends ActionSupport {
                         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && !rx.getSpecialInstruction().isBlank())
                             special += newline + rx.getSpecialInstruction();
                     } else {
+                        rx.requireOrderedDose();
+                        String name = rx.getPrescribingName();
+                        String dispenseAmount = org.apache.commons.lang3.StringUtils.isBlank(rx.getRecordedQuantity()) ? null : rx.getQuantity();
+                        String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());
                         // S19: An unchanged renewal from an issued prescription was checked when it was issued.
                         boolean asIssued = current.isUnchangedIssuedRenewal()
                                 && Objects.equals(current.getSpecial(), rx.getSpecial());
@@ -2265,9 +2270,6 @@ public final class RxWriteScript2Action extends ActionSupport {
                             String blocker = StagedSigNoticeFormatter.saveBlockerMessage(rx.getSpecial(), rx, request);
                             if (blocker != null) return reportEyeDirectionClarification(blocker);
                         }
-                        String name = rx.getPrescribingName();
-                        String dispenseAmount = org.apache.commons.lang3.StringUtils.isBlank(rx.getRecordedQuantity()) ? null : rx.getQuantity();
-                        String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());
                         special = name + newline + directions;
                         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null")
                                 && !rx.getSpecialInstruction().isBlank()) {
@@ -2285,6 +2287,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                 }
             } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
                 return reportDispensingConflict(conflict);
+            } catch (Drug.InvalidDoseRangeException invalid) {
+                return reportInvalidDoseRange();
             } catch (Exception e) {
                 logger.error("Prescription draft validation failed ({})", e.getClass().getSimpleName());
                 return reportInvalidDraft();
@@ -2459,7 +2463,19 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (!validateRenderedStash(bean)) return false;
         for (int i = 0; i < bean.getStashSize(); i++) {
             RxPrescriptionData.Prescription card = bean.getStashItem(i);
-            if (card == null || card.isCustomNote() || card.isUnchangedIssuedRenewal()) continue;
+            if (card == null || card.isCustomNote()) continue;
+            try {
+                card.requireOrderedDose();
+                PrescriptionDispensingFooter.requireConsistentDispensing(card.getSpecial(), card.getRecordedQuantity(),
+                        card.getRecordedUnitName(), card.getRecordedRepeat());
+            } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+                reportDispensingConflict(conflict);
+                return false;
+            } catch (Drug.InvalidDoseRangeException invalid) {
+                reportInvalidDoseRange();
+                return false;
+            }
+            if (card.isUnchangedIssuedRenewal()) continue;
             String blocker = StagedSigNoticeFormatter.saveBlockerMessage(RxUtil.trimSpecial(card), card, request);
             if (blocker != null) {
                 reportEyeDirectionClarification(blocker);

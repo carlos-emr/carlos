@@ -139,5 +139,9 @@ class SigTextUnitTest {
         assertThat(SigText.composeLatinAccents("plain")).isSameAs("plain");
         assertThat(SigText.composeLatinAccents("\u212Ag")).isEqualTo("\u212Ag");
         assertThat(SigText.composeLatinAccents("\u00B5g \u03BCg")).isEqualTo("\u00B5g \u03BCg");
+        assertThat(SigText.of("Prendre 1 comprime\u0301 par jour pendant 7 jours").text())
+                .isEqualTo("Prendre 1 comprim\u00E9 par jour pendant 7 jours");
+        assertThat(SigParser.parse("Prendre 1 comprime\u0301 par jour pendant 7 jours",
+                ProductContext.ofForm("TABLET")).suggestedQuantity()).isEqualTo(7);
     }
 }

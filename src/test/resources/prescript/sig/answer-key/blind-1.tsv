@@ -205,7 +205,7 @@ Inhale contents of 1 capsule once daily x 30 days	CAPSULE	18 mcg		30		1	OD	30 D	
 40 mg SC daily x 10 days	INJECTION	100 mg/mL		4		0.4	OD	10 D		4	same, unsure		none (-, OD, 10 D)	strength-converts	
 12 units before breakfast, 8 units before lunch and 14 units before supper x 30 days	INJECTION	100 unit/mL		none	DOSE_IN_UNITS			30 D			10.2		none (12, -, 30 D)	fields-emptied	
 150 mg IM q12 weeks	INJECTION	150 mg/mL		none	NO_LENGTH	1	every 84 days				same		none (-, -, -)	fields-filled	
-Start 10 units SC at bedtime, increase by 1 unit every day until fasting sugar 5.5	INJECTION	100 unit/mL		none	MAY_CHANGE		QHS				same		none (-, OD, -)	fields-emptied	
+Start 10 units SC at bedtime, increase by 1 unit every day until fasting sugar 5.5	INJECTION	100 unit/mL		none	DOSE_IN_UNITS		QHS				same		none (-, OD, -)	fields-emptied	
 1 mg/kg SC q12h x 5 days	INJECTION	100 mg/mL		none	NO_DOSE		q12h	5 D			same		same		
 1 cap po weekly x 8 weeks	CAPSULE	50000 unit		8		1	Q1Week	8 W		8	same		same		
 1 patch q72h x 30 days	PATCH	25 mcg/h		10		1	q72h	30 D		10	same		none (1, -, 30 D)	frequency-wording	
@@ -236,6 +236,6 @@ Prendre 1 capsule trois fois par jour pendant 7 jours	CAPSULE	500 mg		21		1	TID	
 as directed	TABLET	1 mg		none	NO_DOSE						same		same		
 1 tab po prn for anxiety x 30 days	TABLET	0.5 mg		none	NO_FREQUENCY	1		30 D			same, unsure		same		
 45 mg/kg/day divided BID x 10 days	POWDER FOR SUSPENSION	400 mg/57 mg per 5 mL		none	NO_DOSE		BID	10 D			same		same		
-1 tab daily, may increase to 2 tabs daily if needed x 30 days	TABLET	25 mg		none	MAY_CHANGE	1	OD	30 D			same, unsure		30 (1, OD, 30 D)	dose-may-change	
+1 tab daily, may increase to 2 tabs daily if needed x 30 days	TABLET	25 mg		none	UNREAD_TEXT: 2	1	OD	30 D			same, unsure		30 (1, OD, 30 D)	dose-may-change	
 1 drop OD x 5 days	SOLUTION (EYE DROPS)	0.3 %		none	TWO_READINGS	1		5 D	OD		same, unsure		same		
 1 tab po OD BID x 30 days	TABLET	5 mg		none	TWO_READINGS	1		30 D	OD		same, unsure		same		

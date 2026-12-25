@@ -116,7 +116,8 @@ final class ProductForm {
     private static final Map<String, String> SHORT_FORMS = Map.of("susp", "suspension", "soln", "solution", "oint",
             "ointment");
     private static final Set<String> FORMS_IN_A_NAME = Set.of("tab", "tabs", "tablet", "tablets", "cap", "caps",
-            "capsule", "capsules", "suspension", "solution", "syrup", "elixir", "liquid", "mouthwash", "enema", "drops",
+            "capsule", "capsules", "lozenge", "lozenges", "wafer", "wafers", "troche", "troches", "pastille",
+            "pastilles", "suspension", "solution", "syrup", "elixir", "liquid", "mouthwash", "enema", "drops",
             "eye", "ear", "ophthalmic", "otic", "cream", "ointment", "gel", "lotion", "foam", "shampoo", "patch",
             "patches", "supp", "suppository", "suppositories", "powder", "spray", "inhaler", "oral", "vaginal", "xr",
             "xl", "er", "sr", "cr", "ec");
@@ -350,7 +351,9 @@ final class ProductForm {
             traits.add(Trait.PATCH);
         } else if (word.startsWith("supp")) {
             traits.add(Trait.SUPPOSITORY);
-        } else if (word.startsWith("tab") || word.startsWith("cap") || word.startsWith("softgel")) {
+        } else if (word.startsWith("tab") || word.startsWith("cap") || word.startsWith("softgel")
+                || word.startsWith("lozenge") || word.startsWith("wafer")
+                || word.startsWith("troche") || word.startsWith("pastille")) {
             traits.add(Trait.ORAL_SOLID);
         } else if (word.startsWith("strip") || word.startsWith("lancet")) {
             traits.add(Trait.TEST_SUPPLY);

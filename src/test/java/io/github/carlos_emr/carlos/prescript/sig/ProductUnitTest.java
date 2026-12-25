@@ -466,4 +466,69 @@ class ProductUnitTest {
         assertThat(SigText.sameAscii("OD", null)).isFalse();
         assertThat(SigText.sameAscii("od", "OD")).isTrue();
     }
+
+    @Test
+    void shouldHandleNameStrengthsAndCombinations_withoutFalseIngredientsOrOverflow() {
+        // 1a: bare brand numbers must not leak into strength, multi-rated combos accumulate, bottle volume ignored.
+        assertThat(ProductStrength.of((ProductContext) null)).isEqualTo(ProductStrength.NONE);
+        ProductContext omega3 = new ProductContext("CAPSULE", "", "", "", false, "Omega 3 1000 mg");
+        assertThat(SigParser.parse("Take 1000 mg daily x 7 days", omega3).suggestedQuantity()).isEqualTo(7);
+        ProductContext vitB12 = new ProductContext("TABLET", "", "", "", false, "Vitamin B 12 1000 mcg");
+        assertThat(SigParser.parse("Take 1000 mcg daily x 7 days", vitB12).suggestedQuantity()).isEqualTo(7);
+        ProductContext tylenol3 = new ProductContext("TABLET", "", "", "", false, "Tylenol 3 300 mg");
+        assertThat(SigParser.parse("Take 300 mg daily x 7 days", tylenol3).suggestedQuantity()).isEqualTo(7);
+        ProductContext alesse = new ProductContext("TABLET", "", "", "", false, "Alesse 21 100-20 mcg");
+        assertThat(ProductStrength.of(alesse).ingredients()).hasSize(2);
+        ProductContext monistat3 = new ProductContext("SUPPOSITORY", "", "", "", false, "Monistat 3 400 mg");
+        assertThat(SigParser.parse("Insert 400 mg daily x 3 days", monistat3).suggestedQuantity()).isEqualTo(3);
+        ProductContext amoxBottle = new ProductContext("SUSPENSION", "", "", "", false, "Amoxicillin 250 mg/5 mL 100 mL");
+        assertThat(SigParser.parse("Take 500 mg TID x 7 days", amoxBottle).suggestedQuantity()).isEqualTo(210);
+        ProductContext amoxClav = new ProductContext("SUSPENSION", "", "", "", false, "Amox-Clav 400 mg / 57 mg / 5 mL");
+        assertThat(ProductStrength.of(amoxClav).ingredients()).hasSize(2);
+        ProductContext mismatchedDenom = new ProductContext("SOLUTION", "", "", "", false, "Drug 10 mg/5 mL / 5 mg/1 mL");
+        assertThat(ProductStrength.of(mismatchedDenom)).isEqualTo(ProductStrength.UNREADABLE);
+
+        // 1b: w/w concentration fails closed, equal g/g is pure, larger/smaller g/g is two ingredients, "per" rejected.
+        assertThat(ProductStrength.of("10 g / 100 g")).isEqualTo(ProductStrength.UNREADABLE);
+        assertThat(ProductStrength.of("1 g / 1 g").ingredients()).hasSize(1);
+        assertThat(ProductStrength.of("4 g / 0.5 g").ingredients()).hasSize(2);
+        assertThat(ProductStrength.of("500 mg per 500 mg")).isEqualTo(ProductStrength.UNREADABLE);
+        assertThat(ProductStrength.of("500 mg per 5 mL").ingredients()).hasSize(1);
+
+        // 1c: zero denominator in hourly patch strength fails closed.
+        assertThat(ProductStrength.of("25 mcg/0 hr")).isEqualTo(ProductStrength.UNREADABLE);
+
+        // 2a: combo named by largest strength ingredient only when not number-only.
+        ProductContext clavulin = new ProductContext("TABLET", "875 mg / 125 mg", "", "", false, "CLAVULIN 875");
+        assertThat(SigParser.parse("Take 875 BID x 7 days", clavulin).suggestedQuantity()).isEqualTo(14);
+        assertThat(SigParser.parse("Take 125 BID x 7 days", clavulin).suggestedQuantity()).isZero();
+        ProductContext advair = new ProductContext("INHALER", "250/50", "", "", false, "ADVAIR 250/50");
+        assertThat(SigParser.parse("Inhale 250 BID x 7 days", advair).suggestedQuantity()).isZero();
+
+        // 2b: only hyphenated descending amounts are treated as combo pairs; "to" blocks with REVERSED_BOUNDS and
+        // "or" fails closed as a strength range rather than falsely resolving as a combination pair.
+        assertThat(SigParser.parse("Take 875-125 mg BID x 7 days", clavulin).suggestedQuantity()).isEqualTo(14);
+        ParsedSig reversedTo = SigParser.parse("Take 875 to 125 mg BID x 7 days", clavulin);
+        assertThat(reversedTo.saveBlocker()).isEqualTo(SigClarification.REVERSED_BOUNDS);
+        ParsedSig reversedOr = SigParser.parse("Take 875 or 125 mg BID x 7 days", clavulin);
+        assertThat(reversedOr.suggestedQuantity()).isZero();
+        assertThat(reversedOr.noQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH);
+
+        // 2c & 2d: cross-measure single-ingredient mismatch and contradicting beside strength fail closed.
+        ProductContext mgTab = new ProductContext("TABLET", "500 mg", "", "", false, "MED 500");
+        assertThat(SigParser.parse("Take 1000 IU daily x 7 days", mgTab).suggestedQuantity()).isZero();
+        ProductContext comboTab = new ProductContext("TABLET", "500 mg / 125 mg", "", "", false, "COMBO");
+        assertThat(SigParser.parse("Take 1 tab (1000 mg) BID x 7 days", comboTab).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("Take 1 tab (500 mg) BID x 7 days", comboTab).suggestedQuantity()).isEqualTo(14);
+
+        // 5g: lozenge/wafer/troche/pastille are ORAL_SOLID and NOT SPLITTABLE.
+        for (String form : new String[] {"LOZENGE", "WAFER", "TROCHE", "PASTILLE"}) {
+            ProductForm parsed = ProductForm.of(ProductContext.ofForm(form));
+            assertThat(parsed.is(ProductForm.Trait.ORAL_SOLID)).as(form).isTrue();
+            assertThat(parsed.is(ProductForm.Trait.SPLITTABLE)).as(form).isFalse();
+            ProductForm fromName = ProductForm.of(new ProductContext("", "", "", "", false, "MED " + form));
+            assertThat(fromName.is(ProductForm.Trait.ORAL_SOLID)).as("name " + form).isTrue();
+            assertThat(fromName.is(ProductForm.Trait.SPLITTABLE)).as("name " + form).isFalse();
+        }
+    }
 }

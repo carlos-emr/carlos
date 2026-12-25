@@ -54,6 +54,8 @@ final class ComposerState {
     boolean dated;
     /** The place of the dose that follows: the second eye in {@code R eye 1 gtt BID, L eye 1 gtt HS}. */
     Site placeAhead;
+    /** Link that introduced {@link #placeAhead}, preserved if {@link CourseStepFinalizer#finish()} merges it. */
+    Link placeAheadLink = Link.NONE;
     /** The last step got its schedule after its length, so it may be that of all steps. */
     boolean scheduledAtTheEnd;
     /** The length in {@code x 21 days q28d}: one course, unless more is written. */
@@ -97,7 +99,9 @@ final class ComposerState {
         current.dose = dose;
         current.link = connection;
         current.site = placeAhead;
+        current.odSite = placeAhead != null && placeAhead.fromOd();
         placeAhead = null;
+        placeAheadLink = Link.NONE;
         target.doses.add(current);
     }
 

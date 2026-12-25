@@ -224,6 +224,35 @@ class SigLexerUnitTest {
         assertThat(SigLexer.tokenize(" \t ").asList()).isEmpty();
     }
 
+    @Test
+    void shouldGuardMixedFractionsAndCompoundNumbers_inEnglishAndFrench() {
+        // 5e: header and day-range numbers do not merge with a following fraction.
+        assertThat(read("Day 1 1/2 tab")).isEqualTo("day 1 1/2 tab");
+        assertThat(read("Days 1-3 1/2 tab")).isEqualTo("days 1 - 3 1/2 tab");
+        assertThat(read("Day 1 and 1/2 tab")).isEqualTo("day 1 and 1/2 tab");
+        // 5e: compound English numbers including hundred/thousand + tens-units.
+        assertThat(read("one hundred and twenty-five mg")).isEqualTo("125 mg");
+        assertThat(read("two hundred thirty five mg")).isEqualTo("235 mg");
+        assertThat(read("one thousand two hundred and fifty mg")).isEqualTo("1250 mg");
+        assertThat(read("one hundred thousand units")).isEqualTo("100000 units");
+
+        // 5f: "an" only triggers French mode in year context, never in English remarks.
+        assertThat(SigLexer.tokenize("Take 1 tab q8h (an)").isFrench()).isFalse();
+        assertThat(SigLexer.tokenize("Take 1 tab an.").isFrench()).isFalse();
+        assertThat(SigLexer.tokenize("an 8 mg tab").isFrench()).isFalse();
+        assertThat(SigLexer.tokenize("1 tab daily x 1 an").isFrench()).isTrue();
+        assertThat(SigLexer.tokenize("1 comprimé par an").isFrench()).isTrue();
+        assertThat(SigLexer.tokenize("1/an").isFrench()).isTrue();
+
+        // 5f: French number compounds and fail-closed quatre-vingt*.
+        assertThat(read("prendre un - deux comprimés")).isEqualTo("take 1 - 2 tablet");
+        assertThat(read("prendre un comprimé vingt-huit jours")).isEqualTo("take 1 tablet 28 days");
+        assertThat(read("prendre un comprimé vingt-et-un jours")).isEqualTo("take 1 tablet 21 days");
+        assertThat(read("prendre quatre-vingt comprimés")).contains("UNREADABLE_NUMBER:");
+        assertThat(read("prendre quatre-vingts comprimés")).contains("UNREADABLE_NUMBER:");
+        assertThat(read("prendre quatre-vingt-dix comprimés")).contains("UNREADABLE_NUMBER:");
+    }
+
     private static String read(String written) {
         return SigLexer.tokenize(written).asList().stream().map(SigLexerUnitTest::shown)
                 .collect(Collectors.joining(" "));

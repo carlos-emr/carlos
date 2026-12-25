@@ -22,18 +22,36 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.Objects;
+
 /**
  * Where a dose goes, and into how many places.
  *
  * @param organ  Organ part of the body
  * @param places int how many places get the dose, or {@link #UNKNOWN} when the words leave it open
  * @param side   Side which of a pair
+ * @param fromOd boolean whether this site was read from the abbreviation {@code OD}
  * @since 2026-12-22
  */
-record Site(Organ organ, int places, Side side) implements SigPhrase {
+record Site(Organ organ, int places, Side side, boolean fromOd) implements SigPhrase {
 
     /** The words do not say how many places: {@code eye(s)}, {@code affected ears}. */
     static final int UNKNOWN = 0;
+
+    Site(Organ organ, int places, Side side) {
+        this(organ, places, side, false);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return this == other || other instanceof Site site
+                && organ == site.organ && places == site.places && side == site.side;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(organ, places, side);
+    }
 
     /** Part of the body a dose can be counted for. */
     enum Organ {
@@ -94,6 +112,21 @@ record Site(Organ organ, int places, Side side) implements SigPhrase {
         }
         boolean one = places != UNKNOWN && other.places != UNKNOWN && (side == Side.ONE || other.side == Side.ONE);
         return new Site(organ, one ? 1 : UNKNOWN, one ? Side.ONE : Side.UNSTATED);
+    }
+
+    /**
+     * This place as an alternative to another one: {@code left eye or right eye} leaves the site unresolved.
+     *
+     * @param other Site the alternative place
+     * @return Site unresolved site preserving eye organ when either side is an eye
+     */
+    Site or(Site other) {
+        if (equals(other)) {
+            return this;
+        }
+        Organ combined = organ == other.organ ? organ
+                : (organ == Organ.EYE || other.organ == Organ.EYE ? Organ.EYE : Organ.MIXED);
+        return new Site(combined, UNKNOWN, Side.EITHER);
     }
 
     /**

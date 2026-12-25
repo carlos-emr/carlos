@@ -67,7 +67,7 @@ public final class SigParser {
      */
     public static Length lengthCoveredBy(String written, ProductContext product, BigDecimal quantity) {
         SigText text = SigText.of(written);
-        if (text.text().isBlank() || text.tooLong() || quantity == null || quantity.signum() <= 0) {
+        if (product == null || text.text().isBlank() || text.tooLong() || quantity == null || quantity.signum() <= 0) {
             return null;
         }
         ProductForm form = ProductForm.of(product);

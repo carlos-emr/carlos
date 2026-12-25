@@ -243,7 +243,11 @@ final class RemarkRules {
         int days = tokens.is(period, "month") ? FOUR_WEEKS : tokens.is(period, "week", "wk") ? WEEK : 0;
         int known = scan.daysBetweenDoses();
         if (day && known > 0 && known < days) {
-            scan.doubt(SigDoubt.SCHEDULES_DIFFER, i);
+            Schedule lastSchedule = scan.last(Schedule.class);
+            Site lastSite = scan.last(Site.class);
+            boolean fromOd = lastSchedule != null && lastSchedule.fromOd()
+                    || lastSite != null && lastSite.fromOd();
+            scan.doubt(fromOd ? SigDoubt.RIGHT_EYE_OR_DAILY : SigDoubt.SCHEDULES_DIFFER, i);
         }
         return named ? period + 1 : day ? NOT_MINE : at + 2;
     }

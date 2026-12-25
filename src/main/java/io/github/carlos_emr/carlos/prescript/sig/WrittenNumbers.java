@@ -304,12 +304,27 @@ final class WrittenNumbers {
             next++;
         }
         if (total >= 100) {
+            if (total % 1000 == 0) {
+                int afterAnd = tokens.is(next, "and") ? next + 1 : next;
+                Integer hundreds = spelled(tokens, afterAnd);
+                if (hundreds != null && hundreds > 0 && hundreds < 10 && tokens.is(afterAnd + 1, "hundred")) {
+                    total += hundreds * 100L;
+                    next = afterAnd + 2;
+                }
+            }
             int rest = tokens.is(next, "and") ? next + 1 : next;
             Integer more = spelled(tokens, rest);
-            // one hundred and fifty
-            if (more != null && more > 0) {
+            // one hundred and fifty, one hundred twenty-five, one hundred and twenty five
+            if (more != null && more > 0 && more < 100) {
+                int afterMore = rest + 1;
+                int unitPos = tokens.is(afterMore, "-") ? afterMore + 1 : afterMore;
+                Integer unitVal = more >= 20 ? spelled(tokens, unitPos) : null;
+                if (unitVal != null && unitVal > 0 && unitVal < 10) {
+                    more += unitVal;
+                    afterMore = unitPos + 1;
+                }
                 total += more;
-                next = rest + 1;
+                next = afterMore;
             }
         }
         String written = next == i + 1 ? tokens.at(i).word() : Long.toString(total);
@@ -358,6 +373,9 @@ final class WrittenNumbers {
         if (!whole.isNumber() || whole.wholeValue() < 1 || whole.text().indexOf('/') >= 0) {
             return null;
         }
+        if (isAfterHeaderOrRange(tokens, i)) {
+            return null;                                                           // "day 1 1/2 tab", "days 1-3 1/2 tab"
+        }
         int at = i + 1;
         boolean dash = tokens.is(at, "-") && tokens.at(at).attached() && tokens.at(at + 1).attached();
         at = dash ? at + 1 : at;
@@ -378,6 +396,16 @@ final class WrittenNumbers {
         boolean written = part.text().indexOf('/', 1) >= 0 || part.text().length() == 1;
         return proper && (and || written)
                 ? number(tokens, i, at, whole.value().plus(part.value())) : null;
+    }
+
+    /** Whether a whole number ends a step header or numbered day/week range rather than starting a mixed fraction. */
+    private static boolean isAfterHeaderOrRange(SigTokens tokens, int i) {
+        int at = i - 1;
+        while (at >= 1 && tokens.is(at, "-", "to", "through", "thru", ",") && tokens.isNumber(at - 1)) {
+            at -= 2;
+        }
+        return tokens.is(at, "day", "days", "week", "weeks", "month", "months",
+                "step", "phase", "cycle", "stage", "hour", "hours", "hr", "hrs");
     }
 
     /**

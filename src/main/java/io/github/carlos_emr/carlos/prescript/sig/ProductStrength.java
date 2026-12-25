@@ -66,6 +66,9 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
      * @return ProductStrength the strength on record, or that in a name of the product when none is recorded
      */
     static ProductStrength of(ProductContext product) {
+        if (product == null) {
+            return NONE;
+        }
         ProductStrength recorded = of(product.dosage());
         ProductForm form = ProductForm.of(product);
         boolean poured = form.is(ProductForm.Trait.LIQUID) || form.is(ProductForm.Trait.DROPS);
@@ -116,7 +119,8 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
             }
             amounts.clear();
             i += 2;
-            if (tokens.is(i, "/", "per") && !isAnotherIngredient(tokens, i + 1, unit.unit())) {
+            if (tokens.is(i, "/", "per")
+                    && !isAnotherIngredient(tokens, i + 1, unit.unit(), ingredients.getLast().amount())) {
                 return perUnitOrVolume(tokens, i + 1, ingredients);
             }
         }
@@ -142,26 +146,69 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
     }
 
     private static ProductStrength inName(SigTokens name) {
-        List<Ingredient> ingredients = new ArrayList<>();
+        List<Ingredient> found = new ArrayList<>();
+        List<Ingredient> currentGroup = new ArrayList<>();
+        List<ExactAmount> pending = new ArrayList<>();
+        ExactAmount rateVolume = null;
+        boolean rateHourly = false;
+        boolean hasRate = false;
         for (int i = 0; !name.isEnd(i); i++) {
             List<ExactAmount> numbers = numbersAt(name.at(i));
             DoseUnit.Written unit = DoseUnit.of(name.at(i + 1).word());
             if (numbers.isEmpty() || unit == null || !unit.unit().isStrength()) {
+                if (!numbers.isEmpty() && name.is(i + 1, "-", "+", "/") && !isNumberMarkerBefore(name, i)) {
+                    pending.addAll(numbers);
+                } else if (!name.is(i, "-", "+", "/")) {
+                    pending.clear();
+                }
                 continue;
             }
-            numbers.forEach(amount -> ingredients.add(new Ingredient(amount, unit.unit())));
+            for (ExactAmount leading : pending) {
+                currentGroup.add(new Ingredient(leading, unit.unit()));
+            }
+            pending.clear();
+            numbers.forEach(amount -> currentGroup.add(new Ingredient(amount, unit.unit())));
             int per = i + 3;
             boolean rate = name.isNumber(per) || DoseUnit.of(name.at(per).word()) != null || name.is(per, METERED)
                     || name.in(per, SigVocabulary.HOUR_WORDS);                     // but not "50 mg / HCTZ 12.5 mg"
-            if (name.is(i + 2, "/", "per") && rate && !isAnotherIngredient(name, per, unit.unit())) {
-                return perUnitOrVolume(new SigTokens(name.text(), name.asList().subList(0, endOfRate(name, per))),
-                        per, ingredients);
+            if (name.is(i + 2, "/", "per") && rate
+                    && !isAnotherIngredient(name, per, unit.unit(), currentGroup.getLast().amount())) {
+                int rateEnd = endOfRate(name, per);
+                ProductStrength rated = perUnitOrVolume(
+                        new SigTokens(name.text(), name.asList().subList(0, rateEnd)), per, currentGroup);
+                if (rated.ingredients().isEmpty()) {
+                    return UNREADABLE;
+                }
+                if (hasRate && (rateHourly != rated.hourly() || !sameOptionalAmount(rateVolume, rated.volume()))) {
+                    return UNREADABLE;
+                }
+                hasRate = true;
+                rateVolume = rated.volume();
+                rateHourly = rated.hourly();
+                found.addAll(rated.ingredients());
+                currentGroup.clear();
+                i = rateEnd - 1;
+                continue;
             }
+            i++;
         }
-        if (ingredients.isEmpty()) {
-            addNumbers(name, ingredients);
+        if (hasRate) {
+            return currentGroup.isEmpty() ? read(found, rateVolume, rateHourly) : UNREADABLE;
         }
-        return !ingredients.isEmpty() ? read(ingredients, null, false) : mayHoldStrength(name) ? UNREADABLE : NONE;
+        found.addAll(currentGroup);
+        if (found.isEmpty()) {
+            addNumbers(name, found);
+        }
+        return !found.isEmpty() ? read(found, null, false) : mayHoldStrength(name) ? UNREADABLE : NONE;
+    }
+
+    private static boolean isNumberMarkerBefore(SigTokens name, int i) {
+        int before = name.is(i - 1, ".") ? i - 2 : i - 1;
+        return name.is(before, "#", "x", "no", "type");
+    }
+
+    private static boolean sameOptionalAmount(ExactAmount first, ExactAmount second) {
+        return first == null ? second == null : second != null && first.sameValue(second);
     }
 
     /** {@code Valium 5 tab}, {@code Metoprolol-50}, {@code Amoxil 250/5}: a strength, but nothing says of what. */
@@ -206,11 +253,20 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
         return token.kind() == SigToken.Kind.RATIO ? token.ratioParts() : List.of();
     }
 
-    /** {@code 875 mg / 125 mg}: a second ingredient. {@code 10 mg / 1 g}: the drug in a weight of cream. */
-    private static boolean isAnotherIngredient(SigTokens tokens, int i, DoseUnit first) {
+    /** {@code 875 mg / 125 mg}: a second ingredient. {@code 10 g / 100 g}: a weight-by-weight concentration. */
+    private static boolean isAnotherIngredient(SigTokens tokens, int i, DoseUnit first, ExactAmount firstAmount) {
+        if (tokens.is(i - 1, "per")) {
+            return false;
+        }
         DoseUnit.Written unit = tokens.isNumber(i) || tokens.at(i).kind() == SigToken.Kind.RATIO
                 ? DoseUnit.of(tokens.at(i + 1).word()) : null;
-        return unit != null && unit.unit().isStrength() && (unit.unit() != DoseUnit.GRAM || first == DoseUnit.GRAM);
+        if (unit == null || !unit.unit().isStrength()) {
+            return false;
+        }
+        if (unit.unit() == DoseUnit.GRAM) {
+            return first == DoseUnit.GRAM && tokens.isNumber(i) && firstAmount.isAbove(tokens.at(i).value());
+        }
+        return true;
     }
 
     private static ProductStrength perUnitOrVolume(SigTokens tokens, int i, List<Ingredient> ingredients) {
@@ -232,7 +288,7 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
         boolean hourly = tokens.in(at, SigVocabulary.HOUR_WORDS);
         boolean oneUnit = unit != null && (unit.unit().isCounted() || unit.unit() == DoseUnit.DOSE)
                 || tokens.is(at, METERED);
-        return last && (hourly || oneUnit && per.sameValue(ExactAmount.ONE))
+        return last && (hourly && !per.isZero() || oneUnit && per.sameValue(ExactAmount.ONE))
                 ? read(ingredients, null, hourly) : UNREADABLE;
     }
 

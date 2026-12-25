@@ -183,7 +183,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.02 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.02				
 0.02 ?g/kg, continuing	none	UNREAD_TEXT: 0.02				
 0.02 MG/KG, UNK	none	NO_DOSE				
-0.02-0.005	none	TWO_READINGS				(REVERSED_BOUNDS)
+0.02-0.005	none	TWO_READINGS				REVERSED_BOUNDS
 0.020 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.020				
 0.020 ?G/KG/MIN, CONTINUING	none	UNREAD_TEXT: 0.020				
 0.020 ?g/kg, continuing	none	UNREAD_TEXT: 0.020				
@@ -283,7 +283,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.05 MG, DAILY	none	STRENGTH_UNKNOWN		OD		
 0.05 MG, QD	none	STRENGTH_UNKNOWN		OD		
 0.05 MG, UNK	none	STRENGTH_UNKNOWN				
-0.05 MG/KG ON DAYS 1, 8, AND 15 FOR THE FIRST 3 CYCLES	none	NO_DOSE		3 days of 15	15 D	
+0.05 MG/KG ON DAYS 1, 8, AND 15 FOR THE FIRST 3 CYCLES	none	NO_DOSE		3 days of 15		
 0.05 MG/KG, 1X/DAY:QD	none	NO_DOSE		OD		
 0.05 MG/KG, BIW	none	TWO_READINGS				
 0.05 MG/KG, ONCE DAILY	none	NO_DOSE		OD		
@@ -3098,7 +3098,7 @@ directions	quantity	reason	dose	frequency	length	question
 1-1-1-0	none	UNREAD_TEXT: 1				
 1-1-1-1	none	UNREAD_TEXT: 1				
 1-1.5 mg/kg/day in 4 doses	none	UNREAD_TEXT: 4				
-1-1/2-0	none	TWO_READINGS				(REVERSED_BOUNDS)
+1-1/2-0	none	TWO_READINGS				REVERSED_BOUNDS
 1-2	none	NO_FREQUENCY	1-2			
 1-2 AT NIGHT	none	NO_LENGTH	1-2	QHS		
 1-2 CAPLETS	none	NO_FREQUENCY	1-2			
@@ -3377,7 +3377,7 @@ directions	quantity	reason	dose	frequency	length	question
 1.5 G, DAILY	none	STRENGTH_UNKNOWN		OD		
 1.5 G, Q8H	none	STRENGTH_UNKNOWN		Q8H		
 1.5 G, QD	none	STRENGTH_UNKNOWN		OD		
-1.5 G, SECOND DOSE	none	MAY_CHANGE				
+1.5 G, SECOND DOSE	none	STRENGTH_UNKNOWN				
 1.5 G, TID	none	STRENGTH_UNKNOWN		TID		
 1.5 G, UNK	none	STRENGTH_UNKNOWN				
 1.5 GRAM	none	STRENGTH_UNKNOWN				
@@ -3723,7 +3723,7 @@ directions	quantity	reason	dose	frequency	length	question
 10 MG	none	STRENGTH_UNKNOWN				
 10 MG (20 MG DAILY DOSE)	none	TWO_READINGS				
 10 MG (BEFORE THE START OF CYCLES TWO, THREE, SEVEN, AND EIGHT OF R-CHOP)	none	UNREAD_TEXT: CYCLES				
-10 MG - 5 MG	none	TWO_READINGS				(REVERSED_BOUNDS)
+10 MG - 5 MG	none	TWO_READINGS				REVERSED_BOUNDS
 10 MG AND 20 MG	none	TWO_READINGS				
 10 MG AS NEEDED	none	STRENGTH_UNKNOWN				
 10 MG AT BEDTIME	none	STRENGTH_UNKNOWN		QHS		
@@ -5181,7 +5181,7 @@ directions	quantity	reason	dose	frequency	length	question
 100% POWDER	none	NO_DOSE				
 100% powder	none	NO_DOSE				
 100-10/5	none	UNREAD_TEXT: 100				
-100-12.5	none	TWO_READINGS				(REVERSED_BOUNDS)
+100-12.5	none	TWO_READINGS				REVERSED_BOUNDS
 100-12.5 MG	none	TWO_READINGS				
 100-150 MG	none	STRENGTH_UNKNOWN				
 100-150 MG/DAY FOR VARIABLE DURATIONS	none	STRENGTH_UNKNOWN		OD		
@@ -6069,7 +6069,7 @@ directions	quantity	reason	dose	frequency	length	question
 12 mg, 1x/day	none	STRENGTH_UNKNOWN		OD		
 12 mg, 2x/day	none	STRENGTH_UNKNOWN		BID		
 12 mg, BID	none	STRENGTH_UNKNOWN		BID		
-12 mg, D4, D31	none	DAYS_OFF				
+12 mg, D4, D31	none	STRENGTH_UNKNOWN				
 12 mg, Q24H (2 doses, 24 hours apart)	none	STRENGTH_UNKNOWN		OD		
 12 mg, Q8H	none	STRENGTH_UNKNOWN		Q8H		
 12 mg, QD	none	STRENGTH_UNKNOWN		OD		
@@ -7057,7 +7057,7 @@ directions	quantity	reason	dose	frequency	length	question
 15 MG	none	STRENGTH_UNKNOWN				
 15 MG (BEFORE THE START OF CYCLES TWO, THREE, SEVEN, AND EIGHT OF R-CHOP)	none	UNREAD_TEXT: CYCLES				
 15 MG (EIGHT TIMES EVERY 6 H FROM 24 H AFTER STARTING HIGH-DOSE METHOTREXATE)	none	UNREAD_TEXT: EIGHT				
-15 MG - 10 MG	none	TWO_READINGS				(REVERSED_BOUNDS)
+15 MG - 10 MG	none	TWO_READINGS				REVERSED_BOUNDS
 15 MG AND 20 MG	none	TWO_READINGS				
 15 MG BID	none	STRENGTH_UNKNOWN		BID		
 15 MG DAILY	none	STRENGTH_UNKNOWN		OD		
@@ -7220,7 +7220,7 @@ directions	quantity	reason	dose	frequency	length	question
 15 mg, 2x/day	none	STRENGTH_UNKNOWN		BID		
 15 mg, 3x/day	none	STRENGTH_UNKNOWN		TID		
 15 mg, BID	none	STRENGTH_UNKNOWN		BID		
-15 mg, D4, D31	none	DAYS_OFF				
+15 mg, D4, D31	none	STRENGTH_UNKNOWN				
 15 mg, Daily	none	STRENGTH_UNKNOWN		OD		
 15 mg, Everyday	none	STRENGTH_UNKNOWN		OD		
 15 mg, Q12H	none	STRENGTH_UNKNOWN		Q12H		
@@ -7595,7 +7595,7 @@ directions	quantity	reason	dose	frequency	length	question
 150 mg, QOD	none	STRENGTH_UNKNOWN		every 2 days		
 150 mg, QOW	none	STRENGTH_UNKNOWN		Q2Week		
 150 mg, QW	none	STRENGTH_UNKNOWN		Q1Week		
-150 mg, QW (weeks 0, 1, 2, and 3)	none	DAYS_OFF		Q1Week		
+150 mg, QW (weeks 0, 1, 2, and 3)	none	STRENGTH_UNKNOWN		Q1Week		
 150 mg, TID	none	STRENGTH_UNKNOWN		TID		
 150 mg, U	none	STRENGTH_UNKNOWN				
 150 mg, UNK	none	STRENGTH_UNKNOWN				
@@ -8056,7 +8056,7 @@ directions	quantity	reason	dose	frequency	length	question
 160 per 4.5 microgram	none	UNREAD_TEXT: 4.5				
 160 ug, Unknown UNKNOWN	none	STRENGTH_UNKNOWN				
 160 ug/inhal, Unknown UNKNOWN	none	STRENGTH_UNKNOWN				
-160-4.5	none	TWO_READINGS				(REVERSED_BOUNDS)
+160-4.5	none	TWO_READINGS				REVERSED_BOUNDS
 160-4.5 MCG	none	TWO_READINGS				
 160-4.5 mcg	none	TWO_READINGS				
 160-4.5MCG	none	TWO_READINGS				
@@ -8179,7 +8179,7 @@ directions	quantity	reason	dose	frequency	length	question
 165 mg	none	STRENGTH_UNKNOWN				
 167 MG, UNK	none	STRENGTH_UNKNOWN				
 16MG DAILY	none	STRENGTH_UNKNOWN		OD		
-16MG, 12 AND 6 H PRIOR TO TREATMENT	none	MAY_CHANGE			2 D	
+16MG, 12 AND 6 H PRIOR TO TREATMENT	none	STRENGTH_UNKNOWN			2 D	
 16mg (4mg capsules) once daily	none	NO_LENGTH	4	OD		
 17 G	none	STRENGTH_UNKNOWN				
 17 G, 1X/DAY	none	STRENGTH_UNKNOWN		OD		
@@ -9429,7 +9429,7 @@ directions	quantity	reason	dose	frequency	length	question
 2 tablets, qd	none	NO_LENGTH	2	OD		
 2 tablets/day	none	NO_LENGTH	2	OD		
 2 tabs	none	NO_FREQUENCY	2			
-2 tabs (75 mg iva, 50 mg teza, 100 mg elexa) am	none	TWO_READINGS				
+2 tabs (75 mg iva, 50 mg teza, 100 mg elexa) am	none	UNREAD_TEXT: elexa				
 2 tabs (75 mg ivacaftor /50 mg tezacaftor/100 mg elexacaftor) am	none	UNREAD_TEXT: ivacaftor				
 2 tabs (75 mg ivacaftor/ 50 mg tezacaftor/ 100 mg elexacaftor) am	none	UNREAD_TEXT: ivacaftor				
 2 tabs am and 1 tab pm	none	NO_LENGTH				
@@ -9521,7 +9521,7 @@ directions	quantity	reason	dose	frequency	length	question
 2.25 G, BID, ORAL	none	STRENGTH_UNKNOWN		BID		
 2.25 G, FIRST DOSE	none	STRENGTH_UNKNOWN				
 2.25 G, QD	none	STRENGTH_UNKNOWN		OD		
-2.25 G, SECOND DOSE	none	MAY_CHANGE				
+2.25 G, SECOND DOSE	none	STRENGTH_UNKNOWN				
 2.25 GRAM, BID	none	STRENGTH_UNKNOWN		BID		
 2.25 MG, BID	none	STRENGTH_UNKNOWN		BID		
 2.25 MG, QD	none	STRENGTH_UNKNOWN		OD		
@@ -9580,7 +9580,7 @@ directions	quantity	reason	dose	frequency	length	question
 2.5 G, 3X/DAY	none	STRENGTH_UNKNOWN		TID		
 2.5 G, BID	none	STRENGTH_UNKNOWN		BID		
 2.5 G, QD	none	STRENGTH_UNKNOWN		OD		
-2.5 G, SECOND DOSE	none	MAY_CHANGE				
+2.5 G, SECOND DOSE	none	STRENGTH_UNKNOWN				
 2.5 G, TID	none	STRENGTH_UNKNOWN		TID		
 2.5 G, UNK	none	STRENGTH_UNKNOWN				
 2.5 GRAM	none	STRENGTH_UNKNOWN				
@@ -10331,7 +10331,7 @@ directions	quantity	reason	dose	frequency	length	question
 20 mg, QMO (beneath the skin, usually via injection)	none	STRENGTH_UNKNOWN				
 20 mg, QMO (every 4 weeks)	none	STRENGTH_UNKNOWN		every 28 days		
 20 mg, QMO (once a month)	none	STRENGTH_UNKNOWN		Q1Month		
-20 mg, QMO (starting at week 4 as directed)	none	DAYS_OFF				
+20 mg, QMO (starting at week 4 as directed)	none	STRENGTH_UNKNOWN				
 20 mg, QOD	none	STRENGTH_UNKNOWN		every 2 days		
 20 mg, QOW	none	STRENGTH_UNKNOWN		Q2Week		
 20 mg, QW	none	STRENGTH_UNKNOWN		Q1Week		
@@ -10517,7 +10517,7 @@ directions	quantity	reason	dose	frequency	length	question
 20-10 mg	none	TWO_READINGS				
 20-100	none	TWO_READINGS				
 20-10MG	none	TWO_READINGS				
-20-12.5	none	TWO_READINGS				(REVERSED_BOUNDS)
+20-12.5	none	TWO_READINGS				REVERSED_BOUNDS
 20-12.5 MG	none	TWO_READINGS				
 20-12.5 MG , QD	none	TWO_READINGS		OD		
 20-12.5 MG, QD	none	TWO_READINGS		OD		
@@ -10721,7 +10721,7 @@ directions	quantity	reason	dose	frequency	length	question
 200 MG/M2	none	NO_DOSE				
 200 MG/M2, CYCLIC	none	UNREAD_TEXT: CYCLIC				
 200 MG/M2, DAILY FROM DAYS -6 TO -4	none	UNREAD_TEXT: 6		OD		
-200 MG/M2, ON DAY 1 FOR A 21 DAY CYCLE	none	LENGTH_UNCLEAR				
+200 MG/M2, ON DAY 1 FOR A 21 DAY CYCLE	none	UNREAD_TEXT: CYCLE				
 200 MG/M2, Q2WK	none	NO_DOSE		Q2Week		
 200 MG/M2, Q3W	none	NO_DOSE		every 21 days		
 200 MG/M2, Q3WK	none	NO_DOSE		every 21 days		
@@ -12825,7 +12825,7 @@ directions	quantity	reason	dose	frequency	length	question
 3 MG/KG, QWK	none	NO_DOSE		Q1Week		
 3 MG/KG, UNK	none	NO_DOSE				
 3 MG/KG/DAY	none	NO_DOSE				
-3 MG/KG/DAY ON DAYS 2 AND 3, CYCLICAL (5 CYCLES)	none	UNREAD_TEXT: CYCLICAL			2 D	
+3 MG/KG/DAY ON DAYS 2 AND 3, CYCLICAL (5 CYCLES)	none	UNREAD_TEXT: CYCLICAL				
 3 MG/M2, UNK	none	NO_DOSE				
 3 MILLIGRAM	none	STRENGTH_UNKNOWN				
 3 MILLIGRAM DAILY;	none	STRENGTH_UNKNOWN		OD		
@@ -13123,7 +13123,7 @@ directions	quantity	reason	dose	frequency	length	question
 3.5 G, BID	none	STRENGTH_UNKNOWN		BID		
 3.5 G, FIRST DOSE	none	STRENGTH_UNKNOWN				
 3.5 G, QD	none	STRENGTH_UNKNOWN		OD		
-3.5 G, SECOND DOSE	none	MAY_CHANGE				
+3.5 G, SECOND DOSE	none	STRENGTH_UNKNOWN				
 3.5 GRAM, BID	none	STRENGTH_UNKNOWN		BID		
 3.5 MG	none	STRENGTH_UNKNOWN				
 3.5 MG, BID	none	STRENGTH_UNKNOWN		BID		
@@ -13131,14 +13131,14 @@ directions	quantity	reason	dose	frequency	length	question
 3.5 MG, QD	none	STRENGTH_UNKNOWN		OD		
 3.5 MG, TID	none	STRENGTH_UNKNOWN		TID		
 3.5 MG, UNK	none	STRENGTH_UNKNOWN				
-3.5 MG/KG ON DAY 1, CYCLICAL (FOR 5 CYCLES)	none	UNREAD_TEXT: CYCLICAL			1 D	
+3.5 MG/KG ON DAY 1, CYCLICAL (FOR 5 CYCLES)	none	UNREAD_TEXT: CYCLICAL				
 3.5 MILLIGRAM	none	STRENGTH_UNKNOWN				
 3.5 MILLIGRAM, QD	none	STRENGTH_UNKNOWN		OD		
 3.5 ML/KG/HR	none	NO_DOSE				
 3.5 Milligram	none	STRENGTH_UNKNOWN				
 3.5 g, bid	none	STRENGTH_UNKNOWN		bid		
 3.5 gram	none	STRENGTH_UNKNOWN				
-3.5 gram, Second dose	none	MAY_CHANGE				
+3.5 gram, Second dose	none	STRENGTH_UNKNOWN				
 3.5 gram, bid	none	STRENGTH_UNKNOWN		bid		
 3.5 gram, qd	none	STRENGTH_UNKNOWN		OD		
 3.5 mL, bid (2/day)	none	NO_LENGTH	3.5	bid		
@@ -13174,7 +13174,7 @@ directions	quantity	reason	dose	frequency	length	question
 3.75 G, BID	none	STRENGTH_UNKNOWN		BID		
 3.75 G, FIRST DOSE	none	STRENGTH_UNKNOWN				
 3.75 G, QD	none	STRENGTH_UNKNOWN		OD		
-3.75 G, SECOND DOSE	none	MAY_CHANGE				
+3.75 G, SECOND DOSE	none	STRENGTH_UNKNOWN				
 3.75 GRAM	none	STRENGTH_UNKNOWN				
 3.75 GRAM, BID	none	STRENGTH_UNKNOWN		BID		
 3.75 MG	none	STRENGTH_UNKNOWN				
@@ -13643,7 +13643,7 @@ directions	quantity	reason	dose	frequency	length	question
 300 MG qow	none	STRENGTH_UNKNOWN		Q2Week		
 300 MG,	none	STRENGTH_UNKNOWN				
 300 MG, 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: ,				
-300 MG, 0, 2, 6, THEN EVERY 8 WEEKS	none	TWO_READINGS		every 56 days		
+300 MG, 0, 2, 6, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: 2		every 56 days		
 300 MG, 0-0-1-0	none	UNREAD_TEXT: 0				
 300 MG, 0-1-0-0	none	UNREAD_TEXT: 0				
 300 MG, 0.5-0-0-0	none	UNREAD_TEXT: 0.5				
@@ -13882,9 +13882,9 @@ directions	quantity	reason	dose	frequency	length	question
 300 mg twice daily	none	STRENGTH_UNKNOWN		BID		
 300 mg,	none	STRENGTH_UNKNOWN				
 300 mg, (every 4 weeks)	none	STRENGTH_UNKNOWN		every 28 days		
-300 mg, 0, 2, 6 then every 8 weeks	none	TWO_READINGS		every 56 days		
+300 mg, 0, 2, 6 then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 300 mg, 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: ,				
-300 mg, 0, 2, 6, then every 8 weeks	none	TWO_READINGS		every 56 days		
+300 mg, 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 300 mg, 1 every 1 Days	none	NO_LENGTH	1	OD		
 300 mg, 1 every 2 weeks	none	NO_LENGTH	1	Q2Week		
 300 mg, 1 every 4 Weeks	none	NO_LENGTH	1	every 28 days		
@@ -13944,14 +13944,14 @@ directions	quantity	reason	dose	frequency	length	question
 300 mg, QW (for 5 weeks)	none	STRENGTH_UNKNOWN		Q1Week	5 W	
 300 mg, QW (once a week for 5 weeks then once every 4 weeks)	none	STRENGTH_UNKNOWN				
 300 mg, QW (once a week for 5 weeks)	none	STRENGTH_UNKNOWN		Q1Week	5 W	
-300 mg, QW (weeks 0, 1, 2, and 3)	none	DAYS_OFF		Q1Week		
+300 mg, QW (weeks 0, 1, 2, and 3)	none	STRENGTH_UNKNOWN		Q1Week		
 300 mg, TID	none	STRENGTH_UNKNOWN		TID		
 300 mg, TIW	none	STRENGTH_UNKNOWN		3 times weekly		
 300 mg, UNK	none	STRENGTH_UNKNOWN				
 300 mg, UNKNOWN	none	STRENGTH_UNKNOWN				
 300 mg, WE	none	STRENGTH_UNKNOWN				
 300 mg, at 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: ,				
-300 mg, at 0, 2, 6, then every 8 weeks	none	TWO_READINGS		every 56 days		
+300 mg, at 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 300 mg, bid	none	STRENGTH_UNKNOWN		bid		
 300 mg, daily	none	STRENGTH_UNKNOWN		OD		
 300 mg, every 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: every				
@@ -15316,7 +15316,7 @@ directions	quantity	reason	dose	frequency	length	question
 4.5 G, Q8H	none	STRENGTH_UNKNOWN		Q8H		
 4.5 G, QD	none	STRENGTH_UNKNOWN		OD		
 4.5 G, QID	none	STRENGTH_UNKNOWN		QID		
-4.5 G, SECOND DOSE	none	MAY_CHANGE				
+4.5 G, SECOND DOSE	none	STRENGTH_UNKNOWN				
 4.5 G, TID	none	STRENGTH_UNKNOWN		TID		
 4.5 G, UNK	none	STRENGTH_UNKNOWN				
 4.5 GRAM	none	STRENGTH_UNKNOWN				
@@ -15350,7 +15350,7 @@ directions	quantity	reason	dose	frequency	length	question
 4.5 gram, 3 Times a Day	none	STRENGTH_UNKNOWN		TID		
 4.5 gram, First dose	none	STRENGTH_UNKNOWN				
 4.5 gram, Once a Day	none	STRENGTH_UNKNOWN		OD		
-4.5 gram, Second dose	none	MAY_CHANGE				
+4.5 gram, Second dose	none	STRENGTH_UNKNOWN				
 4.5 gram, bid	none	STRENGTH_UNKNOWN		bid		
 4.5 gram, bid nightly	none	TWO_READINGS				
 4.5 gram, first dose	none	STRENGTH_UNKNOWN				
@@ -16022,7 +16022,7 @@ directions	quantity	reason	dose	frequency	length	question
 400 MG,	none	STRENGTH_UNKNOWN				
 400 MG, (EVERY 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS)	none	UNREAD_TEXT: EVERY				
 400 MG, 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: ,				
-400 MG, 0, 2, 6, THEN EVERY 8 WEEKS	none	TWO_READINGS		every 56 days		
+400 MG, 0, 2, 6, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: 2		every 56 days		
 400 MG, 1-0-0-0	none	UNREAD_TEXT: 1				
 400 MG, 1-0-1-0	none	UNREAD_TEXT: 1				
 400 MG, 1-1-1-0	none	UNREAD_TEXT: 1				
@@ -16202,10 +16202,10 @@ directions	quantity	reason	dose	frequency	length	question
 400 mg per day	none	STRENGTH_UNKNOWN		OD		
 400 mg x 1 x 1 Days	none	STRENGTH_UNKNOWN			1 D	
 400 mg, (4 x 100mg)	none	NO_FREQUENCY	4			
-400 mg, 0, 2, 6 then every 8 weeks	none	TWO_READINGS		every 56 days		
+400 mg, 0, 2, 6 then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 400 mg, 0, 2, 6 weeks then every 8 weeks	none	UNREAD_TEXT: weeks				
 400 mg, 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: ,				
-400 mg, 0, 2, 6, then every 8 weeks	none	TWO_READINGS		every 56 days		
+400 mg, 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 400 mg, 1 every 1 Days	none	NO_LENGTH	1	OD		
 400 mg, 1 every 1 day	none	NO_LENGTH	1	OD		
 400 mg, 1 every 1 days	none	NO_LENGTH	1	OD		
@@ -16249,7 +16249,7 @@ directions	quantity	reason	dose	frequency	length	question
 400 mg, after 8 weeks	none	STRENGTH_UNKNOWN				
 400 mg, as needed	none	STRENGTH_UNKNOWN				
 400 mg, at 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: ,				
-400 mg, at 0, 2, 6, then every 8 weeks	none	TWO_READINGS		every 56 days		
+400 mg, at 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 400 mg, bid	none	STRENGTH_UNKNOWN		bid		
 400 mg, cyclic (400 mg, biweekly)	none	UNREAD_TEXT: cyclic				
 400 mg, daily	none	STRENGTH_UNKNOWN		OD		
@@ -16565,7 +16565,7 @@ directions	quantity	reason	dose	frequency	length	question
 4200 IU, every three days	none	STRENGTH_UNKNOWN		every 3 days		
 4200 IU, once weekly	none	STRENGTH_UNKNOWN		Q1Week		
 4200 IU, prn	none	STRENGTH_UNKNOWN				
-4200 IU, three times weekly and PRN	none	MAY_CHANGE		3 times weekly		
+4200 IU, three times weekly and PRN	none	STRENGTH_UNKNOWN		3 times weekly		
 4200 IU, twice weekly	none	STRENGTH_UNKNOWN		twice weekly		
 4200 international unit	none	STRENGTH_UNKNOWN				
 42000 MG/M2	none	NO_DOSE				
@@ -16608,7 +16608,7 @@ directions	quantity	reason	dose	frequency	length	question
 45 IU, QD	none	DOSE_IN_UNITS		OD		
 45 MG	none	STRENGTH_UNKNOWN				
 45 MG Q6 MONTHS	none	STRENGTH_UNKNOWN		every 180 days		
-45 MG, 1 PER 6 MONTHS	none	TWO_READINGS			6 M	
+45 MG, 1 PER 6 MONTHS	none	UNREAD_TEXT: 6			6 M	
 45 MG, 1X PER 6 MONTHS	none	STRENGTH_UNKNOWN		every 180 days		
 45 MG, 1X/DAY	none	STRENGTH_UNKNOWN		OD		
 45 MG, 2X/DAY	none	STRENGTH_UNKNOWN		BID		
@@ -17730,8 +17730,8 @@ directions	quantity	reason	dose	frequency	length	question
 50 MCG/ACT	none	STRENGTH_UNKNOWN				
 50 MCG/HR	none	UNREAD_TEXT: 50				
 50 MG	none	STRENGTH_UNKNOWN				
-50 MG (24 MG SACUBITRIL/ 26 MG VALSARTAN), BID	none	TWO_READINGS				
-50 MG (24 MG SACUBITRIL/26 MG VALSARTAN), BID	none	TWO_READINGS				
+50 MG (24 MG SACUBITRIL/ 26 MG VALSARTAN), BID	none	UNREAD_TEXT: SACUBITRIL				
+50 MG (24 MG SACUBITRIL/26 MG VALSARTAN), BID	none	UNREAD_TEXT: SACUBITRIL				
 50 MG (24/26 MG), BID	none	STRENGTH_UNKNOWN		BID		
 50 MG (24/26 MG), UNK	none	STRENGTH_UNKNOWN				
 50 MG (24/26), BID	none	STRENGTH_UNKNOWN		BID		
@@ -17777,7 +17777,7 @@ directions	quantity	reason	dose	frequency	length	question
 50 MG, 2X/DAY (BID)	none	STRENGTH_UNKNOWN		BID		
 50 MG, 2X/DAY (EVERY 12 HOURS)	none	STRENGTH_UNKNOWN		BID		
 50 MG, 2X/WEEK	none	STRENGTH_UNKNOWN		twice weekly		
-50 MG, 30 MIN PRIOR TO CHEMOTHERAPY	none	MAY_CHANGE				
+50 MG, 30 MIN PRIOR TO CHEMOTHERAPY	none	STRENGTH_UNKNOWN				
 50 MG, 3X/DAY	none	STRENGTH_UNKNOWN		TID		
 50 MG, 3X/DAY (TID)	none	STRENGTH_UNKNOWN		TID		
 50 MG, 4X/DAY	none	STRENGTH_UNKNOWN		QID		
@@ -18265,7 +18265,7 @@ directions	quantity	reason	dose	frequency	length	question
 50-1000 MG	none	STRENGTH_UNKNOWN				
 50-100MG	none	STRENGTH_UNKNOWN				
 50-100MG FOUR TIMES A DAY	none	STRENGTH_UNKNOWN		QID		
-50-12.5	none	TWO_READINGS				(REVERSED_BOUNDS)
+50-12.5	none	TWO_READINGS				REVERSED_BOUNDS
 50-12.5 MG	none	TWO_READINGS				
 50-200	none	IMPLAUSIBLE				
 50-200 MG	none	STRENGTH_UNKNOWN				
@@ -18346,7 +18346,7 @@ directions	quantity	reason	dose	frequency	length	question
 500 MG,	none	STRENGTH_UNKNOWN				
 500 MG, (EVERY 6 WEEKS)	none	STRENGTH_UNKNOWN		every 42 days		
 500 MG, 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: ,				
-500 MG, 0, 2, 6, THEN EVERY 8 WEEKS	none	TWO_READINGS		every 56 days		
+500 MG, 0, 2, 6, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: 2		every 56 days		
 500 MG, 1-0-0-0	none	UNREAD_TEXT: 1				
 500 MG, 1-0-1-0	none	UNREAD_TEXT: 1				
 500 MG, 1-0-1-0, TABLETTEN	none	UNREAD_TEXT: 1				
@@ -18550,9 +18550,9 @@ directions	quantity	reason	dose	frequency	length	question
 500 mg three times daily	none	STRENGTH_UNKNOWN		TID		
 500 mg twice a day	none	STRENGTH_UNKNOWN		BID		
 500 mg twice daily	none	STRENGTH_UNKNOWN		BID		
-500 mg, 0, 2, 6 then every 8 weeks	none	TWO_READINGS		every 56 days		
+500 mg, 0, 2, 6 then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 500 mg, 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: ,				
-500 mg, 0, 2, 6, then every 8 weeks	none	TWO_READINGS		every 56 days		
+500 mg, 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 500 mg, 1 dose	none	UNREAD_TEXT: 1				
 500 mg, 1 every .5 Days	none	UNREAD_TEXT: 1				
 500 mg, 1 every 1 Days	none	NO_LENGTH	1	OD		
@@ -19826,8 +19826,8 @@ directions	quantity	reason	dose	frequency	length	question
 600 mg on day one	none	STRENGTH_UNKNOWN		OD	1 D	
 600 mg per day	none	STRENGTH_UNKNOWN		OD		
 600 mg twice daily	none	STRENGTH_UNKNOWN		BID		
-600 mg, 0, 2, 6 then every 8 weeks	none	TWO_READINGS		every 56 days		
-600 mg, 0, 2, 6, then every 8 weeks	none	TWO_READINGS		every 56 days		
+600 mg, 0, 2, 6 then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
+600 mg, 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 600 mg, 1X	none	UNREAD_TEXT: 1				
 600 mg, 1x	none	UNREAD_TEXT: 1				
 600 mg, 1x/day	none	STRENGTH_UNKNOWN		OD		
@@ -21548,7 +21548,7 @@ directions	quantity	reason	dose	frequency	length	question
 80 units twice a week	none	DOSE_IN_UNITS		twice weekly		
 80 units twice weekly	none	DOSE_IN_UNITS		twice weekly		
 80 units, twice weekly	none	DOSE_IN_UNITS		twice weekly		
-80-4.5	none	TWO_READINGS				(REVERSED_BOUNDS)
+80-4.5	none	TWO_READINGS				REVERSED_BOUNDS
 80.0 milligram	none	STRENGTH_UNKNOWN				
 80.000mg	none	STRENGTH_UNKNOWN				
 80.000mg BID	none	STRENGTH_UNKNOWN		BID		
@@ -21609,7 +21609,7 @@ directions	quantity	reason	dose	frequency	length	question
 800 MG/M2 DAILY; 800 MG/M2/DAY (DAYS 1 AND 4); IGEV REGIMEN	none	NO_DOSE		2 days of 4	4 D	
 800 MG/M2 ON DAYS 1 AND 12 OF EVERY CISPLATIN COURSE	none	DAYS_OFF				
 800 MG/M2, DAILY FROM DAYS -6 TO -4	none	UNREAD_TEXT: 6		OD		
-800 MG/M2, OVER 30 MINUTES ON DAYS 1 AND 8 FOR A 21 DAY CYCLE	none	LENGTH_UNCLEAR				
+800 MG/M2, OVER 30 MINUTES ON DAYS 1 AND 8 FOR A 21 DAY CYCLE	none	UNREAD_TEXT: CYCLE				
 800 MG/M2, UNK	none	NO_DOSE				
 800 MICROGRAM	none	STRENGTH_UNKNOWN				
 800 MICROGRAM DAILY;	none	STRENGTH_UNKNOWN		OD		
@@ -22088,8 +22088,8 @@ directions	quantity	reason	dose	frequency	length	question
 90 gram, q4weeks	none	STRENGTH_UNKNOWN		every 28 days		
 90 iU, QD	none	DOSE_IN_UNITS		OD		
 90 mcg	none	STRENGTH_UNKNOWN				
-90 mcg, 18g/200	none	TWO_READINGS				
-90 mcg, 18g/200 metered	none	TWO_READINGS				
+90 mcg, 18g/200	none	UNREAD_TEXT: 200				
+90 mcg, 18g/200 metered	none	UNREAD_TEXT: 200				
 90 mcg/dose	none	STRENGTH_UNKNOWN				
 90 mg	none	STRENGTH_UNKNOWN				
 90 mg daily	none	STRENGTH_UNKNOWN		OD		
@@ -22139,7 +22139,7 @@ directions	quantity	reason	dose	frequency	length	question
 90 ml, single	none	NO_FREQUENCY	90			
 90 u, daily	none	UNREAD_TEXT: 90 u		OD		
 90 ug	none	STRENGTH_UNKNOWN				
-90 ug, 18g/200 metered	none	TWO_READINGS				
+90 ug, 18g/200 metered	none	UNREAD_TEXT: 200				
 90-400MG QD ORAL	none	STRENGTH_UNKNOWN		OD		
 90.00 MG/ML	none	NO_DOSE				
 90.0MG ONCE/SINGLE ADMINISTRATION	none	STRENGTH_UNKNOWN				
@@ -22534,7 +22534,7 @@ AT BEDTIME	none	NO_DOSE		QHS
 AT BEDTIME AS NEEDED	none	NO_DOSE		QHS		
 AT BEDTIME.	none	NO_DOSE		QHS		
 AT BREAKFAST	none	NO_DOSE		QAM		
-AT DAY 0 AND 14, THEN 600 MG EVERY 6 MONTH	none	DAYS_OFF		2 days of 15 15 days of 180	15 D	
+AT DAY 0 AND 14, THEN 600 MG EVERY 6 MONTH	none	STRENGTH_UNKNOWN		2 days of 15 15 days of 180	15 D	
 AT DAY 1	none	UNREAD_TEXT: DAY			1 D	
 AT DINNER	none	NO_DOSE		QPM		
 AT HOUR OF SLEEP	none	NO_DOSE		QHS		
@@ -22859,7 +22859,7 @@ DATES OF AVANDIA USE COULD NOT BE CONFIRMED IN RECORDS REVIEWED.	none	NO_DOSE
 DAY	none	NO_DOSE				
 DAY 0	none	NO_DOSE			1 D	
 DAY 0 CYCLE 1	none	UNREAD_TEXT: CYCLE			1 D	
-DAY 0, 14 THEN 600 MG Q6M	none	DAYS_OFF		2 days of 15 15 days of 180	15 D	
+DAY 0, 14 THEN 600 MG Q6M	none	STRENGTH_UNKNOWN		2 days of 15 15 days of 180	15 D	
 DAY 1	none	NO_DOSE			1 D	
 DAY 1 AND 15	none	NO_DOSE		2 days of 15	15 D	
 DAY 1 AND 2	none	NO_DOSE			2 D	
@@ -23971,9 +23971,9 @@ INJECT 300MG SUBCUTANEOUSLY EVERY TWO WEEKS	none	STRENGTH_UNKNOWN		Q2Week
 INJECT 320MG (1 PEN) SUBCUTANEOUSLY AT WEEKS 0, 4, 8, 12 AND 16 AS DIRECTED	5		1			
 INJECT 320MG (1 PEN) SUBCUTANEOUSLY AT WEEKS 0, 4, 8, 12 AND 16 AS DIRECTED.	5		1			
 INJECT 320MG (1 PEN) SUBCUTANEOUSLY AT WEEKS 4, 8, 12, AND 16 AS DIRECTED	4		1			
-INJECT 320MG (1 PEN) SUBCUTANEOUSLY EVERY 2 WEEKS FOR WEEKS 0-16 THEN EVERY 4 WEEKS	none	DAYS_OFF	1			
-INJECT 320MG (1 PEN) SUBCUTANEOUSLY EVERY 2 WEEKS FOR WEEKS 0-16 THEN EVERY 4 WEEKS AS DIRECTED	none	DAYS_OFF	1			
-INJECT 320MG (1 PEN) SUBCUTANEOUSLY EVERY 2 WEEKS FOR WEEKS 0-16 THEN EVERY 4 WEEKS AS DIRECTED.	none	DAYS_OFF	1			
+INJECT 320MG (1 PEN) SUBCUTANEOUSLY EVERY 2 WEEKS FOR WEEKS 0-16 THEN EVERY 4 WEEKS	none	STEP_INCOMPLETE	1			
+INJECT 320MG (1 PEN) SUBCUTANEOUSLY EVERY 2 WEEKS FOR WEEKS 0-16 THEN EVERY 4 WEEKS AS DIRECTED	none	STEP_INCOMPLETE	1			
+INJECT 320MG (1 PEN) SUBCUTANEOUSLY EVERY 2 WEEKS FOR WEEKS 0-16 THEN EVERY 4 WEEKS AS DIRECTED.	none	STEP_INCOMPLETE	1			
 INJECT 40 MG SUBCUTANEOUSLY EVERY 2 WEEKS AS DIRECTED.	none	STRENGTH_UNKNOWN		Q2Week		
 INJECT 40 MG SUBCUTANEOUSLY EVERY 2 WEEKS AS DIRECTED. ?	none	STRENGTH_UNKNOWN		Q2Week		
 INJECT 40MG SUBCUTANEOUSLY EVERY 2 WEEKS AS DIRECTED.	none	STRENGTH_UNKNOWN		Q2Week		
@@ -23981,7 +23981,7 @@ INJECT 40MG SUBCUTANEOUSLY EVERY 2 WEEKS AS DIRECTED. ?	none	STRENGTH_UNKNOWN		Q
 INJECT 50MG SUBCUTANEOUSLY ONCE WEEKLY AS DIRECTED	none	STRENGTH_UNKNOWN		Q1Week		
 INJECT 50MG SUBCUTANEOUSLY ONCE WEEKLY AS DIRECTED?	none	STRENGTH_UNKNOWN		Q1Week		
 INJECT 50MG SUBCUTANEOUSLY ONCE WEEKLY USING THE AUTO TOUCH DEVICE AS DIRECTED	none	STRENGTH_UNKNOWN		Q1Week		
-INJECT 80MG (1 PEN) SUBCUTANEOUSLY AT WEEK 12 THEN EVERY 4 WEEKS AS DIRECTED	none	DAYS_OFF	1	every 28 days		
+INJECT 80MG (1 PEN) SUBCUTANEOUSLY AT WEEK 12 THEN EVERY 4 WEEKS AS DIRECTED	none	UNREAD_TEXT: 12	1	every 28 days		
 INJECT 80MG (1 PEN) SUBCUTANEOUSLY EVERY 2 WEEKS AT WEEK 4-12 AS DIRECTED	none	DAYS_OFF	1	Q2Week		
 INJECT 80MG (1 PEN) SUBCUTANEOUSLY EVERY 4 WEEKS AS DIRECTED	none	NO_LENGTH	1	every 28 days		
 INJECT 80MG (1 PEN) SUBCUTANEOUSLY EVERY 4 WEEKS AS DIRECTED?	none	NO_LENGTH	1	every 28 days		
@@ -24371,9 +24371,9 @@ ON DAY 1	none	NO_DOSE			1 D
 ON DAY 1 AND DAY 15	none	NO_DOSE		2 days of 15	15 D	
 ON DAY 1 AND DAY 8	none	NO_DOSE		2 days of 8	8 D	
 ON DAY 1 AND DAY 8 AND ONCE ON DAY 2 AND 9	none	TWO_READINGS			8 D	
-ON DAY 1 EVERY 21 DAYS OR 3 WEEKS, 6 CYCLES	none	NO_DOSE		every 21 days	3 W	
+ON DAY 1 EVERY 21 DAYS OR 3 WEEKS, 6 CYCLES	none	NO_DOSE		every 21 days		
 ON DAY 1 OF EACH CYCLE	none	DAYS_OFF				
-ON DAY 1, 8, 15 OF CYCLE 1 AND ON DAY 2 OF SUBSEQUENT CYCLES	none	DAYS_OFF				
+ON DAY 1, 8, 15 OF CYCLE 1 AND ON DAY 2 OF SUBSEQUENT CYCLES	none	UNREAD_TEXT: 1				
 ON DAY 15	none	NO_DOSE			1 D	
 ON DAY 2	none	NO_DOSE			1 D	
 ON DAY 4	none	NO_DOSE			1 D	
@@ -24422,7 +24422,7 @@ ONCE OR TWICE A DAY	none	NO_DOSE		BID
 ONCE OR TWICE DAILY	none	NO_DOSE		BID		
 ONCE PER DAY	none	NO_DOSE		OD		
 ONCE WEEKLY	none	NO_DOSE		Q1Week		
-ONCE WEEKLY OR ONCE EVERY 2 WEEKS OR DOUBLET	none	TWO_READINGS				
+ONCE WEEKLY OR ONCE EVERY 2 WEEKS OR DOUBLET	none	UNREAD_TEXT: DOUBLET				
 ONCE/SINGLE	none	NO_DOSE				
 ONCE/SINGLE (TEST DOSE)	none	NO_DOSE				
 ONCE/SINGLE ADMINISTRATION	none	NO_DOSE				
@@ -25901,8 +25901,8 @@ UNK 1 every 1 Days	none	NO_DOSE		OD
 UNK 100/62.5/25 MCG	none	NO_DOSE				
 UNK 18g/200 metered	none	UNREAD_TEXT: 200				
 UNK 600/900 mg	none	STRENGTH_UNKNOWN				
-UNK 90 mcg, 18g/200	none	TWO_READINGS				
-UNK 90 mcg, 18g/200 metered	none	TWO_READINGS				
+UNK 90 mcg, 18g/200	none	UNREAD_TEXT: 200				
+UNK 90 mcg, 18g/200 metered	none	UNREAD_TEXT: 200				
 UNK ?G, QH	none	NO_DOSE		Q1H		
 UNK ?G, UNK	none	NO_DOSE				
 UNK ?G, \DAY	none	NO_DOSE				
@@ -26428,8 +26428,8 @@ UNK, 600/900	none	NO_DOSE
 UNK, 600/900 mg	none	STRENGTH_UNKNOWN				
 UNK, 62.5/25MCG	none	STRENGTH_UNKNOWN				
 UNK, 90 mcg	none	STRENGTH_UNKNOWN				
-UNK, 90 mcg, 18g/200	none	TWO_READINGS				
-UNK, 90 mcg, 18g/200 metered	none	TWO_READINGS				
+UNK, 90 mcg, 18g/200	none	UNREAD_TEXT: 200				
+UNK, 90 mcg, 18g/200 metered	none	UNREAD_TEXT: 200				
 UNK, AFTER CHEMO	none	NO_DOSE				
 UNK, ALTERNATE DAY	none	NO_DOSE		every 2 days		
 UNK, AM	none	NO_DOSE		QAM		
@@ -26943,7 +26943,7 @@ UNK, use as directed	none	NO_DOSE
 UNK, weekly	none	NO_DOSE		Q1Week		
 UNK, weekly (1/W)	none	UNREAD_TEXT: 1		Q1Week		
 UNK,18g/200 metered	none	UNREAD_TEXT: 200				
-UNK,90 mcg, 18g/200 metered	none	TWO_READINGS				
+UNK,90 mcg, 18g/200 metered	none	UNREAD_TEXT: 200				
 UNK,Occasional	none	NO_DOSE				
 UNK,Over the Counter	none	NO_DOSE				
 UNK,PRN	none	NO_DOSE				
@@ -27279,7 +27279,7 @@ at an unspecified dose and frequency (Dosage form: not specified)	none	NO_DOSE
 at an unspecified dose and frequency (dosage form: not specified)	none	NO_DOSE				
 at bed time	none	NO_DOSE		QHS		
 at bedtime	none	NO_DOSE		QHS		
-at day 0 and 14, then 600 mg every 6 month	none	DAYS_OFF		2 days of 15 15 days of 180	15 D	
+at day 0 and 14, then 600 mg every 6 month	none	STRENGTH_UNKNOWN		2 days of 15 15 days of 180	15 D	
 at night	none	NO_DOSE		QHS		
 at night,	none	NO_DOSE		QHS		
 at week 0	none	DAYS_OFF				
@@ -27459,7 +27459,7 @@ eye drops	none	NO_DOSE
 film-coated scored tablet	none	NO_DOSE				
 first cycle	none	UNREAD_TEXT: cycle				
 first dose	none	NO_DOSE				
-first dose 600 mg and second dose 600 mg in patients weighing greater than or equal to 80 kg or firs	none	MAY_CHANGE				
+first dose 600 mg and second dose 600 mg in patients weighing greater than or equal to 80 kg or firs	none	STRENGTH_UNKNOWN				
 first infusion	none	NO_DOSE				
 first injection	none	NO_DOSE				
 first vaccination	none	NO_DOSE				
@@ -27643,7 +27643,7 @@ ointment	none	NO_DOSE
 on day 0	none	NO_DOSE			1 D	
 on day 1	none	NO_DOSE			1 D	
 on day 1 and day 15	none	NO_DOSE		2 days of 15	15 D	
-on day 1 and day 15 then 600 mg every 6 months	none	DAYS_OFF		2 days of 15 15 days of 180	15 D	
+on day 1 and day 15 then 600 mg every 6 months	none	STRENGTH_UNKNOWN		2 days of 15 15 days of 180	15 D	
 on day 2	none	NO_DOSE			1 D	
 on day 3	none	NO_DOSE			1 D	
 on day 5	none	NO_DOSE			1 D	

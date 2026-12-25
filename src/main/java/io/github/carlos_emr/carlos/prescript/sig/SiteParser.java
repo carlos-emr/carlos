@@ -308,16 +308,20 @@ final class SiteParser {
         return place ? new PhraseMatch<>(new Site(organ == null ? Organ.ELSEWHERE : organ, 1, Side.ONE), at + 1) : null;
     }
 
-    /** {@code right and left eye}. */
+    /** {@code right and left eye}, or disjunctive {@code left or right eye}. */
     private PhraseMatch<Site> pair(Side side, int at) {
-        if (!tokens.is(at, "and", "&", "/", "+")) {
+        if (!tokens.is(at, "and", "&", "/", "+", "or")) {
             return null;
         }
+        boolean disjunctive = tokens.is(at, "or");
         int other = tokens.skip(at + 1, "the", "in");
         Side second = SIDES.get(tokens.at(other).word());
         Organ organ = ORGANS.get(tokens.at(other + 1).word());
-        return second != null && second.isCertain() && second != side && organ != null
-                ? new PhraseMatch<>(new Site(organ, 2, Side.BOTH), other + 2) : null;
+        if (second == null || !second.isCertain() || second == side || organ == null) {
+            return null;
+        }
+        Site site = disjunctive ? new Site(organ, Site.UNKNOWN, Side.EITHER) : new Site(organ, 2, Side.BOTH);
+        return new PhraseMatch<>(site, other + 2);
     }
 
     private boolean isEndOfPlace(int at) {
@@ -351,7 +355,8 @@ final class SiteParser {
     private PhraseMatch<Site> abbreviation(int i) {
         SigToken token = tokens.at(i);
         return switch (token.word()) {
-            case "od" -> od(i) == Od.RIGHT_EYE ? place(Organ.EYE, 1, Side.RIGHT, i) : null;
+            case "od" -> od(i) == Od.RIGHT_EYE
+                    ? new PhraseMatch<>(new Site(Organ.EYE, 1, Side.RIGHT, true), i + 1) : null;
             case "os" -> abbreviateOs(i, token);
             case "ou" -> abbreviateOu(i, token);
             case "or" -> token.text().equals("OU") ? place(Organ.EYE, 2, Side.BOTH, i) : null;

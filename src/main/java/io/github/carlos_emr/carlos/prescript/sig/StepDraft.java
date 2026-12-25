@@ -56,6 +56,8 @@ final class StepDraft {
         boolean daytime;
         /** The dose is {@code for sleep}, which says when it is taken if nothing else does. */
         boolean forSleep;
+        /** Whether any site attached to this dose came from the abbreviation {@code OD}. */
+        boolean odSite;
 
         /** Nothing is known about when the dose is taken. */
         boolean isUntimed() {

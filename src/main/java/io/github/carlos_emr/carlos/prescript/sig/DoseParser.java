@@ -110,7 +110,7 @@ final class DoseParser {
     }
 
     private static Dose of(AmountParser.Range range, DoseUnit unit, int scale) {
-        return Dose.of(range.min().times(scale), range.max().times(scale), unit, range.reversed());
+        return Dose.of(range.min().times(scale), range.max().times(scale), unit, range.reversed(), range.hyphenated());
     }
 
     /** {@code 875/125} without a unit, which is neither a date nor {@code 10/7} for ten days. */
@@ -311,8 +311,8 @@ final class DoseParser {
         if (unit.unit() == DoseUnit.MILLILITRE && tokens.is(drink, DRINKS)) {
             return null;
         }
-        boolean pair = range.reversed() && unit.unit().isStrength() && unit.unit() != DoseUnit.GRAM
-                && unit.unit() != DoseUnit.INTERNATIONAL_UNIT;
+        boolean pair = range.hyphenated() && range.reversed() && unit.unit().isStrength()
+                && unit.unit() != DoseUnit.GRAM && unit.unit() != DoseUnit.INTERNATIONAL_UNIT;
         Dose dose = pair ? Dose.ofPairOrRange(range.max().times(unit.scale()), range.min().times(unit.scale()),
                 unit.unit()) : of(range, unit.unit(), unit.scale());               // "100-50 mcg"
         int next = unit.next();
@@ -448,7 +448,8 @@ final class DoseParser {
         boolean descending = dose.min().isAbove(high);
         boolean reversed = descending && !tokens.is(next, "or", "ou");
         return new PhraseMatch<>(
-                Dose.of(descending ? high : dose.min(), descending ? dose.min() : high, dose.unit(), reversed),
+                Dose.of(descending ? high : dose.min(), descending ? dose.min() : high, dose.unit(), reversed,
+                        tokens.is(next, "-")),
                 unit.next());
     }
 

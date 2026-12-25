@@ -95,6 +95,14 @@ final class ScheduleCombiner {
      * @return Schedule what both say together, or {@code null} when they contradict each other
      */
     static Schedule with(Schedule first, Schedule second) {
+        Schedule combined = combine(first, second);
+        if (combined == null) {
+            return null;
+        }
+        return (first.fromOd() || second.fromOd()) && !combined.fromOd() ? combined.withFromOd() : combined;
+    }
+
+    private static Schedule combine(Schedule first, Schedule second) {
         if (first.isEveryFewMinutes() || second.isEveryFewMinutes()) {
             return first.code().equals(second.code()) ? first : null;
         }
