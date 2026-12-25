@@ -34,6 +34,10 @@
 
         var searchDemoUrl = config.contextPath + "/demographic/SearchDemographic";
 
+        // The search is limited to the patient the box names. A changed box names nobody until a
+        // patient is picked from the list again.
+        const forgetPatient = () => $("#demographic_no").val("");
+        $("#autocompletedemo").on("input", forgetPatient);
         $("#autocompletedemo").autocomplete({
             source: function (req, res) {
                 $.ajax({
@@ -47,6 +51,7 @@
             minLength: 2,
 
             focus: function (event, ui) {
+                forgetPatient();
                 $("#autocompletedemo").val(ui.item.label);
                 return false;
             },
