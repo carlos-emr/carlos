@@ -149,6 +149,7 @@ migration/
            V1.0.59.114__record_for_whom_olis_was_asked.sql
            V1.0.59.116__store_ereferral_appointments.sql
            V1.0.59.117__recognise_replaced_hrm_files.sql
+           V1.0.59.119__record_when_ereferral_content_was_applied.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -166,7 +167,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.118`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.119`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -227,6 +228,8 @@ keeps its cents beside the minus sign.
 reports for an eReferral. `on/V1.0.59.117` records the size and time of HRM files, to notice a replaced file.
 `common/V1.0.59.118` marks an HRM report that shares its number with a different report of the patient, in
 an invisible column for the same reason as `V1.0.59.74`.
+`on/V1.0.59.119` records when the present content of an eReferral was taken over, so that a clinician is told when a
+waiting correction is older than it.
 `common/V1.0.59.98` gives the measurement types GAD7 and CRL the numeric rules their
 seeded rule ids never named; `python3 scripts/test-measurement-validation-migration.py` checks it on both
 provinces' seed rows, run like the regressions below. `bc/V1.0.59.99` grants the system provider `-1` the tickler
@@ -236,7 +239,7 @@ correction beside the referral until a clinician decides on it, records which se
 and compares partner-chosen ids exactly. `on/V1.0.59.112` raises the size limit of an OLIS answer from 4 to
 10 MiB, also for clinics that still have the former default, and clears page pointers, which OLIS polling no
 longer keeps between runs. `on/V1.0.59.114` records in the OLIS transaction log for which
-practitioner OLIS was asked. The next available version is `V1.0.59.119`.
+practitioner OLIS was asked. The next available version is `V1.0.59.120`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros

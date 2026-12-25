@@ -68,6 +68,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
     private String serviceRequestId;
     private String decision;
     private String correctionReceived;
+    private String contentApplied;
 
     public ReconcileEReferralCorrection2Action(
             SecurityInfoManager securityInfoManager,
@@ -99,6 +100,15 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         this.correctionReceived = correctionReceived;
     }
 
+    /**
+     * When the values the clinician saw as the present ones were taken over, so that a later update is not overwritten
+     * unseen. Blank for a referral that does not know it.
+     */
+    @StrutsParameter
+    public void setContentApplied(String contentApplied) {
+        this.contentApplied = contentApplied;
+    }
+
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -123,7 +133,9 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         }
         boolean accept = "accept".equals(decision);
         LocalDateTime received = parseTime(correctionReceived);
-        if (received == null || !accept && !"keep".equals(decision)) {
+        boolean contentTimeKnown = contentApplied != null && !contentApplied.isBlank();
+        LocalDateTime contentTime = contentTimeKnown ? parseTime(contentApplied) : null;
+        if (received == null || contentTimeKnown && contentTime == null || !accept && !"keep".equals(decision)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -141,7 +153,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         }
 
         if (!messagingService.decideOnCorrection(
-                serviceRequestId, received, accept, loggedInInfo.getLoggedInProviderNo())) {
+                serviceRequestId, received, contentTime, accept, loggedInInfo.getLoggedInProviderNo())) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }

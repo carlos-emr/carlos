@@ -82,8 +82,14 @@ public final class EReferralCorrectionLoader {
         }
     }
 
-    /** The waiting message: when it arrived, on the clinic's clock, and what accepting it would change. */
-    public record WaitingCorrection(String received, List<ChangedValue> changes) {
+    /**
+     * The waiting message: when it arrived, on the clinic's clock, and what accepting it would change.
+     *
+     * @param received     String when it arrived
+     * @param newerContent String when the present values arrived, if that was later; else {@code null}
+     * @param changes      List what accepting it would change
+     */
+    public record WaitingCorrection(String received, String newerContent, List<ChangedValue> changes) {
     }
 
     private EReferralCorrectionLoader() {
@@ -99,6 +105,7 @@ public final class EReferralCorrectionLoader {
         if (received == null) {
             return null;
         }
+        LocalDateTime applied = referral.getContentAppliedAt();
         Bundle current = read(referral.getPayloadJson());
         Bundle proposed = read(referral.getPendingCorrectionJson());
         List<ChangedValue> changes = new ArrayList<>();
@@ -119,8 +126,13 @@ public final class EReferralCorrectionLoader {
             changes.add(new ChangedValue("ereferral.correction.otherParts", null, null, otherParts));
         }
         return new WaitingCorrection(
-                received.atZone(ZoneOffset.UTC).withZoneSameInstant(ZoneId.systemDefault()).format(DAY_AND_TIME),
+                onTheClinicsClock(received),
+                applied != null && applied.isAfter(received) ? onTheClinicsClock(applied) : null,
                 List.copyOf(changes));
+    }
+
+    private static String onTheClinicsClock(LocalDateTime utc) {
+        return utc.atZone(ZoneOffset.UTC).withZoneSameInstant(ZoneId.systemDefault()).format(DAY_AND_TIME);
     }
 
     /**

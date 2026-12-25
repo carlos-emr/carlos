@@ -127,6 +127,13 @@ public class EReferralRequest extends AbstractModel<Long> {
     @Column(name = "pending_correction_at")
     private LocalDateTime pendingCorrectionAt;
 
+    /**
+     * When the present {@link #payloadJson} was taken over, by the clock of this server. A waiting correction that is
+     * older would put back what a later update replaced. {@code null} for a referral stored before CARLOS kept it.
+     */
+    @Column(name = "content_applied_at")
+    private LocalDateTime contentAppliedAt;
+
     /** The time of the last status report that was applied, by the partner's clock. */
     @Column(name = "task_applied_at")
     private LocalDateTime taskAppliedAt;
@@ -275,6 +282,14 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     public void setPendingCorrectionAt(LocalDateTime pendingCorrectionAt) {
         this.pendingCorrectionAt = pendingCorrectionAt;
+    }
+
+    public LocalDateTime getContentAppliedAt() {
+        return contentAppliedAt;
+    }
+
+    public void setContentAppliedAt(LocalDateTime contentAppliedAt) {
+        this.contentAppliedAt = contentAppliedAt;
     }
 
     public LocalDateTime getTaskAppliedAt() {

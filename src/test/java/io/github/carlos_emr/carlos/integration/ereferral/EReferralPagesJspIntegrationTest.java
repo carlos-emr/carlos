@@ -202,7 +202,7 @@ class EReferralPagesJspIntegrationTest {
         Locale locale = Locale.forLanguageTag(language);
         EReferralRequest referral = referral("active");
         referral.setPendingCorrectionAt(LocalDateTime.of(2027, 1, 4, 14, 30, 0, 125_000_000));
-        WaitingCorrection correction = new WaitingCorrection("2027-01-04 09:30 EST", List.of(
+        WaitingCorrection correction = new WaitingCorrection("2027-01-04 09:30 EST", null, List.of(
                 new ChangedValue("ereferral.correction.otherPatient", null, null, "FAKE-STRANGER, PAT <b>, 1960-06-06"),
                 new ChangedValue("ereferral.correction.name", null, "FAKE-DOE, JANE", "FAKE-DOE, JANET <b>"),
                 new ChangedValue(null, "FAKE question <b>", null, "FAKE answer"),
@@ -224,7 +224,28 @@ class EReferralPagesJspIntegrationTest {
         assertThat(card.selectFirst("form").attr("method")).isEqualTo("post");
         assertThat(card.selectFirst("form").attr("action")).isEqualTo("/carlos/ereferral/reconcileCorrection");
         assertThat(card.selectFirst("input[name=correctionReceived]").val()).isEqualTo("2027-01-04T14:30:00.125");
+        assertThat(card.selectFirst("input[name=contentApplied]").val()).as("not known for an older referral").isEmpty();
         assertThat(card.select("button[name=decision]").eachAttr("value")).containsExactly("accept", "keep");
+        assertThat(card.select("#ereferralCorrectionNewer")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should warn that a waiting change is older than the present values")
+    void shouldWarn_whenPresentValuesAreNewerThanTheChange(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+        EReferralRequest referral = referral("active");
+        referral.setPendingCorrectionAt(LocalDateTime.of(2027, 1, 4, 14, 30));
+        referral.setContentAppliedAt(LocalDateTime.of(2027, 1, 4, 15, 30, 0, 125_000_000));
+        WaitingCorrection correction = new WaitingCorrection("2027-01-04 09:30 EST", "2027-01-04 10:30 EST", List.of(
+                new ChangedValue("ereferral.detail.priority", null, "urgent", "routine")));
+
+        Element card = detail(locale, referral, null, Map.of("ereferralCorrection", correction))
+                .selectFirst("#ereferralCorrection");
+
+        assertThat(card.selectFirst("#ereferralCorrectionNewer").text())
+                .contains("2027-01-04 10:30 EST").doesNotContain("???", "{0}", "''");
+        assertThat(card.selectFirst("input[name=contentApplied]").val()).isEqualTo("2027-01-04T15:30:00.125");
     }
 
     @Test

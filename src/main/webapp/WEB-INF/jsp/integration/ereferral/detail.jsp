@@ -78,6 +78,12 @@
                             <fmt:param value="${ereferralCorrection.received}"/>
                         </fmt:message>
                         <p><carlos:encode value="${correctionIntro}"/></p>
+                        <c:if test="${not empty ereferralCorrection.newerContent}">
+                            <fmt:message key="ereferral.correction.newerContent" var="newerContent">
+                                <fmt:param value="${ereferralCorrection.newerContent}"/>
+                            </fmt:message>
+                            <div id="ereferralCorrectionNewer" class="alert alert-warning" role="alert"><carlos:encode value="${newerContent}"/></div>
+                        </c:if>
                         <c:choose>
                             <c:when test="${empty ereferralCorrection.changes}">
                                 <p><fmt:message key="ereferral.correction.noChange"/></p>
@@ -121,6 +127,7 @@
                             <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>" class="d-flex gap-2">
                                 <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
                                 <input type="hidden" name="correctionReceived" value="${carlos:forHtmlAttribute(ereferralRequest.pendingCorrectionAt)}">
+                                <input type="hidden" name="contentApplied" value="${carlos:forHtmlAttribute(ereferralRequest.contentAppliedAt)}">
                                 <button type="submit" name="decision" value="accept" class="btn btn-primary btn-sm">
                                     <fmt:message key="ereferral.btn.acceptCorrection"/>
                                 </button>

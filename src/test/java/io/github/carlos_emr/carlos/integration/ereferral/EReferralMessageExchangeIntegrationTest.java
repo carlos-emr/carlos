@@ -65,9 +65,12 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -586,6 +589,7 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(stored().getPendingCorrectionJson()).contains("FAKE newest reason");
 
         assertThat(decide("something", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(400);
+        assertThat(decide("accept", stored().getPendingCorrectionAt(), "FAKE time").getStatus()).isEqualTo(400);
         assertThat(stored().getPendingCorrectionAt()).isNotNull();
     }
 
@@ -611,6 +615,76 @@ class EReferralMessageExchangeIntegrationTest {
                 .as("a completed referral stays on the open list while a correction waits")
                 .extracting(EReferralRequest::getFhirServiceRequestId).containsExactly(SR);
         assertThat(requestDao.findForWorkqueue(null, true, null, null, 10)).isEmpty();
+    }
+
+    @Test
+    void shouldSayThatPresentValuesAreNewer_whenUpdateArrivedAfterCorrection() throws Exception {
+        receiveReferral();
+        receiveCorrection();
+        assertThat(((WaitingCorrection) openDetails().getAttribute("ereferralCorrection")).newerContent()).isNull();
+
+        now = now.plus(Duration.ofHours(1));
+        receiveUpdate("mh-update", "FAKE second reason", ServiceRequest.ServiceRequestStatus.ACTIVE);
+
+        WaitingCorrection shown = (WaitingCorrection) openDetails().getAttribute("ereferralCorrection");
+        assertThat(shown.newerContent()).as("on the clinic's clock").isEqualTo(DateTimeFormatter
+                .ofPattern("yyyy-MM-dd HH:mm z", Locale.CANADA).format(now.atZone(ZoneId.systemDefault())));
+        assertThat(decide("accept", stored().getPendingCorrectionAt(), stored().getContentAppliedAt()).getStatus())
+                .as("the clinician saw both").isEqualTo(303);
+        assertThat(stored().getPayloadJson()).contains("FAKE corrected reason");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"accept", "keep"})
+    void shouldRefuseDecision_whenValuesChangedAfterPageWasOpened(String decision) throws Exception {
+        receiveReferral();
+        receiveCorrection();
+        LocalDateTime correctionSeen = stored().getPendingCorrectionAt();
+        LocalDateTime contentSeen = stored().getContentAppliedAt();
+
+        now = now.plus(Duration.ofMinutes(5));
+        receiveUpdate("mh-update", "FAKE second reason", ServiceRequest.ServiceRequestStatus.ACTIVE);
+
+        assertThat(decide(decision, correctionSeen, contentSeen).getStatus())
+                .isEqualTo(409);
+        assertThat(decide(decision, correctionSeen, null).getStatus())
+                .as("a page without the time").isEqualTo(409);
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+        assertThat(stored().getPendingCorrectionJson()).as("still waits").contains("FAKE corrected reason");
+    }
+
+    @Test
+    void shouldNotTakeStatusBackUnseen_whenRepairedUpdateFollowsHeldOne() throws Exception {
+        receiveReferral();
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-held", referral("FAKE second reason"),
+                jane(UNKNOWN_HCN));
+        LocalDateTime correctionSeen = stored().getPendingCorrectionAt();
+        LocalDateTime contentSeen = stored().getContentAppliedAt();
+        now = now.plus(Duration.ofMinutes(5));
+        receiveUpdate("mh-repaired", "FAKE second reason", ServiceRequest.ServiceRequestStatus.COMPLETED);
+
+        assertThat(decide("accept", correctionSeen, contentSeen).getStatus())
+                .isEqualTo(409);
+
+        assertThat(stored().getStatus()).isEqualTo("completed");
+        assertThat(((WaitingCorrection) openDetails().getAttribute("ereferralCorrection")).newerContent()).isNotNull();
+        assertThat(statusShownAsChange()).extracting(ChangedValue::current, ChangedValue::proposed)
+                .contains(org.assertj.core.groups.Tuple.tuple("completed", "active"));
+    }
+
+    @Test
+    void shouldStillAskForDecision_whenReferralIsOlderThanTheTimeOfItsContent() throws Exception {
+        receiveReferral();
+        receiveCorrection();
+        EReferralRequest before = stored();
+        before.setContentAppliedAt(null);
+        requestDao.merge(before);
+
+        assertThat(((WaitingCorrection) openDetails().getAttribute("ereferralCorrection")).newerContent()).isNull();
+        assertThat(decide("accept", stored().getPendingCorrectionAt(), null).getStatus()).isEqualTo(303);
+
+        assertThat(stored().getPayloadJson()).contains("FAKE corrected reason");
+        assertThat(stored().getContentAppliedAt()).isEqualTo(LocalDateTime.ofInstant(now, ZoneOffset.UTC));
     }
 
     @Test
@@ -1993,12 +2067,23 @@ class EReferralMessageExchangeIntegrationTest {
         return FhirR4RestResourceMapper.toFhirServiceRequest(stored()).getStatus();
     }
 
+    private void receiveUpdate(String headerId, String reason, ServiceRequest.ServiceRequestStatus status) {
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, headerId, referral(reason).setStatus(status), jane(HCN));
+    }
+
+    /** Decides on a page that shows the present values. */
     private MockHttpServletResponse decide(String decision, LocalDateTime correctionReceived) throws Exception {
+        return decide(decision, correctionReceived, stored().getContentAppliedAt());
+    }
+
+    private MockHttpServletResponse decide(
+            String decision, LocalDateTime correctionReceived, Object contentApplied) throws Exception {
         var action = new ReconcileEReferralCorrection2Action(
                 security, availability, requestDao, messaging, audit);
         action.setServiceRequestId(SR);
         action.setDecision(decision);
         action.setCorrectionReceived(correctionReceived.toString());
+        action.setContentApplied(Objects.toString(contentApplied, ""));
         MockHttpServletResponse response = new MockHttpServletResponse();
         run(action, new MockHttpServletRequest("POST", "/ereferral/reconcileCorrection"), response);
         return response;

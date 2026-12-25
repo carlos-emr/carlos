@@ -321,16 +321,21 @@ public class EReferralDirectMessagingService {
      *
      * @param serviceRequestId String FHIR id of the referral
      * @param receivedAt       LocalDateTime when the correction the clinician saw arrived
+     * @param contentAppliedAt LocalDateTime when the values the clinician saw as the present ones were taken over, or
+     *                         {@code null} when the referral does not know it
      * @param accept           boolean whether to take the correction over
      * @param providerNo       String the deciding clinician
-     * @return boolean false when that correction does not wait (any more), for example because a newer one replaced it
+     * @return boolean false when that correction does not wait (any more), for example because a newer one replaced it,
+     *         or when the referral has other values by now
      */
     @Transactional
     public boolean decideOnCorrection(
-            String serviceRequestId, LocalDateTime receivedAt, boolean accept, String providerNo) {
+            String serviceRequestId, LocalDateTime receivedAt, LocalDateTime contentAppliedAt, boolean accept,
+            String providerNo) {
         EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId).orElse(null);
         if (entity == null || entity.isRevoked() || entity.getPendingCorrectionAt() == null
-                || !entity.getPendingCorrectionAt().equals(receivedAt)) {
+                || !entity.getPendingCorrectionAt().equals(receivedAt)
+                || !Objects.equals(entity.getContentAppliedAt(), contentAppliedAt)) {
             return false;
         }
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
@@ -338,7 +343,7 @@ public class EReferralDirectMessagingService {
         if (accept) {
             Bundle bundle = EReferralMessageBundleBuilder.parseBundle(entity.getPendingCorrectionJson());
             entity.setStatus(EReferralCorrectionLoader.statusAfterAccepting(entity));
-            entity.setPayloadJson(entity.getPendingCorrectionJson());
+            applyContent(entity, entity.getPendingCorrectionJson(), now);
             persistBundleQuestionnaireResponses(bundle, entity, actor, now);
         }
         entity.setPendingCorrectionJson(null);
@@ -643,7 +648,7 @@ public class EReferralDirectMessagingService {
         entity.setPlacerIdentifier(truncate(extractFirstIdentifier(sr), MAX_ID_LEN));
         entity.setRevoked(false);
         entity.setCreatedAt(now);
-        entity.setPayloadJson(rawJson);
+        applyContent(entity, rawJson, now);
         entity.setLastUpdateUser(actor);
         entity.setLastUpdateDate(now);
         // Refuses a message whose form answers are about a patient with another chart.
@@ -712,7 +717,7 @@ public class EReferralDirectMessagingService {
         }
 
         // Apply authoritative Source updates without clobbering RMS Target taskStatus history.
-        entity.setPayloadJson(rawJson);
+        applyContent(entity, rawJson, now);
         if (sr.hasStatus()) {
             entity.setStatus(truncate(sr.getStatus().toCode(), MAX_STATUS_LEN));
         }
@@ -1348,6 +1353,12 @@ public class EReferralDirectMessagingService {
         }
         int parsed = Integer.parseInt(idPart);
         return parsed > 0 ? Integer.valueOf(parsed) : null;
+    }
+
+    private static void applyContent(EReferralRequest entity, String message, LocalDateTime now) {
+        entity.setPayloadJson(message);
+        // The column keeps milliseconds, and a decision names the values it was made on by this time.
+        entity.setContentAppliedAt(now.truncatedTo(ChronoUnit.MILLIS));
     }
 
     /**

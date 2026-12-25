@@ -109,9 +109,16 @@ its PDF packet.
 - **Keep the Current Values** drops the change.
 
 Neither changes the patient's chart: if the chart is wrong too, correct it there. Neither is
-reported to the partner. A newer change replaces the one that waits. If that happens while the page
-is open, CARLOS refuses the decision with 409; open the page again to see the newer one. Nothing
-else ends the wait, except revoking the referral, which erases the waiting change as well.
+reported to the partner. A newer change replaces the one that waits. Nothing else ends the wait,
+except revoking the referral, which erases the waiting change as well.
+
+An update that needs no decision is applied while a change waits, so the current values can be newer
+than the proposed ones. The page then says so and gives the time of the update. Accepting the change
+puts the older message back: its values and forms replace the newer ones. A clinician who needs
+values from both keeps the current ones and asks the partner for one update that holds them all.
+
+If a newer change or an update arrives while the page is open, CARLOS refuses the decision with 409.
+Open the page again to see what arrived.
 
 A message about a patient who has another chart here is refused with 409 and changes nothing. The
 same holds when only a form in the message is about that patient.
