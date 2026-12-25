@@ -24,9 +24,9 @@ POST /ws/services/eform/instance
 ```
 
 In `values`, a string sets the field, `""` clears the template default (a checkbox included), and
-`null` (or leaving the field out) keeps the default. Field names are at most 30 characters (the
-width of `eform_values.var_name`) and the subject at most 255; longer ones are refused rather than
-cut, since a cut name could not be read back or sent back.
+`null` (or leaving the field out) keeps the default. Field names (the width of
+`eform_values.var_name`) and the subject are at most 255 characters; longer ones are refused rather
+than cut, since a cut name could not be read back or sent back.
 
 Each name must be a text-like input (`text`, `search`, `tel`, `email`, `url` or no type), a hidden
 input, a `number`, `range`, `date`, `time`, `datetime-local`, `week` or `month` input, a checkbox, a

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "bb97d36a35da726fe7fb40047b7cad00a578c040368511a5492ce2ab6e82387c",
+ "migration_sha256": "6d96da04d11c06e6582c52833853ab5b03c9aa101a329d609467b0b6f132051b",
  "province": "bc",
  "schema": {
   "checks": [
@@ -26288,7 +26288,7 @@
    [
     "eform_values",
     "var_name",
-    "varchar(30)",
+    "varchar(255)",
     "NO",
     "''",
     "",

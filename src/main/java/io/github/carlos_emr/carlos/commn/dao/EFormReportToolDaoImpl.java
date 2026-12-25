@@ -35,6 +35,10 @@ import java.math.BigInteger;
 import java.security.SecureRandom;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import jakarta.persistence.Query;
@@ -52,6 +56,11 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String TABLE_NAME_PREFIX = "ERT_";
     private static final int TABLE_NAME_RANDOM_SUFFIX_LENGTH = 8;
+    /** The longest name MariaDB takes for a column. */
+    private static final int COLUMN_NAME_MAX_LENGTH = 64;
+    /** Field names were stored cut at this length when older report tables were made. */
+    private static final int OLDER_COLUMN_NAME_LENGTH = 30;
+    private static final String SHARED_COLUMN_SEPARATOR = "; ";
 
     public EFormReportToolDaoImpl() {
         super(EFormReportTool.class);
@@ -63,6 +72,31 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
                     "Invalid " + description + ": only letters, digits, and underscores are allowed.");
         }
         return identifier;
+    }
+
+    private static String columnName(String fieldName, int maxLength) {
+        String column = validateIdentifier(fieldName, "eForm field name");
+        return column.length() <= maxLength ? column : column.substring(0, maxLength);
+    }
+
+    /**
+     * Puts each answer into the column of its field: the whole field name, or in an older table the short
+     * one. Fields whose names were cut to the same column share it, so it then holds all their answers;
+     * keeping only one would show the answer of one field as that of the other.
+     */
+    private static Map<String, String> answersByColumn(Set<String> tableColumns, List<EFormValue> values) {
+        Map<String, String> answers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (EFormValue value : values) {
+            String column = columnName(value.getVarName(), COLUMN_NAME_MAX_LENGTH);
+            if (!tableColumns.contains(column)) {
+                column = columnName(value.getVarName(), OLDER_COLUMN_NAME_LENGTH);
+            }
+            String shared = answers.get(column);
+            String answer = value.getVarValue();
+            answers.put(column, shared == null ? answer
+                    : answer == null ? shared : shared + SHARED_COLUMN_SEPARATOR + answer);
+        }
+        return answers;
     }
 
     private static String getValidatedTableName(EFormReportTool eformReportTool) {
@@ -123,7 +157,10 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     }
 
     public void addNew(EFormReportTool eformReportTool, EForm eform, List<String> fields, String providerNo) {
-        List<String> columns = fields.stream().map(field -> validateIdentifier(field, "eForm field name")).toList();
+        // The database compares column names without regard to case.
+        Set<String> named = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        List<String> columns = fields.stream().map(field -> columnName(field, COLUMN_NAME_MAX_LENGTH))
+                .filter(named::add).toList();
         //generate the create table statement
         String tableName = buildTableName(eformReportTool.getName());
         StringBuilder sql = new StringBuilder("CREATE TABLE " + tableName + " (");
@@ -155,16 +192,26 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
 
     }
 
-    public void populateReportTableItem(EFormReportTool eft, List<EFormValue> values, Integer fdid, Integer demographicNo, Date dateFormCreated, String providerNo) {
+    public Set<String> getColumnNames(EFormReportTool eft) {
+        List<?> columns = entityManager.createNativeQuery("show columns from " + getValidatedTableName(eft)).getResultList();
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (Object column : columns) {
+            names.add(String.valueOf(((Object[]) column)[0]));
+        }
+        return names;
+    }
+
+    public void populateReportTableItem(EFormReportTool eft, Set<String> tableColumns, List<EFormValue> values, Integer fdid, Integer demographicNo, Date dateFormCreated, String providerNo) {
         String tableName = getValidatedTableName(eft);
         String persistedProviderNo = normalizeProviderNoForReportTable(providerNo);
+        Map<String, String> answers = answersByColumn(tableColumns, values);
 
         StringBuilder columnFragment = new StringBuilder();
         StringBuilder placeholderFragment = new StringBuilder();
-        for (int i = 0; i < values.size(); i++) {
-            String varName = validateIdentifier(values.get(i).getVarName(), "eForm field name");
-            columnFragment.append(", `").append(varName).append("`");
-            placeholderFragment.append(", ?").append(i + 5);
+        int parameter = 5;
+        for (String column : answers.keySet()) {
+            columnFragment.append(", `").append(column).append("`");
+            placeholderFragment.append(", ?").append(parameter++);
         }
 
         String sql = String.format("INSERT INTO %s (fdid, demographicNo, dateFormCreated, providerNo, eft_latest, dateCreated%s) VALUES (?1, ?2, ?3, ?4, 0, now()%s)", tableName, columnFragment.toString(), placeholderFragment.toString());
@@ -174,8 +221,9 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
         q.setParameter(2, demographicNo);
         q.setParameter(3, DateFormatUtils.format(dateFormCreated, "yyyy-MM-dd HH:mm:ss"));
         q.setParameter(4, persistedProviderNo);
-        for (int i = 0; i < values.size(); i++) {
-            q.setParameter(i + 5, values.get(i).getVarValue());
+        parameter = 5;
+        for (String answer : answers.values()) {
+            q.setParameter(parameter++, answer);
         }
         q.executeUpdate();
     }

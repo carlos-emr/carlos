@@ -121,6 +121,7 @@ migration/
            V1.0.59.85__mobile_authorizations.sql
            V1.0.59.92__widen_patient_alert.sql
            V1.0.59.93__performance_indexes_round3.sql
+           V1.0.59.96__widen_eform_value_names.sql
            V1.0.59.98__use_numeric_rules_for_gad7_and_crl.sql
            V1.0.59.118__separate_independent_hrm_reports.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
@@ -217,6 +218,8 @@ archive copy) becomes TEXT in `common/V1.0.59.92` (#6264, earlier numbered `V1.0
 Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (CMS/DHDR),
 `on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
 `on/V1.0.59.91` (Track 2 hardening). Performance index round 3 (common) and round 2 (ON/BC) occupy `common/V1.0.59.93`, `on/V1.0.59.94`, and `bc/V1.0.59.95`.
+`common/V1.0.59.96` widens the field name of a stored eForm answer (`eform_values.var_name`) from 30 to 255
+characters, so that a longer name is no longer cut (#6913); names that were cut before stay cut.
 `on/V1.0.59.116` adds the column that keeps the appointments a partner
 reports for an eReferral. `on/V1.0.59.117` records the size and time of HRM files, to notice a replaced file.
 `common/V1.0.59.118` marks an HRM report that shares its number with a different report of the patient, in

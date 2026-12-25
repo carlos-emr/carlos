@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "0b02d663565f878ebed3b86ec44a75a78b3b14a0efe9a5119106a3254b8dd968",
+ "migration_sha256": "c6b17ee54eda5e3566bb94288c804d5b772e42e9b523b61f97c5b09df376d7c8",
  "province": "on",
  "schema": {
   "checks": [
@@ -28172,7 +28172,7 @@
    [
     "eform_values",
     "var_name",
-    "varchar(30)",
+    "varchar(255)",
     "NO",
     "''",
     "",

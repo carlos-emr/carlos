@@ -118,7 +118,7 @@ public class EFormInstanceService {
     static final String AUDIT_CONTENT = "eform";
 
     /** Width of {@code eform_values.var_name}; a longer name fails on a strict server and is cut on others. */
-    static final int FIELD_NAME_MAX_LENGTH = 30;
+    static final int FIELD_NAME_MAX_LENGTH = 255;
 
     /** Width of {@code eform_data.subject}. */
     static final int SUBJECT_MAX_LENGTH = 255;
@@ -1401,8 +1401,8 @@ public class EFormInstanceService {
             TEMPLATE_UNAVAILABLE("EForm template not found or not active"),
             /** The patient does not exist, or the caller may not write to the patient's chart. */
             PATIENT_NOT_FOUND("Patient not found"),
-            /** A field name in the values was blank or longer than 30 characters. */
-            INVALID_FIELD_NAME("EForm field names must not be blank or longer than 30 characters"),
+            /** A field name in the values was blank or longer than 255 characters. */
+            INVALID_FIELD_NAME("EForm field names must not be blank or longer than 255 characters"),
             /** The subject was longer than 255 characters. */
             INVALID_SUBJECT("EForm subject must not be longer than 255 characters"),
             /** A revision named no values; it replaces every field, so they are required. */

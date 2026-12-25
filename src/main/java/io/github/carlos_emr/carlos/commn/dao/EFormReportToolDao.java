@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormReportTool;
@@ -44,7 +45,10 @@ public interface EFormReportToolDao extends AbstractDao<EFormReportTool> {
 
     void addNew(EFormReportTool eformReportTool, EForm eform, List<String> fields, String providerNo);
 
-    void populateReportTableItem(EFormReportTool eft, List<EFormValue> values, Integer fdid, Integer demographicNo, Date dateFormCreated, String providerNo);
+    /** The columns the report table has. Tables made in different versions name long fields differently. */
+    Set<String> getColumnNames(EFormReportTool eft);
+
+    void populateReportTableItem(EFormReportTool eft, Set<String> tableColumns, List<EFormValue> values, Integer fdid, Integer demographicNo, Date dateFormCreated, String providerNo);
 
     void deleteAllData(EFormReportTool eft);
 

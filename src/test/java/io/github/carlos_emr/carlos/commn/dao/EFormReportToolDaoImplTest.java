@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 import java.util.Date;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -124,6 +125,46 @@ class EFormReportToolDaoImplTest {
     }
 
     @Test
+    void shouldNameColumnsAfterTheWholeField_upToTheDatabaseLimit() {
+        String longName = "patientReportedMedicationHistoryFirst";
+        String veryLongName = "clinic_" + "x".repeat(80);
+        Query query = mock(Query.class);
+        when(mockEntityManager.createNativeQuery(anyString())).thenReturn(query);
+        EFormReportTool created = new EFormReportTool();
+        created.setName("safe");
+
+        dao.addNew(created, new EForm(), List.of(longName, "patientReportedMedicationHisto",
+                veryLongName, veryLongName + "y", "Clinic_" + "x".repeat(57)), "101");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(mockEntityManager).createNativeQuery(sql.capture());
+        assertThat(sql.getValue()).endsWith(",`" + longName + "` text,`patientReportedMedicationHisto` text,`clinic_"
+                + "x".repeat(57) + "` text)");
+    }
+
+    /** A report table made while field names were stored cut at 30 characters must still take new forms. */
+    @Test
+    void shouldJoinTheAnswers_whenFieldsShareAShortColumn() {
+        Query query = mock(Query.class);
+        when(mockEntityManager.createNativeQuery(anyString())).thenReturn(query);
+        EFormReportTool older = new EFormReportTool();
+        older.setName("safe");
+        older.setTableName("ERT_safe12345670");
+
+        dao.populateReportTableItem(older, Set.of("patientReportedMedicationHisto", "note"), List.of(
+                buildValue("patientReportedMedicationHistoryFirst", "ONE"), buildValue("note", null),
+                buildValue("patientReportedMedicationHistorySecond", "TWO"),
+                buildValue("patientReportedMedicationHistoryThird", null)), 7, 21, new Date(0L), "101");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(mockEntityManager).createNativeQuery(sql.capture());
+        assertThat(sql.getValue()).contains("dateCreated, `note`, `patientReportedMedicationHisto`)")
+                .endsWith("now(), ?5, ?6)");
+        verify(query).setParameter(5, null);
+        verify(query).setParameter(6, "ONE; TWO");
+    }
+
+    @Test
     @DisplayName("should reject persisted table name before counting records")
     void shouldRejectPersistedTableName_beforeCountingRecords() {
         EFormReportTool reportTool = new EFormReportTool();
@@ -146,7 +187,7 @@ class EFormReportToolDaoImplTest {
         reportTool.setName("safe");
         reportTool.setTableName("ERT_safe12345670");
 
-        dao.populateReportTableItem(reportTool, Collections.singletonList(buildValue("field_one", "value-one")),
+        dao.populateReportTableItem(reportTool, Set.of("field_one"), Collections.singletonList(buildValue("field_one", "value-one")),
                 7, 21, new Date(0L), null);
 
         // Provider number is bound as a parameter (?4), not concatenated into the SQL text (the
@@ -168,7 +209,7 @@ class EFormReportToolDaoImplTest {
         reportTool.setName("safe");
         reportTool.setTableName("ERT_safe12345670");
 
-        dao.populateReportTableItem(reportTool, Collections.singletonList(buildValue("field_one", "value-one")),
+        dao.populateReportTableItem(reportTool, Set.of("field_one"), Collections.singletonList(buildValue("field_one", "value-one")),
                 7, 21, new Date(0L), "P12345");
 
         // Provider number is bound as a parameter (?4), not concatenated into the SQL text.

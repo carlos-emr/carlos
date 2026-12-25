@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.eform;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -209,7 +210,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldOmitUnwritableClear_whenFieldNameExceedsTheStorageLimit() {
-        String longName = "f".repeat(31);
+        String longName = "f".repeat(EFormInstanceService.FIELD_NAME_MAX_LENGTH + 1);
         EForm template = template(true, null);
         template.setFormHtml("<input name='" + longName + "' value='default'>");
         when(eFormDao.findById(FID)).thenReturn(template);
@@ -989,6 +990,36 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, NO_VALUES, CONTEXT))
                     .isInstanceOf(IllegalStateException.class);
         }
+        @Test
+        void shouldStoreBothAnswers_whenLongFieldNamesStartAlike() {
+            EForm form = template(true, null);
+            form.setFormHtml("<input name=patientReportedMedicationHistoryFirst>"
+                    + "<input name=patientReportedMedicationHistorySecond>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+
+            service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("patientReportedMedicationHistoryFirst", "ONE",
+                    "patientReportedMedicationHistorySecond", "TWO"), CONTEXT);
+
+            assertThat(persistedValues()).extracting(EFormValue::getVarName, EFormValue::getVarValue)
+                    .containsExactlyInAnyOrder(tuple("patientReportedMedicationHistoryFirst", "ONE"),
+                            tuple("patientReportedMedicationHistorySecond", "TWO"));
+        }
+
+        /** A name the service accepts but the column cuts could not be read back. */
+        @ParameterizedTest
+        @ValueSource(strings = {"on", "bc"})
+        void shouldAcceptNames_asLongAsTheStoredColumn(String province) throws Exception {
+            var contract = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                    java.nio.file.Path.of("database/mysql/schema-contract", province + ".json").toFile());
+            List<String> types = new ArrayList<>();
+            for (var column : contract.at("/schema/columns")) {
+                if ("eform_values".equals(column.get(0).asText()) && "var_name".equals(column.get(1).asText())) {
+                    types.add(column.get(2).asText());
+                }
+            }
+            assertThat(types).containsExactly("varchar(" + EFormInstanceService.FIELD_NAME_MAX_LENGTH + ")");
+        }
+
         @Test
         @DisplayName("should refuse before any lookup when a field name is longer than eform_values.var_name")
         void shouldRefuseBeforeLookup_whenFieldNameTooLong() {
