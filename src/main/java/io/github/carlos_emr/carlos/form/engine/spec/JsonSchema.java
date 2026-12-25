@@ -47,6 +47,7 @@ public final class JsonSchema {
     private static final Set<String> ANNOTATIONS = Set.of("$schema", "$id", "$comment", "$defs", "title", "description");
     private static final List<String> DISCRIMINATORS = List.of("kind", "do", "backend");
     private static final Map<String, JsonSchema> LOADED = new ConcurrentHashMap<>();
+    private static final Map<String, Pattern> PATTERNS = new ConcurrentHashMap<>();
 
     private final Rule root;
 
@@ -56,9 +57,59 @@ public final class JsonSchema {
 
     /** @param name file name without {@code .schema.json}, for example {@code layout} */
     public static JsonSchema of(String name) {
-        var loaded = LOADED.get(name);
-        if (loaded == null) LOADED.put(name, loaded = new JsonSchema(new Reader(JsonSchema::resource).file(name + ".schema.json")));
-        return loaded;
+        return LOADED.computeIfAbsent(name, key -> new JsonSchema(new Reader(JsonSchema::resource).file(key + ".schema.json")));
+    }
+
+    /**
+     * Converts unescaped ECMAScript end-of-string {@code $} anchors outside character classes to Java {@code \z},
+     * leaving escaped {@code \$} literals and {@code $} inside {@code [...]} intact.
+     */
+    static String anchorEnd(String regex) {
+        var out = new StringBuilder(regex.length() + 4);
+        boolean escaped = false;
+        int charClassDepth = 0;
+        boolean atClassStart = false;
+        for (int i = 0; i < regex.length(); i++) {
+            char c = regex.charAt(i);
+            if (escaped) {
+                out.append(c);
+                escaped = false;
+                atClassStart = false;
+                continue;
+            }
+            if (c == '\\') {
+                out.append(c);
+                escaped = true;
+                atClassStart = false;
+                continue;
+            }
+            if (c == '[') {
+                charClassDepth++;
+                atClassStart = true;
+                out.append(c);
+                continue;
+            }
+            if (c == '^' && atClassStart) {
+                out.append(c);
+                continue;
+            }
+            if (c == ']' && charClassDepth > 0 && !atClassStart) {
+                charClassDepth--;
+                out.append(c);
+                continue;
+            }
+            atClassStart = false;
+            if (c == '$' && charClassDepth == 0) {
+                out.append("\\z");
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    private static Pattern compilePattern(String source) {
+        return PATTERNS.computeIfAbsent(source, regex -> Pattern.compile(anchorEnd(regex)));
     }
 
     /** Schemas from another place, for tests. */
@@ -136,8 +187,11 @@ public final class JsonSchema {
                     case "type" -> rule.types = value.isArray() ? texts(value) : List.of(value.textValue());
                     case "enum" -> rule.values = List.copyOf(list(value));
                     case "const" -> rule.values = List.of(value);
-                    // As in ECMAScript, $ is the end of the text and not the place before a final line break.
-                    case "pattern" -> rule.pattern = Pattern.compile(value.textValue().replace("$", "\\z"));
+                    // As in ECMAScript, unescaped $ outside character classes is the end of the text, not before a trailing newline.
+                    case "pattern" -> {
+                        rule.patternSource = value.textValue();
+                        rule.pattern = compilePattern(rule.patternSource);
+                    }
                     case "minLength", "minItems", "minProperties" -> rule.least = value.intValue();
                     case "maxLength", "maxItems", "maxProperties" -> rule.most = value.intValue();
                     case "minimum" -> rule.minimum = value;
@@ -186,6 +240,7 @@ public final class JsonSchema {
         private Rule reference;
         private List<String> types = List.of();
         private List<JsonNode> values;
+        private String patternSource;
         private Pattern pattern;
         private int least;
         private int most = Integer.MAX_VALUE;
@@ -254,7 +309,7 @@ public final class JsonSchema {
             int length = value.codePointCount(0, value.length());
             if (length < least) found.add(new Failure(at, "must have at least " + least + " characters"));
             if (length > most) found.add(new Failure(at, "must have at most " + most + " characters"));
-            if (pattern != null && !pattern.matcher(value).find()) found.add(new Failure(at, "must match " + pattern.pattern().replace("\\z", "$")));
+            if (pattern != null && !pattern.matcher(value).find()) found.add(new Failure(at, "must match " + patternSource));
         }
 
         private void number(JsonNode value, Place at, List<Failure> found) {

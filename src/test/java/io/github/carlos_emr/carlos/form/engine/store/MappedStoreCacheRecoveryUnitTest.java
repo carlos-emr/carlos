@@ -90,6 +90,13 @@ class MappedStoreCacheRecoveryUnitTest {
         }
 
         @Override
+        void forget(Collection<String> names) {
+            if (names == null || names.isEmpty()) return;
+            forgets.incrementAndGet();
+            names.forEach(cached::remove);
+        }
+
+        @Override
         Optional<LiveTable> find(String name) {
             LiveTable found = cached.get(name);
             if (found != null) return Optional.of(found);

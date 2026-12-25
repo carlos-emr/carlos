@@ -17,7 +17,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.form.engine.availability;
+package io.github.carlos_emr.carlos.form.engine.status;
 
 /**
  * Whether a form can be opened, and if not, why. The code is stable and is shown to administrators. {@link #WITHHELD} is about

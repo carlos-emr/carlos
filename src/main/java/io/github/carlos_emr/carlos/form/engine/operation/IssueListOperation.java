@@ -19,8 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Comparator;
 import java.util.List;
@@ -36,15 +36,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class IssueListOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "issue.list@1").needs("_eChart", "r").needs("_casemgmt.issues", "r")
-            .optional(ValueType.TEXTS, "codes").option(ValueType.BOOLEAN, "resolved")
-            .givesNumber(ValueType.TEXT, "code").gives(ValueType.TEXT, "system", "description").gives(ValueType.DATE, "date")
-            .gives(ValueType.BOOLEAN, "resolved", "acute", "certain", "major", WITHHELD).rows();
 
     private final ChartNoteReader chart;
 
     IssueListOperation(SecurityInfoManager security, ChartNoteReader chart) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.ISSUE_LIST, security);
         this.chart = chart;
     }
 

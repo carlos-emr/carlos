@@ -111,6 +111,19 @@ class RevisionDao {
         }).list();
     }
 
+    /** Point lookup of one engine-numbered revision for a patient, avoiding a full scan of all patient revisions. */
+    Optional<RecordSummary> findSummary(int demographicNo, RecordRef ref) {
+        return jdbc.sql("""
+                SELECT i.form_key, CAST(i.created_at AS CHAR), CAST(r.recorded_at AS CHAR), r.provider_no, LOWER(HEX(l.manifest_sha256)), r.is_complete = 1,
+                       r.revision_no = (SELECT MAX(n.revision_no) FROM native_form_revision n WHERE n.instance_id = r.instance_id)
+                  FROM native_form_revision r JOIN native_form_instance i ON i.instance_id = r.instance_id JOIN native_form_release l ON l.release_id = r.release_id
+                 WHERE r.demographic_no = :patient AND r.source_key IS NULL AND i.form_key = :formKey AND r.revision_id = :revisionId""")
+                .param("patient", demographicNo).param("formKey", ref.source()).param("revisionId", ref.id())
+                .query((row, index) -> new RecordSummary(ref, row.getString(1), AnswerText.moment(row.getString(2)),
+                        AnswerText.moment(row.getString(3)), row.getString(4), row.getString(5), "carlos", row.getBoolean(6), row.getBoolean(7)))
+                .optional();
+    }
+
     private Optional<Row> select(String condition, List<Object> values) {
         record Found(Row row, String digest) { }
         return jdbc.sql("""

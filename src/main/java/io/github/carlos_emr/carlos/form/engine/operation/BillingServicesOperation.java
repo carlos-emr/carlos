@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.operation.BilledServiceLoader.Billed;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Comparator;
@@ -30,14 +30,11 @@ import org.springframework.stereotype.Component;
 /** When services with one of the given fee codes were billed for the patient, newest first and undated ones last. Deleted bills do not count. */
 @Component
 class BillingServicesOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "billing.services@1").needs("_billing", "r")
-            .fixed(ValueType.TEXTS, "codes").optional(ValueType.DATE, "since").option(ValueType.DECIMAL, "limit")
-            .givesNumber(ValueType.TEXT, "code").gives(ValueType.DATE, "date").rows();
 
     private final BilledServiceLoader services;
 
     BillingServicesOperation(SecurityInfoManager security, BilledServiceLoader services) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.BILLING_SERVICES, security);
         this.services = services;
     }
 

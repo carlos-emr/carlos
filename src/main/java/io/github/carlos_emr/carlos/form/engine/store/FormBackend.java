@@ -134,4 +134,12 @@ public interface FormBackend {
     default List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
         return differences;
     }
+
+    /**
+     * Overload carrying the read-back {@link StoredRecord} so backends can verify stamped timestamps directly against
+     * {@code saved.edited()} instead of a coarse time window.
+     */
+    default List<Difference> unexplained(FormPlan plan, Revision revision, StoredRecord saved, List<Difference> differences) {
+        return unexplained(plan, revision, differences);
+    }
 }

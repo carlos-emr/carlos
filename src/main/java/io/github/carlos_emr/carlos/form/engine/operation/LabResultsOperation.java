@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.LocalDate;
@@ -53,12 +53,6 @@ import org.springframework.stereotype.Component;
 @Component
 class LabResultsOperation extends ClinicalOperation {
     private static final String REASON = "reason";
-    static final Contract CONTRACT = Contract.of(Kind.READ, "lab.results@1").needs("_lab", "r")
-            .fixed(ValueType.TEXTS, "codes").optional(ValueType.DATE, "since", "until")
-            .option(ValueType.TEXT, "origin").option(ValueType.BOOLEAN, "numeric", "onePerDay").option(ValueType.DECIMAL, "limit")
-            .givesNumber(ValueType.TEXT, "code").gives(ValueType.TEXT, "id", "value", "unit", "range", "abnormal", "status", "statusText", "labId", "origin", "issue", REASON, "reported")
-            .explaining(_ -> Map.of("reported", REASON))
-            .gives(ValueType.DATE, "date").gives(ValueType.BOOLEAN, "more").rows();
     private static final Pattern NUMBER = Pattern.compile("(?:[<>]=?\\s*)?[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)");
 
     private final ReportedLabResults reported;
@@ -66,7 +60,7 @@ class LabResultsOperation extends ClinicalOperation {
     private final MeasurementsExtDao details;
 
     LabResultsOperation(SecurityInfoManager security, ReportedLabResults reported, MeasurementDao measurements, MeasurementsExtDao details) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.LAB_RESULTS, security);
         this.reported = reported;
         this.measurements = measurements;
         this.details = details;

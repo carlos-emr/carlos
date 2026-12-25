@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.history;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;

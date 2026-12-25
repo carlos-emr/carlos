@@ -1,0 +1,42 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.contract;
+
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract.Port;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract.Privilege;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Compile-time contract of a CARLOS link target.
+ *
+ * @param parameters declared link parameters by name
+ * @param needs privileges required to open the target
+ * @param servesForm whether {@code _form} is substituted with the open form's security object
+ */
+public record LinkContract(Map<String, Port> parameters, List<Privilege> needs, boolean servesForm) {
+    public LinkContract(Map<String, Port> parameters, List<Privilege> needs) {
+        this(parameters, needs, false);
+    }
+
+    public List<Privilege> needs(String right) {
+        return servesForm ? Contract.inPlaceOfForm(needs, right) : needs;
+    }
+}

@@ -651,7 +651,7 @@ public class SaveService {
                 for (String item : group.items()) compare(plan.questions().get(item), one.get(i).values(), two.get(i).values(), isAdded, different);
             }
         }
-        List<Difference> unexplained = records.backend(plan).unexplained(plan, revision, different);
+        List<Difference> unexplained = records.backend(plan).unexplained(plan, revision, saved, different);
         if (!complete || !unexplained.isEmpty()) {
             throw new IllegalStateException("The stored revision of form " + plan.id() + " differs from the submitted one: "
                     + unexplained.stream().map(Difference::linkId).distinct().toList());

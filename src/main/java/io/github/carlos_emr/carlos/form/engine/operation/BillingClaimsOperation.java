@@ -19,8 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Comparator;
 import java.util.List;
@@ -30,15 +30,11 @@ import org.springframework.stereotype.Component;
 /** Different injury claims of the patient that have a claim number, in the order in which they were recorded. British Columbia only. */
 @Component
 class BillingClaimsOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "billing.claims@1").needs("_billing", "r")
-            .gives(ValueType.TEXT, "employer", "employerAddress", "employerCity")
-            .givesNumber(ValueType.TEXT, "number", "diagnosis", "bodyPart", "side", "natureOfInjury", "employerArea", "employerPhone")
-            .gives(ValueType.DATE, "injuryDate").rows();
 
     private final WcbDao claims;
 
     BillingClaimsOperation(SecurityInfoManager security, WcbDao claims) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.BILLING_CLAIMS, security);
         this.claims = claims;
     }
 

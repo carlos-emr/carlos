@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
+import io.github.carlos_emr.carlos.form.engine.contract.Contract;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -86,9 +87,14 @@ abstract class ClinicalOperation implements FormOperation {
         }
     }
 
+    static void check(Contract contract, Map<String, Object> input) throws OperationFailure {
+        var missing = contract.unanswered(input);
+        if (missing.isPresent()) throw OperationFailure.unanswered(missing.get());
+    }
+
     @Override
     public final OperationResult execute(OperationContext context, Map<String, Object> input) throws OperationFailure {
-        contract.check(input);
+        check(contract, input);
         if (kind() == Kind.WRITE) {
             requireSave(context);
             var missing = missing(context, input);
@@ -201,6 +207,11 @@ abstract class ClinicalOperation implements FormOperation {
     @Override
     public final boolean rows() {
         return contract.rows();
+    }
+
+    @Override
+    public final boolean needsRecord() {
+        return contract.needsRecord();
     }
 
     @Override

@@ -21,8 +21,8 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

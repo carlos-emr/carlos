@@ -19,11 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.LabRequestReportLink;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
@@ -38,9 +38,6 @@ import org.springframework.stereotype.Component;
 /** Laboratory reports of the patient, newest first, and which of them are linked to the open record. */
 @Component
 class LinkedReportOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "document.linked@1").needs("_lab", "r")
-            .fixed(ValueType.TEXT, "kind").option(ValueType.BOOLEAN, "linkedOnly").option(ValueType.DECIMAL, "limit")
-            .gives(ValueType.TEXT, "id", "name", "status").gives(ValueType.DATE, "date").gives(ValueType.BOOLEAN, "linked").rows();
     /** How CARLOS names the store of electronic reports in a link. */
     static final String REPORTS = "hl7TextMessage";
 
@@ -49,7 +46,7 @@ class LinkedReportOperation extends ClinicalOperation {
     private final RecordDirectory records;
 
     LinkedReportOperation(SecurityInfoManager security, Hl7TextInfoDao reports, LabRequestReportLinkDao links, RecordDirectory records) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.LINKED_REPORT, security);
         this.reports = reports;
         this.links = links;
         this.records = records;

@@ -22,14 +22,14 @@ package io.github.carlos_emr.carlos.form.engine.catalog;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.Generation.Fault;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler.Hint;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
-import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.store.SourceGrantValidator;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -70,7 +70,8 @@ public final class VerifyFormsMain {
         PrintStream output = System.out;
         // Logging must not mix with the result.
         System.setOut(System.err);
-        var compiler = new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue());
+        var contracts = new DeclaredContracts();
+        var compiler = new DefaultPackageCompiler(new DefaultExpressionCompiler(), contracts, contracts);
         System.exit(new VerifyFormsMain(compiler).run(output, arguments));
     }
 

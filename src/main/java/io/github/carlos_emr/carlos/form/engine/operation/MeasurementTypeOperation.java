@@ -19,11 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,17 +35,12 @@ import org.springframework.stereotype.Component;
 /** Names, instructions and limits that the clinic configured for measurement types, so that a form shows the clinic's own wording. */
 @Component
 class MeasurementTypeOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "measurement.type@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types", MeasurementRead.INSTRUCTIONS).option(ValueType.ROWS, MeasurementRead.WORDINGS).agreeing(MeasurementRead::requireInstructions)
-            .explaining(fixed -> MeasurementRead.leavesUnitOpen(fixed) ? Map.of("least", "instruction", "most", "instruction") : Map.of())
-            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "name", "description", "instruction", "rule").gives(ValueType.DECIMAL, "least", "most", "longest")
-            .gives(ValueType.BOOLEAN, "numeric").rows();
 
     private final MeasurementTypeDao types;
     private final ValidationsDao rules;
 
     MeasurementTypeOperation(SecurityInfoManager security, MeasurementTypeDao types, ValidationsDao rules) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.MEASUREMENT_TYPE, security);
         this.types = types;
         this.rules = rules;
     }

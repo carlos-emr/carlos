@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.SxmlMisc;
@@ -37,16 +37,13 @@ import org.springframework.stereotype.Component;
 @Component
 class OrderingPractitionerOperation extends ClinicalOperation {
     private static final Pattern SPECIALTY = Pattern.compile("[A-Za-z0-9]{1,4}");
-    static final Contract CONTRACT = Contract.of(Kind.READ, "directory.orderingPractitioner@1").needs("_demographic", "r")
-            .fixed(ValueType.TEXT, "siteOverride", "unnumbered").option(ValueType.BOOLEAN, "requireChartProvider")
-            .gives(ValueType.TEXT, "name", "specialty", "source", "warning", "siteWarning").givesNumber(ValueType.TEXT, "billingNumber", "siteNumber").single();
 
     private final DemographicManager charts;
     private final ProviderDao providers;
     private final SiteSettings settings;
 
     OrderingPractitionerOperation(SecurityInfoManager security, DemographicManager charts, ProviderDao providers, SiteSettings settings) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.ORDERING_PRACTITIONER, security);
         this.charts = charts;
         this.providers = providers;
         this.settings = settings;

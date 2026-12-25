@@ -20,9 +20,9 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
-import io.github.carlos_emr.carlos.form.engine.history.SiteForms;
+import io.github.carlos_emr.carlos.form.engine.catalog.SiteForms;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import java.util.LinkedHashMap;
 import java.util.Map;

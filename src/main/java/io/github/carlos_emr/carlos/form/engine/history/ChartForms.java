@@ -19,8 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.history;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;

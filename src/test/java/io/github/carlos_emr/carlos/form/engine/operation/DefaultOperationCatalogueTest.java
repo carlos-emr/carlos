@@ -110,6 +110,7 @@ class DefaultOperationCatalogueTest {
             if (running.kind() != FormOperation.Kind.WRITE) assertThat(running.changes()).as(id).isEmpty();
             assertThat(running.privileges("_billing")).isEqualTo(known.privileges("_billing"));
             assertThat(running.privileges("_billing", Map.of())).isEqualTo(known.privileges("_billing", Map.of()));
+            assertThat(running.needsRecord()).as(id).isEqualTo(known.needsRecord());
             assertThatThrownBy(() -> known.execute(fixture.reading(), Map.of())).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(catalogue.find("medication.review@1").orElseThrow().privileges("_form", Map.of("withAllergies", true)))
@@ -326,7 +327,7 @@ class DefaultOperationCatalogueTest {
                 for (var blank : new String[] {null, "", " \t"}) {
                     var given = new HashMap<String, Object>();
                     given.put(port.getKey(), blank);
-                    assertThatThrownBy(() -> contract.check(given)).as(contract.id()).isInstanceOf(OperationFailure.class).hasMessage("incomplete: " + port.getKey());
+                    assertThatThrownBy(() -> ClinicalOperation.check(contract, given)).as(contract.id()).isInstanceOf(OperationFailure.class).hasMessage("incomplete: " + port.getKey());
                 }
             }
         }

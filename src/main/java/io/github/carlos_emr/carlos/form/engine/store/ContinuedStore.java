@@ -60,17 +60,7 @@ class ContinuedStore implements FormBackend {
 
     @Override
     public void verify(FormPlan plan) throws StorageMismatch {
-        try {
-            MappedStore.verifyComplete(layout(plan));
-        } catch (StorageMismatch stale) {
-            mapped.forgetTables();
-            try {
-                MappedStore.verifyComplete(layout(plan));
-            } catch (StorageMismatch persisted) {
-                mapped.forgetTables();
-                throw persisted;
-            }
-        }
+        mapped.withFreshTables(plan, () -> MappedStore.verifyComplete(layout(plan)));
         generic.verifyTables();
     }
 
@@ -195,7 +185,11 @@ class ContinuedStore implements FormBackend {
         return jdbc.write(() -> {
             var layout = mapped.current(plan);
             try {
-                verify(plan);
+                HistorySource frozenSource = layout.source();
+                MappedLayout.requireWritable(plan.storage(), frozenSource.write(), frozenSource.key());
+                verifyFrozen(jdbc, layout.record(), frozenSource);
+                MappedStore.verifyComplete(layout);
+                generic.verifyTables();
             } catch (StorageMismatch mismatch) {
                 throw StoreRefusal.unavailable(mismatch);
             }

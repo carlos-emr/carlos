@@ -21,10 +21,13 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.form.engine.contract.Contract;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -189,10 +192,20 @@ class OperationSpecificationTest {
     /** A write that forgets it would run before its record has a number. */
     @Test
     void shouldAskForTheRecord_inEveryWriteThatReadsIt() throws Exception {
+        var contractsByConst = new HashMap<String, Contract>();
+        for (var field : DeclaredContracts.class.getFields()) {
+            if (field.getType() == Contract.class) contractsByConst.put(field.getName(), (Contract) field.get(null));
+        }
         try (var sources = Files.list(Path.of("src/main/java", OperationResult.class.getPackageName().split("[.]")))) {
             for (var source : sources.toList()) {
                 var text = Files.readString(source);
-                if (text.contains("Contract.of(Kind.WRITE")) assertThat(text.contains("boolean needsRecord()")).as(source.getFileName().toString()).isEqualTo(text.contains("context.record()"));
+                var match = Pattern.compile("super\\(DeclaredContracts\\.([A-Z0-9_]+),").matcher(text);
+                if (match.find()) {
+                    var contract = contractsByConst.get(match.group(1));
+                    if (contract != null && contract.kind() == FormOperation.Kind.WRITE) {
+                        assertThat(contract.needsRecord()).as(source.getFileName().toString()).isEqualTo(text.contains("context.record()"));
+                    }
+                }
             }
         }
     }

@@ -39,11 +39,10 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
@@ -62,6 +61,7 @@ import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.catalog.SiteForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
@@ -202,12 +202,25 @@ public class FormsManagerImpl implements FormsManager {
                 ? getPDFReadyFormNames().stream().flatMap(name -> formHistory.records(loggedInInfo, demographicId, name).stream()
                         .filter(record -> isAttachable(record, name))).toList()
                 : formHistory.chart(loggedInInfo, demographicId).records();
-        Set<String> forms = new HashSet<>();
-        return records.stream().filter(record -> demographicId.equals(record.demographicNo()))
-                .sorted(Comparator.comparing(HistoryEntry::label).thenComparing(record -> record.ref().source())
-                        .thenComparing(record -> record.ref().id(), Comparator.reverseOrder()))
-                .filter(record -> getAllVersions || forms.add(record.form()))
-                .map(PatientForm::new).collect(Collectors.toCollection(ArrayList::new));
+        Map<String, List<HistoryEntry>> byForm = new LinkedHashMap<>();
+        for (HistoryEntry record : records) {
+            if (!demographicId.equals(record.demographicNo())) continue;
+            byForm.computeIfAbsent(record.form(), unused -> new ArrayList<>()).add(record);
+        }
+        List<List<HistoryEntry>> groups = new ArrayList<>(byForm.values());
+        groups.sort(Comparator.comparing((List<HistoryEntry> group) -> group.getFirst().label(),
+                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparing(group -> group.getFirst().form()));
+        List<PatientForm> result = new ArrayList<>();
+        for (List<HistoryEntry> group : groups) {
+            group.sort(Comparator.comparing(HistoryEntry::latest).reversed());
+            if (getAllVersions) {
+                group.forEach(entry -> result.add(new PatientForm(entry)));
+            } else {
+                result.add(new PatientForm(group.getFirst()));
+            }
+        }
+        return result;
     }
 
     /** A record that cannot be opened stays in the list, so that an earlier attachment fails visibly instead of disappearing. */
@@ -216,7 +229,7 @@ public class FormsManagerImpl implements FormsManager {
         // The attachment is printed by this name and its number alone. Unless the name leads to the form, the number of a
         // record that the form keeps itself would be taken for a row of the original relation.
         if (record.ref().source().equals(record.formId())
-                && formCatalog.byName(name).filter(plan -> plan.id().equals(record.formId())).isEmpty()) return false;
+                && installedForName(name, null).filter(plan -> plan.id().equals(record.formId())).isEmpty()) return false;
         return formCatalog.active(record.formId()).filter(plan -> plan.registration().attachableReport() != null).isPresent();
     }
 
@@ -281,14 +294,15 @@ public class FormsManagerImpl implements FormsManager {
         }
 
         String name = form == null ? request.getParameter("formName") : form.getFormName();
-        Optional<FormPlan> installed = name == null ? Optional.empty() : formCatalog.byName(name);
+        String table = form == null ? null : form.table;
+        Optional<FormPlan> installed = installedForName(name, table);
         if (installed.isPresent()) {
             return renderInstalledForm(request, loggedInInfo, installed.get(), form == null ? request.getParameter("formId") : form.getFormId(),
                     form == null ? request.getParameter("demographicNo") : form.getDemoNo());
         }
         // The number may belong to the storage of a form that is installed but cannot be used now. The original print would
         // take it for a row of its own table.
-        if (name != null && formCatalog.nameProblem(name).isPresent()) {
+        if (hasInstalledProblem(name, table)) {
             throw new PDFGenerationException("Error Details: Form [" + name + "] cannot be printed, because its installed form cannot be used at the moment");
         }
 
@@ -330,6 +344,51 @@ public class FormsManagerImpl implements FormsManager {
         } catch (FormRefusal | HistoryUnavailable | IOException | NumberFormatException refused) {
             throw new PDFGenerationException(failure, refused);
         }
+    }
+
+    /**
+     * Resolves an active native form package by registered name, explicit source/table, or the site's
+     * {@code encounterForm} route/table mapping so renamed or table-claimed forms never silently fall back
+     * to legacy {@link ConvertToEdoc} rendering.
+     */
+    private Optional<FormPlan> installedForName(String name, String table) {
+        if (name != null) {
+            Optional<FormPlan> byName = formCatalog.byName(name);
+            if (byName.isPresent()) return byName;
+            if (formCatalog.nameProblem(name).isPresent()) return Optional.empty();
+        }
+        if (table != null && !table.isBlank()) {
+            Optional<FormPlan> byTable = formCatalog.reader(table);
+            if (byTable.isPresent()) return byTable;
+            if (formCatalog.sourceProblem(table).isPresent()) return Optional.empty();
+        }
+        if (name == null || encounterFormDao == null) return Optional.empty();
+        List<EncounterForm> registered = encounterFormDao.findByFormName(name);
+        if (registered == null || registered.isEmpty()) return Optional.empty();
+        for (SiteForms.Row row : new SiteForms(registered).rows()) {
+            Optional<FormPlan> byRoute = SiteForms.route(formCatalog, row.path(), row.parameters()).map(FormCatalog.Route::plan);
+            if (byRoute.isPresent()) return byRoute;
+            if (SiteForms.routeProblem(formCatalog, row.path()).isPresent()) return Optional.empty();
+            if (row.table() != null) {
+                Optional<FormPlan> byRowTable = formCatalog.reader(row.table());
+                if (byRowTable.isPresent()) return byRowTable;
+                if (formCatalog.sourceProblem(row.table()).isPresent()) return Optional.empty();
+            }
+        }
+        return Optional.empty();
+    }
+
+    private boolean hasInstalledProblem(String name, String table) {
+        if (name != null && formCatalog.nameProblem(name).isPresent()) return true;
+        if (table != null && !table.isBlank() && formCatalog.sourceProblem(table).isPresent()) return true;
+        if (name == null || encounterFormDao == null) return false;
+        List<EncounterForm> registered = encounterFormDao.findByFormName(name);
+        if (registered == null || registered.isEmpty()) return false;
+        for (SiteForms.Row row : new SiteForms(registered).rows()) {
+            if (SiteForms.routeProblem(formCatalog, row.path()).isPresent()) return true;
+            if (row.table() != null && formCatalog.sourceProblem(row.table()).isPresent()) return true;
+        }
+        return false;
     }
 
     private FormTransportContainer getFormTransportContainer(HttpServletRequest request, HttpServletResponse response,

@@ -71,17 +71,7 @@ class MappedStore implements FormBackend {
 
     @Override
     public void verify(FormPlan plan) throws StorageMismatch {
-        try {
-            verifyLayout(plan, layout(plan));
-        } catch (StorageMismatch stale) {
-            tables.forget();
-            try {
-                verifyLayout(plan, layout(plan));
-            } catch (StorageMismatch persisted) {
-                tables.forget();
-                throw persisted;
-            }
-        }
+        tables.withFreshTables(sourceTables(plan), () -> verifyLayout(plan, layout(plan)));
     }
 
     private void verifyLayout(FormPlan plan, MappedLayout layout) throws StorageMismatch {
@@ -100,8 +90,18 @@ class MappedStore implements FormBackend {
         MappedRowPersister.verifyDefaults(layout);
     }
 
-    void forgetTables() {
-        tables.forget();
+    void withFreshTables(FormPlan plan, LiveTableLoader.Verification action) throws StorageMismatch {
+        tables.withFreshTables(sourceTables(plan), action);
+    }
+
+    private List<String> sourceTables(FormPlan plan) {
+        try {
+            return inventory.find(plan.storage().source())
+                    .map(source -> source.relations().values().stream().map(HistorySource.Relation::table).toList())
+                    .orElse(List.of());
+        } catch (StoreRefusal _) {
+            return List.of();
+        }
     }
 
     /** An original relation does not tell how a row was saved, so without a column for it a finished record could be edited again. */
@@ -132,17 +132,8 @@ class MappedStore implements FormBackend {
         try {
             HistorySource source = inventory.find(plan.storage().source())
                     .orElseThrow(() -> new StorageMismatch(Reason.NOT_GRANTED, "The site has no source " + plan.storage().source()));
-            try {
-                return MappedLayout.resolve(plan, source, tables);
-            } catch (StorageMismatch stale) {
-                tables.forget();
-                try {
-                    return MappedLayout.resolve(plan, source, tables);
-                } catch (StorageMismatch persisted) {
-                    tables.forget();
-                    throw persisted;
-                }
-            }
+            var names = source.relations().values().stream().map(HistorySource.Relation::table).toList();
+            return tables.withFreshTables(names, () -> MappedLayout.resolve(plan, source, tables));
         } catch (StoreRefusal database) {
             throw new StorageMismatch(Reason.UNAVAILABLE, database.getMessage());
         }
@@ -245,7 +236,7 @@ class MappedStore implements FormBackend {
         return jdbc.write(() -> {
             var layout = current(plan);
             try {
-                verify(plan);
+                verifyLayout(plan, layout);
             } catch (StorageMismatch mismatch) {
                 throw StoreRefusal.unavailable(mismatch);
             }
@@ -283,11 +274,20 @@ class MappedStore implements FormBackend {
 
     @Override
     public List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
-        return differences.isEmpty() ? differences : unexplained(plan, jdbc.read(() -> readable(plan)), revision, differences);
+        return unexplained(plan, revision, null, differences);
+    }
+
+    @Override
+    public List<Difference> unexplained(FormPlan plan, Revision revision, StoredRecord saved, List<Difference> differences) {
+        return differences.isEmpty() ? differences : unexplained(plan, jdbc.read(() -> readable(plan)), revision, saved, differences);
     }
 
     static List<Difference> unexplained(FormPlan plan, MappedLayout layout, Revision revision, List<Difference> differences) {
-        return differences.stream().filter(difference -> !isStamped(layout, revision, difference) && !isSavedPage(layout.storage().record().page(), revision, difference)
+        return unexplained(plan, layout, revision, null, differences);
+    }
+
+    static List<Difference> unexplained(FormPlan plan, MappedLayout layout, Revision revision, StoredRecord saved, List<Difference> differences) {
+        return differences.stream().filter(difference -> !isStamped(layout, revision, saved, difference) && !isSavedPage(layout.storage().record().page(), revision, difference)
                 && columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored(), difference.isNew()))).toList();
     }
 
@@ -304,20 +304,23 @@ class MappedStore implements FormBackend {
      * The dates that a save gives to a new record, and to an edited one when the package lets every revision have them. A date of
      * creation that the clinician has emptied stays empty.
      */
-    private static boolean isStamped(MappedLayout layout, Revision revision, Difference difference) {
+    private static boolean isStamped(MappedLayout layout, Revision revision, StoredRecord saved, Difference difference) {
         if (difference.stored() == null) return false;
         var record = layout.storage().record();
         LocalDateTime recorded = revision.recorded();
         LocalDate today = recorded.toLocalDate();
+        LocalDateTime edited = saved != null && saved.edited() != null ? saved.edited() : recorded;
+        LocalDate editedDay = edited.toLocalDate();
+        int editedWindow = saved != null && saved.edited() != null ? 0 : LATER_SECONDS;
         if (revision.base() != null) {
             if (MappedRowPersister.isEdited(revision.base().answers().values().get(difference.linkId()), difference.sent())) return false;
             return record.created() != null && record.created().perRevision() && isMoment(record.created(), difference, recorded, today, 0)
-                    || record.edited() != null && record.edited().perRevision() && isMoment(record.edited(), difference, recorded, today, LATER_SECONDS);
+                    || record.edited() != null && record.edited().perRevision() && isMoment(record.edited(), difference, edited, editedDay, editedWindow);
         }
         if (difference.sent() != null && difference.sent().state() == Answer.State.VALUE) return false;
         boolean opened = revision.openedOn() != null && record.created() != null && MappedRowPersister.hasDayOnly(layout, record.created());
         return difference.sent() == null && isMoment(record.created(), difference, recorded, opened ? revision.openedOn() : today, 0)
-                || isMoment(record.edited(), difference, recorded, today, LATER_SECONDS);
+                || isMoment(record.edited(), difference, edited, editedDay, editedWindow);
     }
 
     private static boolean isMoment(Storage.Moment moment, Difference difference, LocalDateTime recorded, LocalDate day, int laterSeconds) {

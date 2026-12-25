@@ -28,11 +28,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.google.common.collect.Iterables;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Calculation;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.ChartRefresh;
@@ -78,13 +78,13 @@ final class BehaviourCompiler {
     private final Checker check;
     private final PackageScope scope;
     private final Cursor behaviour;
-    private final OperationCatalogue catalogue;
+    private final OperationContracts catalogue;
     /** What each calculated answer and derived value reads, in the order in which the browser lists them too. */
     private final Map<String, Set<String>> inputs = new LinkedHashMap<>();
     /** Questions that are only calculated when a command asks for it. */
     private final Set<String> byCommand = new HashSet<>();
 
-    BehaviourCompiler(Checker check, Cursor behaviour, OperationCatalogue catalogue) {
+    BehaviourCompiler(Checker check, Cursor behaviour, OperationContracts catalogue) {
         this.check = check;
         this.scope = check.scope();
         this.behaviour = behaviour;
@@ -480,7 +480,7 @@ final class BehaviourCompiler {
         check.each(behaviour.at("operations"), entry -> {
             var operation = scope.names().operations().get(entry.key());
             boolean onOpen = "open".equals(entry.text("load", "open"));
-            if (operation.kind() == FormOperation.Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
+            if (operation.kind() == OperationContract.Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
             if (!onOpen && entry.at("when").exists()) {
                 throw entry.at("when").error(Code.REFERENCE, "is only asked at the opening. With \"load\": \"demand\" the condition belongs to the step of the command that invokes the operation");
             }
@@ -552,7 +552,7 @@ final class BehaviourCompiler {
         for (var entry : behaviour.at("effects").entries()) {
             if (!ids.add(entry.text("id", null))) throw entry.at("id").error(Code.REFERENCE, "is used by two effects");
             var operation = catalogue.find(entry.text("operation", null)).orElseThrow(() -> unknownOperation(entry));
-            if (operation.kind() != FormOperation.Kind.WRITE) throw entry.at("operation").error(Code.REFERENCE, "does not write anything");
+            if (operation.kind() != OperationContract.Kind.WRITE) throw entry.at("operation").error(Code.REFERENCE, "does not write anything");
             for (var submission : entry.at("on").entries()) if (!submissions.contains(submission.text())) throw submission.unknown("submission");
             var edited = check.questions(entry.at("edited"));
             var place = check.place(edited);
@@ -566,7 +566,7 @@ final class BehaviourCompiler {
     }
 
     /** Answers that take the result of a write. What a clinician can enter is never replaced by it. */
-    private Map<String, Expression> assign(Cursor effect, FormOperation operation, List<String> edited, Set<String> assigned) throws SpecException {
+    private Map<String, Expression> assign(Cursor effect, OperationContract operation, List<String> edited, Set<String> assigned) throws SpecException {
         var assign = effect.at("assign");
         var result = new LinkedHashMap<String, Expression>();
         if (!assign.exists()) return result;
@@ -718,7 +718,7 @@ final class BehaviourCompiler {
                     for (var use : entry.entries()) {
                         var operation = operations.putObject(use.key()).put("load", use.text("load", "open"));
                         // After a lost answer the page must not say that nothing has changed, and must not write a second time.
-                        if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) {
+                        if (scope.names().operations().get(use.key()).kind() == OperationContract.Kind.WRITE) {
                             operation.put("writes", true);
                         }
                         // The server gives its reason for a refused write or a request that failed; what this means for the form is in the words of the package.

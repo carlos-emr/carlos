@@ -21,7 +21,9 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
-import io.github.carlos_emr.carlos.form.engine.history.SiteForms;
+import io.github.carlos_emr.carlos.form.engine.catalog.SiteForms;
+import io.github.carlos_emr.carlos.form.engine.contract.Contract;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Collections;
 import java.util.List;
@@ -30,7 +32,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /** Operations and links of the running application. */
@@ -43,7 +44,7 @@ public class DefaultOperationCatalogue implements OperationCatalogue {
     private final FormCatalog packages;
 
     /** @throws IllegalStateException when the application does not have exactly the declared operations */
-    public DefaultOperationCatalogue(List<FormOperation> operations, SecurityInfoManager security, SiteSettings settings, EncounterFormDao registry, @Lazy FormCatalog packages) {
+    public DefaultOperationCatalogue(List<FormOperation> operations, SecurityInfoManager security, SiteSettings settings, EncounterFormDao registry, FormCatalog packages) {
         this.security = security;
         this.settings = settings;
         this.registry = registry;
@@ -53,14 +54,14 @@ public class DefaultOperationCatalogue implements OperationCatalogue {
                 throw new IllegalStateException("Two form operations are named " + operation.id());
             }
         }
-        var declared = DeclaredOperations.CONTRACTS.stream().map(Contract::id).collect(Collectors.toSet());
+        var declared = DeclaredContracts.CONTRACTS.stream().map(Contract::id).collect(Collectors.toSet());
         if (!declared.equals(this.operations.keySet()) || operations.stream().anyMatch(operation -> !declaredBy(operation))) {
             throw new IllegalStateException("The form operations differ from their declarations");
         }
     }
 
     private static boolean declaredBy(FormOperation operation) {
-        return operation instanceof ClinicalOperation clinical && DeclaredOperations.CONTRACTS.contains(clinical.contract);
+        return operation instanceof ClinicalOperation clinical && DeclaredContracts.CONTRACTS.contains(clinical.contract);
     }
 
     @Override
@@ -75,7 +76,7 @@ public class DefaultOperationCatalogue implements OperationCatalogue {
 
     @Override
     public Map<String, FormOperation.Port> link(String target) {
-        return DeclaredOperations.link(target);
+        return DeclaredContracts.linkParameters(target);
     }
 
     /** Looks where the address of the link will look. A site can have renamed or removed a form, and each province has its own list. */

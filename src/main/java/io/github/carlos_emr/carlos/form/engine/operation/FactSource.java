@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.FactSchema;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.util.Map;
 import java.util.Set;
@@ -33,7 +34,7 @@ public interface FactSource {
 
     /** Whether the fact is a setting of the site or the user. A package needs the approval of the site for each of them. */
     static boolean isSetting(String name) {
-        return name.startsWith("site.setting.") || name.startsWith("site.settingList.") || name.startsWith("user.setting.");
+        return FactSchema.isSetting(name);
     }
 
     /** Values of the requested facts. A missing value has no entry. */

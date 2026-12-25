@@ -208,7 +208,7 @@ final class MarkSheet {
         float rotate = mark.number("rotate", 0);
         float room = mark.has("width") ? mark.number("width", 0) * scaleX : rotate == 0 ? toEdge(mark, x) : UNLIMITED;
         float leading = mark.has("leading") ? mark.number("leading", 0) * scaleY : font.size * 1.2f;
-        float smallest = Math.min(font.size, mark.has("minSize") ? mark.number("minSize", 0) * scaleY : font.size);
+        float smallest = Math.min(font.size, mark.has("minSize") ? Math.max(SMALLEST, mark.number("minSize", 0) * scaleY) : font.size);
         if (remarked) {
             // The sign may stand beyond the box, so that the value keeps all its room.
             text += REMARK;
@@ -454,7 +454,7 @@ final class MarkSheet {
             canvas.fill();
             canvas.restoreState();
         }
-        if (mark.has("weight") || mark.has("colour") || !mark.has("fill")) stroke(mark, 1, () -> {
+        if (mark.has("weight") ? mark.number("weight", 1) > 0 : mark.has("colour") || !mark.has("fill")) stroke(mark, 1, () -> {
             canvas.rectangle(x, bottom, wide, high);
             canvas.stroke();
         });

@@ -17,12 +17,9 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.form.engine.operation;
+package io.github.carlos_emr.carlos.form.engine.contract;
 
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Kind;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Port;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Privilege;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -43,16 +41,18 @@ import java.util.function.Function;
  * @param changes for a write, the reads and lookups that can give another result after it
  * @param extraPrivileges privileges added according to fixed inputs
  * @param servesForm whether it needs {@code _form} only because it serves the open form, so that the right of that form counts instead
- * @param agreement refuses fixed inputs that do not fit together, see {@link FormOperation#checkFixed}
- * @param explanations see {@link FormOperation#explained}
- * @param reasons see {@link FormOperation#reasons}
+ * @param needsRecord whether a write refers to the saved revision itself
+ * @param agreement refuses fixed inputs that do not fit together, see {@link OperationContract#checkFixed}
+ * @param explanations see {@link OperationContract#explained}
+ * @param reasons see {@link OperationContract#reasons}
  */
-record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, Set<String> numbers, boolean rows, Set<String> changes,
-                List<Privilege> privileges, List<Function<Map<String, Object>, List<Privilege>>> extraPrivileges, boolean servesForm,
-                Consumer<Map<String, Object>> agreement, Function<Map<String, Object>, Map<String, String>> explanations,
-                Function<Map<String, Object>, Map<String, String>> reasons) implements FormOperation {
+public record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, Set<String> numbers, boolean rows,
+                       Set<String> changes, List<Privilege> privileges, List<Function<Map<String, Object>, List<Privilege>>> extraPrivileges,
+                       boolean servesForm, boolean needsRecord, Consumer<Map<String, Object>> agreement,
+                       Function<Map<String, Object>, Map<String, String>> explanations,
+                       Function<Map<String, Object>, Map<String, String>> reasons) implements OperationContract {
 
-    static Builder of(Kind kind, String id) {
+    public static Builder of(Kind kind, String id) {
         return new Builder(kind, id);
     }
 
@@ -88,31 +88,29 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         return List.copyOf(all);
     }
 
-    static List<Privilege> inPlaceOfForm(List<Privilege> needs, String right) {
+    public static List<Privilege> inPlaceOfForm(List<Privilege> needs, String right) {
         return needs.stream().map(needed -> needed.object().equals(Registration.FORM) ? new Privilege(right, needed.right()) : needed).toList();
     }
 
-    @Override
-    public OperationResult execute(OperationContext context, Map<String, Object> values) {
-        throw new UnsupportedOperationException(id + " runs only in the application");
-    }
-
     /**
-     * Refuses inputs that do not have the declared names and types, which only a host mistake can cause, and inputs that have
-     * no value although the result depends on them.
+     * Validates inputs against the declared names, types, and fixed-input agreement, returning the name of the first
+     * unanswered input when one is missing, or empty when every required input has a value.
      */
-    void check(Map<String, Object> values) throws OperationFailure {
+    public Optional<String> unanswered(Map<String, Object> values) {
         for (var value : values.entrySet()) {
-            var port = FormOperation.named(input, value.getKey());
+            var port = OperationContract.named(input, value.getKey());
             if (port == null || value.getValue() != null && !port.type().accepts(value.getValue())) {
                 throw new IllegalArgumentException("Input " + value.getKey() + " does not fit " + id);
             }
-            if (isDetail(value.getKey()) ? value.getValue() == null && port.type().isList() : isUnanswered(value.getValue())) throw OperationFailure.unanswered(value.getKey());
+            if (isDetail(value.getKey()) ? value.getValue() == null && port.type().isList() : isUnanswered(value.getValue())) {
+                return Optional.of(value.getKey());
+            }
         }
         for (var port : input.entrySet()) {
-            if (port.getValue().required() && !values.containsKey(port.getKey())) throw OperationFailure.unanswered(port.getKey());
+            if (port.getValue().required() && !values.containsKey(port.getKey())) return Optional.of(port.getKey());
         }
         agreement.accept(values);
+        return Optional.empty();
     }
 
     @Override
@@ -125,7 +123,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         return value == null || value instanceof String text && text.isBlank() || value instanceof List<?> list && list.stream().anyMatch(Objects::isNull);
     }
 
-    static final class Builder {
+    public static final class Builder {
         private final Kind kind;
         private final String id;
         private final Map<String, Port> input = new LinkedHashMap<>();
@@ -136,6 +134,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         private final List<Privilege> privileges = new ArrayList<>();
         private final List<Function<Map<String, Object>, List<Privilege>>> extraPrivileges = new ArrayList<>();
         private boolean servesForm;
+        private boolean needsRecord;
         private Consumer<Map<String, Object>> agreement = _ -> { };
         private Function<Map<String, Object>, Map<String, String>> explanations = _ -> Map.of();
         private Function<Map<String, Object>, Map<String, String>> reasons = _ -> Map.of();
@@ -145,70 +144,76 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
             this.id = id;
         }
 
-        Builder needs(String object, String right) {
+        public Builder needs(String object, String right) {
             privileges.add(new Privilege(object, right));
             return this;
         }
 
         /** Additional privileges required when the fixed inputs of a call match. */
-        Builder needsWhen(Function<Map<String, Object>, List<Privilege>> additional) {
+        public Builder needsWhen(Function<Map<String, Object>, List<Privilege>> additional) {
             extraPrivileges.add(Objects.requireNonNull(additional, "additional"));
             return this;
         }
 
         /** Whoever may open the calling form may use it, also a form that is opened with another right than {@code _form}. */
-        Builder needsOpenForm(String right) {
+        public Builder needsOpenForm(String right) {
             servesForm = true;
             return needs(Registration.FORM, right);
         }
 
-        Builder required(ValueType type, String... names) {
+        /** Marks a write operation that requires the saved revision identifier before running. */
+        public Builder needsRecord() {
+            needsRecord = true;
+            return this;
+        }
+
+        public Builder required(ValueType type, String... names) {
             return ports(new Port(type, true, false), names);
         }
 
-        Builder optional(ValueType type, String... names) {
+        public Builder optional(ValueType type, String... names) {
             return ports(new Port(type, false, false), names);
         }
 
         /** Optional, and also harmless when the package gives it and it has no value. */
-        Builder detail(ValueType type, String... names) {
+        public Builder detail(ValueType type, String... names) {
             details.addAll(List.of(names));
             return optional(type, names);
         }
 
         /** The package has to say it, and an empty one says something too. */
-        Builder stated(ValueType type, String... names) {
+        public Builder stated(ValueType type, String... names) {
             details.addAll(List.of(names));
             return required(type, names);
         }
 
         /** Required plain JSON of the package. */
-        Builder fixed(ValueType type, String... names) {
+        public Builder fixed(ValueType type, String... names) {
             return ports(new Port(type, true, true), names);
         }
 
-        Builder option(ValueType type, String... names) {
+        public Builder option(ValueType type, String... names) {
             return ports(new Port(type, false, true), names);
         }
 
         /** An option that says nothing without another one. */
-        Builder together(String option, String needed) {
+        public Builder together(String option, String needed) {
             return agreeing(values -> {
                 if (values.containsKey(option) && !values.containsKey(needed)) throw new IllegalArgumentException(option + " needs " + needed);
             });
         }
 
-        Builder agreeing(Consumer<Map<String, Object>> check) {
+        public Builder agreeing(Consumer<Map<String, Object>> check) {
             agreement = agreement.andThen(check);
             return this;
         }
 
-        Builder explaining(Function<Map<String, Object>, Map<String, String>> fields) {
+        public Builder explaining(Function<Map<String, Object>, Map<String, String>> fields) {
             explanations = fields;
             return this;
         }
 
-        Builder reasoning(Function<Map<String, Object>, Map<String, String>> fields) {
+        public Builder reasoning(Function<Map<String, Object>, Map<String, String>> fields) {
             reasons = fields;
             return this;
         }
@@ -218,34 +223,34 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
             return this;
         }
 
-        Builder gives(ValueType type, String... names) {
+        public Builder gives(ValueType type, String... names) {
             for (var name : names) output.put(name, type);
             return this;
         }
 
         /** Texts that are the number of a person, a practice, a claim or a telephone, a code of a list, or whose content nobody knows here. */
-        Builder givesNumber(ValueType type, String... names) {
+        public Builder givesNumber(ValueType type, String... names) {
             numbers.addAll(List.of(names));
             return gives(type, names);
         }
 
-        /** @param ids see {@link FormOperation#changes} */
-        Builder changes(String... ids) {
+        /** @param ids see {@link OperationContract#changes} */
+        public Builder changes(String... ids) {
             changes.addAll(List.of(ids));
             return this;
         }
 
-        Contract rows() {
+        public Contract rows() {
             return build(true);
         }
 
-        Contract single() {
+        public Contract single() {
             return build(false);
         }
 
         private Contract build(boolean rows) {
             return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), Set.copyOf(numbers), rows, Set.copyOf(changes),
-                    List.copyOf(privileges), List.copyOf(extraPrivileges), servesForm, agreement, explanations, reasons);
+                    List.copyOf(privileges), List.copyOf(extraPrivileges), servesForm, needsRecord, agreement, explanations, reasons);
         }
     }
 }

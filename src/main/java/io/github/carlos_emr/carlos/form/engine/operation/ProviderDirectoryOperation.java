@@ -19,10 +19,10 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Comparator;
 import java.util.List;
@@ -39,18 +39,12 @@ class ProviderDirectoryOperation extends ClinicalOperation {
     /** The numbers that a person can bill or refer under. */
     private static final Map<String, Function<Provider, String>> NUMBERS = new TreeMap<>(Map.of("ohipNumber", Provider::getOhipNo,
             "practitionerNumber", Provider::getPractitionerNo, "billingNumber", Provider::getBillingNo, "rmaNumber", Provider::getRmaNo, "hsoNumber", Provider::getHsoNo));
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.provider@1").needsOpenForm("r")
-            .optional(ValueType.TEXT, "number", "query").option(ValueType.TEXT, "type").option(ValueType.BOOLEAN, "active").option(ValueType.TEXTS, "withNumber").option(ValueType.DECIMAL, "limit")
-            .agreeing(values -> numbers(new Input(values)))
-            .gives(ValueType.TEXT, "lastName", "firstName", "formattedName", "title", "type", "specialty").givesNumber(ValueType.TEXT, "number", "phone", "fax")
-            .givesNumber(ValueType.TEXT, NUMBERS.keySet().toArray(String[]::new))
-            .gives(ValueType.BOOLEAN, "active", "more").rows();
     private static final Comparator<String> ANY_CASE = Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER);
 
     private final ProviderDao providers;
 
     ProviderDirectoryOperation(SecurityInfoManager security, ProviderDao providers) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.PROVIDER_DIRECTORY, security);
         this.providers = providers;
     }
 

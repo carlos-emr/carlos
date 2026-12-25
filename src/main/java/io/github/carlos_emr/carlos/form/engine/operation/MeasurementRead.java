@@ -21,6 +21,8 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.form.engine.contract.Contract;
+import io.github.carlos_emr.carlos.form.engine.contract.MeasurementUnits;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.ArrayList;
@@ -38,7 +40,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 
@@ -81,63 +82,8 @@ abstract class MeasurementRead extends ClinicalOperation {
         this.laboratory = laboratory;
     }
 
-    /** @throws IllegalArgumentException when not every type has its instruction */
-    static void requireInstructions(Map<String, Object> values) {
-        if (values.get("types") instanceof List<?> types && values.get(INSTRUCTIONS) instanceof List<?> instructions && types.size() != instructions.size()) {
-            throw new IllegalArgumentException(INSTRUCTIONS + " needs one entry for each of the types");
-        }
-        requireWordings(values);
-    }
-
-    /** @throws IllegalArgumentException when a type is read with any instruction and nobody says in which unit the question is */
-    static void requireUnits(Map<String, Object> values) {
-        if (!(values.get(UNITS) instanceof List<?> units)) {
-            if (values.get(INSTRUCTIONS) instanceof List<?> instructions && instructions.contains(ANY)) {
-                throw new IllegalArgumentException(UNITS + " has to give the unit of the question for each of the types, because one is read with \"" + ANY + '"');
-            }
-            return;
-        }
-        if (values.get("types") instanceof List<?> types && types.size() != units.size()) throw new IllegalArgumentException(UNITS + " needs one entry for each of the types");
-        for (var unit : units) {
-            if (!String.valueOf(unit).isEmpty() && !MeasurementUnits.isKnown(String.valueOf(unit))) {
-                throw new IllegalArgumentException(UNITS + " has \"" + unit + "\", which CARLOS cannot compare. An empty text leaves it open");
-            }
-        }
-    }
-
-    /** @throws IllegalArgumentException when an entry does not name a type and an instruction */
-    static void requireWordings(Map<String, Object> values) {
-        for (var row : wordings(values)) {
-            if (!(row.get("type") instanceof String type) || type.isBlank() || !(row.get("instruction") instanceof String instruction) || row.size() > 2) {
-                throw new IllegalArgumentException(WORDINGS + " needs a type and an instruction in each entry");
-            }
-            if (ANY.equals(instruction) || UNITLESS.equals(instruction)) throw new IllegalArgumentException(WORDINGS + " needs instructions of clinics");
-        }
-    }
-
     private static List<Map<?, ?>> wordings(Map<String, Object> values) {
         return values.get(WORDINGS) instanceof List<?> rows ? rows.stream().<Map<?, ?>>map(row -> (Map<?, ?>) row).toList() : List.of();
-    }
-
-    /** Whether readings with another unit than the package expects can be among the result. */
-    static boolean leavesUnitOpen(Map<String, Object> fixed) {
-        return !(fixed.get(INSTRUCTIONS) instanceof List<?> instructions) || instructions.contains(ANY);
-    }
-
-    /** Without a unit to compare, a value has to be shown as it was filed. */
-    static Map<String, String> explanations(Map<String, Object> fixed) {
-        return leavesUnitOpen(fixed) && unitsOfAny(fixed).anyMatch(String::isEmpty) ? Map.of("value", READING) : Map.of();
-    }
-
-    static Map<String, String> otherUnits(Map<String, Object> fixed) {
-        return leavesUnitOpen(fixed) && unitsOfAny(fixed).anyMatch(unit -> !unit.isEmpty()) ? Map.of("value", OTHER_UNIT) : Map.of();
-    }
-
-    /** What a package does not say is open. */
-    private static Stream<String> unitsOfAny(Map<String, Object> fixed) {
-        if (!(fixed.get(UNITS) instanceof List<?> units)) return Stream.of("");
-        return IntStream.range(0, units.size()).filter(at -> !(fixed.get(INSTRUCTIONS) instanceof List<?> instructions) || ANY.equals(instructions.get(at)))
-                .mapToObj(at -> (String) units.get(at));
     }
 
     /** Small and capital letters, blanks and a full stop at the end make no other instruction. Nothing else is taken for the same. */

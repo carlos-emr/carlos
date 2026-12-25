@@ -19,15 +19,14 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.List;
 import java.util.Map;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /**
@@ -37,17 +36,14 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class FormRecordedOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "form.recorded@1").needs("_form", "r")
-            .fixed(ValueType.TEXT, "source").option(ValueType.TEXTS, "columns").option(ValueType.TEXT, "order")
-            .gives(ValueType.TEXT, "id").givesNumber(ValueType.TEXT, "value.*").gives(ValueType.DATE, "date").single();
 
     private final FormHistory history;
     private final FormCatalog catalog;
     private final RecordDirectory records;
 
     /** The history and the catalogue need the operations themselves when they start. */
-    FormRecordedOperation(SecurityInfoManager security, @Lazy FormHistory history, @Lazy FormCatalog catalog, RecordDirectory records) {
-        super(CONTRACT, security);
+    FormRecordedOperation(SecurityInfoManager security, FormHistory history, FormCatalog catalog, RecordDirectory records) {
+        super(DeclaredContracts.FORM_RECORDED, security);
         this.history = history;
         this.catalog = catalog;
         this.records = records;

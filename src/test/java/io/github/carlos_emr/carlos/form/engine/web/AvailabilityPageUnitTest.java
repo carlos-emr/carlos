@@ -32,7 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport.Kind;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport.Line;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReportLoader;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.web.AvailabilityPage.Column;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;

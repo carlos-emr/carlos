@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.List;
 import java.util.Map;
@@ -28,17 +28,11 @@ import org.springframework.stereotype.Component;
 /** Medications of the chart. With {@code review} each row has the texts and versions that {@code medication.review@1} asks for. */
 @Component
 class MedicationListOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "medication.list@1").needs("_rx", "r").needs("_demographic", "r")
-            .fixed(ValueType.TEXT, "scope").option(ValueType.TEXT, "order").option(ValueType.BOOLEAN, "inEffect", "capitals", "review")
-            .givesNumber(ValueType.TEXT, "atc", "durationUnit").gives(ValueType.TEXT, "id", "name", "summary", "instructions", "dose", "schedule", "frequency", "route", "startText", "provider",
-                    "duration", "quantity", "repeats", "product", "directions", "reason", "minimumOnly", "maximumOnly", "writtenQuantity", "chartQuantity", "writtenRepeats", "chartRepeats",
-                    "version", "listVersion")
-            .gives(ValueType.DATE, "startDate", "endDate").gives(ValueType.BOOLEAN, "longTerm", "prn", "noSubs", "imported", "inEffect", "unitUnconfirmed").rows();
 
     private final MedicationReader medications;
 
     MedicationListOperation(SecurityInfoManager security, MedicationReader medications) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.MEDICATION_LIST, security);
         this.medications = medications;
     }
 

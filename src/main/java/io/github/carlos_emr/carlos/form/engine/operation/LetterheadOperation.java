@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -28,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,9 +46,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class LetterheadOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.letterhead@1").needsOpenForm("r")
-            .option(ValueType.TEXTS, "kinds")
-            .gives(ValueType.TEXT, "kind", "name", "address", "city", "province", "postal", "fullAddress").givesNumber(ValueType.TEXT, "code", "phone", "fax").rows();
     private static final String CLINIC = "clinic";
     private static final String PROVIDER = "provider";
     private static final String PROGRAM = "program";
@@ -61,7 +58,7 @@ class LetterheadOperation extends ClinicalOperation {
     private final ProgramDao programs;
 
     LetterheadOperation(SecurityInfoManager security, ClinicDAO clinics, ProviderDao providers, UserPropertyDAO preferences, ProgramDao programs) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.DIRECTORY_HEADER, security);
         this.clinics = clinics;
         this.providers = providers;
         this.preferences = preferences;

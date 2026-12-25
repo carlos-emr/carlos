@@ -67,17 +67,7 @@ class GenericStore implements FormBackend {
     }
 
     void verifyTables() throws StorageMismatch {
-        try {
-            checkTables();
-        } catch (StorageMismatch stale) {
-            tables.forget();
-            try {
-                checkTables();
-            } catch (StorageMismatch persisted) {
-                tables.forget();
-                throw persisted;
-            }
-        }
+        tables.withFreshTables(RevisionDao.TABLES, this::checkTables);
     }
 
     private void checkTables() throws StorageMismatch {

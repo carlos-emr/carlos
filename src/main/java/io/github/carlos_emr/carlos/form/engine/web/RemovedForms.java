@@ -21,9 +21,9 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
-import io.github.carlos_emr.carlos.form.engine.history.SiteForms;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.catalog.SiteForms;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;

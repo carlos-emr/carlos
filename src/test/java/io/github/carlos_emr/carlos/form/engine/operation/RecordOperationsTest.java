@@ -41,8 +41,8 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -239,6 +239,34 @@ class RecordOperationsTest {
             assertThat(rows).containsExactly(Map.of("id", "fakeGrowth/7", "author", "102", "origin", "carlos", "created", LocalDate.of(2026, 1, 8), "edited", LocalDate.of(2026, 1, 9),
                     "answer.weight", "8.4", "more", true));
             verify(backend, times(1)).read(any(), anyInt(), any());
+        }
+
+        @Test
+        void shouldResolveHistoricalReleaseAndAlternatePresentation_whenReadingEarlierRecord() throws Exception {
+            var question = mock(Question.class);
+            var historical = mock(FormPlan.class);
+            var alternate = mock(FormPlan.class);
+            when(historical.id()).thenReturn("fake-growth");
+            when(historical.numbering()).thenReturn("fakeGrowthNew");
+            when(historical.questions()).thenReturn(Map.of("weight", question));
+            when(historical.alternates()).thenReturn(Map.of("old", alternate));
+            when(alternate.id()).thenReturn("fake-growth");
+            when(alternate.numbering()).thenReturn("fakeGrowthOld");
+            when(alternate.questions()).thenReturn(Map.of("weight", question));
+            when(catalog.presenter("m-historical")).thenReturn(Optional.empty());
+            when(catalog.release("m-historical")).thenReturn(Optional.of(historical));
+            when(backend.supports(alternate)).thenReturn(true);
+
+            var ref = new RecordRef("fakeGrowthOld", 4);
+            var moment = LocalDateTime.of(2024, 6, 1, 9, 0);
+            entries.add(new HistoryEntry(ref, OperationFixture.PATIENT, "fake-growth", "FAKE", moment, moment, "102", false, null, null, "/", "m-historical"));
+            when(backend.read(alternate, OperationFixture.PATIENT, ref)).thenReturn(Optional.of(new StoredRecord(ref, OperationFixture.PATIENT, "102", moment, moment,
+                    "m-historical", "carlos", values("weight", "6.2"), List.of(), "f", false, false, null)));
+
+            var rows = earlier.execute(fixture.reading(), Map.of("form", "fakeGrowthOld", "fields", List.of("weight"))).rows();
+
+            assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsEntry("id", "fakeGrowthOld/4").containsEntry("answer.weight", "6.2"));
+            verify(backend).read(alternate, OperationFixture.PATIENT, ref);
         }
 
         /** The history of a clinic that restricts the relation. */

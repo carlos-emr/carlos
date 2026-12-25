@@ -19,8 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -42,7 +42,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /**
@@ -57,17 +56,6 @@ class FormEarlierOperation extends ClinicalOperation {
     private static final String MORE = "more";
     private static final String ORDER = "order";
     private static final String CREATED = "created";
-    static final Contract CONTRACT = Contract.of(Kind.READ, "form.earlier@1").needs("_form", "r")
-            .fixed(ValueType.TEXT, "form").fixed(ValueType.TEXTS, "fields")
-            .option(ValueType.TEXT, "group", "distinctBy", ORDER).option(ValueType.BOOLEAN, "changes").option(ValueType.DECIMAL, "limit")
-            .agreeing(fixed -> {
-                if (Boolean.TRUE.equals(fixed.get("changes")) && (fixed.containsKey("group") || fixed.containsKey("distinctBy"))) {
-                    throw new IllegalArgumentException("changes looks at single answers of every record, not at a group or at distinctBy");
-                }
-                if (fixed.containsKey(ORDER)) new Input(fixed).choice(ORDER, "edited", CREATED);
-            })
-            .gives(ValueType.TEXT, "id", "row", "author", "origin").givesNumber(ValueType.TEXT, "answer.*").gives(ValueType.DATE, CREATED, "edited")
-            .gives(ValueType.BOOLEAN, WITHHELD, MORE).rows();
     /**
      * The record that was begun last, as some original pages choose it. Only the day of creation counts, because an old table has no time,
      * and the last save stands in for a missing one. Of one day, the highest number comes first, whichever table it is from.
@@ -83,8 +71,8 @@ class FormEarlierOperation extends ClinicalOperation {
     private final List<FormBackend> backends;
 
     /** The catalogue of forms is built with the catalogue of operations, therefore these two are looked up later. */
-    FormEarlierOperation(SecurityInfoManager security, @Lazy FormHistory history, @Lazy FormCatalog catalog, List<FormBackend> backends) {
-        super(CONTRACT, security);
+    FormEarlierOperation(SecurityInfoManager security, FormHistory history, FormCatalog catalog, List<FormBackend> backends) {
+        super(DeclaredContracts.FORM_EARLIER, security);
         this.history = history;
         this.catalog = catalog;
         this.backends = backends;
@@ -195,12 +183,24 @@ class FormEarlierOperation extends ClinicalOperation {
         }
 
         private Map<RecordRef, Excerpt> read(List<HistoryEntry> wanted) throws OperationFailure {
-            record Kept(String formId, int chart) { }
+            record Kept(String formId, String manifest, String source, int chart) { }
             var found = new HashMap<RecordRef, Excerpt>();
             for (var kept : wanted.stream().filter(entry -> entry.problem() == null && entry.formId() != null)
-                    .collect(Collectors.groupingBy(entry -> new Kept(entry.formId(), entry.demographicNo()))).values()) {
+                    .collect(Collectors.groupingBy(entry -> new Kept(entry.formId(), entry.manifest(), entry.ref().source(), entry.demographicNo()))).values()) {
                 var plan = plan(kept.getFirst(), fields, null, null);
-                found.putAll(backend(plan, fields).excerpts(plan, kept.getFirst().demographicNo(), kept.stream().map(HistoryEntry::ref).toList(), Set.copyOf(fields)));
+                var backend = backend(plan, fields);
+                boolean hasConditionalAlternate = plan.registration() != null && plan.registration().presentations().stream()
+                        .anyMatch(p -> p.when() != null && plan.alternates().containsKey(p.alternate())
+                                && kept.getFirst().ref().source().equals(plan.alternates().get(p.alternate()).numbering()));
+                if (hasConditionalAlternate) {
+                    for (var entry : kept) {
+                        backend.read(plan, entry.demographicNo(), entry.ref())
+                                .filter(record -> Collections.disjoint(record.unreadable(), fields))
+                                .ifPresent(record -> found.put(entry.ref(), Excerpt.of(record)));
+                    }
+                } else {
+                    found.putAll(backend.excerpts(plan, kept.getFirst().demographicNo(), kept.stream().map(HistoryEntry::ref).toList(), Set.copyOf(fields)));
+                }
             }
             return found;
         }
@@ -224,8 +224,12 @@ class FormEarlierOperation extends ClinicalOperation {
     }
 
     private FormPlan plan(HistoryEntry entry, List<String> fields, String group, String distinctBy) throws OperationFailure {
-        var plan = entry.problem() != null || entry.formId() == null ? null : catalog.active(entry.formId()).orElse(null);
-        if (plan == null) throw unreadable();
+        if (entry.problem() != null || entry.formId() == null) throw unreadable();
+        FormPlan base = entry.manifest() != null
+                ? catalog.presenter(entry.manifest()).or(() -> catalog.release(entry.manifest())).orElse(null)
+                : catalog.reader(entry.ref().source()).or(() -> catalog.active(entry.formId())).orElse(null);
+        if (base == null) throw unreadable();
+        FormPlan plan = FormPlan.readerFor(base, entry.ref().source());
         for (var field : fields) {
             if (!plan.questions().containsKey(field) || group != null && !plan.groups().containsKey(group)
                     || distinctBy != null && !plan.questions().containsKey(distinctBy)) {

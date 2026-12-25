@@ -24,8 +24,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
-import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
@@ -78,8 +78,8 @@ class PackageRulesUnitTest {
             /extension/0                  | {'url': 'http://example.org/x'}   | SCHEMA      | | not supported or is repeated
             /url                          | 'https://carlos-emr.github.io/native-forms/Questionnaire/other' | SCHEMA | | must be
             /version                      | '9.9.9'                           | SCHEMA      | | must be "1.0.0"
-            /status                       | 'active'                          | SCHEMA      | | must be "draft"
-            /experimental                 | false                             | SCHEMA      | | must be true
+            /status                       | 'retired'                         | SCHEMA      | | must be "draft" or "active"
+            /experimental                 | 'yes'                             | SCHEMA      | | must be boolean
             /item/0/linkId                | 'page-2'                          | SCHEMA      | | must be "page-1"
             /item/0/type                  | 'display'                         | SCHEMA      | /item/0/item | unknown entry "item"
             /item/0/item                  | []                                | SCHEMA      | | at least one entry
@@ -112,6 +112,16 @@ class PackageRulesUnitTest {
             return;
         }
         refuse("visit-check", "questionnaire", place, json, code, pointer, message);
+    }
+
+    @Test
+    @DisplayName("should accept an active non-experimental Questionnaire for production publication")
+    void shouldCompile_whenQuestionnaireIsActiveAndNonExperimental() {
+        SamplePackage.of("visit-check")
+                .set("questionnaire", "/status", "'active'")
+                .set("questionnaire", "/experimental", "false")
+                .write(directory);
+        assertThatCode(() -> SamplePackage.compiler().compile(directory)).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -502,7 +512,8 @@ class PackageRulesUnitTest {
     }
 
     private static PackageCompiler realOperations() {
-        return new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue());
+        var contracts = new DeclaredContracts();
+        return new DefaultPackageCompiler(new DefaultExpressionCompiler(), contracts, contracts);
     }
 
     @ParameterizedTest

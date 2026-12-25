@@ -33,8 +33,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
@@ -45,7 +45,9 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState;
-import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContracts;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
@@ -187,7 +189,24 @@ class FormLifecycleIntegrationTest {
     private FormPlan compile(SamplePackage sample, String name) throws Exception {
         Path target = directory.resolve(name);
         sample.write(target);
-        return site.install(new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), site.catalogue()).compile(target));
+        var catalogue = site.catalogue();
+        OperationContracts contracts = new OperationContracts() {
+            @Override
+            public java.util.Optional<? extends OperationContract> find(String id) {
+                return catalogue.find(id);
+            }
+
+            @Override
+            public Set<String> ids() {
+                return catalogue.ids();
+            }
+
+            @Override
+            public Map<String, OperationContract.Port> link(String targetName) {
+                return catalogue.link(targetName);
+            }
+        };
+        return site.install(new DefaultPackageCompiler(new DefaultExpressionCompiler(), new DeclaredContracts(), contracts).compile(target));
     }
 
     // Rows, seen by the test's own connection

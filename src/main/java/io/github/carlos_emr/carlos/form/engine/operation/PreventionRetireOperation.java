@@ -19,8 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
@@ -34,9 +34,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class PreventionRetireOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.retire@1").needs("_prevention", "w")
-            .required(ValueType.TEXT, "id").fixed(ValueType.TEXTS, "types").option(ValueType.TEXT, "withExtension", "episodeType").optional(ValueType.TEXT, "extensionValue")
-            .together("episodeType", "withExtension").gives(ValueType.TEXT, "id").changes("prevention.list@1").single();
 
     private final StoredPreventionDao preventions;
     private final PreventionCatalogue catalogue;
@@ -44,7 +41,7 @@ class PreventionRetireOperation extends ClinicalOperation {
     private final PreventionManager warnings;
 
     PreventionRetireOperation(SecurityInfoManager security, StoredPreventionDao preventions, PreventionCatalogue catalogue, WorkFlowDao episodes, PreventionManager warnings) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.PREVENTION_RETIRE, security);
         this.preventions = preventions;
         this.catalogue = catalogue;
         this.episodes = episodes;

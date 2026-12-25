@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
@@ -28,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ContactSpecialty;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Comparator;
 import java.util.List;
@@ -43,9 +43,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class CareTeamOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "careTeam.member@1").needs("_demographic", "r")
-            .fixed(ValueType.TEXT, "role").option(ValueType.TEXT, "noteName", "notePhone", "noteFax")
-            .gives(ValueType.TEXT, "name", "source").givesNumber(ValueType.TEXT, "phone", "fax").rows();
 
     private final DemographicContactDao team;
     private final ContactSpecialtyDao roles;
@@ -56,7 +53,7 @@ class CareTeamOperation extends ClinicalOperation {
 
     CareTeamOperation(SecurityInfoManager security, DemographicContactDao team, ContactSpecialtyDao roles, ProviderDao providers, ProfessionalSpecialistDao specialists,
                       ProfessionalContactDao contacts, DemographicCustDao notes) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.CARE_TEAM, security);
         this.team = team;
         this.roles = roles;
         this.providers = providers;

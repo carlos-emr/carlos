@@ -33,7 +33,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperatio
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Privilege;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract.Privilege;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;

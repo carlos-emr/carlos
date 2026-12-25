@@ -17,13 +17,12 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.form.engine.history;
+package io.github.carlos_emr.carlos.form.engine.catalog;
 
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import java.net.URLDecoder;
@@ -81,7 +80,7 @@ public final class SiteForms {
         }
 
         /** Something outside the forms module that the site has put into its menu. */
-        boolean external() {
+        public boolean external() {
             return !address.startsWith("/form/") && builtIn() == null;
         }
     }
@@ -126,13 +125,13 @@ public final class SiteForms {
     }
 
     /** Rows by the installed form and entry that they stand for, see {@link #key}. */
-    Map<String, Row> placed(FormCatalog catalog, String province) {
+    public Map<String, Row> placed(FormCatalog catalog, String province) {
         Map<String, Row> placed = new HashMap<>();
         for (Row row : rows) entry(row, catalog, province).ifPresent(key -> placed.putIfAbsent(key, row));
         return placed;
     }
 
-    static String key(String formId, String entry) {
+    public static String key(String formId, String entry) {
         return formId + '/' + entry;
     }
 
@@ -154,7 +153,7 @@ public final class SiteForms {
     }
 
     /** Whether the package offers this entry in the province by itself, without a row of the site. */
-    static boolean isFor(Registration.Entry entry, String province) {
+    public static boolean isFor(Registration.Entry entry, String province) {
         return entry.provinces().isEmpty() || entry.provinces().contains(province);
     }
 
@@ -185,7 +184,7 @@ public final class SiteForms {
         return Stream.concat(Stream.of(path), EXTENSIONS.stream().map(path::concat));
     }
 
-    static boolean covers(HistorySource source, String table) {
+    public static boolean covers(HistorySource source, String table) {
         HistorySource.Relation relation = source.relations().get("record");
         return relation != null && table.equalsIgnoreCase(relation.table());
     }

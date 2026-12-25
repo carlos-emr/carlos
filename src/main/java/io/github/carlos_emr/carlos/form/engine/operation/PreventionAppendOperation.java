@@ -19,13 +19,13 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,11 +45,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class PreventionAppendOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.append@1").needs("_prevention", "w")
-            .fixed(ValueType.TEXT, "type").required(ValueType.TEXT, "status", "provider").optional(ValueType.DATE, "date").optional(ValueType.TEXT, "dateText").detail(ValueType.TEXT, "extension.*")
-            .detail(ValueType.DATE, "nextDate").detail(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
-            .option(ValueType.TEXT, "withExtension", "episodeType").together("episodeType", "withExtension")
-            .gives(ValueType.TEXT, "id").changes("prevention.list@1").single();
     /** Length of the column that names a detail. */
     private static final int LONGEST_KEY = 20;
 
@@ -64,7 +59,7 @@ class PreventionAppendOperation extends ClinicalOperation {
     @Autowired
     PreventionAppendOperation(SecurityInfoManager security, PreventionManager preventions, PreventionCatalogue catalogue, ProviderDao providers, WorkFlowDao episodes,
                               PartialDateDao partialDates, io.github.carlos_emr.carlos.provider.model.PreventionManager warnings, DemographicDao patients) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.PREVENTION_APPEND, security);
         this.preventions = preventions;
         this.catalogue = catalogue;
         this.providers = providers;

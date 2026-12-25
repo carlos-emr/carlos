@@ -24,8 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
-import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
@@ -68,7 +68,8 @@ class EveryExportUnitTest {
     @ParameterizedTest
     @MethodSource("packages")
     void shouldFollowItsQuestionnaire_forEveryAnswer(Path folder) throws Exception {
-        FormPlan plan = new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue()).compile(folder);
+        var contracts = new DeclaredContracts();
+        FormPlan plan = new DefaultPackageCompiler(new DefaultExpressionCompiler(), contracts, contracts).compile(folder);
         Map<String, JsonNode> definitions = definitions(folder);
         assertThat(definitions).hasSize(1 + plan.alternates().size());
         verify(definitions, plan, null);

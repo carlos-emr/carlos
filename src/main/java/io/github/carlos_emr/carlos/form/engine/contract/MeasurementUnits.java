@@ -17,7 +17,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.form.engine.operation;
+package io.github.carlos_emr.carlos.form.engine.contract;
 
 import java.util.List;
 import java.util.Objects;
@@ -31,7 +31,7 @@ import java.util.stream.Stream;
  * Units that a measuring instruction can name, such as {@code in lbs}. They are only compared, never converted: a unit is
  * another one when both measure the same quantity.
  */
-final class MeasurementUnits {
+public final class MeasurementUnits {
     /** For each quantity its units, each with the words that clinics write for it. */
     private static final List<List<Pattern>> QUANTITIES = List.of(
             units("kgs?|kilos?|kilogram(?:me)?s?", "g|gms?|gr|gram(?:me)?s?", "mg|milligram(?:me)?s?", "[uµμ]g|mcg|microgram(?:me)?s?", "lbs?|pounds?", "oz|ounces?", "(?<!\\d)st|stones?"),
@@ -49,7 +49,7 @@ final class MeasurementUnits {
         return Stream.of(words).map(unit -> Pattern.compile("(?<!\\p{L})(?:" + unit.replace("/", "\\s*/\\s*") + ")(?!\\p{L})", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)).toList();
     }
 
-    static boolean isKnown(String unit) {
+    public static boolean isKnown(String unit) {
         return all().anyMatch(words -> words.matcher(unit).matches());
     }
 
@@ -58,12 +58,12 @@ final class MeasurementUnits {
     }
 
     /** Whether two units are known, and not the same. Unlike words in an instruction, a unit alone can be compared with one of any quantity. */
-    static boolean isOther(String unit, String laboratory) {
+    public static boolean isOther(String unit, String laboratory) {
         return isKnown(unit) && isKnown(laboratory) && all().noneMatch(words -> words.matcher(unit).matches() && words.matcher(laboratory).matches());
     }
 
     /** @return the unit that an instruction names, or an empty text when it names none that is known, or several */
-    static String named(String instruction) {
+    public static String named(String instruction) {
         var named = all().map(words -> alone(words, instruction)).filter(Objects::nonNull).toList();
         return named.size() == 1 ? named.getFirst() : "";
     }
@@ -127,7 +127,7 @@ final class MeasurementUnits {
      * @param stored what the chart says about the unit of a reading
      * @return the units of the reading in the words of the chart, or null when it names none or only the one of the question
      */
-    static String other(String unit, String stored) {
+    public static String other(String unit, String stored) {
         var quantity = QUANTITIES.stream().filter(units -> units.stream().anyMatch(words -> words.matcher(unit).matches())).findFirst().orElseThrow();
         var named = new TreeMap<Integer, String>();
         boolean isOther = false;

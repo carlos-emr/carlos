@@ -19,13 +19,13 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.entities.WCB;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.LocalDate;
@@ -45,10 +45,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class ClaimReportOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "billing.claimReport@1").needs("_billing", "w").needs("_demographic", "r")
-            .fixed(ValueType.TEXT, "kind").required(ValueType.TEXT, "provider").required(ValueType.DATE, "serviceDate", "injuryDate")
-            .detail(ValueType.DATE, "returnDate", "estimateDate").detail(ValueType.BOOLEAN, "needed").detail(ValueType.TEXT, "field.*")
-            .gives(ValueType.TEXT, "id").changes("billing.claims@1", "billing.employers@1").single();
     private static final int YEAR_FROM = 1900;
     private static final int YEAR_TO = 3100;
     /** Codes of the teleplan specification. */
@@ -72,7 +68,7 @@ class ClaimReportOperation extends ClinicalOperation {
 
     ClaimReportOperation(SecurityInfoManager security, DemographicManager patients, ProviderDao providers,
                          BillingBCDao codes, @Qualifier("billingmasterDAO") BillingmasterDAO billing) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.CLAIM_REPORT, security);
         this.patients = patients;
         this.providers = providers;
         this.codes = codes;

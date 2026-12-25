@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -74,11 +75,6 @@ public class ChartFacts implements FactSource {
             "site.setting", Reading::site,
             "site.settingList", Reading::siteList,
             "user.setting", Reading::preference);
-    private static final Set<String> NUMBERS = Set.of("patient.hin", "patient.hinVersion", "patient.chartNo", "patient.email", "patient.phone", "patient.phoneExtension",
-            "patient.phoneWork", "patient.phoneWorkExtension", "patient.phoneCell", "patient.familyDoctor.number", "patient.familyPhysician.number",
-            "provider.number", "provider.ohipNumber", "provider.practitionerNumber", "provider.billingNumber", "provider.specialtyCode", "provider.phone", "provider.fax",
-            "mrp.number", "mrp.ohipNumber", "mrp.practitionerNumber", "mrp.billingNumber", "mrp.specialtyCode", "mrp.phone", "mrp.fax",
-            "clinic.phone", "clinic.fax", "clinic.code", "clinic.phones", "clinic.faxes", "appointment.number");
 
     static {
         fact("today", ValueType.DATE, reading -> reading.context.today());
@@ -92,6 +88,11 @@ public class ChartFacts implements FactSource {
         appointment("appointment.reason", ValueType.TEXT, Appointment::getReason);
         appointment("appointment.location", ValueType.TEXT, Appointment::getLocation);
         text("site.province", _ -> province(CarlosProperties.getInstance()));
+        var runtimeNames = Stream.concat(FACTS.keySet().stream(), FAMILIES.keySet().stream().map(family -> family + ".<key>")).collect(Collectors.toUnmodifiableSet());
+        if (!runtimeNames.equals(DeclaredContracts.factNames())
+                || FACTS.entrySet().stream().anyMatch(entry -> DeclaredContracts.factType(entry.getKey()) != entry.getValue().type())) {
+            throw new IllegalStateException("Chart facts differ from their declarations");
+        }
     }
 
     private final SecurityInfoManager security;
@@ -125,11 +126,7 @@ public class ChartFacts implements FactSource {
 
     /** Type of a fact, or null when it does not exist or its setting is not readable. */
     static ValueType declared(String name) {
-        var fact = FACTS.get(name);
-        if (fact != null) return fact.type();
-        var family = family(name);
-        if (family == null || FactSource.isSetting(name) && !SiteSettings.isReadable(name.substring(family.length() + 1))) return null;
-        return "site.settingList".equals(family) ? ValueType.TEXTS : ValueType.TEXT;
+        return DeclaredContracts.factType(name);
     }
 
     @Override
@@ -139,12 +136,12 @@ public class ChartFacts implements FactSource {
 
     /** Extensions and settings hold whatever a site has put there, also numbers. */
     static boolean declaredNumber(String name) {
-        return NUMBERS.contains(name) || !FACTS.containsKey(name) && family(name) != null;
+        return DeclaredContracts.isFactNumber(name);
     }
 
     /** All facts. The name of a family ends with {@code <key>}. */
     static Set<String> names() {
-        return Stream.concat(FACTS.keySet().stream(), FAMILIES.keySet().stream().map(family -> family + ".<key>")).collect(Collectors.toUnmodifiableSet());
+        return DeclaredContracts.factNames();
     }
 
     @Override

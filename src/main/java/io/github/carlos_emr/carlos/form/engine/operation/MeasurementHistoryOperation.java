@@ -19,12 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -35,22 +34,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class MeasurementHistoryOperation extends MeasurementRead {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.history@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions).agreeing(MeasurementRead::requireUnits)
-            .explaining(MeasurementHistoryOperation::explanations).reasoning(MeasurementRead::otherUnits).optional(ValueType.DATE, "since", "until")
-            .option(ValueType.TEXTS, UNITS).option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order").option(ValueType.ROWS, WORDINGS)
-            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", STATUS, REMARK, "comments", "id", "time")
-            .gives(ValueType.DATE, "date", "entered").gives(ValueType.BOOLEAN, "more").rows();
 
     MeasurementHistoryOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details, ReportedLabResults laboratory) {
-        super(CONTRACT, security, measurements, details, laboratory);
-    }
-
-    /** In a list the clinician chooses one of several, so the remark has to stand beside the reading it is about. */
-    static Map<String, String> explanations(Map<String, Object> fixed) {
-        var fields = new HashMap<>(MeasurementRead.explanations(fixed));
-        fields.put(READING, REMARK);
-        return fields;
+        super(DeclaredContracts.MEASUREMENT_HISTORY, security, measurements, details, laboratory);
     }
 
     @Override

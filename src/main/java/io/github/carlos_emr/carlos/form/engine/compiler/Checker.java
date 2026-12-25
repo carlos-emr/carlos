@@ -21,11 +21,11 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract.Port;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Port;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Asset;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
@@ -313,7 +313,7 @@ final class Checker {
     Map<String, Object> inputs(Cursor inputs, Map<String, Port> ports, PackageScope scope) throws SpecException {
         var result = new LinkedHashMap<String, Object>();
         for (var input : inputs.entries()) {
-            var port = FormOperation.named(ports, input.key());
+            var port = OperationContract.named(ports, input.key());
             if (port == null) throw input.error(Code.REFERENCE, "Unknown input \"" + input.key() + '"');
             result.put(input.key(), port.fixed() || input.node().isArray() ? fixed(input, input.node(), port.type()) : expression(input, scope, port.type()));
         }
@@ -327,7 +327,7 @@ final class Checker {
     }
 
     /** The options of the package have to make sense together, or the operation would refuse every call. */
-    static void requireAgreement(Cursor at, FormOperation operation, Map<String, Object> given) throws SpecException {
+    static void requireAgreement(Cursor at, OperationContract operation, Map<String, Object> given) throws SpecException {
         try {
             operation.checkFixed(plain(given));
         } catch (IllegalArgumentException wrong) {

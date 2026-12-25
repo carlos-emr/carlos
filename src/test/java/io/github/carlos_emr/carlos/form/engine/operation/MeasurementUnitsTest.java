@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.form.engine.contract.MeasurementUnits;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;

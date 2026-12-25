@@ -32,11 +32,11 @@ import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayForm2Action;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
-import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver.Mark;
+import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 

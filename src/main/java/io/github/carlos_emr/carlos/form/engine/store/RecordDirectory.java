@@ -58,6 +58,11 @@ public interface RecordDirectory {
     /** Engine records of every form, newest first. */
     List<RecordSummary> engineRecords(int demographicNo);
 
+    /** Point lookup of one engine-numbered record for a patient. */
+    default Optional<RecordSummary> engineRecord(int demographicNo, RecordRef ref) {
+        return engineRecords(demographicNo).stream().filter(record -> record.ref().equals(ref)).findFirst();
+    }
+
     /**
      * Rows of one historical source, newest first, with continuation records of a frozen source included.
      *
@@ -80,6 +85,11 @@ public interface RecordDirectory {
     /** Restrictions of the last used release, so that a removed package does not reveal its records. */
     default Optional<HistorySource.Access> releaseAccess(String formKey) {
         return Optional.empty();
+    }
+
+    /** Restrictions of the exact release that saved a record, falling back to the form's latest release when manifest is absent. */
+    default Optional<HistorySource.Access> releaseAccess(String formKey, String manifest) {
+        return releaseAccess(formKey);
     }
 
     /**
@@ -131,8 +141,12 @@ public interface RecordDirectory {
         return Map.of();
     }
 
-    /** {@code failure} is null when the list is complete. */
-    record SourceRecords(List<RecordSummary> records, StorageMismatch failure) { }
+    /** {@code failure} is null when the list is complete. {@code latestUnclear} is true when damaged ledger rows prevented naming a latest revision. */
+    record SourceRecords(List<RecordSummary> records, StorageMismatch failure, boolean latestUnclear) {
+        public SourceRecords(List<RecordSummary> records, StorageMismatch failure) {
+            this(records, failure, false);
+        }
+    }
 
     record Usage(long records, LocalDateTime lastSaved) { }
 

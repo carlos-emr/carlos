@@ -179,6 +179,7 @@ public class FormLifecycleService implements FormLifecycle {
         readable(user, () -> editors.alone(session, user, token, editor -> {
             Opening opening = editor.opening();
             records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "w");
+            if (editor.superseded()) throw new FormRefusal(Code.STALE, messages.engine(opening.language(), "refusal.stale"));
             if (opening.readOnly() || !records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
             requireOwnTransaction();
             var own = drafts.keep(user, editor, patch);
@@ -225,6 +226,15 @@ public class FormLifecycleService implements FormLifecycle {
     public byte[] report(LoggedInInfo user, HttpSession session, ReportCommand command) throws FormRefusal {
         return readable(user, () -> command.token() == null ? reports.saved(user, command)
                 : reports.unsaved(user, editors.find(session, user, command.token()), command));
+    }
+
+    @Override
+    public ExportedForm export(LoggedInInfo user, String formId, int demographicNo, int recordId, String source) throws FormRefusal {
+        return readable(user, () -> {
+            records.requireAccess(user, demographicNo, records.right(formId), "r");
+            RecordLoader.Loaded loaded = records.load(user, demographicNo, formId, source, recordId);
+            return new ExportedForm(loaded.plan(), loaded.record(), opener.zone());
+        });
     }
 
     /** Neither the page nor the log gets the message of an unexpected failure, because it can quote an answer. */

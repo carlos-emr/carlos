@@ -21,9 +21,9 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,11 +51,9 @@ record MeasurementDefinition(MeasurementType measurement, Validations rule, bool
 
     /** @throws IllegalArgumentException when the package describes a measurement that cannot be stored or used */
     static List<MeasurementDefinition> all(Map<String, Object> values) {
+        DeclaredContracts.validateMeasurementDefinitions(values);
         if (!(values.get(INPUT) instanceof List<?> rows)) return List.of();
-        var found = rows.stream().map(row -> of((Map<?, ?>) row)).toList();
-        require(found.stream().map(each -> each.measurement().getType().toLowerCase(Locale.ROOT) + "\n"
-                + each.measurement().getMeasuringInstruction().toLowerCase(Locale.ROOT)).distinct().count() == found.size(), "a measurement twice");
-        return found;
+        return rows.stream().map(row -> of((Map<?, ?>) row)).toList();
     }
 
     private static MeasurementDefinition of(Map<?, ?> row) {

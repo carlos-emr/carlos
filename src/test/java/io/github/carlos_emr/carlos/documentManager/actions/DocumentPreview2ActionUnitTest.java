@@ -1389,8 +1389,8 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
             eFormUtilMock = mockStatic(EFormUtil.class);
             eFormUtilMock.when(() -> EFormUtil.listPatientEformsCurrent(123, true)).thenReturn(new ArrayList<>());
         }
-        var problem = io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem.of(
-                io.github.carlos_emr.carlos.form.engine.availability.HandlerState.INVALID, "rourke",
+        var problem = io.github.carlos_emr.carlos.form.engine.status.HandlerProblem.of(
+                io.github.carlos_emr.carlos.form.engine.status.HandlerState.INVALID, "rourke",
                 "Encounter forms are temporarily unavailable.", "damaged");
         when(mockFormsManager.getEncounterFormsbyDemographicNumber(mockLoggedInInfo, 123, false, true))
                 .thenThrow(new io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable(problem));

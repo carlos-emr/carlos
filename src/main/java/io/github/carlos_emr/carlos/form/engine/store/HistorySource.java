@@ -36,7 +36,11 @@ public record HistorySource(String key, String label, Set<String> names, String 
     public record Relation(String table, String id, String patient, String owner, String created, String edited, String author,
                            Map<String, String> match) { }
 
-    public record Access(List<String> require, Set<String> denyWhenExcluded, boolean authorOnly) { }
+    public record Access(List<String> require, Set<String> denyWhenExcluded, boolean authorOnly, String right) {
+        public Access(List<String> require, Set<String> denyWhenExcluded, boolean authorOnly) {
+            this(require, denyWhenExcluded, authorOnly, null);
+        }
+    }
 
     /** Where the chart shows it. */
     public enum Listing { LISTED, DIRECT, SUPPRESSED }

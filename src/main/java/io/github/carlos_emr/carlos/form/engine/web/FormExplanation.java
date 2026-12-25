@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

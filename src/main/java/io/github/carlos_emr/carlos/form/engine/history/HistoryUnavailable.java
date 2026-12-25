@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.history;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import java.io.Serial;
 
 /** Saved records could not be read. It must never be shown as an empty list. */

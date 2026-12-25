@@ -19,8 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,15 +36,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class PresetAnswersOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "preset.answers@1").needsOpenForm("r").required(ValueType.TEXT, "name")
-            .gives(ValueType.TEXT, "question", "issue").givesNumber(ValueType.TEXT, "value").givesNumber(ValueType.TEXTS, "values").gives(ValueType.BOOLEAN, "checked").rows();
     private static final Set<String> CHECKED = Set.of("checked", "checked='checked'", "checked=\"checked\"", "on", "1");
     private static final Set<String> NOT_CHECKED = Set.of("", "off", "0");
 
     private final FrmLabReqPreSetDao presets;
 
     PresetAnswersOperation(SecurityInfoManager security, FrmLabReqPreSetDao presets) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.PRESET_ANSWERS, security);
         this.presets = presets;
     }
 

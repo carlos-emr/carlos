@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,14 +29,11 @@ import org.springframework.stereotype.Component;
 /** Current notes under the named issues, for example the risk factors of the chart, in the order of the chart. Locked notes are withheld. */
 @Component
 class NoteByIssueOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "note.byIssue@1").needs("_eChart", "r").needs("_casemgmt.notes", "r")
-            .fixed(ValueType.TEXTS, "issues").givesNumber(ValueType.TEXT, "issue").gives(ValueType.TEXT, "text", "provider").gives(ValueType.DATE, "date")
-            .gives(ValueType.BOOLEAN, WITHHELD).rows();
 
     private final ChartNoteReader chart;
 
     NoteByIssueOperation(SecurityInfoManager security, ChartNoteReader chart) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.NOTE_BY_ISSUE, security);
         this.chart = chart;
     }
 

@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.HashMap;
 import java.util.List;
@@ -40,16 +40,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class SpecialistDirectoryOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.specialist@1").needsOpenForm("r")
-            .detail(ValueType.TEXT, "query").optional(ValueType.TEXT, "number", "specialty")
-            .gives(ValueType.TEXT, "id", "lastName", "firstName", "formattedName", "title", "address", "specialty", "warning").givesNumber(ValueType.TEXT, "number", "phone", "fax").gives(ValueType.BOOLEAN, "more").rows();
     private static final int WIDEST_NUMBER = 10;
     private static final int MOST = 200;
 
     private final ProfessionalSpecialistDao specialists;
 
     SpecialistDirectoryOperation(SecurityInfoManager security, ProfessionalSpecialistDao specialists) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.SPECIALIST_DIRECTORY, security);
         this.specialists = specialists;
     }
 

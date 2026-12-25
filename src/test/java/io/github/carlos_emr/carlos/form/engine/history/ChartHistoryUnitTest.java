@@ -27,8 +27,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
@@ -550,6 +550,30 @@ class ChartHistoryUnitTest {
         }
 
         @Test
+        void shouldEnforceStoredOpeningRight_whenRemovedReleaseRequiredBillingRight() {
+            site.releaseAccessByManifest.put("m-bill", new HistorySource.Access(List.of(), Set.of(), false, "_billing"));
+            site.saved(new RecordRef("bill", 1), "bill", "m-bill", "2020-01-01", "101");
+
+            assertThat(site.chart().records()).isEmpty();
+            site.grants.add("_billing:r");
+            assertThat(refs(site.chart())).containsExactly("bill 1");
+        }
+
+        @Test
+        void shouldFailClosed_whenEngineRecordReleasePolicyIsMissingOrUnreadable() {
+            site.saved(new RecordRef("note", 1), "note", "m-gone", "2020-01-01", "101");
+            site.releaseAccess.remove("note");
+
+            assertThat(site.chart().records()).isEmpty();
+
+            site.releaseAccess.put("note", FakeForms.OPEN);
+            site.releaseAccessFails = true;
+            ChartForms chart = site.chart();
+            assertThat(chart.records()).isEmpty();
+            assertThat(chart.problems()).extracting(HandlerProblem::state).contains(HandlerState.STORAGE_UNAVAILABLE);
+        }
+
+        @Test
         void shouldApplyTheRestriction_whenTheFormHasAFault() {
             site.install("note", null, new Registration.Access(List.of(), Set.of(), true), entry("note", "FAKE note", true, 1));
             site.unverified.put("note", new StorageMismatch(StorageMismatch.Reason.ENGINE, "x"));
@@ -879,6 +903,21 @@ class ChartHistoryUnitTest {
                 if (isClosed) site.locked.add(8);
                 assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
             }
+        }
+
+        @Test
+        void shouldReportStorageUnavailableAndContinue_whenMergedChartIdIsNotNumeric() {
+            site.describe("a");
+            site.row("a", 1, "2020-01-01");
+            site.row(8, "a", 2, "2020-01-02", "101", null);
+            var merges = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver.class);
+            org.mockito.Mockito.when(merges.getTail(CHART)).thenReturn(new java.util.ArrayList<>(List.of("not-a-number", "8")));
+            ChartHistory history = new ChartHistory(site, site.availability(), site, site.access(), site.registry, merges, () -> site.province);
+
+            ChartForms chart = history.chart(site.user, CHART);
+
+            assertThat(refs(chart)).containsExactly("a 2", "a 1");
+            assertThat(chart.problems()).extracting(HandlerProblem::state).containsExactly(HandlerState.STORAGE_UNAVAILABLE);
         }
     }
 }

@@ -75,4 +75,23 @@ class JsonSchemaUnitTest {
         var dangling = Map.of("a", json("{\"$ref\": \"#/$defs/none\"}"));
         assertThatThrownBy(() -> JsonSchema.of("a", dangling)).isInstanceOf(IllegalStateException.class).hasMessageContaining("#/$defs/none");
     }
+
+    @Test
+    @DisplayName("should preserve escaped and character-class dollars while anchoring unescaped end-of-string dollars")
+    void shouldAnchorOnlyUnescapedEndDollar_whenPatternContainsLiteralDollars() throws Exception {
+        assertThat(JsonSchema.anchorEnd("^\\$[0-9]+$")).isEqualTo("^\\$[0-9]+\\z");
+        assertThat(JsonSchema.anchorEnd("^[$][0-9]+$")).isEqualTo("^[$][0-9]+\\z");
+        assertThat(JsonSchema.anchorEnd("^[]$a]+$")).isEqualTo("^[]$a]+\\z");
+        assertThat(JsonSchema.anchorEnd("^[^]$]+$")).isEqualTo("^[^]$]+\\z");
+
+        var escapedDollar = JsonSchema.of("a", Map.of("a", json("{\"type\": \"string\", \"pattern\": \"^\\\\$[0-9]+$\"}")));
+        escapedDollar.check(json("\"$42\""), "f");
+        assertThat(catchThrowableOfType(SpecException.class, () -> escapedDollar.check(json("\"$42\\n\""), "f")))
+                .hasMessageContaining("^\\$[0-9]+$");
+
+        var classDollar = JsonSchema.of("a", Map.of("a", json("{\"type\": \"string\", \"pattern\": \"^[$][0-9]+$\"}")));
+        classDollar.check(json("\"$99\""), "f");
+        assertThat(catchThrowableOfType(SpecException.class, () -> classDollar.check(json("\"$99\\n\""), "f")))
+                .hasMessageContaining("^[$][0-9]+$");
+    }
 }

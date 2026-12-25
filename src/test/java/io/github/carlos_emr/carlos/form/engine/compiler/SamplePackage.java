@@ -22,8 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
-import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import java.io.IOException;
@@ -74,7 +74,7 @@ public final class SamplePackage {
     }
 
     public static PackageCompiler compiler() {
-        return new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), new SampleOperations());
+        return new DefaultPackageCompiler(new DefaultExpressionCompiler(), new DeclaredContracts(), new SampleOperations());
     }
 
     public static FormPlan plan(String name) {

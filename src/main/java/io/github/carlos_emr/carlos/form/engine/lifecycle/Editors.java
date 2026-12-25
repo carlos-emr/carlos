@@ -96,9 +96,21 @@ public class Editors {
             String name = window.current.token();
             opened.windows.put(name, window);
             opened.windowOf.put(name, name);
-            if (opened.windows.size() > WINDOWS) close(opened, (opened.left.isEmpty() ? opened.windows.keySet() : opened.left).iterator().next());
+            if (opened.windows.size() > WINDOWS) close(opened, victim(opened));
             return name;
         }
+    }
+
+    /** Prefers left unlocked windows, then least-recently-used unlocked windows, so an in-flight save is not evicted. */
+    private static String victim(Opened opened) {
+        for (String name : opened.left) {
+            Window candidate = opened.windows.get(name);
+            if (candidate != null && !candidate.busy.isLocked()) return name;
+        }
+        for (var entry : opened.windows.entrySet()) {
+            if (!entry.getValue().busy.isLocked()) return entry.getKey();
+        }
+        return (opened.left.isEmpty() ? opened.windows.keySet() : opened.left).iterator().next();
     }
 
     /** @throws FormRefusal when the token is unknown in this session; the message says why */
@@ -186,15 +198,15 @@ public class Editors {
     }
 
     /**
-     * Changes what the window knows without a new token, also when it was saved since this token was given.
+     * Changes what the window knows without a new token, only while {@code token} is still the window's current editor.
      *
-     * @return what it knows now, null when it is no longer open
+     * @return what it knows now, null when the window is no longer open or has already advanced to a newer token
      */
     Opening update(HttpSession session, String token, UnaryOperator<Opening> change) {
         Opened opened = opened(session);
         synchronized (opened) {
             Window window = window(opened, token);
-            if (window == null) return null;
+            if (window == null || !window.current.token().equals(token)) return null;
             Editor now = window.current;
             window.current = new Editor(now.token(), now.securityNo(), now.providerNo(), change.apply(now.opening()), now.superseded());
             return window.current.opening();
@@ -229,6 +241,7 @@ public class Editors {
     }
 
     private static Opened opened(HttpSession session) {
+        if (session.getAttribute(ATTRIBUTE) instanceof Holder known && known.opened != null) return known.opened;
         // Two first requests of a session must not make two registries.
         synchronized (CREATION) {
             if (session.getAttribute(ATTRIBUTE) instanceof Holder known && known.opened != null) return known.opened;

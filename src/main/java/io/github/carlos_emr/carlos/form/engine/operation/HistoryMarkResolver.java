@@ -17,16 +17,12 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.form.engine.history;
+package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.OperationUse;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;

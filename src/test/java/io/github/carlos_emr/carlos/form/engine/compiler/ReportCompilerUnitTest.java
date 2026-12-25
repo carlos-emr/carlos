@@ -175,19 +175,34 @@ class ReportCompilerUnitTest {
 
     @Test
     void shouldRefuseTextMark_whenScaledFontMinSizeOrLeadingFallsBelowLegibilityFloor() throws Exception {
-        var tinyFont = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/font", "{'size': 4.5}");
-        assertThat(refused(tinyFont)).hasMessageContaining("5.0 pt").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/font/size");
+        var tinyFont = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/font", "{'size': 3.5}");
+        assertThat(refused(tinyFont)).hasMessageContaining("4.0 pt").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/font/size");
 
-        var tinyMin = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/minSize", "4.0");
-        assertThat(refused(tinyMin)).hasMessageContaining("5.0 pt").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/minSize");
+        var tinyMin = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/minSize", "3.0");
+        assertThat(refused(tinyMin)).hasMessageContaining("4.0 pt").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/minSize");
 
-        var tightLeading = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/leading", "3.5");
+        var tightLeading = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/leading", "2.5");
         assertThat(refused(tightLeading)).hasMessageContaining("too tight").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/leading");
 
-        // At 5.0 pt with 4.0 pt leading (0.8x), the mark meets the floor and compiles cleanly.
+        // At 4.0 pt with 3.2 pt leading (0.8x), the mark meets the floor and compiles cleanly.
         var atFloor = SamplePackage.of("shape-map")
-                .set("reports", "/reports/map/sheets/0/marks/9/minSize", "5.0")
-                .set("reports", "/reports/map/sheets/0/marks/9/leading", "4.0");
+                .set("reports", "/reports/map/sheets/0/marks/9/minSize", "4.0")
+                .set("reports", "/reports/map/sheets/0/marks/9/leading", "3.2");
         assertThatNoException().isThrownBy(() -> compile(atFloor));
+    }
+
+    @Test
+    void shouldAllowZeroWeightFilledBox_whileRefusingZeroLineWeightAndZeroTextWidth() throws Exception {
+        var borderlessFill = SamplePackage.of("shape-map")
+                .set("reports", "/reports/map/sheets/0/marks/-", "{'kind': 'box', 'x': 10, 'y': 10, 'width': 20, 'height': 12, 'fill': '#ffffff', 'weight': 0}");
+        assertThatNoException().isThrownBy(() -> compile(borderlessFill));
+
+        var zeroLine = SamplePackage.of("shape-map")
+                .set("reports", "/reports/map/sheets/0/marks/-", "{'kind': 'line', 'x': 10, 'y': 10, 'x2': 30, 'y2': 10, 'weight': 0}");
+        assertThat(refused(zeroLine)).extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/10/weight");
+
+        var zeroTextWidth = SamplePackage.of("shape-map")
+                .set("reports", "/reports/map/sheets/0/marks/9/width", "0");
+        assertThat(refused(zeroTextWidth)).extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/width");
     }
 }

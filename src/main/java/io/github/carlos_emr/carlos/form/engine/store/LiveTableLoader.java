@@ -44,8 +44,69 @@ class LiveTableLoader {
         jdbc.whenOutdated(this::forget);
     }
 
+    @FunctionalInterface
+    interface Check<T> {
+        T run() throws StorageMismatch;
+    }
+
+    @FunctionalInterface
+    interface Verification {
+        void run() throws StorageMismatch;
+    }
+
     void forget() {
         known.clear();
+    }
+
+    /** Removes only the named relations from the metadata cache. */
+    void forget(Collection<String> names) {
+        if (names == null || names.isEmpty()) return;
+        names.forEach(known::remove);
+    }
+
+    /**
+     * Runs a schema check or resolution once against cached metadata; on schema-drift {@link StorageMismatch}
+     * (excluding {@code RELATION_MISSING} and {@code NOT_GRANTED}), clears only the affected relations (or all when
+     * none are named) and retries once, clearing them again if the mismatch persists.
+     */
+    <T> T withFreshTables(Collection<String> names, Check<T> action) throws StorageMismatch {
+        try {
+            return action.run();
+        } catch (StorageMismatch stale) {
+            if (isNonRetryable(stale)) throw stale;
+            evict(names);
+            try {
+                return action.run();
+            } catch (StorageMismatch persisted) {
+                if (!isNonRetryable(persisted)) evict(names);
+                throw persisted;
+            }
+        }
+    }
+
+    <T> T withFreshTables(Check<T> action) throws StorageMismatch {
+        return withFreshTables(null, action);
+    }
+
+    void withFreshTables(Collection<String> names, Verification action) throws StorageMismatch {
+        withFreshTables(names, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    void withFreshTables(Verification action) throws StorageMismatch {
+        withFreshTables(null, action);
+    }
+
+    private void evict(Collection<String> names) {
+        if (names == null || names.isEmpty()) forget();
+        else forget(names);
+    }
+
+    private static boolean isNonRetryable(StorageMismatch mismatch) {
+        return mismatch.reason() == StorageMismatch.Reason.RELATION_MISSING
+                || mismatch.reason() == StorageMismatch.Reason.NOT_GRANTED;
     }
 
     Optional<LiveTable> find(String name) {

@@ -19,14 +19,16 @@
  */
 package io.github.carlos_emr.carlos.form.engine.history;
 
+import io.github.carlos_emr.carlos.form.engine.catalog.SiteForms;
+
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability.Handler;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
@@ -49,6 +51,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -132,6 +135,9 @@ public class ChartHistory implements FormHistory {
         private final SiteForms site;
         private final Map<String, HistorySource> sources = new LinkedHashMap<>();
         private final Map<String, Handler> handlers = new HashMap<>();
+        private final Map<String, Optional<HistorySource.Access>> releasePolicies = new HashMap<>();
+        private final Map<String, Optional<String>> releaseLabels = new HashMap<>();
+        private final Set<List<Object>> unclear = new HashSet<>();
         private final Map<RecordRef, HistoryEntry> found = new LinkedHashMap<>();
         private final List<HandlerProblem> problems = new ArrayList<>();
         /** Charts with records that this user may not see, null when nobody asks: restricted relations are not read then. */
@@ -203,6 +209,14 @@ public class ChartHistory implements FormHistory {
         private Set<String> needed(Selection only) {
             Set<String> needed = new HashSet<>();
             (only == null ? catalog.active().keySet() : only.forms()).stream().flatMap(form -> catalog.current(form).stream()).forEach(plan -> needed.add(plan.right()));
+            if (only != null) {
+                for (String form : only.forms()) {
+                    if (catalog.current(form).isEmpty()) {
+                        Optional<HistorySource.Access> release = releaseAccess(form, null);
+                        if (release != null && release.isPresent() && release.get().right() != null) needed.add(release.get().right());
+                    }
+                }
+            }
             (only == null ? sources.keySet() : only.sources()).stream().filter(sources::containsKey)
                     .forEach(source -> needed.add(right(handler(sources.get(source)).plan())));
             if (only == null || needed.isEmpty()) needed.add(Registration.FORM);
@@ -215,7 +229,14 @@ public class ChartHistory implements FormHistory {
             requireAny(needed(only));
             read(demographicNo, rights, only);
             for (String merged : attempt("merged charts", () -> merges.getTail(demographicNo), new ArrayList<String>())) {
-                int other = Integer.parseInt(merged);
+                int other;
+                try {
+                    other = Integer.parseInt(merged);
+                } catch (NumberFormatException malformed) {
+                    MiscUtils.getLogger().error("Saved forms: merged charts contained a non-numeric demographic identifier: {}", LogSafe.exceptionTrace(malformed));
+                    report(HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, null, null, "merged charts").in(locale, null));
+                    continue;
+                }
                 read(other, access.chart(user, other), only);
             }
         }
@@ -227,6 +248,7 @@ public class ChartHistory implements FormHistory {
                     .toList();
             attempt("form relations", () -> directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
                 HistorySource source = sources.get(key);
+                if (records.latestUnclear()) unclear.add(List.of(chart, key));
                 records.records().forEach(record -> add(record, source, chart, chartRights));
                 if (records.failure() != null && matters(records.failure(), source, only)) {
                     FormPlan plan = handler(source).plan();
@@ -296,7 +318,7 @@ public class ChartHistory implements FormHistory {
                 else if (mayRead(record, source, plan, rights)) report(HandlerProblem.of(HandlerState.WITHHELD, null, null, "merged chart").in(locale, null));
                 return;
             }
-            String label = source != null ? label(source, plan) : plan != null ? title(plan) : directory.releaseLabel(record.formKey()).orElse(record.formKey());
+            String label = source != null ? label(source, plan) : plan != null ? title(plan) : releaseLabel(record.formKey()).orElse(record.formKey());
             HandlerProblem problem = handler.problem();
             // CARLOS itself still has a reader for some registered relations.
             Optional<SiteForms.Row> builtIn = problem != null && problem.state() == HandlerState.MISSING && record.manifest() == null && source != null
@@ -308,11 +330,38 @@ public class ChartHistory implements FormHistory {
                     record.author(), record.latest(), record.complete(), problem == null ? null : problem.in(locale, label), url, record.manifest()));
         }
 
+        private Optional<String> releaseLabel(String formKey) {
+            if (formKey == null) return Optional.empty();
+            return releaseLabels.computeIfAbsent(formKey, key -> attempt("release label", () -> directory.releaseLabel(key), Optional.empty()));
+        }
+
         private boolean mayRead(RecordSummary record, HistorySource source, FormPlan plan, FormAccess.Chart chartRights) {
-            if (!chartRights.mayRead(source == null ? null : source.access(), right(plan), record.author())) return false;
-            if (plan != null) return chartRights.mayRead(plan, record.author());
-            return record.formKey() == null || directory.releaseAccess(record.formKey())
-                    .map(rule -> chartRights.mayRead(rule, Registration.FORM, record.author())).orElse(true);
+            if (plan != null) {
+                return chartRights.mayRead(source == null ? null : source.access(), right(plan), record.author())
+                        && chartRights.mayRead(plan, record.author());
+            }
+            if (record.formKey() == null) {
+                return chartRights.mayRead(source == null ? null : source.access(), Registration.FORM, record.author());
+            }
+            Optional<HistorySource.Access> release = releaseAccess(record.formKey(), record.manifest());
+            if (release == null) return false;
+            if (release.isEmpty()) {
+                // Historical rows can carry a ledger entry from an earlier CARLOS release without a native_form_release row.
+                // Engine-owned records (source == null) always have a release row and fail closed if it cannot be found.
+                return source != null && chartRights.mayRead(source.access(), Registration.FORM, record.author());
+            }
+            String releaseRight = release.get().right() != null ? release.get().right() : Registration.FORM;
+            return chartRights.mayRead(source == null ? null : source.access(), releaseRight, record.author())
+                    && chartRights.mayRead(release.get(), releaseRight, record.author());
+        }
+
+        /** Null indicates the lookup failed and was reported; empty indicates no release row exists. */
+        private Optional<HistorySource.Access> releaseAccess(String formKey, String manifest) {
+            String key = formKey + '\0' + Objects.toString(manifest, "");
+            if (releasePolicies.containsKey(key)) return releasePolicies.get(key);
+            Optional<HistorySource.Access> found = attempt("release access", () -> directory.releaseAccess(formKey, manifest), null);
+            releasePolicies.put(key, found);
+            return found;
         }
 
         /** The site's own name first, because clinicians know it from the menu. */
@@ -338,9 +387,13 @@ public class ChartHistory implements FormHistory {
                 latest.putIfAbsent(List.of(entry.demographicNo(), entry.form()), entry);
                 answered.add(List.of(entry.demographicNo(), entry.ref().source()));
             }
-            // The latest of an author who may see only the own records is the one with the last date.
+            // The latest of an author who may see only the own records is the one with the last date,
+            // unless damaged ledger rows made the source's latest revision unclear.
             for (HistoryEntry entry : sorted) {
-                if (!answered.contains(List.of(entry.demographicNo(), entry.ref().source()))) latest.putIfAbsent(List.of(entry.demographicNo(), entry.form()), entry);
+                List<Object> sourceKey = List.of(entry.demographicNo(), entry.ref().source());
+                if (!answered.contains(sourceKey) && !unclear.contains(sourceKey)) {
+                    latest.putIfAbsent(List.of(entry.demographicNo(), entry.form()), entry);
+                }
             }
             Set<HistoryEntry> ordered = new LinkedHashSet<>();
             for (HistoryEntry entry : sorted) {

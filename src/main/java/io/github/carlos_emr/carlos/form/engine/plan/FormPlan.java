@@ -48,21 +48,32 @@ import java.util.Set;
  * @param operations operations used, with version
  * @param settings facts of the site and the user that the package reads and the site approves
  * @param assets media files by path
+ * @param alternate alternate presentation key, or null for the primary presentation
  */
 public record FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
                        String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
                        Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
                        Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
-                       Set<String> operations, Set<String> settings, Map<String, Asset> assets) {
+                       Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate) {
 
-    /** Plan that reads no settings. */
+    /** Primary presentation plan (with {@code alternate == null}). */
+    public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
+                    String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
+                    Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
+                    Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
+                    Set<String> operations, Set<String> settings, Map<String, Asset> assets) {
+        this(id, edition, release, specification, title, language, region, manifest, questions, groups, pages, layout, layoutExpressions,
+                registration, behaviour, storage, reports, locales, alternates, operations, settings, assets, null);
+    }
+
+    /** Primary presentation plan that reads no settings. */
     public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
                     String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
                     Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
                     Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
                     Set<String> operations, Map<String, Asset> assets) {
         this(id, edition, release, specification, title, language, region, manifest, questions, groups, pages, layout, layoutExpressions,
-                registration, behaviour, storage, reports, locales, alternates, operations, Set.of(), assets);
+                registration, behaviour, storage, reports, locales, alternates, operations, Set.of(), assets, null);
     }
 
     /** Source key of the numbers of its own records. An address without a source means this one. */
@@ -78,6 +89,32 @@ public record FormPlan(String id, String edition, String release, String specifi
     /** Whether the line with the patient's name also stands above the printed pages. Otherwise the page names the patient itself. */
     public boolean printsPatientLine() {
         return layout == null || !layout.path("patientLine").asText().equals("screen");
+    }
+
+    /**
+     * Presentation whose storage holds records of {@code source}: {@code base} if its numbering matches, otherwise the
+     * matching alternate presentation, or {@code base} if no alternate matches.
+     *
+     * @param base FormPlan main presentation
+     * @param source String source key
+     * @return FormPlan presentation that reads the given source
+     */
+    public static FormPlan readerFor(FormPlan base, String source) {
+        if (base == null || source == null || source.equals(base.numbering())) return base;
+        Map<String, FormPlan> alts = base.alternates();
+        if (alts == null || alts.isEmpty()) return base;
+        return alts.values().stream().filter(alt -> source.equals(alt.numbering())).findFirst().orElse(base);
+    }
+
+    /**
+     * Presentation whose storage holds records of {@code source}: this plan if its numbering matches, otherwise the
+     * matching alternate presentation, or this plan if no alternate matches.
+     *
+     * @param source String source key
+     * @return FormPlan presentation that reads the given source
+     */
+    public FormPlan readerFor(String source) {
+        return readerFor(this, source);
     }
 
     /** Repeating group. */

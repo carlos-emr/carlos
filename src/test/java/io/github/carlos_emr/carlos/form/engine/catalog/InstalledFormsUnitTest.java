@@ -30,8 +30,8 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog.Installed;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
@@ -558,6 +558,19 @@ class InstalledFormsUnitTest {
         assertThat(forms().releaseProblem(withdrawn)).get().extracting(HandlerProblem::state, HandlerProblem::label).containsExactly(HandlerState.REVOKED, "FAKE shape map");
         assertThat(forms().problem("shape-map")).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.REVOKED);
         assertThat(forms().sourceProblem("fakeShapes")).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.REVOKED);
+    }
+
+    @Test
+    @DisplayName("should refuse active package whose opens list cites a revoked release")
+    void shouldRefuseActivePackage_whenOpensReferencesRevokedRelease() {
+        var generation = new SampleGeneration(root, 1);
+        String revoked = generation.add(release("visit-check", "1.0.0"), "revoked", _ -> { });
+        generation.add(release("visit-check", "1.1.0"), "active", line -> line.putArray("opens").add(revoked));
+        generation.use();
+
+        assertThat(forms().active("visit-check")).isEmpty();
+        assertThat(forms().presenter(revoked)).isEmpty();
+        assertThat(forms().problem("visit-check")).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.INVALID);
     }
 
     @Test

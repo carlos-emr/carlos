@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbNoiCodeDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.WcbBpCodeDao;
@@ -27,7 +28,6 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
@@ -44,9 +44,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class CodeSearchOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "code.search@1").needsOpenForm("r")
-            .fixed(ValueType.TEXT, "system").optional(ValueType.TEXT, "query").option(ValueType.BOOLEAN, "exact").option(ValueType.DECIMAL, "limit")
-            .givesNumber(ValueType.TEXT, "code").gives(ValueType.TEXT, "description", "group", "note").gives(ValueType.BOOLEAN, "inactive", "more").rows();
     private static final int SHORTEST_QUERY = 2;
 
     /** Where to search. The text never holds a wildcard. */
@@ -61,7 +58,7 @@ class CodeSearchOperation extends ClinicalOperation {
 
     CodeSearchOperation(SecurityInfoManager security, Icd9Dao icd9, DiagnosticCodeDao diagnoses, BillingServiceDao fees,
                         WcbBpCodeDao bodyParts, WcbNoiCodeDao injuries, BillingBCDao sides) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.CODE_SEARCH, security);
         this.sides = sides;
         // The patterns of these three queries come from the caller.
         Search parts = (pattern, _) -> bodyParts.findByCodeOrAnyLevel(pattern).stream()

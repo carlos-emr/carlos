@@ -49,7 +49,7 @@ class ReleaseDao {
             jdbc.sql("""
                     INSERT INTO native_form_release (form_key, edition, form_release, specification, language_tag, label, access_policy, manifest_sha256, lastUpdateUser)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE release_id = release_id""")
-                    .params(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.language(), label(plan), access(plan.registration().access()), manifest, providerNo)
+                    .params(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.language(), label(plan), access(plan), manifest, providerNo)
                     .update();
             return jdbc.sql("SELECT release_id FROM native_form_release WHERE manifest_sha256 = ?").param(manifest).query(Integer.class).single();
         });
@@ -60,9 +60,11 @@ class ReleaseDao {
         return title.codePointCount(0, title.length()) <= LABEL_LENGTH ? title : title.substring(0, title.offsetByCodePoints(0, LABEL_LENGTH));
     }
 
-    /** The members of an inventory source's {@code access}, so that both are read by the same code. */
-    private static String access(Registration.Access access) {
+    /** The members of an inventory source's {@code access} plus the form's opening right, so removed releases keep their exact policy. */
+    private static String access(FormPlan plan) {
         var policy = JSON.createObjectNode();
+        policy.put("right", plan.right());
+        Registration.Access access = plan.registration().access();
         if (access == null) return policy.toString();
         var require = policy.putArray("require");
         access.require().stream().filter(Registration.Privilege::read).forEach(privilege -> require.add(privilege.object()));
@@ -77,6 +79,17 @@ class ReleaseDao {
 
     Optional<String> access(String formKey) {
         return newest(formKey, "access_policy");
+    }
+
+    Optional<String> accessByManifest(String manifest) {
+        if (manifest == null || manifest.length() != 64) return Optional.empty();
+        byte[] bytes;
+        try {
+            bytes = HexFormat.of().parseHex(manifest);
+        } catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+        return jdbc.sql("SELECT access_policy FROM native_form_release WHERE manifest_sha256 = ?").param(bytes).query(String.class).optional();
     }
 
     Map<String, SavedRelease> all() {

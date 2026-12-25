@@ -26,12 +26,12 @@ import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Names;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Numbers;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Reads;
 import io.github.carlos_emr.carlos.form.engine.compiler.QuestionnaireReader.Definition;
+import io.github.carlos_emr.carlos.form.engine.contract.FactSchema;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Page;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
@@ -56,10 +56,10 @@ import org.springframework.stereotype.Component;
 @Component
 public final class DefaultPackageCompiler implements PackageCompiler {
     private final ExpressionCompiler expressions;
-    private final FactSource facts;
-    private final OperationCatalogue catalogue;
+    private final FactSchema facts;
+    private final OperationContracts catalogue;
 
-    public DefaultPackageCompiler(ExpressionCompiler expressions, FactSource facts, OperationCatalogue catalogue) {
+    public DefaultPackageCompiler(ExpressionCompiler expressions, FactSchema facts, OperationContracts catalogue) {
         this.expressions = expressions;
         this.facts = facts;
         this.catalogue = catalogue;
@@ -120,8 +120,8 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var linkIds = new HashSet<>(primary.definition.questions().keySet());
             alternates.values().forEach(alternate -> linkIds.addAll(alternate.definition.questions().keySet()));
             var plans = new LinkedHashMap<String, FormPlan>();
-            for (var alternate : alternates.entrySet()) plans.put(alternate.getKey(), plan(alternate.getValue(), linkIds, Map.of()));
-            var plan = plan(primary, linkIds, Collections.unmodifiableMap(plans));
+            for (var alternate : alternates.entrySet()) plans.put(alternate.getKey(), plan(alternate.getValue(), alternate.getKey(), linkIds, Map.of()));
+            var plan = plan(primary, null, linkIds, Collections.unmodifiableMap(plans));
             findings.attempt(() -> requireDeclared("operations", operations));
             findings.attempt(() -> requireDeclared("settings", settings));
             for (var alternate : alternates.entrySet()) {
@@ -174,7 +174,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
 
         private ValueType fact(String name) {
             var type = facts.type(name);
-            if (type != null && FactSource.isSetting(name)) settings.add(name);
+            if (type != null && FactSchema.isSetting(name)) settings.add(name);
             return type;
         }
 
@@ -207,14 +207,14 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                     reports, Collections.unmodifiableMap(locales));
         }
 
-        private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans) throws SpecException {
+        private FormPlan plan(Source source, String alternateKey, Set<String> linkIds, Map<String, FormPlan> alternatePlans) throws SpecException {
             var numbers = new Numbers();
             FormPlan plan;
-            do plan = plan(source, linkIds, alternatePlans, numbers); while (numbers.wereUnknown());
+            do plan = plan(source, alternateKey, linkIds, alternatePlans, numbers); while (numbers.wereUnknown());
             return plan;
         }
 
-        private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans, Numbers numbers) throws SpecException {
+        private FormPlan plan(Source source, String alternateKey, Set<String> linkIds, Map<String, FormPlan> alternatePlans, Numbers numbers) throws SpecException {
             var definition = source.definition;
             var derivedTypes = new LinkedHashMap<String, ValueType>();
             var names = new Names(definition.questions(), definition.groups(), this::fact, facts::isNumber, derivedTypes, numbers, used(source.behaviour), new Reads(),
@@ -260,7 +260,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules.with(commands.lookups(rules), commands.targets()),
                     storage, reports, source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
                     Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
-                    Collections.unmodifiableMap(files.media()));
+                    Collections.unmodifiableMap(files.media()), alternateKey);
         }
 
         /** A form may ask for a comment in several places. But then a message, the history and a list of answers do not say which one they mean. */
@@ -275,8 +275,8 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         }
 
         /** Operations by the name that the package gives them. */
-        private Map<String, FormOperation> used(Cursor behaviour) throws SpecException {
-            var result = new LinkedHashMap<String, FormOperation>();
+        private Map<String, OperationContract> used(Cursor behaviour) throws SpecException {
+            var result = new LinkedHashMap<String, OperationContract>();
             for (var use : behaviour.at("operations").entries()) {
                 result.put(use.key(), catalogue.find(use.text("operation", null)).orElseThrow(() -> BehaviourCompiler.unknownOperation(use)));
                 operations.add(use.text("operation", null));

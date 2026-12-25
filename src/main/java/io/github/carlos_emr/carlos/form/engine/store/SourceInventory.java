@@ -53,7 +53,7 @@ public class SourceInventory {
     private static final String SELECT = "SELECT * FROM native_form_source";
     /** The same statement as in the migration that creates the table. */
     static final String REGISTERED = """
-            INSERT INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed,
+            INSERT IGNORE INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed,
                                             write_mode, lastUpdateUser)
             SELECT found.relation, found.label, found.form_names, 'carlos',
                    JSON_COMPACT(JSON_MERGE_PATCH('{}', JSON_OBJECT('record', JSON_OBJECT('table', found.relation,
@@ -138,11 +138,16 @@ public class SourceInventory {
         return Optional.empty();
     }
 
-    /** Next identifier of a frozen source. The lock on the row keeps the numbers of concurrent saves apart. */
+    /**
+     * Next identifier of a frozen source, allocated in its own short {@code REQUIRES_NEW} transaction so the row lock
+     * on {@code native_form_source} is released immediately rather than held across the caller's full save transaction.
+     */
     int nextId(String key) {
-        int rows = jdbc.sql("UPDATE native_form_source SET next_id = LAST_INSERT_ID(next_id) + 1 WHERE source_key = ? AND write_mode = 'frozen'").param(key).update();
-        if (rows != 1) throw new StoreRefusal(StoreRefusal.Code.READ_ONLY, "Source " + key + " is not frozen");
-        return jdbc.sql("SELECT LAST_INSERT_ID()").query(Integer.class).single();
+        return own.execute(status -> jdbc.write(() -> {
+            int rows = jdbc.sql("UPDATE native_form_source SET next_id = LAST_INSERT_ID(next_id) + 1 WHERE source_key = ? AND write_mode = 'frozen' AND next_id IS NOT NULL").param(key).update();
+            if (rows != 1) throw new StoreRefusal(StoreRefusal.Code.READ_ONLY, "Source " + key + " is not frozen");
+            return jdbc.sql("SELECT LAST_INSERT_ID()").query(Integer.class).single();
+        }));
     }
 
     /**
@@ -156,10 +161,18 @@ public class SourceInventory {
      */
     public List<Problem> apply(JsonNode inventory, String province) {
         return own.execute(status -> jdbc.write(() -> {
-            tables.forget();
-            jdbc.update(REGISTERED, List.of());
+            registerEncounterForms();
             var problems = new ArrayList<Problem>();
             if (inventory == null) return problems;
+            var touchedTables = new LinkedHashSet<String>();
+            for (JsonNode source : inventory.path("sources")) {
+                if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
+                source.path("relations").fields().forEachRemaining(entry -> {
+                    String table = entry.getValue().path("table").asText("");
+                    if (!table.isEmpty()) touchedTables.add(table);
+                });
+            }
+            if (!touchedTables.isEmpty()) tables.forget(touchedTables);
             for (JsonNode source : inventory.path("sources")) {
                 if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
                 String key = source.get("key").asText();
@@ -171,6 +184,24 @@ public class SourceInventory {
             }
             return problems;
         }));
+    }
+
+    private void registerEncounterForms() {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                jdbc.update(REGISTERED, List.of());
+                return;
+            } catch (RuntimeException failure) {
+                if (attempt >= 5 || !isTableDefinitionChanged(failure)) throw failure;
+            }
+        }
+    }
+
+    private static boolean isTableDefinitionChanged(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && (sql.getErrorCode() == 1684 || sql.getErrorCode() == 1412)) return true;
+        }
+        return false;
     }
 
     /** A row of the table with its JSON columns as trees. */
@@ -189,7 +220,7 @@ public class SourceInventory {
         Map<String, String> match = texts(record.path("match"));
         for (HistorySource other : all()) {
             Relation theirs = other.relations().get("record");
-            if (!other.key().equals(key) && theirs.table().equals(record.get("table").asText()) && !areSeparate(theirs.match(), match)) {
+            if (!other.key().equals(key) && theirs.table().equalsIgnoreCase(record.get("table").asText()) && !areSeparate(theirs.match(), match)) {
                 throw new Refused("The relation " + theirs.table() + " is registered as " + other.key() + "; use that key");
             }
         }
@@ -201,7 +232,7 @@ public class SourceInventory {
         if (write.equals("frozen")) {
             int last = lastIdentifier(record);
             if (highWater == null || last > highWater) {
-                if (highWater != null && next != highWater + 1) throw new Refused("The source has new rows after records continued elsewhere");
+                if (highWater != null && (next == null || next != highWater + 1)) throw new Refused("The source has new rows after records continued elsewhere");
                 highWater = last;
                 next = last + 1;
             }
@@ -283,7 +314,7 @@ public class SourceInventory {
         LiveTable.Column id = table.columns().get(record.path("id").asText());
         if (id == null) throw new Refused("The relation has no identifier column " + record.path("id").asText());
         // The counter also covers rows that were deleted, whose numbers may still be in links and audit records.
-        return jdbc.sql("SELECT GREATEST(COALESCE((SELECT MAX(" + id.quoted() + ") FROM " + table.quoted() + "), 0), COALESCE((SELECT AUTO_INCREMENT - 1 FROM information_schema.TABLES"
+        return jdbc.sql("SELECT GREATEST(COALESCE((SELECT MAX(" + id.quoted() + ") FROM " + table.quoted() + "), 0), COALESCE((SELECT CASE WHEN AUTO_INCREMENT > 0 THEN AUTO_INCREMENT - 1 ELSE 0 END FROM information_schema.TABLES"
                 + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?), 0))").param(table.name()).query(Integer.class).single();
     }
 
@@ -309,7 +340,8 @@ public class SourceInventory {
         access.path("require").forEach(object -> require.add(object.asText()));
         Set<String> excluded = new LinkedHashSet<>();
         access.path("denyWhenExcluded").forEach(object -> excluded.add(object.asText()));
-        return new Access(require, excluded, access.path("authorOnly").asBoolean());
+        String right = access.path("right").isTextual() ? access.get("right").asText() : null;
+        return new Access(require, excluded, access.path("authorOnly").asBoolean(), right);
     }
 
     private static String text(JsonNode relation, String member) {

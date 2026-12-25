@@ -20,9 +20,10 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Port;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Privilege;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
+import io.github.carlos_emr.carlos.form.engine.contract.LinkContract;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract.Port;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract.Privilege;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -40,57 +41,59 @@ final class Links {
     static final String FORM = "form";
 
     /**
-     * @param needs what the user must be allowed to do for this patient, as on the page itself
-     * @param servesForm whether it only shows the open form, so that the right of that form counts in place of {@code _form}
+     * @param contract declared parameters and privileges from {@link DeclaredContracts#LINKS}
      * @param address null for a target that the caller resolves
      */
-    record Target(Map<String, Port> parameters, List<Privilege> needs, boolean servesForm, BiFunction<OperationContext, Input, String> address) {
-        Target(Map<String, Port> parameters, List<Privilege> needs, BiFunction<OperationContext, Input, String> address) {
-            this(parameters, needs, false, address);
+    record Target(LinkContract contract, BiFunction<OperationContext, Input, String> address) {
+        Map<String, Port> parameters() {
+            return contract.parameters();
+        }
+
+        List<Privilege> needs() {
+            return contract.needs();
         }
 
         List<Privilege> needs(String right) {
-            return servesForm ? Contract.inPlaceOfForm(needs, right) : needs;
+            return contract.needs(right);
         }
     }
 
-    private static final Port TEXT = new Port(ValueType.TEXT, false, false);
-    private static final Port NAME = new Port(ValueType.TEXT, true, true);
-
     static final Map<String, Target> TARGETS = Map.ofEntries(
-            Map.entry("encounter", chart("_eChart", (context, _) -> address("/encounter/IncomingEncounter",
-                    "demographicNo", context.demographicNo(), "appointmentNo", context.appointmentNo()))),
-            Map.entry("consultation.new", new Target(Map.of(), List.of(new Privilege("_eChart", "r"), new Privilege("_con", "w")),
-                    (context, _) -> address("/encounter/oscarConsultationRequest/ViewConsultationFormRequest", "de", context.demographicNo(), "teamVar", "", "appNo", context.appointmentNo()))),
-            Map.entry("measurement.history", new Target(Map.of("type", TEXT), read("_measurement"), (context, input) -> input.text("type") == null
+            target("encounter", (context, _) -> address("/encounter/IncomingEncounter",
+                    "demographicNo", context.demographicNo(), "appointmentNo", context.appointmentNo())),
+            target("consultation.new", (context, _) -> address("/encounter/oscarConsultationRequest/ViewConsultationFormRequest",
+                    "de", context.demographicNo(), "teamVar", "", "appNo", context.appointmentNo())),
+            target("measurement.history", (context, input) -> input.text("type") == null
                     ? address("/encounter/oscarMeasurements/SetupHistoryIndex", "demographicNo", context.demographicNo())
-                    : address("/encounter/oscarMeasurements/SetupDisplayHistory", "demographicNo", context.demographicNo(), "type", input.text("type")))),
-            Map.entry("medication.list", chart("_rx", (context, _) -> address("/rx/choosePatient",
-                    "providerNo", context.user().getLoggedInProviderNo(), "demographicNo", context.demographicNo()))),
-            Map.entry("prevention.list", chart("_prevention", (context, _) -> address("/prevention/ViewPreventionIndex",
-                    "demographic_no", context.demographicNo()))),
-            Map.entry("lab.results", chart("_lab", (context, _) -> address("/lab/ViewCumulativeLabValues", "demographic_no", context.demographicNo()))),
-            Map.entry("careTeam", chart("_demographic", (context, _) -> address("/demographic/ViewManageHealthCareTeam",
-                    "demographicNo", context.demographicNo(), "view", "detached"))),
-            Map.entry("prevention.planner", chart("_form", (context, _) -> address("/decision/annualreview/annualreviewplanner",
+                    : address("/encounter/oscarMeasurements/SetupDisplayHistory", "demographicNo", context.demographicNo(), "type", input.text("type"))),
+            target("medication.list", (context, _) -> address("/rx/choosePatient",
+                    "providerNo", context.user().getLoggedInProviderNo(), "demographicNo", context.demographicNo())),
+            target("prevention.list", (context, _) -> address("/prevention/ViewPreventionIndex",
+                    "demographic_no", context.demographicNo())),
+            target("lab.results", (context, _) -> address("/lab/ViewCumulativeLabValues", "demographic_no", context.demographicNo())),
+            target("careTeam", (context, _) -> address("/demographic/ViewManageHealthCareTeam",
+                    "demographicNo", context.demographicNo(), "view", "detached")),
+            target("prevention.planner", (context, _) -> address("/decision/annualreview/annualreviewplanner",
                     "demographic_no", context.demographicNo(), "formId", context.record() == null ? 0 : context.record().id(),
-                    "provNo", context.user().getLoggedInProviderNo()))),
-            Map.entry(FORM, new Target(Map.of("name", NAME, "record", TEXT), read("_form"), Links::form)),
-            Map.entry("form.history", new Target(Map.of(), read("_form"), true, (context, _) -> address("/form/nativeHistory",
-                    "form", context.formId(), "demographic_no", context.demographicNo()))),
-            Map.entry("form.view", new Target(Map.of("page", TEXT), read("_form"), true, Links::view)),
-            Map.entry("billing.new", new Target(Map.of("date", new Port(ValueType.DATE, false, false), "claimReport", TEXT), read("_billing"), Links::newBill)),
-            Map.entry(ASSET, new Target(Map.of("path", NAME), List.of(), null)),
-            Map.entry(REFERENCE, new Target(Map.of("name", NAME, "topic", new Port(ValueType.TEXT, false, true)), List.of(), null)));
+                    "provNo", context.user().getLoggedInProviderNo())),
+            target(FORM, Links::form),
+            target("form.history", (context, _) -> address("/form/nativeHistory",
+                    "form", context.formId(), "demographic_no", context.demographicNo())),
+            target("form.view", Links::view),
+            target("billing.new", Links::newBill),
+            target(ASSET, null),
+            target(REFERENCE, null));
+
+    static {
+        if (!TARGETS.keySet().equals(DeclaredContracts.LINKS.keySet())) {
+            throw new IllegalStateException("Link targets differ from their declarations");
+        }
+    }
 
     private Links() { }
 
-    private static Target chart(String object, BiFunction<OperationContext, Input, String> address) {
-        return new Target(Map.of(), read(object), address);
-    }
-
-    private static List<Privilege> read(String object) {
-        return List.of(new Privilege(object, "r"));
+    private static Map.Entry<String, Target> target(String name, BiFunction<OperationContext, Input, String> address) {
+        return Map.entry(name, new Target(Objects.requireNonNull(DeclaredContracts.LINKS.get(name), "Unknown link " + name), address));
     }
 
     /**

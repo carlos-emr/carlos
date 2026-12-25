@@ -140,8 +140,9 @@ def questionnaire(form, suffix, attachment):
     return {'resourceType': 'Questionnaire', 'meta': {'profile': [PROFILE]}, 'implicitRules': CRITICAL, 'language': form['language'],
             'extension': [{'url': LAYOUT, 'valueAttachment': {'contentType': 'application/json', 'data': data}}, ALGORITHM],
             'modifierExtension': [{'url': CRITICAL, 'valueCanonical': LAYOUT}],
-            'url': f'{BASE}Questionnaire/{form["id"]}{suffix}', 'version': form['release'], 'title': form['title'], 'status': 'draft',
-            'experimental': True, 'copyright': form['copyright'], 'item': pages}
+            'url': f'{BASE}Questionnaire/{form["id"]}{suffix}', 'version': form['release'], 'title': form['title'],
+            'status': form.get('status', 'draft'), 'experimental': form.get('experimental', True),
+            'copyright': form['copyright'], 'item': pages}
 
 
 def review(source):
@@ -340,8 +341,10 @@ def form_of(manifest, resource):
             source['options'] = [{'code': coding['code'], 'display': coding['display']} for coding in codings]
         return source
     identity = {name: manifest[name] for name in IDENTITY} | {'title': resource['title'], 'language': resource['language']}
+    lifecycle = ({'status': resource['status']} if resource.get('status', 'draft') != 'draft' else {}) \
+        | ({'experimental': resource['experimental']} if resource.get('experimental', True) is not True else {})
     pages = [{'text': page['text']} | ({'items': [entry(item) for item in page['item']]} if 'item' in page else {}) for page in resource['item']]
-    return {'format': 1} | identity | {'copyright': resource['copyright'], 'pages': pages}
+    return {'format': 1} | identity | lifecycle | {'copyright': resource['copyright'], 'pages': pages}
 
 
 def unbuild(package):

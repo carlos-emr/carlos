@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Comparator;
 import java.util.List;
@@ -34,15 +34,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class EpisodeListOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "episode.list@1").needs("_form", "r").fixed(ValueType.TEXT, "type")
-            .gives(ValueType.TEXT, "id", "state").givesNumber(ValueType.TEXT, "providerNumber").gives(ValueType.DATE, "startDate", "dueDate").rows();
     private static final Comparator<WorkFlow> OLDEST_FIRST = Comparator.comparing((WorkFlow episode) -> Row.day(episode.getCreateDateTime()),
             Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(WorkFlow::getId);
 
     private final WorkFlowDao episodes;
 
     EpisodeListOperation(SecurityInfoManager security, WorkFlowDao episodes) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.EPISODE_LIST, security);
         this.episodes = episodes;
     }
 

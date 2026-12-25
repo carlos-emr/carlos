@@ -109,11 +109,11 @@ public class Growth0To36FormService {
     public int saveVersion(LoggedInInfo actor, int patient, int sourceId, Properties values) {
         require(actor, patient, "w");
         if (sourceId > 0) requireVersion(patient, sourceId);
+        Date now = FormXmlArchive.currentSecond();
+        var edits = forms.lockAndFindEditsSince(patient, now);
         originals.requireWritable("formGrowth0_36");
         FormGrowth0To36 form = Growth0To36FormValues.fromProperties(values);
-        Date now = FormXmlArchive.currentSecond();
-        Date edited = FormXmlArchive.nextEditTime("formGrowth0_36", patient, now,
-                forms.lockAndFindEditsSince(patient, now));
+        Date edited = FormXmlArchive.nextEditTime("formGrowth0_36", patient, now, edits);
         form.setFormEdited(edited);
         form.setDemographicNo(patient);
         form.setProviderNo(Integer.valueOf(actor.getLoggedInProviderNo()));

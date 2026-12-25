@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import java.util.ArrayList;
@@ -33,11 +33,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class WrittenRepeatsOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "medication.writtenRepeats@1").needsOpenForm("r").stated(ValueType.TEXTS, "prescriptions", "repeats")
-            .gives(ValueType.TEXT, "prescription", "repeats", "written").rows();
 
     WrittenRepeatsOperation(SecurityInfoManager security) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.WRITTEN_REPEATS, security);
     }
 
     @Override

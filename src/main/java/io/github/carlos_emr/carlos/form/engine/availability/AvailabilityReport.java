@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.availability;
 
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
+
 import java.time.LocalDateTime;
 import java.util.List;
 

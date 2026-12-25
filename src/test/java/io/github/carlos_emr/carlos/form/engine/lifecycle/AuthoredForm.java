@@ -24,7 +24,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import io.github.carlos_emr.carlos.form.engine.contract.FactSchema;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -35,6 +39,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import org.apache.commons.io.FileUtils;
 
@@ -60,7 +67,34 @@ final class AuthoredForm {
         try {
             directory = Files.createTempDirectory("fake-form");
             new AuthoredForm((ObjectNode) JSON.readTree(json)).write(directory);
-            return new DefaultPackageCompiler(new DefaultExpressionCompiler(), facts, catalogue).compile(directory);
+            FactSchema schema = new FactSchema() {
+                @Override
+                public ValueType type(String name) {
+                    return facts.type(name);
+                }
+
+                @Override
+                public boolean isNumber(String name) {
+                    return facts.isNumber(name);
+                }
+            };
+            OperationContracts contracts = new OperationContracts() {
+                @Override
+                public Optional<? extends OperationContract> find(String id) {
+                    return catalogue.find(id);
+                }
+
+                @Override
+                public Set<String> ids() {
+                    return catalogue.ids();
+                }
+
+                @Override
+                public Map<String, OperationContract.Port> link(String target) {
+                    return catalogue.link(target);
+                }
+            };
+            return new DefaultPackageCompiler(new DefaultExpressionCompiler(), schema, contracts).compile(directory);
         } catch (IOException | SpecException failure) {
             throw new IllegalStateException(failure.getMessage(), failure);
         } finally {

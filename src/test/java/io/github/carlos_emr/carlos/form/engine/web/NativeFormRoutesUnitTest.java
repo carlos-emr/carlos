@@ -34,9 +34,9 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenRequest;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome;
@@ -115,7 +115,7 @@ class NativeFormRoutesUnitTest {
 
     private Exchange export(String... parameters) throws Exception {
         Exchange exchange = Exchange.get("/form/nativeExport", parameters);
-        assertThat(new NativeFormExport2Action(forms, audit, catalog).execute()).isEqualTo("none");
+        assertThat(new NativeFormExport2Action(forms, audit).execute()).isEqualTo("none");
         return exchange;
     }
 
@@ -505,12 +505,12 @@ class NativeFormRoutesUnitTest {
     @Test
     void shouldExportOneSavedRecord_readOnly() throws Exception {
         StoredRecord record = WebFixture.record(plan, new Answers(Map.of("closing", Answer.of("x")), Map.of()));
-        when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, record));
-        when(catalog.release(WebFixture.MANIFEST)).thenReturn(Optional.of(plan));
+        when(forms.export(any(), eq("fake-visit"), eq(12), eq(41), eq(null))).thenReturn(new ExportedForm(plan, record, WebFixture.ZONE));
 
         Exchange exchange = export("form", "fake-visit", "demographic_no", "12", "formId", "41");
 
-        verify(forms).open(same(WebFixture.USER), any(), eq(new OpenRequest("fake-visit", 12, "41", null, null, null, null, Map.of(), true)));
+        verify(forms).export(same(WebFixture.USER), eq("fake-visit"), eq(12), eq(41), eq(null));
+        verify(forms, never()).open(any(), any(), any());
         assertThat(exchange.response.getContentType()).isEqualTo("application/fhir+json;charset=UTF-8");
         assertThat(exchange.response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"fake-visit-41.json\"");
         assertThat(exchange.reply().get("resourceType").textValue()).isEqualTo("QuestionnaireResponse");
@@ -520,25 +520,16 @@ class NativeFormRoutesUnitTest {
 
     @Test
     void shouldNameTheAlternate_thatPresentsTheRecord() throws Exception {
-        FormPlan primary = WebFixture.plan("fake-visit", WebFixture.MANIFEST, null, Map.of("old", plan));
-        when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, WebFixture.record(plan, Answers.EMPTY)));
-        when(catalog.release(WebFixture.MANIFEST)).thenReturn(Optional.of(primary));
+        FormPlan alternate = WebFixture.withAlternate(plan, "old");
+        when(forms.export(any(), eq("fake-visit"), eq(12), eq(41), eq(null)))
+                .thenReturn(new ExportedForm(alternate, WebFixture.record(alternate, Answers.EMPTY), WebFixture.ZONE));
 
         assertThat(export("form", "fake-visit", "demographic_no", "12", "formId", "41").reply().get("questionnaire").textValue()).endsWith("Questionnaire/fake-visit-old|1.2.0");
     }
 
     @Test
-    void shouldNotExport_withoutTheExactRelease() throws Exception {
-        when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, WebFixture.record(plan, Answers.EMPTY)));
-        when(catalog.release(WebFixture.MANIFEST)).thenReturn(Optional.empty());
-
-        assertRefused(export("form", "fake-visit", "demographic_no", "12", "formId", "41"), 500, "failed");
-        verifyNoInteractions(audit);
-    }
-
-    @Test
     void shouldAnswerNotFound_forTheRecordOfAnotherPatient() throws Exception {
-        when(forms.open(any(), any(), any())).thenThrow(new FormRefusal(FormRefusal.Code.NOT_FOUND, "FAKE not found"));
+        when(forms.export(any(), eq("fake-visit"), eq(13), eq(41), eq(null))).thenThrow(new FormRefusal(FormRefusal.Code.NOT_FOUND, "FAKE not found"));
 
         assertRefused(export("form", "fake-visit", "demographic_no", "13", "formId", "41"), 404, "notFound");
     }

@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.Contract;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.util.List;
 import java.util.Map;
@@ -27,26 +29,18 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Names and types of all operations, link targets and facts, without the application around them. A package can be verified
- * against them on the command line. The running application uses the same declarations, so the two cannot differ.
+ * Adapts {@link DeclaredContracts} to the runtime {@link OperationCatalogue} and {@link FactSource} views for tests and
+ * tools that inspect declared shapes without starting the application.
  */
 public final class DeclaredOperations {
-    static final List<Contract> CONTRACTS = List.of(
-            MeasurementLatestOperation.CONTRACT, MeasurementHistoryOperation.CONTRACT, MeasurementTypeOperation.CONTRACT,
-            MeasurementAppendOperation.CONTRACT, MedicationListOperation.CONTRACT, MedicationReviewOperation.CONTRACT, WrittenRepeatsOperation.CONTRACT, AllergyListOperation.CONTRACT, IssueListOperation.CONTRACT, NoteByIssueOperation.CONTRACT,
-            PreventionListOperation.CONTRACT, PreventionAppendOperation.CONTRACT, PreventionRetireOperation.CONTRACT, EpisodeCurrentOperation.CONTRACT,
-            EpisodeListOperation.CONTRACT, EpisodeAdvanceOperation.CONTRACT, LabResultsOperation.CONTRACT, LinkedReportOperation.CONTRACT, RequisitionLinkOperation.CONTRACT, BillingEmployersOperation.CONTRACT, BillingClaimsOperation.CONTRACT,
-            BillingServicesOperation.CONTRACT, ClaimReportOperation.CONTRACT, ProviderDirectoryOperation.CONTRACT, SpecialistDirectoryOperation.CONTRACT,
-            LetterheadOperation.CONTRACT, CodeSearchOperation.CONTRACT, PresetAnswersOperation.CONTRACT, CareTeamOperation.CONTRACT,
-            EncounterAppendOperation.CONTRACT, FormEarlierOperation.CONTRACT, FormRecordedOperation.CONTRACT,
-            OrderingPractitionerOperation.CONTRACT);
+    static final List<Contract> CONTRACTS = DeclaredContracts.CONTRACTS;
 
     private DeclaredOperations() { }
 
     /** Catalogue that answers what exists. Its operations and addresses cannot be used. */
     public static OperationCatalogue catalogue() {
         var operations = new TreeMap<String, FormOperation>();
-        CONTRACTS.forEach(contract -> operations.put(contract.id(), contract));
+        CONTRACTS.forEach(contract -> operations.put(contract.id(), unexecutable(contract)));
         return new OperationCatalogue() {
             @Override
             public Optional<FormOperation> find(String id) {
@@ -60,7 +54,7 @@ public final class DeclaredOperations {
 
             @Override
             public Map<String, FormOperation.Port> link(String target) {
-                return DeclaredOperations.link(target);
+                return DeclaredContracts.linkParameters(target);
             }
 
             @Override
@@ -75,12 +69,12 @@ public final class DeclaredOperations {
         return new FactSource() {
             @Override
             public ValueType type(String name) {
-                return ChartFacts.declared(name);
+                return DeclaredContracts.factType(name);
             }
 
             @Override
             public boolean isNumber(String name) {
-                return ChartFacts.declaredNumber(name);
+                return DeclaredContracts.isFactNumber(name);
             }
 
             @Override
@@ -90,8 +84,87 @@ public final class DeclaredOperations {
         };
     }
 
-    static Map<String, FormOperation.Port> link(String target) {
-        var known = Links.TARGETS.get(target);
-        return known == null ? null : known.parameters();
+    private static FormOperation unexecutable(Contract contract) {
+        return new FormOperation() {
+            @Override
+            public String id() {
+                return contract.id();
+            }
+
+            @Override
+            public Kind kind() {
+                return contract.kind();
+            }
+
+            @Override
+            public Map<String, Port> input() {
+                return contract.input();
+            }
+
+            @Override
+            public Map<String, ValueType> output() {
+                return contract.output();
+            }
+
+            @Override
+            public Set<String> numbers() {
+                return contract.numbers();
+            }
+
+            @Override
+            public boolean rows() {
+                return contract.rows();
+            }
+
+            @Override
+            public void checkFixed(Map<String, Object> fixed) {
+                contract.checkFixed(fixed);
+            }
+
+            @Override
+            public Map<String, String> explained(Map<String, Object> fixed) {
+                return contract.explained(fixed);
+            }
+
+            @Override
+            public Map<String, String> reasons(Map<String, Object> fixed) {
+                return contract.reasons(fixed);
+            }
+
+            @Override
+            public boolean needsRecord() {
+                return contract.needsRecord();
+            }
+
+            @Override
+            public Set<String> changes() {
+                return contract.changes();
+            }
+
+            @Override
+            public List<Privilege> privileges() {
+                return contract.privileges();
+            }
+
+            @Override
+            public List<Privilege> privileges(String right) {
+                return contract.privileges(right);
+            }
+
+            @Override
+            public List<Privilege> privileges(String right, Map<String, Object> fixed) {
+                return contract.privileges(right, fixed);
+            }
+
+            @Override
+            public boolean isDetail(String name) {
+                return contract.isDetail(name);
+            }
+
+            @Override
+            public OperationResult execute(OperationContext context, Map<String, Object> input) {
+                throw new UnsupportedOperationException(contract.id() + " runs only in the application");
+            }
+        };
     }
 }

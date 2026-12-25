@@ -16,6 +16,8 @@
     "region": {"type": "string", "pattern": "^[A-Z]{2}(-[A-Z]{2})?$"},
     "license": {"type": "string", "minLength": 1, "maxLength": 255},
     "copyright": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "status": {"enum": ["draft", "active"]},
+    "experimental": {"type": "boolean"},
     "pages": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
       "$comment": "A page without items is an information page.",
       "type": "object", "additionalProperties": false, "required": ["text"],

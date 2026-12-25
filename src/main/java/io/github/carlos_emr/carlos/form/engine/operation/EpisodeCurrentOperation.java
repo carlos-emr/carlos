@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.LocalDate;
 import java.util.List;
@@ -37,15 +37,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class EpisodeCurrentOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "episode.current@1").needs("_form", "r").fixed(ValueType.TEXT, "type").optional(ValueType.TEXT, "id")
-            .gives(ValueType.TEXT, "id", "state").givesNumber(ValueType.TEXT, "providerNumber").gives(ValueType.DATE, "startDate", "dueDate").gives(ValueType.BOOLEAN, "closed").single();
     /** State that ends an episode, in every type. */
     static final String CLOSED = "C";
 
     private final WorkFlowDao episodes;
 
     EpisodeCurrentOperation(SecurityInfoManager security, WorkFlowDao episodes) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.EPISODE_CURRENT, security);
         this.episodes = episodes;
     }
 

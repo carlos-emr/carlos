@@ -22,12 +22,12 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
-import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver;
-import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver.Mark;
+import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver;
+import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;

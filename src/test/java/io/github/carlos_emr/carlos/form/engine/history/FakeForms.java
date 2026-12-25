@@ -30,7 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
@@ -72,6 +72,7 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Map<String, HandlerProblem> releaseProblems = new HashMap<>();
     public final Map<String, HandlerProblem> sourceProblems = new HashMap<>();
     public final Map<String, HandlerProblem> nameProblems = new HashMap<>();
+    public final Map<String, HandlerProblem> routeProblems = new HashMap<>();
     public final Map<String, Set<String>> granted = new HashMap<>();
     /** Sources that a form claims without storing in them. */
     public final Map<String, FormPlan> readers = new HashMap<>();
@@ -87,6 +88,8 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Set<RecordRef> latest = new HashSet<>();
     public final Map<String, StorageMismatch> failures = new HashMap<>();
     public final Map<String, HistorySource.Access> releaseAccess = new HashMap<>();
+    public final Map<String, HistorySource.Access> releaseAccessByManifest = new HashMap<>();
+    public boolean releaseAccessFails;
     public final Map<String, String> labels = new HashMap<>();
     public final Map<String, StorageMismatch> unverified = new HashMap<>();
     /** By the title of an older presentation. What cannot be read cannot be written either. */
@@ -262,6 +265,7 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
 
     public void saved(RecordRef ref, String form, String manifest, String edited, String author) {
         engine.computeIfAbsent(CHART, _ -> new ArrayList<>()).add(new RecordSummary(ref, form, day(edited), day(edited), author, manifest, "carlos", true, false));
+        releaseAccess.putIfAbsent(form, OPEN);
     }
 
     /** Record that the engine wrote with the numbers of a source. The store lists it with that source and nowhere else. */
@@ -349,6 +353,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     }
 
     @Override
+    public Optional<HandlerProblem> routeProblem(String path) {
+        return Optional.ofNullable(routeProblems.get(path));
+    }
+
+    @Override
     public Optional<FormPlan> presenter(String manifest) {
         return Optional.ofNullable(presenters.get(manifest));
     }
@@ -406,7 +415,14 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
 
     @Override
     public Optional<HistorySource.Access> releaseAccess(String formKey) {
+        if (releaseAccessFails) throw new IllegalStateException("FAKE release access failure");
         return Optional.ofNullable(releaseAccess.get(formKey));
+    }
+
+    @Override
+    public Optional<HistorySource.Access> releaseAccess(String formKey, String manifest) {
+        if (releaseAccessFails) throw new IllegalStateException("FAKE release access failure");
+        return Optional.ofNullable(manifest == null ? null : releaseAccessByManifest.get(manifest)).or(() -> releaseAccess(formKey));
     }
 
     @Override

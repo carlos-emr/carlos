@@ -24,8 +24,8 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
@@ -58,6 +58,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mockConstruction;
@@ -120,9 +121,22 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
         savedForms();
 
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true))
-                .extracting(EctFormData.PatientForm::getFormId).containsExactly("12", "11");
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("11", "12");
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, true))
-                .extracting(EctFormData.PatientForm::getFormId).containsExactly("12");
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("11");
+    }
+
+    @Test
+    void shouldOrderEncounterFormsByAuthoritativeLatest_acrossMixedSourcesAndIds() {
+        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123"))).thenReturn(true);
+        site.register("Annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+        site.row(123, "formAnnual", 11, "2026-10-05", "101", null);
+        site.row(123, "formAnnual", 99, "2026-10-01", "101", null);
+
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, false))
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("11");
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, false))
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("11", "99");
     }
 
     /** An attachment is stored as a number and printed under the registered name, so only that name can lead to the right storage. */
@@ -137,7 +151,7 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("7"))).thenReturn(true);
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 7, true, true)).isEmpty();
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true))
-                .extracting(EctFormData.PatientForm::getFormId).containsExactly("12", "11");
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("11", "12");
     }
 
     @Test
@@ -147,6 +161,63 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
 
         try (var original = mockConstruction(FormTransportContainer.class)) {
             assertThatThrownBy(() -> manager.renderForm(request, new MockHttpServletResponse(), new EctFormData.PatientForm("", "Annual", 5, 7)))
+                    .isInstanceOf(PDFGenerationException.class).hasMessageContaining("[Annual] cannot be printed");
+            assertThat(original.constructed()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldPrintInstalledForm_whenSiteRenamedFormOwnsItsTable() throws Exception {
+        MockHttpServletRequest request = installedForm("print");
+        site.describe("formAnnual");
+        site.readers.put("formAnnual", site.active.get("note"));
+        site.row(7, "formAnnual", 5, "2026-10-01", "101", null);
+        EncounterForm renamed = new EncounterForm();
+        renamed.setFormName("Clinic Annual Renamed");
+        renamed.setFormTable("formAnnual");
+        renamed.setFormValue("../form/formannual.jsp?demographic_no=");
+        when(encounterFormDao.findByFormName("Clinic Annual Renamed")).thenReturn(List.of(renamed));
+        Path printed = Path.of("printed-renamed.pdf");
+        when(lifecycle.report(any(), any(), eq(new ReportCommand("note", 7, "5", "formAnnual", null, null, "print", null))))
+                .thenReturn(new byte[] {'%', 'P', 'D', 'F'});
+        when(files.createTempFile(any(), org.mockito.ArgumentMatchers.argThat(content -> content != null && content.toString().equals("%PDF"))))
+                .thenReturn(printed);
+
+        try (var original = mockConstruction(FormTransportContainer.class)) {
+            assertThat(manager.renderForm(request, new MockHttpServletResponse(),
+                    new EctFormData.PatientForm("", "Clinic Annual Renamed", 5, 7))).isSameAs(printed);
+            assertThat(original.constructed()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldNotFallBackToLegacyPdf_whenTableOwnedNativeFormHasSourceProblem() {
+        MockHttpServletRequest request = installedForm("print");
+        site.active.clear();
+        site.sourceProblems.put("formAnnual", HandlerProblem.of(HandlerState.INVALID, "annual", null, "FAKE damaged source"));
+        EncounterForm renamed = new EncounterForm();
+        renamed.setFormName("Clinic Annual Renamed");
+        renamed.setFormTable("formAnnual");
+        renamed.setFormValue("../form/formannual.jsp?demographic_no=");
+        when(encounterFormDao.findByFormName("Clinic Annual Renamed")).thenReturn(List.of(renamed));
+
+        try (var original = mockConstruction(FormTransportContainer.class)) {
+            assertThatThrownBy(() -> manager.renderForm(request, new MockHttpServletResponse(),
+                    new EctFormData.PatientForm("", "Clinic Annual Renamed", 5, 7)))
+                    .isInstanceOf(PDFGenerationException.class).hasMessageContaining("[Clinic Annual Renamed] cannot be printed");
+            assertThat(original.constructed()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldNotFallBackToLegacyPdf_whenRouteOwnedNativeFormHasRouteProblem() {
+        MockHttpServletRequest request = installedForm("print");
+        site.active.clear();
+        site.routeProblems.put("/form/formannual", HandlerProblem.of(HandlerState.INVALID, "annual", null, "FAKE broken route"));
+
+        try (var original = mockConstruction(FormTransportContainer.class)) {
+            assertThatThrownBy(() -> manager.renderForm(request, new MockHttpServletResponse(),
+                    new EctFormData.PatientForm("", "Annual", 5, 7)))
                     .isInstanceOf(PDFGenerationException.class).hasMessageContaining("[Annual] cannot be printed");
             assertThat(original.constructed()).isEmpty();
         }
@@ -358,7 +429,7 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, "123");
         verify(securityInfoManager, never()).hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, "456");
-        verify(encounterFormDao).findByFormName("Annual");
+        verify(encounterFormDao, atLeastOnce()).findByFormName("Annual");
         verify(encounterFormDao, never()).findByFormName("Other");
     }
 

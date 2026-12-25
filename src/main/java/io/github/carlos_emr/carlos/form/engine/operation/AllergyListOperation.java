@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.List;
 import java.util.Map;
@@ -28,14 +28,11 @@ import org.springframework.stereotype.Component;
 /** Active allergies of the chart. No rows means that none are recorded, not that the patient has none. */
 @Component
 class AllergyListOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "allergy.list@1").needs("_allergy", "r").option(ValueType.BOOLEAN, "capitals")
-            .givesNumber(ValueType.TEXT, "typeCode", "severityCode").gives(ValueType.TEXT, "id", "description", "type", "reaction", "severity", "startText", "summary", "listVersion")
-            .gives(ValueType.DATE, "startDate", "entered").rows();
 
     private final AllergyReader allergies;
 
     AllergyListOperation(SecurityInfoManager security, AllergyReader allergies) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.ALLERGY_LIST, security);
         this.allergies = allergies;
     }
 

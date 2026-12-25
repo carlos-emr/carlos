@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.form.engine.contract.FactSchema;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
@@ -40,8 +41,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class SiteSettings {
-    private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_.-]{0,63}");
-    private static final Pattern CREDENTIAL = Pattern.compile("pass|pwd|secret|token|cred|private|key|salt|cert|login|user_?name", Pattern.CASE_INSENSITIVE);
     private static final Set<String> SCHEMES = Set.of("http", "https");
     private static final Pattern PATH = Pattern.compile("[a-zA-Z0-9/._~-]*");
     private static final Pattern TOPIC = Pattern.compile("[a-zA-Z0-9_-]++(?:/[a-zA-Z0-9_-]++)*+");
@@ -66,7 +65,7 @@ public class SiteSettings {
     }
 
     static boolean isReadable(String key) {
-        return NAME.matcher(key).matches() && !CREDENTIAL.matcher(key).find();
+        return FactSchema.isReadableSetting(key);
     }
 
     /** Value of {@code carlos.properties}, otherwise the only one of the property table. */

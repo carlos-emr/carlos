@@ -542,6 +542,65 @@ class EditorAccessUnitTest {
                 .isEqualTo(message("fr", "refusal.editorExpired"));
     }
 
+    @Test
+    void shouldExportSavedRecord_withoutCreatingSessionEditorOrRunningOpenOperations() throws Exception {
+        install();
+        OpenedForm opened = site.open(FORM, "new");
+        SaveOutcome saved = site.save(edit(opened.token()).set("count", "3").set("result", "6").set("note", "FAKE exported"));
+        int callsBefore = site.operations.get("fake.rate@1").calls.size();
+
+        ExportedForm exported = site.lifecycle.export(site.user, FORM, FakeClinic.PATIENT, saved.record().ref().id(), null);
+
+        assertThat(exported.plan().id()).isEqualTo(FORM);
+        assertThat(exported.record().ref()).isEqualTo(saved.record().ref());
+        assertThat(exported.record().answers().values().get("note")).isEqualTo(Answer.of("FAKE exported"));
+        assertThat(exported.zone()).isNotNull();
+        assertThat(site.operations.get("fake.rate@1").calls).hasSize(callsBefore);
+    }
+
+    @Test
+    void shouldKeepLockedWindow_whenSessionWindowLimitIsReached() throws Exception {
+        install();
+        String lockedToken = site.open(FORM, "new").token();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        site.operations.get("fake.tell@1").behaviour = (_, _) -> {
+            entered.countDown();
+            try {
+                assertThat(release.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return io.github.carlos_emr.carlos.form.engine.operation.OperationResult.ok(List.of());
+        };
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var saving = pool.submit(() -> site.save(edit(lockedToken).set("note", "FAKE locked").complete()));
+            assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            for (int i = 0; i < 64; i++) {
+                site.open(FORM, "new");
+            }
+            release.countDown();
+            SaveOutcome outcome = saving.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(outcome.record().answers().values()).containsEntry("note", Answer.of("FAKE locked"));
+            site.lifecycle.requireSame(site.user, site.session, outcome.token(), FORM, FakeClinic.PATIENT);
+        }
+    }
+
+    @Test
+    void shouldReturnNotFound_whenOpeningNewRecordOfMissingForm() {
+        assertThat(refusal(() -> site.open("no-such-form", "new")).code()).isEqualTo(Code.NOT_FOUND);
+    }
+
+    @Test
+    void shouldRefuseDraft_whenTokenIsSuperseded() throws FormRefusal {
+        install();
+        String first = site.open(FORM, "new").token();
+        site.save(edit(first).set("note", "FAKE saved"));
+
+        assertThat(refusal(() -> site.lifecycle.draft(site.user, site.session, first, new AnswerPatch(values("note", "FAKE stale"), Map.of()))).code())
+                .isEqualTo(Code.STALE);
+    }
+
     private static String message(String language, String key) {
         return new MessageComposer().engine(language, key);
     }

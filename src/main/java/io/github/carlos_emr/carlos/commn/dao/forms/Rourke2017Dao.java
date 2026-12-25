@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.hibernate.Session;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
@@ -100,11 +101,11 @@ public class Rourke2017Dao extends AbstractDaoImpl<FormRourke2017> {
     }
 
     /** Lock, merge and append in a single Spring transaction, including every batch of child rows. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public int appendRevision(FormRourke2017 draft, Properties posted) {
-        SpringUtils.getBean(OriginalFormTable.class).requireWritable(FormRourke2017.FORM_TABLE);
         Session session = entityManager.unwrap(Session.class);
         var locked = session.doReturningWork(connection -> LegacyRourkeRevision.lock2017(connection, draft, posted));
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable(FormRourke2017.FORM_TABLE);
         FormRourke2017 source = locked.source() == 0 ? null : find(locked.source());
         draft.preserveBooleanValues(posted, id -> id == locked.source() ? source : null,
                 FormRourke2017Constants.BOOLEAN_FIELD_NAMES, FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);

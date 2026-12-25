@@ -113,6 +113,11 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     @Override
+    public Optional<RecordSummary> engineRecord(int demographicNo, RecordRef ref) {
+        return jdbc.read(() -> revisions.findSummary(demographicNo, ref));
+    }
+
+    @Override
     public List<RecordSummary> sourceRecords(HistorySource source, int demographicNo) throws StorageMismatch {
         try {
             SourceRecords found = records(List.of(listable(source)), demographicNo).get(source.key());
@@ -189,17 +194,7 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     private Listable listable(HistorySource source) throws StorageMismatch {
-        try {
-            return resolveListable(source);
-        } catch (StorageMismatch stale) {
-            tables.forget();
-            try {
-                return resolveListable(source);
-            } catch (StorageMismatch persisted) {
-                tables.forget();
-                throw persisted;
-            }
-        }
+        return tables.withFreshTables(List.of(source.relations().get("record").table()), () -> resolveListable(source));
     }
 
     private Listable resolveListable(HistorySource source) throws StorageMismatch {
@@ -275,10 +270,11 @@ class RecordDirectoryDao implements RecordDirectory {
         var damaged = pins.stream().filter(pin -> pin.base() >= pin.record()).map(FormLedgerDao.Pin::record).collect(Collectors.toSet());
         superseded.addAll(damaged);
         var newest = records.stream().map(record -> record.ref().id()).filter(id -> !superseded.contains(id)).toList();
+        boolean latestUnclear = source.countsRevisions() && !damaged.isEmpty();
         // Where every row is a record of its own, each of them is its own newest revision.
         Set<Integer> latest = source.countsRevisions() ? Set.copyOf(newest.stream().limit(damaged.isEmpty() ? 1 : 0).toList()) : Set.copyOf(newest);
         return new SourceRecords(records.stream().map(record -> new RecordSummary(record.ref(), record.formKey(), record.created(), record.edited(), record.author(), record.manifest(),
-                record.origin(), record.complete(), latest.contains(record.ref().id()))).toList(), null);
+                record.origin(), record.complete(), latest.contains(record.ref().id()))).toList(), null, latestUnclear);
     }
 
     /** The list must also show records whose ledger rows are damaged. */
@@ -298,6 +294,14 @@ class RecordDirectoryDao implements RecordDirectory {
     @Override
     public Optional<HistorySource.Access> releaseAccess(String formKey) {
         return jdbc.read(() -> releases.access(formKey)).map(SourceInventory::access);
+    }
+
+    @Override
+    public Optional<HistorySource.Access> releaseAccess(String formKey, String manifest) {
+        return jdbc.read(() -> {
+            Optional<String> byManifest = manifest == null ? Optional.empty() : releases.accessByManifest(manifest);
+            return byManifest.or(() -> formKey == null ? Optional.empty() : releases.access(formKey));
+        }).map(SourceInventory::access);
     }
 
     @Override

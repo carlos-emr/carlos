@@ -110,6 +110,24 @@ class PackageTool(unittest.TestCase):
         self.assertEqual(['alternates/earlier/form.json'], [path for path in tree(self.root / 'source') if path.startswith('alternates/')])
         self.assertEqual({'pages'}, set(json.loads((self.root / 'source/alternates/earlier/form.json').read_text())))
 
+    def test_active_non_experimental_form_packs_and_unpacks_identically(self):
+        copy = self.copy(AUTHORING / 'visit-check')
+        form = json.loads((copy / 'form.json').read_text()) | {'status': 'active', 'experimental': False}
+        (copy / 'form.json').write_text(json.dumps(form))
+        self.assertEqual(0, self.run_tool('pack', copy, self.root / 'package'), self.errors.getvalue())
+        packed = json.loads((self.root / 'package/assets/questionnaire.json').read_text())
+        self.assertEqual('active', packed['status'])
+        self.assertIs(False, packed['experimental'])
+        self.assertEqual(0, self.run_tool('unpack', self.root / 'package', self.root / 'unpacked'), self.errors.getvalue())
+        self.assertEqual(0, self.run_tool('pack', self.root / 'unpacked', self.root / 'repacked'), self.errors.getvalue())
+        self.assertEqual(tree(self.root / 'package'), tree(self.root / 'repacked'))
+
+    def test_retired_status_is_refused_in_authoring_form(self):
+        copy = self.copy(AUTHORING / 'visit-check')
+        form = json.loads((copy / 'form.json').read_text()) | {'status': 'retired'}
+        (copy / 'form.json').write_text(json.dumps(form))
+        self.refused(copy, '/status')
+
     def test_the_manifest_lists_the_settings_that_layout_and_behaviour_read(self):
         copy = self.copy(AUTHORING / 'visit-check')
         layout, behaviour = (json.loads((copy / name).read_text()) for name in ('layout.json', 'behaviour.json'))

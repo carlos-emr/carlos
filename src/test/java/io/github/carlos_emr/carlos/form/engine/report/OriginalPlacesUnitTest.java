@@ -24,8 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
-import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -64,7 +64,8 @@ class OriginalPlacesUnitTest {
     @MethodSource("records")
     void shouldPrintEveryWord_whereTheOriginalDrewIt(Path file) throws Exception {
         JsonNode original = ReportFixture.JSON.readTree(file.toFile());
-        var compiler = new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue());
+        var contracts = new DeclaredContracts();
+        var compiler = new DefaultPackageCompiler(new DefaultExpressionCompiler(), contracts, contracts);
         var form = new ReportFixture(compiler.compile(Path.of(System.getProperty(EveryReportUnitTest.PACKAGES), original.get("form").asText())));
         original.get("facts").properties().forEach(fact -> {
             String text = fact.getValue().asText();

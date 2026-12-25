@@ -21,11 +21,11 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract;
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract.Kind;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Kind;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Dependency;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Lookup;
@@ -496,9 +496,9 @@ final class CommandCompiler {
         return scope.resultOf(name.text());
     }
 
-    private void requireInputs(Cursor step, FormOperation operation, PackageScope scope) throws SpecException {
+    private void requireInputs(Cursor step, OperationContract operation, PackageScope scope) throws SpecException {
         for (var input : step.at("input").entries()) {
-            var port = FormOperation.named(operation.input(), input.key());
+            var port = OperationContract.named(operation.input(), input.key());
             if (port != null && port.fixed()) throw input.error(Code.TYPE, "is fixed by the package and cannot be calculated by a command");
         }
         var given = new HashSet<>(check.inputs(step.at("input"), operation.input(), scope).keySet());

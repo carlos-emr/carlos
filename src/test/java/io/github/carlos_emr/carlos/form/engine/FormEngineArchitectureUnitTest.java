@@ -26,12 +26,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -51,6 +59,14 @@ class FormEngineArchitectureUnitTest {
     private static final Path SAMPLES = Path.of("src/test/resources/native-forms/samples/authoring");
     private static final Path MIGRATIONS = Path.of("database/mysql/migration");
 
+    private static final Pattern ENGINE_IMPORT = Pattern.compile(
+            "^\\s*import\\s+(?:static\\s+)?io\\.github\\.carlos_emr\\.carlos\\.form\\.engine\\.([a-z][a-z0-9_]*)\\.[^;]+;",
+            Pattern.MULTILINE);
+    private static final Pattern ENGINE_FQN = Pattern.compile(
+            "io\\.github\\.carlos_emr\\.carlos\\.form\\.engine\\.([a-z][a-z0-9_]*)\\.[A-Z]");
+    private static final Pattern LAZY_USAGE = Pattern.compile(
+            "@(?:org\\.springframework\\.context\\.annotation\\.)?Lazy\\b|import\\s+org\\.springframework\\.context\\.annotation\\.Lazy\\s*;");
+
     /** Legacy pilot form identifiers formerly seeded in the retired format-2 bootstrap catalog. */
     private static final Set<String> RETIRED_PILOT_NAMES = Set.of(
             "2minwalk", "form2minwalk", "2MinWalk", "form2MinWalk",
@@ -65,8 +81,9 @@ class FormEngineArchitectureUnitTest {
      * billing module for a claim after an injury at work is called WCB, and a letterhead is the sender at the top of any letter.
      */
     private static final Map<String, List<String>> ALLOWED = Map.of(
+            "contract/DeclaredContracts.java", List.of("\"directory.letterhead@1\""),
             "operation/ClaimReportOperation.java", List.of("import io.github.carlos_emr.carlos.entities.WCB;", "var report = new WCB();"),
-            "operation/LetterheadOperation.java", List.of("\"directory.letterhead@1\"", "\"consultation_program_letterhead_enabled\""));
+            "operation/LetterheadOperation.java", List.of("\"consultation_program_letterhead_enabled\""));
 
     private static final Pattern SEED = Pattern.compile("\\('((?:[^']|'')+)','([^']*)','([^']*)',\\d+\\)");
 
@@ -85,14 +102,17 @@ class FormEngineArchitectureUnitTest {
     @Test
     @DisplayName("should find the name of a form everywhere but in the text that one class may contain")
     void shouldFindName_outsideOfAllowedText() throws IOException {
+        Files.createDirectory(directory.resolve("contract"));
         Files.createDirectory(directory.resolve("operation"));
-        for (String file : List.of("operation/ClaimReportOperation.java", "operation/LetterheadOperation.java", "operation/OtherOperation.java", "ClaimReportOperation.java")) {
+        for (String file : List.of("contract/DeclaredContracts.java", "operation/ClaimReportOperation.java",
+                "operation/LetterheadOperation.java", "operation/OtherOperation.java", "ClaimReportOperation.java")) {
             Files.write(directory.resolve(file), List.of("import io.github.carlos_emr.carlos.entities.WCB;", "var report = new WCB();", "\"directory.letterhead@1\"",
                     "\"consultation_program_letterhead_enabled\"", "case \"wcb\", \"letterhead\" -> new WCB();", "\"formalpha\""));
         }
         assertThat(findings(formNames(), directory)).containsOnlyKeys(Stream.of(
+                Stream.of(1, 2, 4, 5, 6).map(line -> "contract/DeclaredContracts.java:" + line),
                 Stream.of(3, 4, 5, 6).map(line -> "operation/ClaimReportOperation.java:" + line),
-                Stream.of(1, 2, 5, 6).map(line -> "operation/LetterheadOperation.java:" + line),
+                Stream.of(1, 2, 3, 5, 6).map(line -> "operation/LetterheadOperation.java:" + line),
                 Stream.of(1, 2, 3, 4, 5, 6).map(line -> "operation/OtherOperation.java:" + line),
                 Stream.of(1, 2, 3, 4, 5, 6).map(line -> "ClaimReportOperation.java:" + line))
                 .flatMap(lines -> lines).map(place -> directory.resolve(place).toString()).toList());
@@ -118,6 +138,47 @@ class FormEngineArchitectureUnitTest {
         assertThat(findings(Pattern.compile("Class\\.forName|\\.loadClass\\(|ClassLoader|java\\.lang\\.reflect|\\.newInstance\\(|MethodHandles|\\bServiceLoader\\b"
                 + "|ScriptEngine|ExpressionParser|SpringUtils|\\.getBean\\(|ProcessBuilder|Runtime\\.getRuntime"), JAVA)).isEmpty();
         assertThat(findings(Pattern.compile("\\beval\\s*\\(|new\\s+Function\\b|\\bimport\\s*\\(|document\\.write|(?:inner|outer)HTML|insertAdjacentHTML|srcdoc"), SCRIPTS)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should keep the subpackage dependency graph strictly acyclic")
+    void shouldHaveAcyclicSubpackageGraph_acrossFormEngine() throws IOException {
+        Map<String, Set<String>> graph = new TreeMap<>();
+        try (var files = Files.walk(JAVA)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).sorted().toList()) {
+                Path relative = JAVA.relativize(file);
+                if (relative.getNameCount() < 2) continue;
+                String sourcePkg = relative.getName(0).toString();
+                graph.computeIfAbsent(sourcePkg, _ -> new TreeSet<>());
+                String source = stripComments(Files.readString(file));
+                for (Pattern pattern : List.of(ENGINE_IMPORT, ENGINE_FQN)) {
+                    Matcher matcher = pattern.matcher(source);
+                    while (matcher.find()) {
+                        String targetPkg = matcher.group(1);
+                        if (!targetPkg.equals(sourcePkg)) {
+                            graph.get(sourcePkg).add(targetPkg);
+                            graph.computeIfAbsent(targetPkg, _ -> new TreeSet<>());
+                        }
+                    }
+                }
+            }
+        }
+        assertThat(graph).containsKeys("contract", "status", "compiler", "catalog", "availability", "history", "operation");
+        assertThat(tarjanCycles(graph)).as("Inter-package cycles in io.github.carlos_emr.carlos.form.engine.*").isEmpty();
+    }
+
+    @Test
+    @DisplayName("should not rely on Spring @Lazy proxies inside the form engine")
+    void shouldNotUseLazyProxies_inEngineSources() throws IOException {
+        List<String> offending = new ArrayList<>();
+        try (var files = Files.walk(JAVA)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).sorted().toList()) {
+                if (LAZY_USAGE.matcher(stripComments(Files.readString(file))).find()) {
+                    offending.add(JAVA.relativize(file).toString());
+                }
+            }
+        }
+        assertThat(offending).as("@Lazy annotations are forbidden in form/engine/**").isEmpty();
     }
 
     /** Lower-case names from the seeds of the form list, the retired pilot catalog identifiers, and the test packages. */
@@ -183,5 +244,60 @@ class FormEngineArchitectureUnitTest {
             }
         }
         return result;
+    }
+
+    private static String stripComments(String source) {
+        String withoutBlock = source.replaceAll("(?s)/\\*.*?\\*/", "");
+        return withoutBlock.replaceAll("(?m)//.*$", "");
+    }
+
+    /** Tarjan's strongly connected components algorithm; returns all components of size > 1 sorted deterministically. */
+    private static List<List<String>> tarjanCycles(Map<String, Set<String>> graph) {
+        var index = new HashMap<String, Integer>();
+        var lowlink = new HashMap<String, Integer>();
+        var onStack = new HashSet<String>();
+        Deque<String> stack = new ArrayDeque<>();
+        List<List<String>> cycles = new ArrayList<>();
+        int[] next = {0};
+
+        class Dfs {
+            void visit(String node) {
+                index.put(node, next[0]);
+                lowlink.put(node, next[0]);
+                next[0]++;
+                stack.push(node);
+                onStack.add(node);
+
+                for (String neighbor : graph.getOrDefault(node, Set.of())) {
+                    if (!index.containsKey(neighbor)) {
+                        visit(neighbor);
+                        lowlink.put(node, Math.min(lowlink.get(node), lowlink.get(neighbor)));
+                    } else if (onStack.contains(neighbor)) {
+                        lowlink.put(node, Math.min(lowlink.get(node), index.get(neighbor)));
+                    }
+                }
+
+                if (lowlink.get(node).equals(index.get(node))) {
+                    List<String> component = new ArrayList<>();
+                    String member;
+                    do {
+                        member = stack.pop();
+                        onStack.remove(member);
+                        component.add(member);
+                    } while (!member.equals(node));
+                    if (component.size() > 1) {
+                        component.sort(Comparator.naturalOrder());
+                        cycles.add(component);
+                    }
+                }
+            }
+        }
+
+        var dfs = new Dfs();
+        for (String node : graph.keySet()) {
+            if (!index.containsKey(node)) dfs.visit(node);
+        }
+        cycles.sort(Comparator.comparing(List::getFirst));
+        return cycles;
     }
 }

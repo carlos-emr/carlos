@@ -22,8 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -125,6 +125,7 @@ public class RecordLoader {
         FormAccess.Chart rights = access.chart(user, demographicNo);
         // Before the state of the package: who may not know the form does not need to know what is wrong with it.
         if (handler.plan() != null && !mayList(rights, handler.plan())) throw hidden(user);
+        if (handler.problem() != null && handler.problem().state() == HandlerState.MISSING) throw notFound(user);
         FormPlan plan = usable(handler, user);
         return new Loaded(plan, null, rights.mayWrite(plan, null), null);
     }
@@ -166,7 +167,7 @@ public class RecordLoader {
         if (!rights.mayRead(site, right, summary.author()) || handler.plan() != null && !rights.mayRead(handler.plan(), summary.author())) throw hidden(user);
         FormPlan plan = usable(handler, user);
         if (!plan.id().equals(formId)) throw notFound(user);
-        FormPlan reader = reader(plan, summary.ref().source());
+        FormPlan reader = FormPlan.readerFor(plan, summary.ref().source());
         StoredRecord record = read(reader, demographicNo, summary.ref(), user);
         if (!rights.mayRead(plan, record.author()) || !rights.mayRead(site, right, record.author())) throw hidden(user);
         FormPlan shown = presentation(plan, reader, record, user);
@@ -177,12 +178,6 @@ public class RecordLoader {
         if (!isFixed) usable(saving, user);
         String problem = onlyReadable(plan, user).orElseGet(() -> isFixed ? messages.engine(messages.language(shown, user.getLocale()), "notice.storedReadOnly") : null);
         return new Loaded(shown, record, problem == null && rights.mayWrite(plan, record.author()), problem);
-    }
-
-    /** Definition whose storage holds the records of a source. A form can present the records of several sources. */
-    private static FormPlan reader(FormPlan plan, String source) {
-        if (source.equals(plan.numbering())) return plan;
-        return plan.alternates().values().stream().filter(alternate -> source.equals(alternate.numbering())).findFirst().orElse(plan);
     }
 
     /**
@@ -267,7 +262,7 @@ public class RecordLoader {
         String key = source != null ? source : active != null ? active.numbering() : formId;
         var ref = new RecordRef(key, id);
         // A record that the engine wrote also has a row in its source; only the engine knows the release.
-        Optional<RecordSummary> engine = directory.engineRecords(demographicNo).stream().filter(record -> record.ref().equals(ref)).findFirst();
+        Optional<RecordSummary> engine = directory.engineRecord(demographicNo, ref);
         if (engine.isPresent()) return engine.get();
         Optional<HistorySource> described = directory.source(key);
         if (described.isEmpty()) throw notFound(user);

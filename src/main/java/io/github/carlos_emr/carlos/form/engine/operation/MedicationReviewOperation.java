@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.List;
 import java.util.Map;
@@ -32,16 +32,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class MedicationReviewOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "medication.review@1").needs("_rx", "r").needs("_demographic", "r")
-            .needsWhen(fixed -> Boolean.TRUE.equals(fixed.get("withAllergies")) ? List.of(new Privilege("_allergy", "r")) : List.of())
-            .detail(ValueType.TEXT, "listVersion", "allergyVersion").detail(ValueType.TEXTS, "versions", "products", "directions", "reasons")
-            .option(ValueType.BOOLEAN, "withAllergies").gives(ValueType.TEXT, "id").gives(ValueType.DECIMAL, "medications").single();
 
     private final MedicationReader medications;
     private final AllergyReader allergies;
 
     MedicationReviewOperation(SecurityInfoManager security, MedicationReader medications, AllergyReader allergies) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.MEDICATION_REVIEW, security);
         this.medications = medications;
         this.allergies = allergies;
     }

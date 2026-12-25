@@ -19,6 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.availability;
 
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+
 import static io.github.carlos_emr.carlos.form.engine.history.FakeForms.FREE;
 import static io.github.carlos_emr.carlos.form.engine.history.FakeForms.entry;
 import static org.assertj.core.api.Assertions.assertThat;

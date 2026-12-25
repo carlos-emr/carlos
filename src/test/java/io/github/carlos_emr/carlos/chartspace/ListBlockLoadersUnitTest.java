@@ -53,7 +53,7 @@ import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.E
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
-import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver.Mark;
+import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;

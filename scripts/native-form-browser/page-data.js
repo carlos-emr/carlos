@@ -45,8 +45,8 @@ function checkAgainstServer(data) {
 const element = (tag, style, items) => ({kind: 'element', tag, ...style ? {classes: [style]} : {}, items});
 
 /** Names of the operations that write, as the server knows them. */
-const OPERATIONS = path.join(__dirname, '../../src/main/java/io/github/carlos_emr/carlos/form/engine/operation');
-const WRITES = new Set(fs.readdirSync(OPERATIONS).flatMap(file => [...fs.readFileSync(path.join(OPERATIONS, file), 'utf8').matchAll(/\(Kind\.WRITE, "([^"]+)"/g)].map(([, name]) => name)));
+const CONTRACTS = path.join(__dirname, '../../src/main/java/io/github/carlos_emr/carlos/form/engine/contract');
+const WRITES = new Set(fs.readdirSync(CONTRACTS).flatMap(file => [...fs.readFileSync(path.join(CONTRACTS, file), 'utf8').matchAll(/\(Kind\.WRITE, "([^"]+)"/g)].map(([, name]) => name)));
 
 /** The page that the server generates for a page without items (DefaultPages.java). */
 function defaultPage(items, controls) {

@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.history;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Set;

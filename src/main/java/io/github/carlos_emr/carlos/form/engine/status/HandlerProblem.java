@@ -17,7 +17,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.form.engine.availability;
+package io.github.carlos_emr.carlos.form.engine.status;
 
 import java.util.Locale;
 import java.util.ResourceBundle;

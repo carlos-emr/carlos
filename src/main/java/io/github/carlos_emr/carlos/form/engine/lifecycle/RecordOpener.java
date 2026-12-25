@@ -103,6 +103,10 @@ public class RecordOpener {
         this.clock = clock;
     }
 
+    java.time.ZoneId zone() {
+        return clock.getZone();
+    }
+
     /**
      * @param now the moment from which the day of the opening was taken
      * @param editable the user can save this record now

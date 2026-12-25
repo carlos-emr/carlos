@@ -19,6 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.availability;
 
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.FormBackend;
@@ -147,8 +150,10 @@ public class FormAvailability {
      * @param shown {@code plan} or one of its alternates
      */
     public Handler toWrite(FormPlan plan, FormPlan shown) {
-        return checked(shown, plan.alternates().entrySet().stream().filter(older -> older.getValue() == shown).map(older -> plan.manifest() + ' ' + older.getKey())
-                .findFirst().orElse(plan.manifest()));
+        String key = shown.alternate() != null ? plan.manifest() + ' ' + shown.alternate()
+                : plan.alternates().entrySet().stream().filter(older -> older.getValue() == shown).map(older -> plan.manifest() + ' ' + older.getKey())
+                .findFirst().orElse(plan.manifest());
+        return checked(shown, key);
     }
 
     /**

@@ -152,7 +152,7 @@ final class ReportCompiler {
         }
     }
 
-    private static final double MIN_ANSWER_FONT_PT = 5.0;
+    private static final double MIN_ANSWER_FONT_PT = 4.0;
 
     private void sheet(Cursor sheet, OnPaper paper, Cursor reportFont, Cursor report) throws SpecException {
         var scope = check.scope();
@@ -311,7 +311,7 @@ final class ReportCompiler {
                 case "box" -> {
                     positive(mark.at("width"));
                     positive(mark.at("height"));
-                    positive(mark.at("weight"));
+                    nonNegative(mark.at("weight"));
                     paper.sign(mark, condition, scope);
                 }
                 case "caption" -> {
@@ -336,6 +336,10 @@ final class ReportCompiler {
 
     private static void positive(Cursor value) throws SpecException {
         if (value.exists() && value.node().asDouble() <= 0.0) throw value.error(Code.LIMIT, "must be positive");
+    }
+
+    private static void nonNegative(Cursor value) throws SpecException {
+        if (value.exists() && value.node().asDouble() < 0.0) throw value.error(Code.LIMIT, "must not be negative");
     }
 
     /**

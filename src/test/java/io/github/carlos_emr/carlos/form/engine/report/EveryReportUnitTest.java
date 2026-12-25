@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
-import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
@@ -80,7 +80,8 @@ class EveryReportUnitTest {
     }
 
     static Stream<Named<ReportFixture>> packages() throws Exception {
-        var compiler = new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue());
+        var contracts = new DeclaredContracts();
+        var compiler = new DefaultPackageCompiler(new DefaultExpressionCompiler(), contracts, contracts);
         var folders = new ArrayList<Path>();
         for (String place : Stream.of(SAMPLES, System.getProperty(PACKAGES)).filter(Objects::nonNull).toList()) {
             try (var found = Files.list(Path.of(place))) {

@@ -116,6 +116,13 @@ final class WebFixture {
                 "fr", Map.of("printTitle", "Imprimer")), alternates, Set.of(), Map.of());
     }
 
+    /** The same form presentation labelled with its alternate key. */
+    static FormPlan withAlternate(FormPlan plan, String alternate) {
+        return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(), plan.questions(),
+                plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), plan.registration(), plan.behaviour(), plan.storage(), plan.reports(), plan.locales(),
+                plan.alternates(), plan.operations(), plan.settings(), plan.assets(), alternate);
+    }
+
     /** The same form, opened with another security object. */
     static FormPlan withRight(FormPlan plan, String right) {
         Registration old = plan.registration();

@@ -21,8 +21,8 @@ package io.github.carlos_emr.carlos.form.engine.catalog;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.Generation.Installation;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -200,13 +200,18 @@ public class InstalledForms implements FormCatalog {
                 if (loaded.get() == null) look();
             }
         } else if (!time.instant().isBefore(lookAt) && looking.compareAndSet(false, true)) {
-            background.execute(() -> {
-                try {
-                    look();
-                } finally {
-                    looking.set(false);
-                }
-            });
+            try {
+                background.execute(() -> {
+                    try {
+                        look();
+                    } finally {
+                        looking.set(false);
+                    }
+                });
+            } catch (RuntimeException | Error failure) {
+                looking.set(false);
+                throw failure;
+            }
         }
         return loaded.get();
     }
@@ -218,7 +223,7 @@ public class InstalledForms implements FormCatalog {
             String name = currentName();
             boolean same = last != null && last.fault == null && name.equals(last.generation.name()) && last.generation.isUnchanged();
             if (same && now.isBefore(readAgainAt)) return;
-            var next = load(name);
+            var next = load(name, last, same);
             loaded.set(next);
             readAgainAt = now.plus(READ_AGAIN_AFTER);
             if (!same) report(next);
@@ -237,7 +242,7 @@ public class InstalledForms implements FormCatalog {
         loaded.set((last == null ? Loaded.of(Generation.NONE, List.of()) : last).with(fault));
     }
 
-    private Loaded load(String name) throws SpecException {
+    private Loaded load(String name, Loaded previous, boolean integrityOnly) throws SpecException {
         var generation = Generation.NONE;
         if (!name.isEmpty()) {
             Path directory = root.resolve("generations").resolve(name);
@@ -249,10 +254,16 @@ public class InstalledForms implements FormCatalog {
             generation = Generation.read(directory);
             if (!generation.name().equals(name)) throw new SpecException(Code.REFERENCE, "policy.json", "/generation", "is not the name of the directory");
         }
-        // The site's own list of earlier records comes first: a package is only useful with its sources, and they stay without it.
-        var refused = sources.apply(generation.inventory(), province.get()).stream()
-                .map(problem -> HandlerProblem.of(HandlerState.STORAGE_MISMATCH, null, problem.source(), "inventory.json " + problem.source() + ": " + problem.message())).toList();
-        return Loaded.of(generation == Generation.NONE ? generation : generation.compile(compiler), refused);
+        // Compile and validate packages before mutating native_form_source so a broken generation never writes DB state.
+        var compiled = generation == Generation.NONE ? generation : generation.compile(compiler);
+        List<HandlerProblem> refused;
+        if (integrityOnly && previous != null && Objects.equals(generation.inventory(), previous.generation.inventory())) {
+            refused = previous.refusedSources;
+        } else {
+            refused = sources.apply(generation.inventory(), province.get()).stream()
+                    .map(problem -> HandlerProblem.of(HandlerState.STORAGE_MISMATCH, null, problem.source(), "inventory.json " + problem.source() + ": " + problem.message())).toList();
+        }
+        return Loaded.of(compiled, refused);
     }
 
     private String currentName() throws SpecException {
@@ -389,6 +400,7 @@ public class InstalledForms implements FormCatalog {
     public Optional<FormPlan> presenter(String manifest) {
         var now = loaded();
         var written = now.byManifest.get(manifest);
+        if (written != null && written.state().equals("revoked")) return Optional.empty();
         if (written != null && written.isActive()) return Optional.ofNullable(written.plan());
         return now.generation.installations().stream()
                 .filter(line -> line.canStart() && line.texts("opens").contains(manifest) && (written == null || written.formId().equals(line.formId())))

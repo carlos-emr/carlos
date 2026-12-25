@@ -22,8 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.catalog;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.spec.JsonSchema;
@@ -52,16 +52,22 @@ import java.util.stream.Stream;
  */
 final class Generation {
     /** Nothing is installed. */
-    static final Generation NONE = new Generation("", null, List.of());
+    static final Generation NONE = new Generation("", null, List.of(), null, null, null);
 
     private final String name;
     private final JsonNode inventory;
     private final List<Installation> installations;
+    private final Path directory;
+    private final Object policyStamp;
+    private final Object inventoryStamp;
 
-    private Generation(String name, JsonNode inventory, List<Installation> installations) {
+    private Generation(String name, JsonNode inventory, List<Installation> installations, Path directory, Object policyStamp, Object inventoryStamp) {
         this.name = name;
         this.inventory = inventory;
         this.installations = installations;
+        this.directory = directory;
+        this.policyStamp = policyStamp;
+        this.inventoryStamp = inventoryStamp;
     }
 
     /**
@@ -154,8 +160,8 @@ final class Generation {
 
         private String label() {
             if (result.get().plan != null) return result.get().plan.title();
-            try {
-                return StrictJson.read(Files.readAllBytes(directory.resolve("manifest.json")), "manifest.json").path("title").textValue();
+            try (var input = Files.newInputStream(directory.resolve("manifest.json"), LinkOption.NOFOLLOW_LINKS)) {
+                return StrictJson.read(input.readNBytes(StrictJson.MAX_BYTES + 1), "manifest.json").path("title").textValue();
             } catch (IOException | SpecException _) {
                 return null;
             }
@@ -248,7 +254,17 @@ final class Generation {
         }
         // A site without earlier records can leave the inventory out.
         boolean described = Files.exists(directory.resolve("inventory.json"), LinkOption.NOFOLLOW_LINKS);
-        return new Generation(policy.get("generation").textValue(), described ? json(directory, "inventory") : null, List.copyOf(installations));
+        return new Generation(policy.get("generation").textValue(), described ? json(directory, "inventory") : null, List.copyOf(installations),
+                directory, fileStamp(directory.resolve("policy.json")), fileStamp(directory.resolve("inventory.json")));
+    }
+
+    private static Object fileStamp(Path file) {
+        try {
+            var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return List.of(attributes.lastModifiedTime(), attributes.size(), String.valueOf(attributes.fileKey()));
+        } catch (IOException _) {
+            return "missing";
+        }
     }
 
     private static JsonNode json(Path directory, String name) throws SpecException {
@@ -308,6 +324,17 @@ final class Generation {
             var packages = claimants.stream().map(claimant -> claimant.formId() + ' ' + claimant.release()).toList();
             for (var claimant : claimants) conflicts.putIfAbsent(claimant, "The " + claim + " belongs to several packages: " + String.join(", ", packages));
         });
+        var revoked = installations.stream().filter(line -> line.state().equals("revoked")).map(Installation::manifest).collect(java.util.stream.Collectors.toSet());
+        if (!revoked.isEmpty()) {
+            for (var installation : installations) {
+                if (!installation.isActive()) continue;
+                for (var opened : installation.texts("opens")) {
+                    if (revoked.contains(opened)) {
+                        conflicts.putIfAbsent(installation, "The package opens a revoked release " + opened);
+                    }
+                }
+            }
+        }
         conflicts.forEach(Installation::refuse);
     }
 
@@ -326,8 +353,12 @@ final class Generation {
         return installations;
     }
 
-    /** Whether every manifest still has its time and size. Its content is only compared when the generation is loaded. */
+    /** Whether policy, inventory, and every manifest still have their time and size. Content is re-verified periodically. */
     boolean isUnchanged() {
+        if (directory != null && (!policyStamp.equals(fileStamp(directory.resolve("policy.json")))
+                || !inventoryStamp.equals(fileStamp(directory.resolve("inventory.json"))))) {
+            return false;
+        }
         return installations.stream().allMatch(installation -> installation.stamp.equals(Installation.stamp(installation.directory)));
     }
 

@@ -105,8 +105,13 @@ final class QuestionnaireReader {
         fixed(form.at("implicitRules"), CRITICAL);
         fixed(form.at("url"), BASE + "Questionnaire/" + name);
         fixed(form.at("version"), release);
-        fixed(form.at("status"), "draft");
-        if (!form.flag("experimental", false)) throw form.at("experimental").error(Code.SCHEMA, "must be true");
+        String status = form.text("status", null);
+        if (!"draft".equals(status) && !"active".equals(status)) {
+            throw form.at("status").error(Code.SCHEMA, "must be \"draft\" or \"active\"");
+        }
+        if (!form.at("experimental").node().isBoolean()) {
+            throw form.at("experimental").error(Code.SCHEMA, "must be boolean");
+        }
         text(form.at("title"), 255);
         text(form.at("copyright"), 10_000);
         text(form.at("language"), 40);

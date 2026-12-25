@@ -175,13 +175,17 @@
       {
         "id": "Questionnaire.status",
         "path": "Questionnaire.status",
-        "fixedCode": "draft"
+        "constraint": [{
+          "key": "carlos-nq-8",
+          "severity": "error",
+          "human": "Questionnaire status must be draft or active.",
+          "expression": "$this = 'draft' or $this = 'active'"
+        }]
       },
       {
         "id": "Questionnaire.experimental",
         "path": "Questionnaire.experimental",
-        "min": 1,
-        "fixedBoolean": true
+        "min": 1
       },
       {
         "id": "Questionnaire.copyright",

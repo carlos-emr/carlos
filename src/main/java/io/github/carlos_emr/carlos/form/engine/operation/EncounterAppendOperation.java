@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.List;
 import java.util.Map;
@@ -32,11 +32,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class EncounterAppendOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "encounter.append@1").needs("_form", "w")
-            .required(ValueType.TEXT, "text").gives(ValueType.TEXT, "text").single();
 
     EncounterAppendOperation(SecurityInfoManager security) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.ENCOUNTER_APPEND, security);
     }
 
     @Override

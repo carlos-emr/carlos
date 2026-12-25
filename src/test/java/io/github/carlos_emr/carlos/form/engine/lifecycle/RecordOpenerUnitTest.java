@@ -27,8 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.ChartChange;
@@ -658,7 +658,7 @@ class RecordOpenerUnitTest {
     /** A command sets a read-only answer together with a typed one, such as the day of a new weight. One without the other would be wrong. */
     @Test
     void shouldOfferWhatACommandHasSet_inTheDraftOfAnEarlierRevision() throws FormRefusal {
-        site.existing(install("snapshot", "\"commands\": {\"stamp\": {\"steps\": [{\"do\": \"assign\", \"assign\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]}]}},"),
+        site.existing(install("snapshot", "\"commands\": {\"stamp\": {\"steps\": [{\"do\": \"assign\", \"assign\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]}]}}, \"events\": [{\"on\": \"change\", \"items\": [\"remark\"], \"command\": \"stamp\"}],"),
                 values("note", "FAKE one"), Map.of());
         String slow = site.open(FORM, "1").token();
         site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));

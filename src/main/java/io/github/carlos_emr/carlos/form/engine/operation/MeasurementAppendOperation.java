@@ -19,13 +19,13 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -47,10 +47,6 @@ import org.springframework.stereotype.Component;
 class MeasurementAppendOperation extends ClinicalOperation {
     /** Name of the measurement whose removed reading was not added again. */
     private static final String LEFT_OUT = "leftOut";
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "measurement.append@1").needs("_measurement", "w")
-            .required(ValueType.TEXT, "type", "value").required(ValueType.DATE, "date").stated(ValueType.TEXT, "instruction").detail(ValueType.TEXT, "comments")
-            .option(ValueType.ROWS, MeasurementRead.WORDINGS, MeasurementDefinition.INPUT).agreeing(MeasurementAppendOperation::requireTables)
-            .gives(ValueType.TEXT, "id", LEFT_OUT).changes("measurement.latest@1", "measurement.history@1", "measurement.type@1").single();
 
     private final MeasurementManager measurements;
     private final MeasurementDao readings;
@@ -61,7 +57,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
 
     MeasurementAppendOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementDao readings, MeasurementTypeDao types,
                                MeasurementRules rules, ChartDetailLoader details, DemographicDao patients) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.MEASUREMENT_APPEND, security);
         this.measurements = measurements;
         this.readings = readings;
         this.types = types;
@@ -135,11 +131,6 @@ class MeasurementAppendOperation extends ClinicalOperation {
         if (!isThere) return null;
         var name = types.findByType(wanted.type()).stream().map(MeasurementType::getTypeDisplayName).map(Row::blankToNull).filter(Objects::nonNull).findFirst().orElse(wanted.type());
         return OperationResult.Remark.of("measurementStays", name, value, date);
-    }
-
-    private static void requireTables(Map<String, Object> values) {
-        MeasurementDefinition.all(values);
-        MeasurementRead.requireWordings(values);
     }
 
     static boolean isSame(Measurement reading, String value, String instruction, String comments) {

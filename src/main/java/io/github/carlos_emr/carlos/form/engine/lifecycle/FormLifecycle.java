@@ -60,4 +60,7 @@ public interface FormLifecycle {
     Invoked invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt) throws FormRefusal;
 
     byte[] report(LoggedInInfo user, HttpSession session, ReportCommand command) throws FormRefusal;
+
+    /** Loads one saved record for read-only export without creating a session editor or running open operations. */
+    ExportedForm export(LoggedInInfo user, String formId, int demographicNo, int recordId, String source) throws FormRefusal;
 }

@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Date;
@@ -41,15 +41,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class EpisodeAdvanceOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "episode.advance@1").needs("_form", "w")
-            .fixed(ValueType.TEXT, "type").fixed(ValueType.TEXTS, "states").required(ValueType.TEXT, "state")
-            .optional(ValueType.TEXT, "id").detail(ValueType.TEXT, "readState").detail(ValueType.DATE, "dueDate").option(ValueType.BOOLEAN, "setsDueDate")
-            .gives(ValueType.TEXT, "id", "state").changes("episode.current@1", "episode.list@1").single();
 
     private final WorkFlowDao episodes;
 
     EpisodeAdvanceOperation(SecurityInfoManager security, WorkFlowDao episodes) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.EPISODE_ADVANCE, security);
         this.episodes = episodes;
     }
 

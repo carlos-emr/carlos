@@ -19,10 +19,10 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.operation.StoredPreventionDao.Stored;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
@@ -43,10 +43,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class PreventionListOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "prevention.list@1").needs("_prevention", "r")
-            .optional(ValueType.TEXTS, "types").option(ValueType.TEXT, "category", "status", "order", "withExtension").optional(ValueType.TEXT, "extensionValue")
-            .gives(ValueType.TEXT, "id", "name", "category", "dateText", "status", "statusText", "provider").givesNumber(ValueType.TEXT, "type", "providerNumber", "extension.*")
-            .gives(ValueType.DATE, "date", "nextDate").gives(ValueType.BOOLEAN, "never", PreventionListOperation.UNCERTAIN).rows();
     /** Provider number of somebody who is not in the clinic's directory; the name is then a detail of the prevention. */
     static final String OTHER_PROVIDER = "-1";
     /** Output of a vaccine whose recorded name does not say for certain which one it is. */
@@ -63,7 +59,7 @@ class PreventionListOperation extends ClinicalOperation {
     private final ChartDetailLoader details;
 
     PreventionListOperation(SecurityInfoManager security, StoredPreventionDao preventions, PreventionCatalogue catalogue, ProviderDao providers, ChartDetailLoader details) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.PREVENTION_LIST, security);
         this.preventions = preventions;
         this.catalogue = catalogue;
         this.providers = providers;

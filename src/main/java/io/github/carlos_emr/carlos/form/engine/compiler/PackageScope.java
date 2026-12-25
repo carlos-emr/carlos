@@ -19,11 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import io.github.carlos_emr.carlos.form.engine.contract.OperationContract;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionScope;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Group;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import java.util.Collections;
@@ -55,7 +55,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      * @param release release of the package
      */
     record Names(Map<String, Question> questions, Map<String, Group> groups, Function<String, ValueType> facts, Predicate<String> numberFacts,
-                 Map<String, ValueType> derived, Numbers numbers, Map<String, FormOperation> operations, Reads read,
+                 Map<String, ValueType> derived, Numbers numbers, Map<String, OperationContract> operations, Reads read,
                  Map<String, ValueType> parameters, String release) { }
 
     /**
@@ -141,8 +141,8 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
             return new Variable(null, fields, numbers, null);
         }
 
-        static Variable row(FormOperation operation) {
-            return row(field -> FormOperation.named(operation.output(), field), field -> field != null && operation.isNumber(field));
+        static Variable row(OperationContract operation) {
+            return row(field -> OperationContract.named(operation.output(), field), field -> field != null && operation.isNumber(field));
         }
 
         Variable asRows() {
@@ -211,7 +211,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
         names.read.use(operation);
         if (field == null) return ValueType.ROWS;
         names.read.add(operation, field);
-        return FormOperation.named(used.output(), field);
+        return OperationContract.named(used.output(), field);
     }
 
     @Override

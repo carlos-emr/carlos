@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -33,23 +33,16 @@ import org.springframework.stereotype.Component;
 /** Links the saved request to the laboratory report that answers it. A report answers one request. */
 @Component
 class RequisitionLinkOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "requisition.link@1").needs("_lab", "w")
-            .required(ValueType.TEXT, "report").required(ValueType.DATE, "requested").gives(ValueType.TEXT, "id").changes("document.linked@1").single();
 
     private final PatientLabRoutingDao routing;
     private final LabRequestReportLinkDao links;
     private final RecordDirectory records;
 
     RequisitionLinkOperation(SecurityInfoManager security, PatientLabRoutingDao routing, LabRequestReportLinkDao links, RecordDirectory records) {
-        super(CONTRACT, security);
+        super(DeclaredContracts.REQUISITION_LINK, security);
         this.routing = routing;
         this.links = links;
         this.records = records;
-    }
-
-    @Override
-    public boolean needsRecord() {
-        return true;
     }
 
     @Override

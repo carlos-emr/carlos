@@ -109,7 +109,7 @@ class StoreJdbc {
         }
         return read(() -> {
             // With a snapshot of an earlier moment a newer revision or receipt would stay invisible after the patient lock.
-            if (!"READ-COMMITTED".equals(template.queryForObject("SELECT @@SESSION.tx_isolation", String.class))) {
+            if (!"READ-COMMITTED".equals(template.queryForObject("SELECT @@SESSION.transaction_isolation", String.class))) {
                 throw new IllegalStateException("Form storage needs a READ COMMITTED transaction");
             }
             return work.get();
