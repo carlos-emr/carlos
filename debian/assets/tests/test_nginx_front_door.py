@@ -304,7 +304,7 @@ def run_rewrite(block, variables):
         elif name == "return":
             return (args[0], expand(args[1], variables) if len(args) > 1 else None)
         else:
-            assert name in ("include", "listen", "server_name", "server_tokens"), (
+            assert name in ("access_log", "include", "listen", "server_name", "server_tokens"), (
                 f"catch_all_answer() does not model the {name} directive")
     return None
 
@@ -341,6 +341,39 @@ class TestPlainHttpRedirect(unittest.TestCase):
             if re.match(r"\s*return\s+30\d", line):
                 with self.subTest(line=line.strip()):
                     self.assertNotRegex(line, r"\$(host|http_host)\b")
+
+
+def blocks(items):
+    """Every block below `items`, however deep, with its own directives."""
+    for _, _, children in items:
+        if children is not None:
+            yield children
+            yield from blocks(children)
+
+
+class TestQueryFreeAccessLog(unittest.TestCase):
+    """Search values and sign-in codes travel in the query string. nginx.conf
+    logs the whole request line for a server that names no access log itself."""
+
+    def test_every_server_names_the_query_free_access_log(self):
+        self.assertEqual(len(servers()), 3)
+        for server in servers():
+            with self.subTest(includes=includes(server)):
+                self.assertEqual(directives(server, "access_log"),
+                                 [["/var/log/nginx/carlos-emr-access.log", "carlos_query_free"]])
+
+    def test_no_location_goes_back_to_another_access_log(self):
+        for server in servers():
+            for block in blocks(server):
+                for args in directives(block, "access_log"):
+                    self.assertIn(args[-1], ("carlos_query_free", "off"))
+
+    def test_the_format_holds_neither_query_string_nor_referrer(self):
+        formats = [args for name, args, _ in parse(tokenize(http_text()))[0]
+                   if name == "log_format" and args[0] == "carlos_query_free"]
+        self.assertEqual(len(formats), 1)
+        self.assertNotRegex("".join(formats[0][1:]),
+                            r"\$(request|request_uri|args|query_string|http_referer|arg_\w+)\b")
 
 
 class TestUnknownHostCatchAll(unittest.TestCase):

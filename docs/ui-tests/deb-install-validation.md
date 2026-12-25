@@ -2007,7 +2007,7 @@ for ordinary Print and Paste after any signature event or recovery.
 
 **A "timed-out" save with a clean application log usually means the WAF ate the
 request.** A ModSecurity block returns nginx's 403 page and the request **never
-reaches Tomcat**, so it appears in `/var/log/nginx/access.log` and in
+reaches Tomcat**, so it appears in `/var/log/nginx/carlos-emr-access.log` and in
 `/var/log/carlos-emr/modsec/modsec_audit.log` (JSON, one transaction per line —
 the matched rule ids, the argument, and the matched bytes are all in
 `messages[].details`) but not in Tomcat's access log. `carlos-ctl waf tail`
