@@ -101,9 +101,14 @@
             <button type="submit" class="btn btn-primary"><fmt:message key="smart.admin.btn.saveClient"/></button>
         </form>
 
-        <div class="d-flex gap-3">
+        <div class="d-flex flex-wrap align-items-end gap-3">
             <form method="post" action="<c:url value='/admin/smart/rotateKey'/>">
-                <input type="hidden" name="algorithm" value="ES384">
+                <label for="keyAlgorithm" class="form-label"><fmt:message key="smart.admin.label.keyAlgorithm"/></label>
+                <select id="keyAlgorithm" name="algorithm" class="form-select mb-2">
+                    <option value="RS256"><fmt:message key="smart.admin.option.rs256"/></option>
+                    <option value="RS384">RS384</option>
+                    <option value="ES384">ES384</option>
+                </select>
                 <button type="submit" class="btn btn-outline-secondary"><fmt:message key="smart.admin.btn.rotateKey"/></button>
             </form>
             <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>">

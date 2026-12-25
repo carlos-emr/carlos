@@ -62,10 +62,11 @@ public final class SmartDiscoveryDocumentBuilder {
     /**
      * Builds the {@code GET /fhir/r4/.well-known/smart-configuration} JSON object.
      *
-     * @param fhirBaseUrl String canonical {@code <baseUrl>/fhir/r4} URL
+     * @param fhirBaseUrl             String canonical {@code <baseUrl>/fhir/r4} URL
+     * @param idTokenSigningAlgorithm String signature type of the identity tokens issued now
      * @return Map&lt;String, Object&gt; SMART v2.0 discovery payload
      */
-    public static Map<String, Object> buildSmartConfiguration(String fhirBaseUrl) {
+    public static Map<String, Object> buildSmartConfiguration(String fhirBaseUrl, String idTokenSigningAlgorithm) {
         String base = normalizeBase(fhirBaseUrl);
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("issuer", base);
@@ -77,6 +78,7 @@ public final class SmartDiscoveryDocumentBuilder {
         doc.put("code_challenge_methods_supported", List.of("S256"));
         doc.put("token_endpoint_auth_methods_supported", List.of("private_key_jwt", "client_secret_basic"));
         doc.put("token_endpoint_auth_signing_alg_values_supported", List.of("RS384", "ES384"));
+        doc.put("id_token_signing_alg_values_supported", List.of(idTokenSigningAlgorithm));
         doc.put("scopes_supported", List.of(
                 "openid",
                 "fhirUser",

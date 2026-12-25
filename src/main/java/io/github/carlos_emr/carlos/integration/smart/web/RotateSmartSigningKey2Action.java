@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -39,7 +40,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /admin/smart/rotateKey}: POST-only admin mutator rotating CARLOS's active
- * SMART-on-FHIR OIDC signing JWK ({@code ES384} or {@code RS384}, {@code _admin.smart w}).
+ * SMART-on-FHIR OIDC signing JWK ({@code _admin.smart w}).
  *
  * @since 2026-12-21
  */
@@ -51,7 +52,7 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
     private final transient SmartFeatureAvailability availability;
     private final transient SmartAdminService adminService;
 
-    private String algorithm = "ES384";
+    private String algorithm = SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM;
 
     public RotateSmartSigningKey2Action(
             SecurityInfoManager securityInfoManager,
@@ -83,6 +84,11 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
         }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
+        if (algorithm == null || !SmartKeyEnvelopeService.SIGNING_ALGORITHMS.contains(algorithm)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 

@@ -295,7 +295,7 @@ class SmartAuthorizationServerUnitTest {
     @Test
     @SuppressWarnings("unchecked")
     void shouldBuildCompliantSmartDiscoveryAndCapabilityStatement_withoutLaunchStandalone() throws Exception {
-        Map<String, Object> discovery = SmartDiscoveryDocumentBuilder.buildSmartConfiguration(BASE_FHIR_URL);
+        Map<String, Object> discovery = SmartDiscoveryDocumentBuilder.buildSmartConfiguration(BASE_FHIR_URL, "RS256");
         assertThat(discovery.get("issuer")).isEqualTo(BASE_FHIR_URL);
         assertThat(discovery.get("jwks_uri")).isEqualTo(BASE_FHIR_URL + "/smart/jwks");
         assertThat(discovery.get("authorization_endpoint")).isEqualTo(BASE_FHIR_URL + "/smart/authorize");
@@ -305,6 +305,7 @@ class SmartAuthorizationServerUnitTest {
                 .containsExactly("private_key_jwt", "client_secret_basic");
         assertThat((List<String>) discovery.get("token_endpoint_auth_signing_alg_values_supported"))
                 .containsExactly("RS384", "ES384");
+        assertThat((List<String>) discovery.get("id_token_signing_alg_values_supported")).containsExactly("RS256");
         assertThat((List<String>) discovery.get("capabilities"))
                 .contains("launch-ehr", "permission-v2", "permission-v1", "sso-openid-connect", "authorize-post")
                 .doesNotContain("launch-standalone");

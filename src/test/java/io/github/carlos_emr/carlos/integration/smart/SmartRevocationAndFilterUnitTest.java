@@ -87,6 +87,7 @@ class SmartRevocationAndFilterUnitTest {
         when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
         when(authSvc.resolveRegisteredCorsOrigins()).thenReturn(Set.of("https://partner.example.test"));
         when(adminSvc.exportPublicJwks()).thenReturn(Map.of("keys", List.of()));
+        when(adminSvc.idTokenSigningAlgorithm()).thenReturn("RS256");
 
         FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
         CdsImportMaintenanceFilter maintOff = mock(CdsImportMaintenanceFilter.class);

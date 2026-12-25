@@ -199,7 +199,8 @@ public class SmartAdminService {
     }
 
     /**
-     * Generates and activates a new server JWK signing key ({@code ES384} or {@code RS384}).
+     * Generates and activates a new server JWK signing key
+     * ({@link SmartKeyEnvelopeService#SIGNING_ALGORITHMS}).
      */
     @Transactional
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
@@ -212,6 +213,20 @@ public class SmartAdminService {
                     "ADMIN", null, "SUCCESS", null, null);
         }
         return created;
+    }
+
+    /**
+     * Signature type of the identity tokens CARLOS issues now, for the discovery document. Without a key
+     * it is the type the first key will have.
+     */
+    @Transactional(readOnly = true)
+    public String idTokenSigningAlgorithm() {
+        if (!availability.isOntarioBillingRegion()) {
+            return SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM;
+        }
+        return signingKeyDao.findPrimaryActiveKey()
+                .map(SmartSigningKey::getAlgorithm)
+                .orElse(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM);
     }
 
     /**

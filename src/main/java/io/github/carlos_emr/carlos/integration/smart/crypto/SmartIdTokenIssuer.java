@@ -92,7 +92,7 @@ public class SmartIdTokenIssuer {
                 alg = JWSAlgorithm.ES384;
                 signer = new ECDSASigner(ecKey);
             } else if (privateJwk instanceof RSAKey rsaKey) {
-                alg = JWSAlgorithm.RS384;
+                alg = "RS256".equals(activeKey.getAlgorithm()) ? JWSAlgorithm.RS256 : JWSAlgorithm.RS384;
                 signer = new RSASSASigner(rsaKey);
             } else {
                 throw new SmartProtocolException(500, "server_error", "Unsupported signing key type");

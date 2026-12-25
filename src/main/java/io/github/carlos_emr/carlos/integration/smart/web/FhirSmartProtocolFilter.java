@@ -204,7 +204,8 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
             if (DISCOVERY_PATH.equals(path)) {
                 requireMethod(request, "GET");
-                JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildSmartConfiguration(fhirBaseUrl));
+                JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildSmartConfiguration(
+                        fhirBaseUrl, adminService.idTokenSigningAlgorithm()));
             } else if (METADATA_PATH.equals(path)) {
                 requireMethod(request, "GET");
                 String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(fhirBaseUrl);
