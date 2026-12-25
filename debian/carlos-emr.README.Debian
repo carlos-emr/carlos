@@ -1172,13 +1172,24 @@ rate-limits /ws/services and /ws/oauth/authorize per client address
     are where clinical free text and health-card numbers would land on every
     false positive. ONE ID sign-ins and connected apps are not recorded there
     (section 5).
+  - nginx's access log for CARLOS (/var/log/nginx/carlos-emr-access.log) leaves
+    the query string and the referring page out. But nginx's own error log
+    (/var/log/nginx/error.log) can hold whole addresses, query string included:
+    when CARLOS does not answer, for example while it restarts, nginx writes
+    the address of every request it could not pass on. It also does so when it
+    refuses a request that is too large or, except for ONE ID and connected
+    apps, too many. Treat this file like a patient record: do not send it to
+    anyone, and do not copy it to a log server that is not cleared for PHI.
+    Ubuntu's nginx package makes it readable only by the web server's account
+    and group adm, and keeps it for 14 days (/etc/logrotate.d/nginx).
 
-Only the ModSecurity logs are handled by logrotate. Tomcat's access log, the
-JULI container log and the application's own Log4j2 files each rotate and
-expire themselves (30, 30 and 7 generations respectively); putting logrotate
-on top of a file its writer already manages is how audit trails end up
-truncated. The relevant settings are in /etc/carlos-emr/tomcat/server.xml,
-/etc/carlos-emr/tomcat/logging.properties, and the application's log4j2.xml.
+Of the CARLOS logs, only the ModSecurity logs are handled by logrotate.
+Tomcat's access log, the JULI container log and the application's own Log4j2
+files each rotate and expire themselves (30, 30 and 7 generations
+respectively); putting logrotate on top of a file its writer already manages is
+how audit trails end up truncated. The relevant settings are in
+/etc/carlos-emr/tomcat/server.xml, /etc/carlos-emr/tomcat/logging.properties,
+and the application's log4j2.xml.
 
 None of these logs is part of the backup that carlos-emr-backup makes: it takes
 the database, the documents and the configuration. If your obligations ask for
@@ -1250,6 +1261,10 @@ Which log holds what
                                        application log. For ONE ID and connected
                                        apps, see nginx's error log (section 5).
     journalctl -u nginx                TLS and the front door, before either.
+    /var/log/nginx/                    every request the front door answered
+                                       (carlos-emr-access.log), and why one was
+                                       refused or not passed on (error.log).
+                                       error.log can hold PHI (section 9).
 
   Everything the JVM writes to stdout is in the journal, so `carlos-ctl logs`
   and `journalctl -u carlos-emr` are the same stream. Raising a log level for

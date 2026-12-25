@@ -376,6 +376,38 @@ class TestQueryFreeAccessLog(unittest.TestCase):
                             r"\$(request|request_uri|args|query_string|http_referer|arg_\w+)\b")
 
 
+class TestRefusalsLeaveNoAddressInTheErrorLog(unittest.TestCase):
+    """nginx writes the whole request line of a request its rate or connection
+    limit refuses to the error log, at the level these directives name. The log
+    takes `error` and above by default, so `warn` keeps the line out of it."""
+
+    LEVELS = {"limit_req_log_level": [["warn"]], "limit_conn_log_level": [["warn"]]}
+
+    def assert_levels(self, path, expected):
+        body = route(path)[2]
+        with self.subTest(path=path):
+            self.assertTrue(directives(body, "limit_req"))
+            self.assertEqual({name: directives(body, name) for name in expected}, expected)
+
+    def test_connected_app_and_one_id_refusals_stay_out(self):
+        for path in ("/carlos/fhir/r4/Patient", "/carlos/fhir/r4/metadata", "/carlos/fhir/r4/$process-message",
+                     "/carlos/fhir/r4/.well-known/smart-configuration", "/carlos/fhir/r4/smart/jwks",
+                     "/carlos/fhir/r4/smart/authorize", "/carlos/fhir/r4/smart/token", "/carlos/fhir/r4",
+                     "/carlos/oneId/callback", "/carlos/oneId/backchannelLogout", "/carlos/oneId/login"):
+            self.assert_levels(path, self.LEVELS)
+
+    def test_soap_refusals_keep_the_entry_the_operator_guide_names(self):
+        guide = (ROOT / "docs" / "soap-token-lifecycle.md").read_text(encoding="utf-8")
+        self.assertIn("`limiting requests`", guide)
+        for path in ("/carlos/ws/ScheduleService", "/carlos/ws/LoginService"):
+            self.assert_levels(path, dict.fromkeys(self.LEVELS, []))
+
+    def test_the_readme_names_the_error_log_as_sensitive(self):
+        readme = " ".join((ROOT / "debian" / "carlos-emr.README.Debian").read_text(encoding="utf-8").split())
+        self.assertIn("nginx's own error log (/var/log/nginx/error.log) can hold whole addresses, "
+                      "query string included", readme)
+
+
 class TestUnknownHostCatchAll(unittest.TestCase):
 
     def test_first_server_is_a_444_catch_all_on_the_http_listeners(self):
