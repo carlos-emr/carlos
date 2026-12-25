@@ -105,6 +105,22 @@ public class SmartGrantRevocationCollaborator {
     }
 
     /**
+     * Revokes the authorization codes and grants of one application. Launch handles belong to no application
+     * until one uses them, so they stay.
+     *
+     * @param clientId String registered client identifier
+     * @param reason   String non-PHI revocation reason token
+     * @return int number of revoked SMART authorization rows
+     */
+    @Transactional
+    public int revokeByClientId(String clientId, String reason) {
+        if (!availability.isOntarioBillingRegion() || clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        return authorizationDao.revokeByClientId(clientId, safeReason(reason), clock.instant());
+    }
+
+    /**
      * Revokes all SMART authorizations and launch handles tied to a specific ONE ID browser grant id.
      *
      * @param oneIdBrowserGrantId Long {@code oneid_browser_grant.id}

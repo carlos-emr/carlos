@@ -118,6 +118,7 @@ public class SmartAuthorizationService {
     private static final String SCOPE_OFFLINE_ACCESS = "offline_access";
     private static final String REASON_ONEID_GRANT_MISSING = "ONEID_GRANT_MISSING";
     private static final String REASON_ACCOUNT_NOT_LIVE = "ACCOUNT_NOT_LIVE";
+    private static final String REASON_CLIENT_CHANGED = "CLIENT_CHANGED";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
@@ -581,6 +582,8 @@ public class SmartAuthorizationService {
         if (staff == null || staff.getLoggedInSecurity() == null || staff.getLoggedInProviderNo() == null) {
             throw new SmartProtocolException(403, ERR_ACCESS_DENIED, "Authenticated clinician required");
         }
+        // The entry of the application may have changed while the clinician was asked.
+        clientOfCallback(staged.clientId(), staged.redirectUri());
         boolean identityMatches = Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
                 && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
         boolean chartAuthorized = identityMatches
@@ -811,6 +814,7 @@ public class SmartAuthorizationService {
         }
 
         SmartPkceValidator.verify(request.codeVerifier(), auth.getCodeChallenge());
+        requireStillRegistered(client, auth, OP_TOKEN_EXCHANGE, now, correlationId);
 
         // Evaluate all pre-issuance checks BEFORE claiming the code so any REQUIRES_NEW revocation
         // executes while outer TX1 holds zero row locks on fhir_smart_authorization.
@@ -929,6 +933,7 @@ public class SmartAuthorizationService {
         if (!now.isBefore(prior.getExpiresAt())) {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh token expired");
         }
+        requireStillRegistered(client, prior, "SMART_REFRESH_ROTATE", now, correlationId);
 
         // RFC 6749 section 6: a refresh may ask for fewer scopes than were approved, never for more. That
         // narrows this access token only; the refresh token keeps what the clinician approved.
@@ -988,6 +993,25 @@ public class SmartAuthorizationService {
         recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
                 client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
         return buildTokenResponse(next, effectiveScopes, idToken, newAccessToken, newRefreshToken, now, accessExp);
+    }
+
+    /**
+     * Refuses a grant that goes beyond what is registered for the application today. A save that takes
+     * something away ends the grants of that moment, but not a consent page that a clinician has still open.
+     * The scopes are not quietly reduced: a renewed refresh token must have the scope of the one it replaces
+     * (RFC 6749 section 6).
+     */
+    private void requireStillRegistered(
+            SmartClient client, SmartAuthorization auth, String operation, Instant now, String correlationId) {
+        if (SmartScopeParser.covers(client.getAllowedScopes(), auth.getGrantedScopes())
+                && parseRedirectUris(client.getRedirectUrisJson()).contains(auth.getRedirectUri())) {
+            return;
+        }
+        revokeEntireGrant(auth, REASON_CLIENT_CHANGED, now);
+        recordAudit(auth.getProviderNo(), auth.getDemographicNo(), operation,
+                client.getClientId(), OUTCOME_DENIED, correlationId, REASON_CLIENT_CHANGED);
+        throw new SmartProtocolException(
+                400, ERR_INVALID_GRANT, "The registration of the client no longer allows this grant");
     }
 
     private SmartClient authenticateClient(TokenRequest request, String tokenEndpoint) {

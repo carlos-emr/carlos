@@ -137,6 +137,24 @@ class SmartAdminPageJspIntegrationTest {
                 .doesNotContain("???");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should offer to revoke the grants of each application and say when a save does that")
+    void shouldOfferToRevoke_forEachClient(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        Document html = page(locale, request -> request.setAttribute("smartClients",
+                List.of(client("FAKE-on", "FAKE <L'App>", true), client("FAKE-off", "FAKE Old App", false))));
+
+        String forms = "form[method=post][action$=/admin/smart/revokeGrants][data-confirm-action=revoke]:has([name=targetClientId])";
+        assertThat(html.select(forms + " input[name=targetClientId]").eachAttr("value")).containsExactly("FAKE-on", "FAKE-off");
+        assertThat(html.select(forms).eachAttr("data-confirm-message")).hasSize(2)
+                .first().asString().contains("FAKE <L'App>").doesNotContain("{0}");
+        assertThat(html.select(forms + " button").eachText()).containsOnly(text(locale, "smart.admin.btn.revokeClient"));
+        assertThat(html.select("#smartChangeNotice").text()).isEqualTo(text(locale, "smart.admin.register.changeNotice"));
+        assertThat(html.text()).doesNotContain("???");
+    }
+
     @Test
     @DisplayName("should show no button that changes something to a user who may only read")
     void shouldShowNoButtons_forReadOnlyUser() throws Exception {

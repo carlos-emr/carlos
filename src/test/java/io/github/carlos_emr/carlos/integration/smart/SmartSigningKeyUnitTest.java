@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.Clock;
@@ -68,7 +69,8 @@ class SmartSigningKeyUnitTest {
     @BeforeEach
     void setUp() {
         admin = new SmartAdminService(new SmartFeatureAvailability(() -> "ON"), mock(SmartClientDao.class), keys,
-                envelopes, null, security, null, Clock.fixed(NOW, ZoneOffset.UTC));
+                envelopes, mock(SmartGrantRevocationCollaborator.class), null, security, null,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @ParameterizedTest(name = "{0} key")

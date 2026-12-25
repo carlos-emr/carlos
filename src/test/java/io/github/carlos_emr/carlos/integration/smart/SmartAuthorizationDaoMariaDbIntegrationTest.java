@@ -86,6 +86,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -246,19 +248,24 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
                 .demographicNo()).isEqualTo(PATIENT);
     }
 
-    /** A password change in the moment between using up the old refresh token and saving the new grant. */
-    @Test
-    @DisplayName("should leave no working token when the grants of the login end while one is renewed")
-    void shouldRefuseRenewedToken_whenLoginIsRevokedDuringRefresh() throws Exception {
+    /** A password change or a changed application between using up the refresh token and saving the new grant. */
+    @ParameterizedTest
+    @ValueSource(strings = {"login", "application"})
+    @DisplayName("should leave no working token when the grants of the login or application end while one is renewed")
+    void shouldRefuseRenewedToken_whenGrantsEndDuringRefresh(String whose) throws Exception {
         Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
-        AtomicReference<CompletableFuture<Integer>> passwordChange = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Integer>> revocation = new AtomicReference<>();
         AtomicBoolean passedInBetween = new AtomicBoolean();
+        TransactionTemplate savedEntry = new TransactionTemplate(transactions);
+        savedEntry.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         authorizationDao.setBeforeRenewedGrant(() -> {
-            passwordChange.set(CompletableFuture.supplyAsync(
-                    () -> new TransactionTemplate(transactions).execute(status ->
-                            authorizationDao.revokeBySecurityNo(LOGIN, "FAKE_PASSWORD_CHANGE", Instant.now()))));
+            revocation.set(CompletableFuture.supplyAsync("login".equals(whose)
+                    ? () -> new TransactionTemplate(transactions).execute(status ->
+                            authorizationDao.revokeBySecurityNo(LOGIN, "FAKE_PASSWORD_CHANGE", Instant.now()))
+                    : () -> savedEntry.execute(status -> authorizationDao.revokeByClientId(
+                            clientDao.findByClientId(CLIENT_ID).orElseThrow().getClientId(), "FAKE", Instant.now()))));
             try {
-                passwordChange.get().get(1, TimeUnit.SECONDS);
+                revocation.get().get(1, TimeUnit.SECONDS);
                 passedInBetween.set(true);
             } catch (TimeoutException waitsForTheRefresh) {
                 // As it must: it goes on when the refresh has ended and then finds the renewed grant too.
@@ -272,10 +279,10 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         assertThat(passedInBetween).isFalse();
         if (!ON_MARIADB) {
             // H2 ends a transaction that had to wait for a changed row; InnoDB goes on with the newest rows.
-            passwordChange.get().exceptionally(refusedByH2 -> 0).get(20, TimeUnit.SECONDS);
+            revocation.get().exceptionally(refusedByH2 -> 0).get(20, TimeUnit.SECONDS);
             return;
         }
-        assertThat(passwordChange.get().get(20, TimeUnit.SECONDS)).isPositive();
+        assertThat(revocation.get().get(20, TimeUnit.SECONDS)).isPositive();
         assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-late"))
                 .isInstanceOf(SmartProtocolException.class);
         assertThatThrownBy(() -> refresh((String) renewed.get("refresh_token"), null))

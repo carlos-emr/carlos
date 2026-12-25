@@ -93,7 +93,8 @@ class SmartAdminActionsUnitTest {
         SmartSigningKey key = envelopes.generateSigningKey("ES384", "999998", Instant.parse("2026-12-24T12:05:00Z"));
         when(keys.findActiveKeys()).thenReturn(List.of(key));
         SmartAdminService real = new SmartAdminService(
-                ontario, mock(SmartClientDao.class), keys, envelopes, null, security, null, null);
+                ontario, mock(SmartClientDao.class), keys, envelopes, mock(SmartGrantRevocationCollaborator.class),
+                null, security, null, null);
         request.setMethod("GET");
 
         assertThat(new ViewSmartClients2Action(security, ontario, real).execute()).isEqualTo("success");
@@ -168,7 +169,8 @@ class SmartAdminActionsUnitTest {
     private SaveSmartClient2Action saveAction(SmartClientDao clients) {
         SaveSmartClient2Action action = new SaveSmartClient2Action(security, ontario, new SmartAdminService(
                 ontario, clients, mock(SmartSigningKeyDao.class),
-                new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES")), null, security, null, null));
+                new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES")),
+                mock(SmartGrantRevocationCollaborator.class), null, security, null, null));
         action.setClientId("FAKE-client");
         action.setDisplayName("FAKE App");
         action.setAuthMethod("client_secret_basic");
@@ -238,6 +240,28 @@ class SmartAdminActionsUnitTest {
 
         verify(audit).record("999998", null, "SMART_PROVIDER_GRANTS_REVOKED", "ADMIN", null, "SUCCESS", null, null);
         verify(grants, never()).revokeAllOneIdBacked(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FAKE-client", ""})
+    @DisplayName("should end the access of one application only, even when its id is missing")
+    void shouldRevokeOneApplication_byItsClientId(String clientId) throws Exception {
+        SmartGrantRevocationCollaborator grants = mock(SmartGrantRevocationCollaborator.class);
+        when(grants.revokeByClientId(eq(clientId), any())).thenReturn(2);
+        SmartAuditService audit = mock(SmartAuditService.class);
+        RevokeSmartGrants2Action action = new RevokeSmartGrants2Action(security, ontario, grants, audit);
+        action.setTargetClientId(clientId);
+
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            action.execute();
+            log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
+                    "client " + clientId, null, "revoked=2"));
+        }
+        showPageAfterRedirect();
+
+        verify(grants, never()).revokeAllOneIdBacked(any());
+        verify(audit).record("999998", null, "SMART_CLIENT_GRANTS_REVOKED", "ADMIN", clientId, "SUCCESS", null, null);
+        assertThat(request.getAttribute("smartOutcomeCount")).isEqualTo(2);
     }
 
     @Test

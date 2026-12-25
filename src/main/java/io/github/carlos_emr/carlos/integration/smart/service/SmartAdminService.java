@@ -89,6 +89,7 @@ public class SmartAdminService {
     private final SmartClientDao clientDao;
     private final SmartSigningKeyDao signingKeyDao;
     private final SmartKeyEnvelopeService envelopeService;
+    private final SmartGrantRevocationCollaborator grantRevocation;
     private final SmartOriginValidator originValidator;
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
@@ -99,6 +100,7 @@ public class SmartAdminService {
             SmartClientDao clientDao,
             SmartSigningKeyDao signingKeyDao,
             SmartKeyEnvelopeService envelopeService,
+            SmartGrantRevocationCollaborator grantRevocation,
             SmartOriginValidator originValidator,
             SecurityInfoManager securityInfoManager,
             SmartAuditService auditService,
@@ -107,6 +109,7 @@ public class SmartAdminService {
         this.clientDao = Objects.requireNonNull(clientDao, "clientDao");
         this.signingKeyDao = Objects.requireNonNull(signingKeyDao, "signingKeyDao");
         this.envelopeService = Objects.requireNonNull(envelopeService, "envelopeService");
+        this.grantRevocation = Objects.requireNonNull(grantRevocation, "grantRevocation");
         this.originValidator = originValidator != null ? originValidator : new SmartOriginValidator();
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.auditService = auditService;
@@ -126,9 +129,14 @@ public class SmartAdminService {
      * Registers or updates a confidential SMART client after validating HTTPS redirect URIs,
      * allowed scopes, and cryptographic credentials ({@code _admin.smart w}).
      *
+     * <p>A save that takes a scope away or changes how or where the application connects also ends the access
+     * it has now, in the same transaction, so that a clinician has to open it again under the new entry.
+     * {@code READ_COMMITTED}, because that end waits for a refresh in progress and must then see its new
+     * token; on the default snapshot MariaDB 11.8 refuses such a write with error 1020.</p>
+     *
      * @throws SmartClientEntryException when an entry is not acceptable
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartClient registerClient(
             LoggedInInfo admin,
             String clientId,
@@ -151,6 +159,8 @@ public class SmartAdminService {
             throw new SmartClientEntryException("clientId", "smart.admin.error.clientIdCase");
         }
         boolean isNew = client.getId() == null;
+        boolean endsAccess = !isNew && !(SmartScopeParser.covers(normalizedScopes, client.getAllowedScopes())
+                && connectsAsBefore(client, authMethod, rawClientSecret, jwksUri, jwksJson, redirectUris));
         client.setClientId(clientId);
         client.setDisplayName(displayName.trim());
         client.setAuthMethod(authMethod);
@@ -174,7 +184,21 @@ public class SmartAdminService {
             auditService.record(admin.getLoggedInProviderNo(), null, "SMART_CLIENT_REGISTER",
                     "ADMIN", clientId, "SUCCESS", null, null);
         }
+        if (endsAccess && grantRevocation.revokeByClientId(clientId, "CLIENT_CHANGED") > 0 && auditService != null) {
+            auditService.record(admin.getLoggedInProviderNo(), null, "SMART_CLIENT_GRANTS_REVOKED",
+                    "ADMIN", clientId, "SUCCESS", null, null);
+        }
         return client;
+    }
+
+    private static boolean connectsAsBefore(SmartClient registered, String authMethod, String rawClientSecret,
+            String jwksUri, String jwksJson, List<String> redirectUris) {
+        return registered.getAuthMethod().equals(authMethod)
+                && (registered.getClientSecretHash() == null
+                        || SmartSecretHasher.verifyClientSecret(rawClientSecret, registered.getClientSecretHash()))
+                && Objects.equals(registered.getJwksUri(), trimToNull(jwksUri))
+                && Objects.equals(registered.getJwksJson(), trimToNull(jwksJson))
+                && Objects.equals(registered.getRedirectUrisJson(), serializeRedirectUris(redirectUris));
     }
 
     /** The unique key of the table ignores case, so the database takes only one of two such ids. */

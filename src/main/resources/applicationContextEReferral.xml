@@ -173,6 +173,7 @@
         <constructor-arg ref="smartClientDao"/>
         <constructor-arg ref="smartSigningKeyDao"/>
         <constructor-arg ref="smartKeyEnvelopeService"/>
+        <constructor-arg ref="smartGrantRevocationCollaborator"/>
         <constructor-arg ref="smartOriginValidator"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>

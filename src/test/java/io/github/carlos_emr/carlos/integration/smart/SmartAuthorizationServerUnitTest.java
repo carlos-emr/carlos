@@ -102,6 +102,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -525,7 +526,7 @@ class SmartAuthorizationServerUnitTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.NullSource
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "  "})
+    @ValueSource(strings = {"", "  "})
     @DisplayName("should not take its own address from the request when none is configured")
     void shouldAnswerUnavailable_withoutConfiguredBaseUrl(String configured) throws Exception {
         String launch = launchService.createEhrLaunch(
@@ -1067,6 +1068,60 @@ class SmartAuthorizationServerUnitTest {
                 .map(pair -> pair.split("=", 2))
                 .collect(java.util.stream.Collectors.toMap(pair -> pair[0],
                         pair -> java.net.URLDecoder.decode(pair[1], StandardCharsets.UTF_8)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "openid fhirUser launch offline_access patient/Patient.rs, " + REDIRECT_URI,
+        "openid fhirUser launch offline_access patient/Patient.rs patient/ServiceRequest.rs, https://partner.example.test/new"})
+    @DisplayName("should end a grant that goes beyond what is registered for the application now")
+    void shouldRefuseRefresh_whenApplicationMayDoLess(String allowedNow, String addressNow) throws Exception {
+        Map<String, Object> tokens = authService.exchangeToken(codeRequest(approvedCode(
+                "openid fhirUser launch offline_access patient/Patient.rs patient/ServiceRequest.rs"), "jti-less-1"), "corr");
+        registerNow(allowedNow, addressNow);
+
+        assertThatThrownBy(() -> authService.exchangeToken(
+                refreshRequest((String) tokens.get("refresh_token"), "jti-less-2"), "corr"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, refused -> {
+                    assertThat(refused.getHttpStatus()).isEqualTo(400);
+                    assertThat(refused.getErrorCode()).isEqualTo("invalid_grant");
+                });
+
+        assertThat(authsById.values()).extracting(SmartAuthorization::getStatus, SmartAuthorization::getRevocationReason)
+                .containsOnly(org.assertj.core.groups.Tuple.tuple(SmartAuthorization.STATUS_REVOKED, "CLIENT_CHANGED"));
+    }
+
+    @Test
+    @DisplayName("should not connect an application whose scopes were reduced while the clinician was asked")
+    void shouldRefuseCode_whenApplicationMayDoLess() throws Exception {
+        String code = approvedCode("launch patient/Patient.rs patient/ServiceRequest.rs");
+        registerNow("launch patient/Patient.rs", REDIRECT_URI);
+
+        assertThatThrownBy(() -> authService.exchangeToken(codeRequest(code, "jti-less-3"), "corr"))
+                .isInstanceOfSatisfying(SmartProtocolException.class,
+                        refused -> assertThat(refused.getErrorCode()).isEqualTo("invalid_grant"));
+        assertThat(authsById.values()).singleElement()
+                .extracting(SmartAuthorization::getStatus).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should send no answer to an address that was taken away while the clinician was asked")
+    void shouldAnswerNobody_whenAddressIsNoLongerRegistered(boolean approved) {
+        String launchToken = launchService.createEhrLaunch(
+                fakeClinician(501, "999998"), 1001, null, null, null, "corr").launchToken();
+        String handle = stage(launchToken, "launch patient/Patient.rs").handle();
+        registerNow("launch patient/Patient.rs", "https://partner.example.test/new");
+
+        assertThatThrownBy(() -> authService.decideConsent(handle, fakeClinician(501, "999998"), approved, "corr"))
+                .isInstanceOf(SmartProtocolException.class);
+        assertThat(authsById).isEmpty();
+    }
+
+    private void registerNow(String allowedScopes, String redirectUri) {
+        SmartClient client = clientDao.findByClientId(CLIENT_ID).orElseThrow();
+        client.setAllowedScopes(allowedScopes);
+        client.setRedirectUrisJson("[\"" + redirectUri + "\"]");
     }
 
     private String approvedCode(String scopes) {

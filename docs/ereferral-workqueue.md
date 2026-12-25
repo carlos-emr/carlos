@@ -269,6 +269,11 @@ not take the address from the request, because whoever sends a request can choos
   for one more hour.
 - **Switch Off** refuses the application everything, also with access it was given before, until it
   is switched on again. Saving its registration does not switch it on.
+- **Revoke Grants** ends the access an application has now, for all clinicians. It stays registered, so
+  a clinician can open it again from the chart.
+- Saving the registration of an existing application with fewer scopes, or with another secret, key
+  set, authentication method or list of redirect addresses, ends that access as well. CARLOS never
+  reduces the scopes of a connection without a word: the application has to be opened again.
 - **Revoke All ONE ID-Backed SMART Grants** ends the access of every application that was opened
   from a ONE ID session. CARLOS asks first, then says how many grants it revoked. The audit log keeps
   who did it, and the general log (`log`, content `smart grants`) also whose access it was and how many

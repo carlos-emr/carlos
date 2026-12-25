@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -555,7 +556,8 @@ class EReferralSettingsUnitTest {
                 new EReferralPartnerCredentialService(vaultDao, envelopeService, clock),
                 new SmartOriginValidator(),
                 new SmartAdminService(new SmartFeatureAvailability(() -> "ON"), mock(SmartClientDao.class), signingKeyDao,
-                        envelopeService, null, security, auditService, clock),
+                        envelopeService, mock(SmartGrantRevocationCollaborator.class), null, security, auditService,
+                        clock),
                 auditService, clock);
         entries.accept(action);
         return run(action, "POST", "/admin/ereferral/saveSettings");

@@ -10,6 +10,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nimbusds.jose.jwk.Curve;
@@ -27,12 +29,17 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartAuthorization;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Duration;
@@ -40,6 +47,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import javax.crypto.spec.SecretKeySpec;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
@@ -52,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -66,6 +75,9 @@ class SmartAdminServiceIntegrationTest {
 
     private static final Instant START = Instant.parse("2026-12-24T12:00:00Z");
     private static final String BASE = "https://emr.example.test/carlos/fhir/r4";
+    private static final String SECRET = "FAKE-secret-0123456789";
+    private static final String ADDRESS = "https://partner.example.test/callback";
+    private static final String SCOPES = "launch offline_access patient/Patient.rs patient/ServiceRequest.rs";
 
     private final SmartKeyEnvelopeService envelopes =
             new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES"));
@@ -75,11 +87,14 @@ class SmartAdminServiceIntegrationTest {
     private Session session;
     private SmartSigningKeyDao keys;
     private SmartClientDao clients;
+    private final SmartAuthorizationDao authorizations = new SmartAuthorizationDao();
+    private final SmartAuditService audit = mock(SmartAuditService.class);
     private SmartAdminService service;
 
     @BeforeEach
     void setUp() {
         factory = new Configuration().addAnnotatedClass(SmartSigningKey.class).addAnnotatedClass(SmartClient.class)
+                .addAnnotatedClass(SmartAuthorization.class)
                 .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
                 .setProperty("hibernate.connection.url", "jdbc:h2:mem:smartAdmin;MODE=MySQL")
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop")
@@ -90,12 +105,16 @@ class SmartAdminServiceIntegrationTest {
         clients = new SmartClientDao();
         ReflectionTestUtils.setField(keys, "entityManager", session);
         ReflectionTestUtils.setField(clients, "entityManager", session);
+        ReflectionTestUtils.setField(authorizations, "entityManager", session);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), any(), isNull())).thenReturn(true);
         administrator.setLoggedInProvider(new Provider("999998"));
         InstantSource time = () -> now;
-        service = new SmartAdminService(new SmartFeatureAvailability(() -> "ON"), clients, keys, envelopes, null,
-                security, null, time.withZone(ZoneOffset.UTC));
+        SmartFeatureAvailability ontario = new SmartFeatureAvailability(() -> "ON");
+        service = new SmartAdminService(ontario, clients, keys, envelopes,
+                new SmartGrantRevocationCollaborator(ontario, authorizations, mock(SmartLaunchContextDao.class),
+                        time.withZone(ZoneOffset.UTC)),
+                null, security, audit, time.withZone(ZoneOffset.UTC));
     }
 
     @AfterEach
@@ -254,6 +273,89 @@ class SmartAdminServiceIntegrationTest {
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("FAKE-client", "FAKE App"));
         saveClient("FAKE App renamed");
         assertThat(client().getDisplayName()).isEqualTo("FAKE App renamed");
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("changesThatEndAccess")
+    @DisplayName("should end the access of an application when its entry is saved with less or with other credentials")
+    void shouldEndAccess_whenSavedEntryTakesSomethingAway(String change, String method, String secret, String keyAddress,
+            String address, String scopes) {
+        saveConnected("FAKE App", SmartClient.AUTH_CLIENT_SECRET_BASIC, SECRET, null, ADDRESS, SCOPES);
+        String code = grantOf("FAKE-client", SmartAuthorization.STATUS_CODE_ISSUED);
+        String connected = grantOf("FAKE-client", SmartAuthorization.STATUS_ACTIVE);
+        String usedUp = grantOf("FAKE-client", SmartAuthorization.STATUS_ROTATED);
+        String other = grantOf("FAKE-other", SmartAuthorization.STATUS_ACTIVE);
+
+        saveConnected("FAKE App", method, secret, keyAddress, address, scopes);
+
+        session.clear();
+        assertThat(List.of(grant(code), grant(connected))).as(change)
+                .allSatisfy(ended -> {
+                    assertThat(ended.getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+                    assertThat(ended.getRevocationReason()).isEqualTo("CLIENT_CHANGED");
+                    assertThat(ended.getRevokedAt()).isEqualTo(START);
+                });
+        assertThat(grant(usedUp).getStatus()).isEqualTo(SmartAuthorization.STATUS_ROTATED);
+        assertThat(grant(other).getStatus()).isEqualTo(SmartAuthorization.STATUS_ACTIVE);
+        verify(audit).record("999998", null, "SMART_CLIENT_GRANTS_REVOKED", "ADMIN", "FAKE-client", "SUCCESS", null, null);
+    }
+
+    static List<Arguments> changesThatEndAccess() {
+        String basic = SmartClient.AUTH_CLIENT_SECRET_BASIC;
+        return List.of(
+                Arguments.of("a scope less", basic, SECRET, null, ADDRESS, "launch offline_access patient/Patient.rs"),
+                Arguments.of("a narrower scope", basic, SECRET, null, ADDRESS,
+                        "launch offline_access patient/Patient.r patient/ServiceRequest.rs"),
+                Arguments.of("another secret", basic, "FAKE-new-secret-0123456789", null, ADDRESS, SCOPES),
+                Arguments.of("another method", SmartClient.AUTH_PRIVATE_KEY_JWT, null,
+                        "https://partner.example.test/jwks", ADDRESS, SCOPES),
+                Arguments.of("another key set", basic, SECRET, "https://partner.example.test/jwks", ADDRESS, SCOPES),
+                Arguments.of("another redirect address", basic, SECRET, null, "https://partner.example.test/new", SCOPES));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SCOPES, SCOPES + " user/ServiceRequest.cruds"})
+    @DisplayName("should not interrupt an application whose entry is saved with the same or more")
+    void shouldKeepAccess_whenSavedEntryTakesNothingAway(String scopes) {
+        saveConnected("FAKE App", SmartClient.AUTH_CLIENT_SECRET_BASIC, SECRET, null, ADDRESS, SCOPES);
+        String connected = grantOf("FAKE-client", SmartAuthorization.STATUS_ACTIVE);
+
+        saveConnected("FAKE App renamed", SmartClient.AUTH_CLIENT_SECRET_BASIC, SECRET, null, ADDRESS, scopes);
+
+        session.clear();
+        assertThat(grant(connected).getStatus()).isEqualTo(SmartAuthorization.STATUS_ACTIVE);
+        verify(audit, never()).record(any(), any(), eq("SMART_CLIENT_GRANTS_REVOKED"), any(), any(), any(), any(), any());
+    }
+
+    private void saveConnected(
+            String name, String method, String secret, String keyAddress, String address, String scopes) {
+        service.registerClient(administrator, "FAKE-client", name, method, secret, keyAddress, null,
+                List.of(address), scopes);
+        session.flush();
+    }
+
+    private String grantOf(String clientId, String status) {
+        SmartAuthorization grant = new SmartAuthorization();
+        grant.setGrantId(UUID.randomUUID().toString());
+        grant.setClientId(clientId);
+        grant.setProviderNo("999997");
+        grant.setSecurityNo(128);
+        grant.setDemographicNo(1001);
+        grant.setAuthMethod("NATIVE_MFA");
+        grant.setRedirectUri(ADDRESS);
+        grant.setGrantedScopes(SCOPES);
+        grant.setCodeChallenge("FAKE-challenge");
+        grant.setStatus(status);
+        grant.setExpiresAt(START.plus(Duration.ofHours(8)));
+        grant.setCreatedAt(START);
+        grant.setLastUpdateDate(START);
+        authorizations.persist(grant);
+        session.flush();
+        return grant.getGrantId();
+    }
+
+    private SmartAuthorization grant(String grantId) {
+        return authorizations.findByGrantId(grantId).orElseThrow();
     }
 
     @ParameterizedTest(name = "[{index}] {0}")

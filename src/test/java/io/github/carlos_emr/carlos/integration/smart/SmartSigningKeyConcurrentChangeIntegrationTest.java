@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService.PublishedKey;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -146,7 +147,7 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), any(), isNull())).thenReturn(true);
             return new SmartAdminService(new SmartFeatureAvailability(() -> "ON"), clientDao, signingKeyDao,
-                    envelopes, null, security, null, Clock.systemUTC());
+                    envelopes, mock(SmartGrantRevocationCollaborator.class), null, security, null, Clock.systemUTC());
         }
     }
 }

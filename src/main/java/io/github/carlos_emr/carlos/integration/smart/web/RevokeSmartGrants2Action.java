@@ -59,6 +59,7 @@ public class RevokeSmartGrants2Action extends ActionSupport {
     private final transient SmartGrantRevocationCollaborator revocationCollaborator;
     private final transient SmartAuditService auditService;
 
+    private String targetClientId;
     private String targetProviderNo;
 
     public RevokeSmartGrants2Action(
@@ -70,6 +71,11 @@ public class RevokeSmartGrants2Action extends ActionSupport {
         this.availability = Objects.requireNonNull(availability, "availability");
         this.revocationCollaborator = Objects.requireNonNull(revocationCollaborator, "revocationCollaborator");
         this.auditService = Objects.requireNonNull(auditService, "auditService");
+    }
+
+    @StrutsParameter
+    public void setTargetClientId(String targetClientId) {
+        this.targetClientId = targetClientId;
     }
 
     @StrutsParameter
@@ -99,7 +105,12 @@ public class RevokeSmartGrants2Action extends ActionSupport {
         int revoked;
         String operation;
         String target;
-        if (targetProviderNo != null && !targetProviderNo.isBlank()) {
+        if (targetClientId != null) {
+            // Also when it is empty: a request for one application must never end the access of all.
+            revoked = revocationCollaborator.revokeByClientId(targetClientId, "ADMIN_SMART_REVOKE");
+            operation = "SMART_CLIENT_GRANTS_REVOKED";
+            target = "client " + targetClientId;
+        } else if (targetProviderNo != null && !targetProviderNo.isBlank()) {
             String providerNo = targetProviderNo.trim();
             revoked = revocationCollaborator.revokeByProviderNo(providerNo, "ADMIN_SMART_REVOKE");
             operation = "SMART_PROVIDER_GRANTS_REVOKED";
@@ -109,7 +120,8 @@ public class RevokeSmartGrants2Action extends ActionSupport {
             operation = "SMART_ONEID_GRANTS_REVOKED";
             target = "ONE ID";
         }
-        auditService.record(loggedInInfo.getLoggedInProviderNo(), null, operation, "ADMIN", null, "SUCCESS", null, null);
+        auditService.record(loggedInInfo.getLoggedInProviderNo(), null, operation,
+                "ADMIN", targetClientId, "SUCCESS", null, null);
         // The audit of SMART events has no place for the target and the number, so the general log keeps them.
         LogAction.addLogSynchronous(loggedInInfo, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
                 StringUtils.left(target, MAX_LOGGED_TARGET), null, "revoked=" + revoked);
