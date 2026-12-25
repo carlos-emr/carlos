@@ -633,27 +633,40 @@
                                                             <select id="PHU" name="PHU">
                                                                 <option value=""><fmt:message key="demographic.demographiceditdemographic.optSelectBelow"/></option>
                                                                 <%
+                                                                    String healthUnit = StringUtils.trimToEmpty(demoExt.get("PHU"));
+                                                                    String inactiveHealthUnitName = null;
+                                                                    List<String> offeredHealthUnits = new ArrayList<>();
                                                                     if (phuLookupList != null) {
                                                                         for (LookupListItem llItem : phuLookupList.getItems()) {
                                                                             if (llItem.isActive()) {
+                                                                                offeredHealthUnits.add(llItem.getValue());
                                                                                 String selected = "";
-                                                                                if (llItem.getValue().equals(StringUtils.trimToEmpty(demoExt.get("PHU")))) {
+                                                                                if (llItem.getValue().equals(healthUnit)) {
                                                                                     selected = " selected=\"selected\" ";
                                                                                 }
                                                                 %>
                                                                 <option value="<%=SafeEncode.forHtmlAttribute(llItem.getValue())%>" <%=selected%>><%=SafeEncode.forHtmlContent(llItem.getLabel())%>
                                                                 </option>
                                                                 <%
+                                                                            } else if (healthUnit.equals(llItem.getValue())) {
+                                                                                inactiveHealthUnitName = llItem.getLabel();
                                                                             }
                                                                         }
                                                                     }
-
+                                                                    // The list offers active units only; a stored one that is switched off, or unknown to it, is kept.
+                                                                    pageContext.setAttribute("unlistedHealthUnit", DemographicEditHelper.unlistedValue(healthUnit, offeredHealthUnits));
+                                                                    pageContext.setAttribute("inactiveHealthUnitName", inactiveHealthUnitName);
                                                                 %>
+                                                                <c:choose>
+                                                                    <c:when test="${empty unlistedHealthUnit}"></c:when>
+                                                                    <c:when test="${empty inactiveHealthUnitName}"><option value="${carlos:forHtmlAttribute(unlistedHealthUnit)}" selected>${carlos:forHtml(unlistedHealthUnit)}</option></c:when>
+                                                                    <c:otherwise><option data-retired="true" value="${carlos:forHtmlAttribute(unlistedHealthUnit)}" selected>${carlos:forHtml(inactiveHealthUnitName)} (<fmt:message key="admin.provider.formStatusInactive"/>)</option></c:otherwise>
+                                                                </c:choose>
                                                             </select>
                                                         </td>
                                                         <% } else { %>
                                                         <td align="right"></td>
-                                                        <td align="left"><input type="hidden" name="PHU" value=""/></td>
+                                                        <td align="left"></td>
                                                         <% } %>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formChartNo"/>:</b>
                                                         </td>

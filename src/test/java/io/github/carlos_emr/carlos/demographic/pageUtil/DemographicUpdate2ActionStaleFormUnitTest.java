@@ -515,6 +515,46 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
                         Tuple.tuple("EmploymentStatus", "FAKE-EMPLOYED"));
     }
 
+    /** The public health unit, which a clinic can hide, and three values only an import or older data fills. */
+    @Test
+    void shouldKeepStoredValues_whenTheFormDoesNotShowThem() throws Exception {
+        Map<String, String> unshown = Map.of("PHU", "2226", "area", "FAKE-AREA", "given_consent", "Y", "primaryEMR", "1");
+        databaseAfterAnotherSave();
+        List<DemographicExt> rows = new ArrayList<>(List.of(
+                new DemographicExt(77, "999998", PATIENT, "demo_cell", "555-0100")));
+        unshown.forEach((key, value) -> rows.add(new DemographicExt(90 + rows.size(), "999998", PATIENT, key, value)));
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(rows);
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).extracting(DemographicExt::getKey).doesNotContainAnyElementsOf(unshown.keySet());
+        ArgumentCaptor<DemographicExtArchive> archived = ArgumentCaptor.forClass(DemographicExtArchive.class);
+        verify(extensionArchives, atLeastOnce()).saveEntity(archived.capture());
+        Map<String, String> history = new HashMap<>();
+        archived.getAllValues().stream().filter(row -> unshown.containsKey(row.getKey()))
+                .forEach(row -> history.put(row.getKey(), row.getValue()));
+        assertThat(history).isEqualTo(unshown);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "2236"})
+    void shouldSaveThePublicHealthUnit_whenItsListIsPosted(String chosen) throws Exception {
+        databaseAfterAnotherSave();
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(new ArrayList<>(List.of(
+                new DemographicExt(77, "999998", PATIENT, "demo_cell", "555-0100"),
+                new DemographicExt(90, "999998", PATIENT, "PHU", "2226"))));
+        request.setParameter("PHU", chosen);
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).filteredOn(row -> "PHU".equals(row.getKey())).singleElement()
+                .extracting(DemographicExt::getId, DemographicExt::getValue).containsExactly(90, chosen);
+    }
+
     @Test
     void shouldSaveTheChosenAnswers_whenPrimaryCareAndEmploymentSelectsAreShown() throws Exception {
         databaseAfterAnotherSave();

@@ -45,6 +45,8 @@ import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
+import io.github.carlos_emr.carlos.commn.model.LookupList;
+import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.web.Contact2Action;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
@@ -437,6 +439,44 @@ class MasterRecordEditPageJspIntegrationTest {
                 "roster_termination_date_month", "roster_termination_date_day", "roster_termination_reason");
     }
 
+    /** An empty control in the list's place would post a blank, which clears the stored unit. */
+    @Test
+    void shouldPostNoPublicHealthUnit_whenTheClinicHidesIt() throws Exception {
+        assertThat(healthUnitForm("true", "2226", healthUnits(true)).select("[name=PHU]")).isEmpty();
+        assertThat(healthUnitForm("false", "2226", healthUnits(true)).select("select[name=PHU]")).hasSize(1);
+    }
+
+    /** The list offers active units only. One the clinic switched off, or an import brought, needs an option of its own. */
+    @Test
+    void shouldPostTheStoredHealthUnitBack_whetherTheListOffersItOrNot() throws Exception {
+        String imported = hostile("health-unit");
+
+        FormElement active = healthUnitForm("false", "2226", healthUnits(true));
+        FormElement switchedOff = healthUnitForm("false", "2226", healthUnits(false));
+        FormElement unknown = healthUnitForm("false", imported, healthUnits(true));
+        FormElement withoutList = healthUnitForm("false", "2226", null);
+
+        for (FormElement form : List.of(active, switchedOff, withoutList)) {
+            assertThat(posted(form, "PHU")).containsExactly("2226");
+            assertThat(form.select("select[name=PHU] option[value=2226]")).hasSize(1);
+        }
+        assertSelected(active, "PHU", "2226", "FAKE Unit 2226");
+        assertSelected(switchedOff, "PHU", "2226", "FAKE Unit 2226 (Inactive)");
+        assertThat(switchedOff.select("select[name=PHU] option[data-retired=true]").eachAttr("value")).containsExactly("2226");
+        assertThat(posted(unknown, "PHU")).containsExactly(imported);
+        assertSelected(unknown, "PHU", imported, imported);
+        assertThat(unknown.select("select[name=PHU] .fake-injected")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldOfferOnlyTheActiveHealthUnits_whenNoneIsStored(String stored) throws Exception {
+        FormElement form = healthUnitForm("false", stored, healthUnits(false));
+
+        assertThat(posted(form, "PHU")).containsExactly("");
+        assertThat(form.select("select[name=PHU] option").eachAttr("value")).containsExactly("", "2236");
+    }
+
     /** The two lists the page writes out are repeated in DemographicEditHelper; an option missing there shows twice. */
     @Test
     void shouldKnowEveryOption_ofTheTitleAndHealthCardTypeLists() throws Exception {
@@ -695,6 +735,44 @@ class MasterRecordEditPageJspIntegrationTest {
                     .filter(country -> country.countryId().equals(patient.getCountryOfOrigin())).findFirst().orElse(null));
         }).assertOk().document();
         return (FormElement) html.getElementById("updatedelete");
+    }
+
+    /** The Update Record form with phu.hide set to {@code hide}, for a patient with this stored health unit. */
+    private static FormElement healthUnitForm(String hide, String stored, LookupList units) throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        Object before = properties.get("phu.hide");
+        try {
+            properties.setProperty("phu.hide", hide);
+            Document html = server.request(PAGE).parameter("demographic_no", PATIENT).render(request -> {
+                prepareMasterRecord(request);
+                Map<String, String> values = extensions();
+                values.put("PHU", stored);
+                request.setAttribute("demoExt", values);
+                request.setAttribute("phuLookupList", units);
+            }).assertOk().document();
+            return (FormElement) html.getElementById("updatedelete");
+        } finally {
+            if (before == null) {
+                properties.remove("phu.hide");
+            } else {
+                properties.put("phu.hide", before);
+            }
+        }
+    }
+
+    /** A list of two units; the first, 2226, may be switched off. */
+    private static LookupList healthUnits(boolean firstIsActive) {
+        LookupList list = new LookupList();
+        list.setItems(List.of(healthUnit("2226", firstIsActive), healthUnit("2236", true)));
+        return list;
+    }
+
+    private static LookupListItem healthUnit(String value, boolean active) {
+        LookupListItem item = new LookupListItem();
+        item.setValue(value);
+        item.setLabel("FAKE Unit " + value);
+        item.setActive(active);
+        return item;
     }
 
     /** What a browser posts for a control when the form is sent as it was opened. */

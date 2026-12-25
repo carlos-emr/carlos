@@ -108,6 +108,13 @@ public class DemographicUpdate2Action extends ActionSupport {
     private static final Set<String> CONFIGURED_SELECT_FIELDS = Set.of("HasPrimaryCarePhysician", "EmploymentStatus");
 
     /**
+     * Values a patient can have without a control on the form: the public health unit when
+     * {@code phu.hide} is on, and three that only an import or older data fills. A missing one is
+     * kept as stored. A shown unit list always posts a choice, the blank one included.
+     */
+    private static final Set<String> UNSHOWN_FIELDS = Set.of("PHU", "area", "given_consent", "primaryEMR");
+
+    /**
      * Controls of the two form sections a clinic can switch off: clinic status
      * ({@code DEMOGRAPHIC_PATIENT_CLINIC_STATUS}) and rostering ({@code DEMOGRAPHIC_PATIENT_ROSTERING}).
      * A shown section posts all of them, blank ones too, so a missing one was not there to be edited.
@@ -265,7 +272,8 @@ public class DemographicUpdate2Action extends ActionSupport {
             if (value == null && OPTIONAL_IDENTITY_FIELDS.contains(key)) {
                 continue;
             }
-            if (value == null && (CONFIGURED_SELECT_FIELDS.contains(key) || isLocked(key))) {
+            if (value == null && (CONFIGURED_SELECT_FIELDS.contains(key) || UNSHOWN_FIELDS.contains(key)
+                    || isLocked(key))) {
                 keptExtensionKeys.add(key);
                 continue;
             }
