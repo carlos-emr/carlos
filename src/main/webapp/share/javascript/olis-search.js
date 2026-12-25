@@ -1093,24 +1093,32 @@
         if (refuseBtn) {
             refuseBtn.addEventListener('click', function () {
                 endViewlet('CONTEXT_ABANDONED');
+                // The answer can take a while when OLIS has to end an override over HL7.
+                refuseBtn.disabled = true;
+                var attempt = state.searchAttempt;
                 recordDecision('REFUSE').then(function (resp) {
+                    refuseBtn.disabled = false;
                     if (!resp || !resp.ok) {
                         showStatus('danger', (resp && (resp.message || resp.errorCode))
                                 || 'Unable to record consent refusal.');
                         return;
                     }
-                    if (consentPanel) {
+                    // By now the panel and the buttons can belong to a later search.
+                    var current = attempt === state.searchAttempt;
+                    // While OLIS has not confirmed the end of an override, the clinician can refuse again.
+                    if (current && consentPanel && resp.withdrawn !== false) {
                         consentPanel.classList.add('d-none');
                     }
                     // The server no longer files or prints what was found under the refused override.
-                    if (state.overrideApplied) {
+                    if (current && state.overrideApplied) {
                         [importBtn, pdfBtn].forEach(function (button) {
                             if (button) {
                                 button.disabled = true;
                             }
                         });
                     }
-                    showStatus('info', 'Consent override refused and recorded.');
+                    showStatus(resp.withdrawn === false ? 'warning' : 'info',
+                            resp.message || 'Consent override refused and recorded.');
                 });
             });
         }

@@ -300,6 +300,21 @@ public class OlisAuditLogService {
                 since).isPresent();
     }
 
+    /**
+     * Tells whether OLIS may still hold an HL7 override of the clinician for the patient. That is so for as long as
+     * the override lasts, unless OLIS refused it, never got it or confirmed that it was withdrawn.
+     *
+     * @param providerNo    String acting clinician provider number
+     * @param demographicNo int chart demographic ID
+     * @return boolean {@code true} when a refusal has to be told to OLIS
+     */
+    @Transactional(readOnly = true)
+    public boolean mayOlisHoldHl7Override(String providerNo, int demographicNo) {
+        Instant now = clock.instant();
+        return consentOverrideLogDao.existsHl7OverrideNotWithdrawn(providerNo.trim(), demographicNo,
+                now.minus(HL7_OVERRIDE_LIFETIME), now.minus(HL7_EMERGENCY_LIFETIME));
+    }
+
     private static String defaultActor(String actor) {
         return (actor == null || actor.isBlank()) ? "SYSTEM" : stripControls(actor.trim());
     }

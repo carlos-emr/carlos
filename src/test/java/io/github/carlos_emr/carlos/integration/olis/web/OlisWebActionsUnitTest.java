@@ -1830,7 +1830,8 @@ class OlisWebActionsUnitTest {
         request.setParameter("transactionLogId", "77");
 
         RecordOlisConsentDecision2Action action = new RecordOlisConsentDecision2Action(
-                securityInfoManager, featureAvailability, configDao, coordinator);
+                securityInfoManager, featureAvailability, configDao, coordinator, mock(DemographicDao.class),
+                mock(OlisQueryGateway.class));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);

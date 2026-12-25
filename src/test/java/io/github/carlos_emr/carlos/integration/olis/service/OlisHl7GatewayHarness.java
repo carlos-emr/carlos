@@ -55,6 +55,7 @@ public final class OlisHl7GatewayHarness {
     public final OlisCredentialVaultService vault = mock(OlisCredentialVaultService.class);
     public final ProviderDao providers = mock(ProviderDao.class);
     public final OlisTransactionLogDao transactionLog = mock(OlisTransactionLogDao.class);
+    public final OlisConsentOverrideLogDao overrideLog = mock(OlisConsentOverrideLogDao.class);
     public final List<String> sent = new ArrayList<>();
     public final List<OlisTransactionLog> transactions = new ArrayList<>();
     public final List<OlisConsentOverrideLog> overrides = new ArrayList<>();
@@ -85,7 +86,6 @@ public final class OlisHl7GatewayHarness {
             events.add("logged " + row.getOutcome());
             return row;
         });
-        OlisConsentOverrideLogDao overrideLog = mock(OlisConsentOverrideLogDao.class);
         when(overrideLog.save(any())).thenAnswer(call -> {
             OlisConsentOverrideLog row = call.getArgument(0);
             overrides.add(row);

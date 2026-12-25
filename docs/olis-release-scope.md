@@ -44,6 +44,7 @@ recommends. The rows of a `TBR^Z98` answer (candidates for a patient's identity)
 | `admin/olis/pollNow` | Runs nothing and says so. |
 | `olis/search` | Offers FHIR only, and says so when FHIR is switched off. |
 | `olis/query` | Refuses every transport but FHIR before anything is sent or logged. |
+| `olis/consentDecision` | Records a refusal, and sends OLIS no withdrawal of an override over HL7. |
 | `OlisCredentialVaultService` | Does not hand out the SOAP credentials. |
 
 The HL7, SOAP and polling classes, their tests, the tables and the stored values stay for the project that tries the

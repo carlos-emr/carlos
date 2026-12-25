@@ -110,6 +110,38 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
     }
 
     /**
+     * Tells whether the clinician has an HL7 override for the patient that OLIS may still hold: OLIS did not refuse
+     * it, and it has not confirmed a withdrawal since.
+     *
+     * @param providerNo     String acting clinician provider number
+     * @param demographicNo  int chart demographic ID
+     * @param since          Instant earliest allowed {@code createdAt} timestamp
+     * @param emergencySince Instant the same for an override in an emergency, which ends sooner
+     * @return boolean {@code true} when there is such an override
+     */
+    public boolean existsHl7OverrideNotWithdrawn(
+            String providerNo, int demographicNo, Instant since, Instant emergencySince) {
+        return entityManager.createQuery(
+                "SELECT COUNT(c) FROM OlisConsentOverrideLog c "
+                        + "WHERE c.providerNo = :providerNo "
+                        + "AND c.demographicNo = :demographicNo "
+                        + "AND c.transport = 'HL7_SOAP' "
+                        + "AND c.decision = 'CONTINUE' "
+                        + "AND c.pcoiOutcomeCode IN ('HL7_ACCEPTED', 'HL7_UNKNOWN', 'HL7_FAULT') "
+                        + "AND c.createdAt >= :since "
+                        + "AND (c.consentBasis <> 'EMERGENCY' OR c.createdAt >= :emergencySince) "
+                        + "AND NOT EXISTS (SELECT r.id FROM OlisConsentOverrideLog r "
+                        + "WHERE r.providerNo = c.providerNo AND r.demographicNo = c.demographicNo "
+                        + "AND r.decision = 'REFUSE' AND r.pcoiOutcomeCode = 'HL7_ACCEPTED' AND r.id > c.id)",
+                Long.class)
+                .setParameter("providerNo", providerNo)
+                .setParameter("demographicNo", demographicNo)
+                .setParameter("since", since)
+                .setParameter("emergencySince", emergencySince)
+                .getSingleResult() > 0;
+    }
+
+    /**
      * Returns the most recent server-recorded {@code CONTINUE} consent override entry for the given
      * clinician, patient, transport, and required outcome code within the active freshness window.
      * An override that the clinician has since refused for this patient, over either transport, counts

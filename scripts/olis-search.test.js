@@ -650,6 +650,50 @@ test('the person at risk is sent, and the next search starts without the details
     assert.equal(page.elements.olisConsentSdmLastName.value, '');
 });
 
+for (const [withdrawn, level] of [[true, /alert-info/], [false, /alert-warning/]]) {
+    test(`a refusal says that OLIS ${withdrawn ? 'ended' : 'did not end'} an HL7 override`, async () => {
+        const page = searchPage({query: [{ok: true, transport: 'HL7_SOAP', blocked920: true, reports: []}],
+            consentDecision: [{ok: true, withdrawn, message: 'FAKE how it ended'}]});
+        page.elements.olisTransport.value = 'HL7_SOAP';
+        page.press('olisQueryForm');
+        await page.settled();
+
+        page.press('olisConsentRefuseBtn');
+        page.press('olisConsentRefuseBtn');
+        await page.settled();
+
+        assert.equal(page.sentTo('consentDecision').length, 1, 'OLIS takes a while; one click is enough');
+        assert.deepEqual(banner(page).text(), ['FAKE how it ended']);
+        assert.match(banner(page).className, level);
+        // The clinician can refuse again until OLIS has confirmed it.
+        assert.equal(page.elements.olisConsentPanel.classList.contains('d-none'), withdrawn);
+        page.press('olisConsentRefuseBtn');
+        assert.equal(page.sentTo('consentDecision').length, 2);
+    });
+}
+
+test('a refusal that OLIS answers late leaves the results of the next search alone', async () => {
+    let answerRefusal;
+    const page = searchPage({
+        query: ['FAKE-first', 'FAKE-second'].map((resultHandle) => (
+            {ok: true, transport: 'HL7_SOAP', resultHandle, blocked320: true, reports: [HEMATOLOGY]})),
+        consentDecision: [new Promise((resolve) => { answerRefusal = resolve; })]});
+    page.elements.olisTransport.value = 'HL7_SOAP';
+    page.press('olisQueryForm');
+    await page.settled();
+
+    page.press('olisConsentRefuseBtn');
+    page.press('olisConsentContinueBtn');
+    await page.settled();
+    answerRefusal({ok: true, withdrawn: true, message: 'FAKE OLIS ended it'});
+    await page.settled();
+
+    assert.deepEqual(banner(page).text(), ['FAKE OLIS ended it']);
+    assert.equal(page.elements.olisConsentPanel.classList.contains('d-none'), false);
+    assert.equal(page.elements.olisImportBtn.disabled, false);
+    assert.equal(page.elements.olisConsentRefuseBtn.disabled, false);
+});
+
 test('a refusal after a search that failed leaves import off', async () => {
     const page = await pageWithViewletOpen(
         {ok: true, finalOutcome: 'OVERRIDE_REPORTED', retrySearch: true, overrideGranted: true},

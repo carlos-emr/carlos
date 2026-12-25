@@ -159,6 +159,54 @@ class OlisConsentOverrideRecordIntegrationTest extends CarlosTestBase {
         assertThat(isActive(OlisTransactionLog.Transport.HL7_SOAP)).isTrue();
     }
 
+    /** A refusal has to end the override in OLIS as well, until OLIS confirms that. */
+    @ParameterizedTest(name = "{0} {1} after {2} minutes, then refused with {3}: {4}")
+    @CsvSource(nullValues = "-", value = {
+            "HL7_ACCEPTED,         PATIENT_EXPRESS, 479, -,             true",
+            "HL7_ACCEPTED,         PATIENT_EXPRESS, 481, -,             false",
+            "HL7_ACCEPTED,         EMERGENCY,       239, -,             true",
+            "HL7_ACCEPTED,         EMERGENCY,       241, -,             false",
+            "HL7_UNKNOWN,          SDM_EXPRESS,     5,   -,             true",
+            "HL7_FAULT,            PATIENT_EXPRESS, 5,   -,             true",
+            "HL7_REJECTED,         PATIENT_EXPRESS, 5,   -,             false",
+            "HL7_NOT_SENT,         PATIENT_EXPRESS, 5,   -,             false",
+            "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   REFUSE,        true",
+            "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_NOT_SENT,  true",
+            "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_REJECTED,  true",
+            "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_UNKNOWN,   true",
+            "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_ACCEPTED,  false"})
+    @DisplayName("should know whether OLIS may still hold an HL7 override")
+    void shouldTellWhetherOlisHoldsTheOverride_untilOlisConfirmsItsEnd(
+            String result, String basis, int minutes, String refusal, boolean held) {
+        OlisConsentOverrideLog override = record(PROVIDER, PATIENT, "CONTINUE", result);
+        override.setTransport("HL7_SOAP");
+        override.setConsentBasis(basis);
+        override.setCreatedAt(NOW.minus(Duration.ofMinutes(minutes)));
+        if (refusal != null) {
+            // The refusal can stand at a prompt of the other connection.
+            record(PROVIDER, PATIENT, "REFUSE", refusal);
+        }
+        flushAndClear();
+
+        assertThat(service.mayOlisHoldHl7Override(PROVIDER, PATIENT)).isEqualTo(held);
+        assertThat(service.mayOlisHoldHl7Override("999997", PATIENT)).as("another clinician").isFalse();
+        assertThat(service.mayOlisHoldHl7Override(PROVIDER, PATIENT + 1)).as("another patient").isFalse();
+    }
+
+    @Test
+    @DisplayName("should not take a FHIR override or an older withdrawal for the state of the HL7 override")
+    void shouldLookOnlyAtTheHl7Override_afterItsWithdrawal() {
+        record(PROVIDER, PATIENT, "CONTINUE", "OVERRIDE_REPORTED");
+        flushAndClear();
+        assertThat(service.mayOlisHoldHl7Override(PROVIDER, PATIENT)).isFalse();
+
+        record(PROVIDER, PATIENT, "REFUSE", "HL7_ACCEPTED");
+        record(PROVIDER, PATIENT, "CONTINUE", "HL7_ACCEPTED").setTransport("HL7_SOAP");
+        record(PROVIDER, PATIENT, "CANCEL", "CANCEL");
+        flushAndClear();
+        assertThat(service.mayOlisHoldHl7Override(PROVIDER, PATIENT)).as("overridden again").isTrue();
+    }
+
     private boolean isActive(OlisTransactionLog.Transport transport) {
         return service.hasActiveConsentOverride(PROVIDER, PATIENT, transport, Duration.ofMinutes(60));
     }

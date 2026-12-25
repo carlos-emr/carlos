@@ -278,6 +278,31 @@ public class OlisQueryGateway {
     }
 
     /**
+     * Ends the clinician's own override for a patient in OLIS, after the clinician refused it in CARLOS. OLIS takes
+     * a withdrawal only as part of a query; the results of that query are not used.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated clinician session
+     * @param request      OlisHl7QueryRequest query that withdraws the override
+     * @param refusal      OlisConsentOverrideLog record of the refusal; it gets the result
+     * @return boolean {@code true} when OLIS confirmed the withdrawal
+     */
+    public boolean withdrawHl7Override(
+            LoggedInInfo loggedInInfo, OlisHl7QueryRequest request, OlisConsentOverrideLog refusal) {
+        requireOntarioAvailable();
+        requireClinicalLabPrivilege(loggedInInfo, request.getDemographicNo());
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        recordResult(refusal, Hl7Result.HL7_UNKNOWN, null);
+        try {
+            return dispatchHl7Soap(request, providerNo, providerNo, loggedInInfo.getLoggedInProvider(), refusal, false)
+                    .answer().overrideResult() == Hl7Result.HL7_ACCEPTED;
+        } catch (RuntimeException ex) {
+            // The refusal itself is on record and counts in CARLOS, so this is not a failure of the decision.
+            LOGGER.warn("OLIS did not confirm the end of a consent override: {}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
      * Executes a Transport B HL7 polling query ({@code Z04} or {@code Z06}) for the
      * scheduled or manual polling orchestrator.
      *
@@ -323,7 +348,9 @@ public class OlisQueryGateway {
                     clinician.getPractitionerNo(), clinician.getPractitionerNoType(),
                     clinician.getLastName(), clinician.getFirstName(), null);
         }
-        if (OlisHl7RequestingHic.isOrganizationIdentifier(creds.getHicId()) && hasText(creds.getHicName())) {
+        // An override lies between the patient and the custodian who gave it, so only the clinician can end it.
+        if (!request.isConsentOverrideWithdrawn()
+                && OlisHl7RequestingHic.isOrganizationIdentifier(creds.getHicId()) && hasText(creds.getHicName())) {
             return OlisHl7RequestingHic.organization(creds.getHicId(), creds.getHicName());
         }
         throw new OlisValidationException("OLIS needs a requesting custodian: enter the licence number and type in your"
@@ -357,7 +384,8 @@ public class OlisQueryGateway {
     /**
      * Sends one query message and writes its row of the transaction log.
      *
-     * @param override       OlisConsentOverrideLog record of an override that gets its result, or {@code null}
+     * @param override       OlisConsentOverrideLog record of an override, or of its refusal, that gets its result; or
+     *                       {@code null}
      * @param everythingRead boolean whether an answer counts as unreadable when one of its orders is
      */
     private Exchange dispatchHl7Soap(
@@ -381,7 +409,7 @@ public class OlisQueryGateway {
 
             sending = true;
             OlisSoapResponse response = soapTransport.send(soapRequest, creds);
-            Exchange exchange = read(response, everythingRead);
+            Exchange exchange = read(response, everythingRead, request.isConsentOverrideWithdrawn());
             OlisHl7Answer answer = exchange.answer();
 
             OlisTransactionLog txRow = auditLogService.recordTransaction(
@@ -454,7 +482,7 @@ public class OlisQueryGateway {
      * Reads an answer for the transaction log and the search page. A poll reads it again for the inbox and decides for
      * itself; an answer that cannot be read must not keep the query out of the log.
      */
-    private Exchange read(OlisSoapResponse response, boolean everythingRead) {
+    private Exchange read(OlisSoapResponse response, boolean everythingRead, boolean withdrawal) {
         if (!response.success()) {
             return unusable(response, response.faultCategory(), response.faultCode());
         }
@@ -462,7 +490,7 @@ public class OlisQueryGateway {
             PolledPage page = everythingRead
                     ? new PolledPage(hl7ResponseParser.parse(response.hl7ResponsePayload()), List.of())
                     : polledPageParser.parse(response.hl7ResponsePayload());
-            return new Exchange(response, OlisHl7Answer.of(page.readable()), page.readable(),
+            return new Exchange(response, OlisHl7Answer.of(page.readable(), withdrawal), page.readable(),
                     page.readable().reports().size() + page.unreadable().size());
         } catch (OlisParseException ex) {
             return unusable(response, PARSE_ERROR, ex.getErrorCode());

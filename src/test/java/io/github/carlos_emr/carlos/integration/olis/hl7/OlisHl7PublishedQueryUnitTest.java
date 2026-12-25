@@ -200,6 +200,32 @@ class OlisHl7PublishedQueryUnitTest {
         }
     }
 
+    /** Empty quotes end every override between the patient and the requesting custodian (R01.33, 10.2.4.8.8). */
+    @Test
+    void shouldSendEmptyQuotes_whenTheOverrideIsWithdrawn() {
+        OlisHl7QueryRequest request =
+                patient("0000000001", "M", LocalDate.of(1931, 3, 8), "2009-08-17T00:00:00-04:00")
+                        .withdrawConsentOverride().build();
+
+        for (OlisHl7QueryRequest each : List.of(request, request.continuedAt("FAKE-NEXT"))) {
+            assertThat(String.join("\n", segments(each, "2009-08-17T13:45:00-04:00", "TAG1", PRACTITIONER, STAFF)))
+                    .contains("@ZRP.1.4^~@ZPD.1^\"\"~@QRD.7.1").doesNotContain("@ZSD");
+        }
+    }
+
+    @Test
+    void shouldRefuseAWithdrawal_togetherWithANewOverride() {
+        OlisHl7QueryRequest.Builder both =
+                patient("0000000001", "M", LocalDate.of(1931, 3, 8), "2009-08-17T00:00:00-04:00")
+                        .inlineConsentOverride("900001", "MDL", null, ConsentBasis.PATIENT_EXPRESS, "FAKE reason")
+                        .withdrawConsentOverride();
+        OlisHl7QueryRequest.Builder otherQuery = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z04)
+                .practitioner("900001", "MDL").withdrawConsentOverride();
+
+        assertThatThrownBy(both::build).isInstanceOf(OlisValidationException.class);
+        assertThatThrownBy(otherQuery::build).isInstanceOf(OlisValidationException.class);
+    }
+
     @Test
     void shouldPairEachCodeWithItsCodingSystem_forSeveralCodes() {
         OlisHl7QueryRequest request =

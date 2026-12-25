@@ -440,23 +440,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             Demographic patient,
             OlisHl7QueryProfile profile,
             PcoiConsentCodes.ConsentBasis overrideBasis) {
-        String hin = resolveVerifiedHin(request, patient);
-
-        OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile);
-        if (demographicNo != null) {
-            builder.demographicNo(demographicNo);
-        }
-        if (hin != null && !hin.isBlank()) {
-            builder.patientHin(hin);
-        }
-        if (patient != null) {
-            builder.patientName(patient.getLastName(), patient.getFirstName())
-                    .patientSex(patient.getSex());
-            LocalDate dob = parseDate(formatDemoDob(patient));
-            if (dob != null) {
-                builder.patientDob(dob);
-            }
-        }
+        OlisHl7QueryRequest.Builder builder = patientQuery(request, profile, demographicNo, patient);
         String placerGroup = request.getParameter("placerGroupNumber");
         if (placerGroup != null && !placerGroup.isBlank()) {
             builder.placerGroupNumber(placerGroup.trim())
@@ -486,6 +470,23 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             addInlineOverride(builder, request, loggedInInfo.getLoggedInProvider(), overrideBasis);
         }
         return builder.build();
+    }
+
+    /** Starts an HL7 query about the patient of the chart. */
+    static OlisHl7QueryRequest.Builder patientQuery(
+            HttpServletRequest request, OlisHl7QueryProfile profile, Integer demographicNo, Demographic patient) {
+        OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile)
+                .patientHin(resolveVerifiedHin(request, patient))
+                .patientName(patient.getLastName(), patient.getFirstName())
+                .patientSex(patient.getSex());
+        if (demographicNo != null) {
+            builder.demographicNo(demographicNo);
+        }
+        LocalDate dob = parseDate(formatDemoDob(patient));
+        if (dob != null) {
+            builder.patientDob(dob);
+        }
+        return builder;
     }
 
     /** A request that names no basis counts as the consent of the patient. */

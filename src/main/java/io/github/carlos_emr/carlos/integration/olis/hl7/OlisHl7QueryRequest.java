@@ -72,6 +72,7 @@ public final class OlisHl7QueryRequest {
     private final String consentOverrideReason;
     private final String substituteFirstName;
     private final String substituteLastName;
+    private final boolean consentOverrideWithdrawn;
 
     private OlisHl7QueryRequest(Builder b) {
         this.profile = Objects.requireNonNull(b.profile, "profile");
@@ -105,6 +106,7 @@ public final class OlisHl7QueryRequest {
         this.consentOverrideReason = trimToNull(b.consentOverrideReason);
         this.substituteFirstName = trimToNull(b.substituteFirstName);
         this.substituteLastName = trimToNull(b.substituteLastName);
+        this.consentOverrideWithdrawn = b.consentOverrideWithdrawn;
 
         validateByProfile();
     }
@@ -150,6 +152,10 @@ public final class OlisHl7QueryRequest {
                 throw new OlisValidationException(
                         "Consent override justification reason is required (1..500 characters)");
             }
+        }
+        if (consentOverrideWithdrawn && (consentOverrideActive || !profile.supportsInlineConsentOverride())) {
+            throw new OlisValidationException(
+                    "A consent override is withdrawn with a Z01 or Z02 query that does not override consent again");
         }
         switch (profile) {
             case Z01:
@@ -342,6 +348,10 @@ public final class OlisHl7QueryRequest {
         return substituteLastName;
     }
 
+    public boolean isConsentOverrideWithdrawn() {
+        return consentOverrideWithdrawn;
+    }
+
     @Override
     public String toString() {
         return "OlisHl7QueryRequest{"
@@ -411,6 +421,7 @@ public final class OlisHl7QueryRequest {
         private String consentOverrideReason;
         private String substituteFirstName;
         private String substituteLastName;
+        private boolean consentOverrideWithdrawn;
 
         private Builder(OlisHl7QueryProfile profile) {
             this.profile = Objects.requireNonNull(profile, "profile");
@@ -447,6 +458,7 @@ public final class OlisHl7QueryRequest {
             this.consentOverrideReason = original.consentOverrideReason;
             this.substituteFirstName = original.substituteFirstName;
             this.substituteLastName = original.substituteLastName;
+            this.consentOverrideWithdrawn = original.consentOverrideWithdrawn;
         }
 
         public Builder demographicNo(Integer demographicNo) {
@@ -595,6 +607,17 @@ public final class OlisHl7QueryRequest {
         public Builder substituteDecisionMaker(String firstName, String lastName) {
             this.substituteFirstName = firstName;
             this.substituteLastName = lastName;
+            return this;
+        }
+
+        /**
+         * Takes back an override that this practitioner gave for the patient before; OLIS then holds blocked results
+         * back again. It goes with a {@code Z01} or {@code Z02} query and not together with a new override.
+         *
+         * @return Builder this builder
+         */
+        public Builder withdrawConsentOverride() {
+            this.consentOverrideWithdrawn = true;
             return this;
         }
 

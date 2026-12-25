@@ -284,6 +284,10 @@ public class OlisHl7QueryBuilder {
     }
 
     private static void addConsentOverride(List<String> parameters, OlisHl7QueryRequest request) {
+        if (request.isConsentOverrideWithdrawn()) {
+            // Empty quotes end every override between the patient and the requesting custodian.
+            parameters.add("@ZPD.1^\"\"");
+        }
         if (!request.isConsentOverrideActive()) {
             return;
         }

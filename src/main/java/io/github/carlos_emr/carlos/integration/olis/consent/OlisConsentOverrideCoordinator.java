@@ -367,15 +367,18 @@ public class OlisConsentOverrideCoordinator {
     }
 
     /**
-     * Adds to a recorded HL7 override what became of it.
+     * Adds to a recorded HL7 override, or to the refusal that ends one, what became of it in OLIS.
      *
-     * @param override         OlisConsentOverrideLog row of {@link #recordHl7InlineOverride}
+     * @param override         OlisConsentOverrideLog row of {@link #recordHl7InlineOverride} or
+     *                         {@link #recordConsentDecision}
      * @param result           OlisConsentOverrideLog.Hl7Result what became of it
      * @param transactionLogId Long associated OLIS transaction log ID, or {@code null} when nothing was sent
      */
     public void recordHl7Result(
             OlisConsentOverrideLog override, OlisConsentOverrideLog.Hl7Result result, Long transactionLogId) {
-        override.setTransactionLogId(transactionLogId);
+        if (transactionLogId != null) {
+            override.setTransactionLogId(transactionLogId);
+        }
         recordProgress(override, result.name());
     }
 
@@ -443,6 +446,18 @@ public class OlisConsentOverrideCoordinator {
             OlisTransactionLog.Transport transport) {
         return auditLogService.hasActiveConsentOverride(
                 providerNo, demographicNo, transport, DEFAULT_OVERRIDE_FRESHNESS);
+    }
+
+    /**
+     * Tells whether a refusal of the clinician has to be told to OLIS, because OLIS may still hold an HL7 override
+     * of this clinician for the patient.
+     *
+     * @param providerNo    String acting clinician provider number
+     * @param demographicNo int chart demographic ID
+     * @return boolean {@code true} when there is an override to withdraw
+     */
+    public boolean mayOlisHoldHl7Override(String providerNo, int demographicNo) {
+        return auditLogService.mayOlisHoldHl7Override(providerNo, demographicNo);
     }
 
     /**

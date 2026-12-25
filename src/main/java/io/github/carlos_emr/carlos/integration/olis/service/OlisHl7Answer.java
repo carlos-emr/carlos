@@ -40,8 +40,8 @@ record OlisHl7Answer(
     /** OLIS had a fault of its own while it handled the query. */
     private static final String HOST_PROCESSING_ERROR = "999";
 
-    /** OLIS answered the query, but without the consent override that came with it. */
-    private static final String OVERRIDE_NOT_APPLIED = "925";
+    /** OLIS answered the query, but did not apply the consent override, or its withdrawal, that came with it. */
+    private static final String DIRECTIVE_NOT_APPLIED = "925";
 
     private static final List<String> CONSENT_CODES = List.of(
             PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE, PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
@@ -51,7 +51,13 @@ record OlisHl7Answer(
         return reply.errors().stream().filter(error -> !CONSENT_CODES.contains(error.code())).toList();
     }
 
-    static OlisHl7Answer of(OlisHl7ParseResult reply) {
+    /**
+     * Reads what OLIS made of a query.
+     *
+     * @param reply      OlisHl7ParseResult the answer
+     * @param withdrawal boolean whether the query ended an override and did not give one
+     */
+    static OlisHl7Answer of(OlisHl7ParseResult reply, boolean withdrawal) {
         List<String> codes = reply.errorCodes();
         List<String> errors = codes.stream().filter(code -> !CONSENT_CODES.contains(code)).toList();
         String block = CONSENT_CODES.stream().filter(codes::contains).findFirst().orElse(null);
@@ -71,7 +77,7 @@ record OlisHl7Answer(
                     "HL7_NOT_ACKNOWLEDGED", "NO_ACKNOWLEDGEMENT", block, Hl7Result.HL7_FAULT);
         }
         // An answer that refuses only for a consent block still shows the notice of OLIS, but accepted nothing.
-        Hl7Result override = refusal == null && isOverrideApplied(codes)
+        Hl7Result override = refusal == null && isApplied(codes, withdrawal)
                 ? Hl7Result.HL7_ACCEPTED : Hl7Result.HL7_REJECTED;
         if (block == null) {
             return new OlisHl7Answer(true, OlisTransactionLog.Outcome.SUCCESS, null, null, null, override);
@@ -96,10 +102,12 @@ record OlisHl7Answer(
 
     /**
      * An override opens all that OLIS has on the patient (R01.33, 7.1.4), so none was applied when OLIS still holds
-     * results back. The patient-level warning does not count: it tells how it was when the query came.
+     * results back. The patient-level warning does not count: it tells how it was when the query came. After a
+     * withdrawal OLIS is right to hold results back.
      */
-    private static boolean isOverrideApplied(List<String> codes) {
-        return !codes.contains(OVERRIDE_NOT_APPLIED) && !codes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
+    private static boolean isApplied(List<String> codes, boolean withdrawal) {
+        return !codes.contains(DIRECTIVE_NOT_APPLIED)
+                && (withdrawal || !codes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE));
     }
 
     private static boolean isAnswered(String acknowledgement, String queryStatus) {
