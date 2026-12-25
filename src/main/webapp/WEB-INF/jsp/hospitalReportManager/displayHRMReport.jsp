@@ -188,7 +188,7 @@
                                     <c:choose>
                                         <c:when test="${rel.currentReport()}">
                                             <span>${carlos:forHtml(not empty rel.reportDateDisplay() ? rel.reportDateDisplay() : unknownDateLabel)}
-                                                <c:if test="${not empty rel.description()}"> — ${carlos:forHtml(rel.description())}</c:if> (Current)</span>
+                                                <c:if test="${not empty rel.description()}"> — ${carlos:forHtml(rel.description())}</c:if> (<fmt:message key="hrm.version.thisReport"/>)</span>
                                         </c:when>
                                         <c:otherwise>
                                             <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/Display?id=${rel.id()}">

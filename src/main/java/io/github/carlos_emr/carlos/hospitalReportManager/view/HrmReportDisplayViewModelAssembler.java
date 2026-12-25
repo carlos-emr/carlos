@@ -232,7 +232,10 @@ public class HrmReportDisplayViewModelAssembler {
             }
         }
 
-        RelatedSummary relatedSummary = resolveRelatedReports(loggedInInfo, document, reportId);
+        HrmVersionService versionSvc = hrmVersionService != null
+                ? hrmVersionService
+                : new HrmVersionService(hrmDocumentDao, hrmDocumentToDemographicDao, securityInfoManager);
+        RelatedSummary relatedSummary = resolveRelatedReports(loggedInInfo, document, reportId, versionSvc);
 
         List<CommentRow> comments = new ArrayList<>();
         if (hrmDocumentCommentDao != null) {
@@ -249,9 +252,6 @@ public class HrmReportDisplayViewModelAssembler {
             }
         }
 
-        HrmVersionService versionSvc = hrmVersionService != null
-                ? hrmVersionService
-                : new HrmVersionService(hrmDocumentDao, hrmDocumentToDemographicDao, securityInfoManager);
         HrmVersionService.History history = versionSvc.history(
                 loggedInInfo, document, hrmReport, displayReq.duplicateLabIds(), effectiveLocale);
         List<VersionHistoryRow> historyRows = new ArrayList<>();
@@ -383,7 +383,8 @@ public class HrmReportDisplayViewModelAssembler {
     private record RelatedSummary(List<RelatedReportRow> rows, boolean notLatestVersion) {
     }
 
-    private RelatedSummary resolveRelatedReports(LoggedInInfo loggedInInfo, HRMDocument current, int currentId) {
+    private RelatedSummary resolveRelatedReports(
+            LoggedInInfo loggedInInfo, HRMDocument current, int currentId, HrmVersionService versionSvc) {
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
                 HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
 
@@ -417,37 +418,20 @@ public class HrmReportDisplayViewModelAssembler {
             }
         }
 
-        boolean notLatest = false;
-        Date currentDate = current.getReportDate();
-        for (HRMDocument doc : visible) {
-            if (doc.getId() == null || doc.getId().intValue() == currentId) {
-                continue;
-            }
-            Date otherDate = doc.getReportDate();
-            if (otherDate != null && (currentDate == null || otherDate.after(currentDate))) {
-                notLatest = true;
-                break;
-            }
-            if (otherDate != null && otherDate.equals(currentDate) && doc.getId().intValue() > currentId) {
-                notLatest = true;
-                break;
-            }
-            if (otherDate == null && currentDate == null && doc.getId().intValue() > currentId) {
-                notLatest = true;
-                break;
-            }
+        if (visible.size() < 2) {
+            return new RelatedSummary(List.of(), false);
         }
+        List<HRMDocument> newestFirst = versionSvc.newestFirst(visible);
+        boolean notLatest = newestFirst.getFirst().getId().intValue() != currentId;
 
         List<RelatedReportRow> rows = new ArrayList<>();
-        if (visible.size() > 1) {
-            for (HRMDocument doc : visible) {
-                int id = doc.getId().intValue();
-                rows.add(new RelatedReportRow(
-                        id,
-                        id == currentId,
-                        formatDate(doc.getReportDate()),
-                        nonNull(doc.getDescription())));
-            }
+        for (HRMDocument doc : newestFirst) {
+            int id = doc.getId().intValue();
+            rows.add(new RelatedReportRow(
+                    id,
+                    id == currentId,
+                    formatDate(doc.getReportDate()),
+                    nonNull(doc.getDescription())));
         }
         return new RelatedSummary(rows, notLatest);
     }

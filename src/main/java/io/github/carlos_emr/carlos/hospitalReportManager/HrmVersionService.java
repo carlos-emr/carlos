@@ -150,6 +150,26 @@ public class HrmVersionService {
         return new InboxVersions(earlierByNewest);
     }
 
+    /**
+     * Orders versions of one report by the rule of the inbox, which goes by the date of the hospital's message:
+     * the event date is part of the report and a correction may change it. Reports whose file cannot be read
+     * come last, since they cannot be shown to be newer than another.
+     *
+     * @param reports stored versions of one report
+     * @return the same reports, newest version first
+     */
+    public List<HRMDocument> newestFirst(Collection<HRMDocument> reports) {
+        Map<Integer, HrmVersionOrdering.VersionKey> keys = new HashMap<>();
+        for (HRMDocument report : reports) {
+            StoredVersion version = versions.get(
+                    new StoredFile(report.getId(), report.getReportFile()), HrmVersionService::read);
+            keys.put(report.getId(), version == null ? null : version.key());
+        }
+        return reports.stream()
+                .sorted(Comparator.comparing(report -> keys.get(report.getId()), HrmVersionOrdering.NEWEST_FIRST))
+                .toList();
+    }
+
     private static int representative(Map<Integer, Integer> sameReportAs, Integer document) {
         Integer current = document;
         while (sameReportAs.containsKey(current)) current = sameReportAs.get(current);

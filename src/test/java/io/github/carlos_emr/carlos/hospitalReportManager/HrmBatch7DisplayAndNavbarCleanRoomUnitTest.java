@@ -25,7 +25,13 @@ package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplay2Action;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AccompanyingObservationRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AssignedProviderRow;
@@ -35,8 +41,11 @@ import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayVi
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.RelatedReportRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.SubClassRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.VersionHistoryRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
 import java.util.List;
 import org.jsoup.nodes.Document;
@@ -90,7 +99,8 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             assertThat(html.getElementById("carlos-hrm-action-bar")).isNotNull();
             assertThat(html.getElementById("carlos-hrm-header")).isNotNull();
             assertThat(html.getElementById("carlos-hrm-notice").text()).contains("not the most current version");
-            assertThat(html.getElementById("carlos-hrm-similar-notice88")).isNotNull();
+            assertThat(html.select("#carlos-hrm-similar-notice88 li").eachText())
+                    .containsExactly("2026-10-14 \u2014 Current (this report)", "2026-10-10 \u2014 Prior");
             assertThat(html.getElementById("carlos-hrm-info-panel")).isNotNull();
             assertThat(html.getElementById("carlos-hrm-subclass-status88")).isNotNull();
             assertThat(html.getElementById("carlos-hrm-category-picker_88").attr("style")).contains("display:none");
@@ -189,6 +199,75 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         HrmReportDisplayViewModel vm = assembler.assemble(info, req, doc, report, List.of(), java.util.Locale.ENGLISH);
         assertThat(vm.assignedProviders()).hasSize(1);
         assertThat(vm.assignedProviders().get(0).providerName()).isEqualTo("FAKE-Jane FAKE-Clinician");
+    }
+
+    /**
+     * Report 81 corrects 80 and gives an earlier event date. Report 83 was sent before 82, about the same
+     * event, but arrived after it. The file of 84 cannot be read.
+     */
+    @ParameterizedTest(name = "report {0} opened")
+    @CsvSource({"81, false, 81 80 84", "80, true, 81 80 84", "82, false, 82 83", "83, true, 82 83"})
+    void shouldWarnOnlyOnSupersededVersions_byMessageDate(int opened, boolean warned, String newestFirst) {
+        var docs = org.mockito.Mockito.mock(HRMDocumentDao.class);
+        var links = org.mockito.Mockito.mock(HRMDocumentToDemographicDao.class);
+        var security = org.mockito.Mockito.mock(SecurityInfoManager.class);
+        var info = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.eq(info),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("r"),
+                org.mockito.ArgumentMatchers.<String>any())).thenReturn(true);
+        org.mockito.Mockito.when(security.hasPrivilegeReadOnly(org.mockito.ArgumentMatchers.eq(info),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("r"),
+                org.mockito.ArgumentMatchers.<String>any())).thenReturn(true);
+        org.mockito.Mockito.when(security.isAllowedAccessToPatientRecord(info, 5)).thenReturn(true);
+        java.util.Map<Integer, HRMDocument> stored = java.util.Map.of(
+                80, storedVersion(80, null, "2026-12-01"), 81, storedVersion(81, 80, "2026-11-30"),
+                82, storedVersion(82, null, "2026-12-05"), 83, storedVersion(83, 82, "2026-12-05"),
+                84, storedVersion(84, 80, "2026-12-09"));
+        stored.values().forEach(row -> {
+            var patient = new HRMDocumentToDemographic();
+            patient.setDemographicNo(5);
+            org.mockito.Mockito.when(links.findByHrmDocumentId(row.getId())).thenReturn(List.of(patient));
+            org.mockito.Mockito.when(docs.find(row.getId().intValue())).thenReturn(row);
+        });
+        org.mockito.Mockito.when(docs.findChildrenOfParent(80)).thenReturn(List.of(stored.get(81), stored.get(84)));
+        org.mockito.Mockito.when(docs.findChildrenOfParent(82)).thenReturn(List.of(stored.get(83)));
+        java.util.Map<Integer, HRMReport> files = java.util.Map.of(
+                80, message("20261201100000"), 81, message("20261202100000"),
+                82, message("20261206100000"), 83, message("20261205100000"));
+        var assembler = new HrmReportDisplayViewModelAssembler(docs, links,
+                org.mockito.Mockito.mock(HRMDocumentToProviderDao.class), null, null, null, null, null, null,
+                new HrmVersionService(docs, links, security), security);
+        var request = new HrmReportDisplayRequest(opened, null, null, false, true, "999998", "N");
+
+        try (var parser = org.mockito.Mockito.mockStatic(HRMReportParser.class)) {
+            files.forEach((id, file) -> parser.when(() -> HRMReportParser.parseReport(
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(id + ".xml"))).thenReturn(file));
+
+            HrmReportDisplayViewModel vm = assembler.assemble(
+                    info, request, stored.get(opened), files.get(opened), List.of(), java.util.Locale.ENGLISH);
+
+            assertThat(vm.notLatestVersion()).isEqualTo(warned);
+            assertThat(vm.relatedReports()).extracting(RelatedReportRow::id)
+                    .containsExactly(java.util.Arrays.stream(newestFirst.split(" ")).map(Integer::valueOf)
+                            .toArray(Integer[]::new));
+            assertThat(vm.relatedReports()).filteredOn(RelatedReportRow::currentReport)
+                    .extracting(RelatedReportRow::id).containsExactly(opened);
+        }
+    }
+
+    private static HRMDocument storedVersion(int id, Integer original, String eventDate) {
+        var row = new HRMDocument();
+        row.setId(id);
+        row.setParentReport(original);
+        row.setReportFile(id + ".xml");
+        row.setReportDate(java.sql.Date.valueOf(eventDate));
+        return row;
+    }
+
+    private static HRMReport message(String messageDate) {
+        var report = org.mockito.Mockito.mock(HRMReport.class);
+        org.mockito.Mockito.when(report.getMessageUniqueId()).thenReturn("^^^^^" + messageDate);
+        return report;
     }
 
     @Test
