@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxCodesData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -508,7 +509,9 @@ public class RxUtil {
         if (rx == null) return null;
         String typedQuantity = rx.getQuantity();
         String typedUnit = rx.getUnitName();
-        boolean suggested = rx.isQuantitySuggested();
+        StagedSig.QuantityOrigin priorOrigin = rx.getStagedSig().quantityOrigin();
+        String priorDefault = rx.getDefaultQuantity();
+        boolean suggested = priorOrigin.isSuggested();
         DispenseQuantity quantity = parseDispenseQuantity(typedQuantity);
         instrucParser(rx);
         boolean hasTypedUnit = hasUnitName(typedUnit);
@@ -522,7 +525,7 @@ public class RxUtil {
                 applyQuantityText(rx, typedQuantity);
             }
             if (suggested) {
-                rx.suggestQuantity(rx.getQuantity());
+                rx.setStagedSig(rx.getStagedSig().withQuantityOriginAndDefault(priorOrigin, priorDefault));
             }
         }
         if (rx.isDurationSpecifiedByUser()) {
@@ -690,11 +693,73 @@ public class RxUtil {
 
     /** Whether the length covers the refills too: 30 tablets with 2 repeats for {@code 1 tab daily x 90 days}. */
     public static boolean coversAllFills(RxPrescriptionData.Prescription rx) {
-        String covered = rx.getRepeat() > 0 ? wholeDurationUnits(rx, rx.getDurationUnit()) : null;
-        BigDecimal supply = covered == null ? BigDecimal.ZERO : new BigDecimal(covered);
-        return supply.signum() > 0 && isStringToNumber(rx.getDuration())
-                && supply.multiply(BigDecimal.valueOf(1L + rx.getRepeat()))
-                        .compareTo(new BigDecimal(rx.getDuration().strip())) <= 0;
+        if (rx == null || rx.getRepeat() <= 0 || rx.getPrn()
+                || hasUnitName(rx.getUnitName()) || rx.isMitte()
+                || !isBareQuantity(rx.getQuantity()) || !isStringToNumber(rx.getDuration())) {
+            return false;
+        }
+        int daysPerUnit = (int) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
+        if (daysPerUnit <= 0) {
+            return false;
+        }
+        ExactAmount oneFillQty = ExactAmount.parse(rx.getQuantity());
+        if (oneFillQty.numerator().signum() <= 0) {
+            return false;
+        }
+        String coveredDays = wholeDurationUnits(rx, "D");
+        if (coveredDays == null || new BigDecimal(coveredDays).signum() <= 0) {
+            return false;
+        }
+        ParsedSig directions = readStoredDirections(rx);
+        int sites = directions.suggestionSites();
+        if (sites == 0) {
+            return false;
+        }
+        ExactAmount maxDose = effectiveDoseAmount(rx, directions, false);
+        ExactAmount minDose = effectiveDoseAmount(rx, directions, true);
+        if (maxDose == null || maxDose.numerator().signum() <= 0) {
+            return false;
+        }
+        ExactAmount courseLength = ExactAmount.parse(rx.getDuration().strip());
+        ExactAmount neededAtMax = previewDispenseAmount(
+                maxDose, sites, rx.getFrequencyCode(), null, courseLength, rx.getDurationUnit(), rx);
+        if (neededAtMax == null || neededAtMax.numerator().signum() <= 0) {
+            return false;
+        }
+        ExactAmount totalQty = oneFillQty.times(BigDecimal.valueOf(1L + rx.getRepeat()));
+        if (totalQty.isAbove(neededAtMax)) {
+            return false;
+        }
+        ExactAmount lowerDose = minDose != null && minDose.numerator().signum() > 0 && !minDose.isAbove(maxDose)
+                ? minDose : maxDose;
+        ExactAmount neededAtMin = lowerDose.equals(maxDose) ? neededAtMax
+                : previewDispenseAmount(lowerDose, sites, rx.getFrequencyCode(), null, courseLength, rx.getDurationUnit(), rx);
+        if (neededAtMin == null || neededAtMin.numerator().signum() <= 0) {
+            return false;
+        }
+        // Require total fills to cover at least 80% of the recorded course so bare container counts
+        // (e.g., "1" or "2" inhalers on a 30-day Rx) cannot falsely collapse refills.
+        return !neededAtMin.times(8).isAbove(totalQty.times(10));
+    }
+
+    private static ExactAmount effectiveDoseAmount(RxPrescriptionData.Prescription rx, ParsedSig directions, boolean min) {
+        ExactAmount exact = min ? rx.getExactTakeMinAmount() : rx.getExactTakeMaxAmount();
+        if (exact != null) {
+            return exact;
+        }
+        float stored = min ? rx.getTakeMin() : rx.getTakeMax();
+        if (!Float.isFinite(stored) || stored <= 0f) {
+            return null;
+        }
+        ExactAmount parsed = min ? directions.minDose() : directions.maxDose();
+        if (!parsed.isZero()) {
+            RxPrescriptionData.Prescription probe = new RxPrescriptionData.Prescription(0, null, 0);
+            probe.setTakeMax(parsed.numerator(), parsed.denominator());
+            if (Float.compare(probe.getTakeMax(), stored) == 0) {
+                return parsed;
+            }
+        }
+        return ExactAmount.of(new BigDecimal(Float.toString(stored)));
     }
 
     private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx) {
@@ -858,7 +923,7 @@ public class RxUtil {
      * @return String the question for the prescriber, or {@code null}
      */
     public static String eyeDirectionClarification(String instructions, RxPrescriptionData.Prescription rx) {
-        return eyeDirectionClarification(instructions, rx, null);
+        return eyeDirectionClarification(instructions, rx, (Locale) null);
     }
 
     /**
@@ -872,9 +937,26 @@ public class RxUtil {
      */
     public static String eyeDirectionClarification(String instructions, RxPrescriptionData.Prescription rx,
             jakarta.servlet.ServletRequest request) {
+        Locale resolved = request == null
+                ? null : io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request);
+        return eyeDirectionClarification(instructions, rx, resolved);
+    }
+
+    /**
+     * Localized variant of {@link #eyeDirectionClarification(String, RxPrescriptionData.Prescription)} using a
+     * resolved {@link Locale} without requiring a servlet request.
+     *
+     * @param instructions String proposed directions, which may differ from the ones the prescription holds;
+     *                     {@code null} needs no question
+     * @param rx           RxPrescriptionData.Prescription the prescription, for its product
+     * @param locale       Locale negotiated bundle locale, or {@code null} for English
+     * @return String the localized question for the prescriber, or {@code null}
+     */
+    public static String eyeDirectionClarification(String instructions, RxPrescriptionData.Prescription rx,
+            Locale locale) {
         SigClarification question = instructions == null
                 ? null : readDirections(instructions, productContextOf(rx)).saveBlocker();
-        return question == null ? null : clarificationMessage(question, request);
+        return question == null ? null : clarificationMessage(question, locale);
     }
 
     /**
@@ -885,14 +967,27 @@ public class RxUtil {
      * @return String localized clarification prompt
      */
     public static String clarificationMessage(SigClarification clarification, jakarta.servlet.ServletRequest request) {
+        Locale resolved = request == null
+                ? null : io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request);
+        return clarificationMessage(clarification, resolved);
+    }
+
+    /**
+     * Returns the localized text for a {@link SigClarification} code for {@code locale}, falling back to English (S22).
+     *
+     * @param clarification SigClarification code
+     * @param locale        Locale negotiated bundle locale, or {@code null} for English
+     * @return String localized clarification prompt
+     */
+    public static String clarificationMessage(SigClarification clarification, Locale locale) {
         if (clarification == null) {
             return "";
         }
-        if (request == null) {
+        if (locale == null) {
             return clarification.message();
         }
         String key = "WriteScript.clarification." + clarification.name();
-        String localized = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(request, key);
+        String localized = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(locale, key);
         return localized == null || localized.isBlank() || localized.equals(key) ? clarification.message() : localized;
     }
 
@@ -1065,12 +1160,12 @@ public class RxUtil {
 
     /**
      * Extracts catalog-level ophthalmic/otic organ hints from immutable ATC codes ({@code S01*}, {@code S02*},
-     * {@code S03*}) and full DrugRef route names ({@code OPHTHALMIC}, {@code OTIC}), ignoring parsed SIG route
-     * abbreviations such as {@code OD}/{@code OS}/{@code OU} that can be overwritten during parsing.
+     * {@code S03*}) and the dedicated immutable {@link RxPrescriptionData.Prescription#getCatalogRoute()} field,
+     * never letting parsed SIG route resets wipe catalog metadata or product renames leak it.
      */
     private static String catalogRouteHint(RxPrescriptionData.Prescription rx) {
         String atc = StringUtils.trimToEmpty(rx.getAtcCode());
-        String route = StringUtils.trimToEmpty(rx.getRoute()).toLowerCase(Locale.ROOT);
+        String route = StringUtils.trimToEmpty(rx.getCatalogRoute()).toLowerCase(Locale.ROOT);
         boolean ophthalmic = route.contains("ophthalmic");
         boolean otic = route.contains("otic");
         String organ = ophthalmic && otic ? "ophthalmic otic"
@@ -1083,7 +1178,7 @@ public class RxUtil {
     }
 
     private static void setEmptyValues(RxPrescriptionData.Prescription rx) {
-        rx.setRoute("");
+        rx.clearParsedRoute();
         rx.setTakeMax(0f);
         rx.setTakeMin(0f);
         rx.setMethod("");

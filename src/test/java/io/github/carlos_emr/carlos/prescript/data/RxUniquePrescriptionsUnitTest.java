@@ -437,4 +437,21 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     void shouldReturnEmpty_whenNoPrescriptionsExist() {
         assertThat(unique()).isEmpty();
     }
+
+    @Test
+    void shouldNotTransitivelyCollapseDistinctRegimens_throughBlankFrequencyRow() {
+        Drug bid = drug(3, "Synthetic X");
+        bid.setFreqCode("BID");
+        bid.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        Drug blankFreq = drug(2, "Synthetic X");
+        blankFreq.setFreqCode(null);
+        blankFreq.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        Drug tid = drug(1, "Synthetic X");
+        tid.setFreqCode("TID");
+        tid.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(3, 1);
+    }
 }

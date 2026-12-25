@@ -48,7 +48,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseLookup" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptForm" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigCalculator" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.LegacySigPreviewService" %>
 
 <%@ page import="java.util.*" %>
 <%long start = System.currentTimeMillis();%>
@@ -1231,7 +1231,7 @@
         RxWriteScriptForm thisForm = (RxWriteScriptForm) request.getAttribute("RxWriteScriptForm");
         RxPrescriptionData.Prescription stagedDose = null;
         ParsedSig stagedDirections = null;
-        StagedSigCalculator.LegacyEditorView legacyView = StagedSigCalculator.legacyEditorView(null, null, request);
+        LegacySigPreviewService.LegacyEditorView legacyView = LegacySigPreviewService.legacyEditorView(null, null, request);
 
         if (thisForm == null) {
             thisForm = new RxWriteScriptForm();
@@ -1243,7 +1243,7 @@
                 RxPrescriptionData.Prescription rx = bean.getStashItem(bean.getStashIndex());
                 stagedDose = rx;
                 stagedDirections = RxUtil.readStoredDirections(rx);
-                legacyView = StagedSigCalculator.legacyEditorView(rx, stagedDirections, request);
+                legacyView = LegacySigPreviewService.legacyEditorView(rx, stagedDirections, request);
     %>
     <%-- Bind this editor to the displayed card, including when another window moves the cursor. --%>
     <input type="hidden" name="randomId" value="<%= rx.getRandomId() %>"/>
@@ -1359,7 +1359,7 @@
                 break;
             }
         }
-        StagedSigCalculator.LegacyQuantityPreview initialPreview = StagedSigCalculator.initialLegacyPreview(
+        LegacySigPreviewService.LegacyQuantityPreview initialPreview = LegacySigPreviewService.initialLegacyPreview(
                 stagedDose,
                 thisForm.getTakeMin(),
                 thisForm.getTakeMax(),

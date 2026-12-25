@@ -137,11 +137,11 @@ public final class UniqueMedicationList {
 
         private boolean matches(Entry candidate) {
             for (Entry member : members) {
-                if (member.sameRegimen(candidate)) {
-                    return true;
+                if (!member.sameRegimen(candidate)) {
+                    return false;
                 }
             }
-            return false;
+            return !members.isEmpty();
         }
 
         private void add(Drug drug, Entry entry) {

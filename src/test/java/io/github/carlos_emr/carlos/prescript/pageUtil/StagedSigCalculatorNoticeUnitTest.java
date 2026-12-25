@@ -53,7 +53,7 @@ class StagedSigCalculatorNoticeUnitTest {
     }
 
     private String notice() {
-        return StagedSigCalculator.notice(card, request);
+        return StagedSigNoticeFormatter.notice(card, request);
     }
 
     @ParameterizedTest
@@ -105,7 +105,7 @@ class StagedSigCalculatorNoticeUnitTest {
         RxUtil.instrucParser(inhaler);
         StagedSigCalculator.settle(beforeInhaler, inhaler);
         assertThat(inhaler.getDispenseQuantityText()).isEqualTo("1");
-        assertThat(StagedSigCalculator.notice(inhaler, request))
+        assertThat(StagedSigNoticeFormatter.notice(inhaler, request))
                 .isEqualTo("Check the quantity: the directions come to 180.");
 
         // Carried renewal matching its own directions: recalculates with "was 14", empties when no count (Decision 11).
@@ -117,7 +117,7 @@ class StagedSigCalculatorNoticeUnitTest {
         RxUtil.instrucParser(renewal);
         StagedSigCalculator.settle(beforeRenewal, renewal);
         assertThat(renewal.getDispenseQuantityText()).isEqualTo("20");
-        assertThat(StagedSigCalculator.notice(renewal, request)).isEqualTo("Quantity updated (was 14).");
+        assertThat(StagedSigNoticeFormatter.notice(renewal, request)).isEqualTo("Quantity updated (was 14).");
 
         Prescription renewalNoCount = new Prescription(0, "999998", 1001);
         renewalNoCount.setSpecial(COUNTED);
@@ -127,7 +127,7 @@ class StagedSigCalculatorNoticeUnitTest {
         RxUtil.instrucParser(renewalNoCount);
         StagedSigCalculator.settle(beforeEmpty, renewalNoCount);
         assertThat(renewalNoCount.getDispenseQuantityText()).isEmpty();
-        assertThat(StagedSigCalculator.notice(renewalNoCount, request))
+        assertThat(StagedSigNoticeFormatter.notice(renewalNoCount, request))
                 .isEqualTo("Quantity not calculated: no clear dose.");
     }
 
@@ -146,7 +146,7 @@ class StagedSigCalculatorNoticeUnitTest {
         RxUtil.instrucParser(cream);
         StagedSigCalculator.settle(beforeCream, cream);
         assertThat(cream.getDispenseQuantityText()).isEqualTo("60");
-        assertThat(StagedSigCalculator.notice(cream, request))
+        assertThat(StagedSigNoticeFormatter.notice(cream, request))
                 .isEqualTo("No length of treatment: end date will be today.");
     }
 

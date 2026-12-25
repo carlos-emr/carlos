@@ -491,7 +491,7 @@ test('WriteScript.jsp delegates legacy quantity preview to SRI-pinned rx-legacy-
   assert.doesNotMatch(jsp, /function\s+suggestedQuantityFor\s*\(/);
   const codeWithoutComments = legacySigSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(codeWithoutComments, /\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/);
-  assert.match(jsp, /StagedSigCalculator\.legacyEditorView\(rx,\s*stagedDirections,\s*request\)/);
+  assert.match(jsp, /LegacySigPreviewService\.legacyEditorView\(rx,\s*stagedDirections,\s*request\)/);
   assert.match(jsp, /data-administration-unit=/);
   assert.match(jsp, /data-can-redraw=/);
   assert.match(jsp, /id="legacyQuantityNotice"/);
@@ -1691,7 +1691,7 @@ test('legacy RD redraw maps a DrugRef strength or concentration unit to the form
 });
 
 test('server-seeded WriteScript.jsp pageLoad makes zero XHRs and useQtyMax reuses cached preview', () => {
-  assert.match(jsp, /StagedSigCalculator\.initialLegacyPreview\(/);
+  assert.match(jsp, /LegacySigPreviewService\.initialLegacyPreview\(/);
   assert.match(jsp, /data-preview-seeded="true"/);
   assert.equal((jsp.match(/function\s+customQty\s*\(/g) || []).length, 1, 'duplicate inline customQty must be removed');
   assert.doesNotMatch(legacySigSource, /\.abort\s*\(/, 'rx-legacy-sig.js must never call xhr.abort()');

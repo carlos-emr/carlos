@@ -308,7 +308,7 @@ public class RxPrescriptionData {
         prescription.setFrequencyCode(favorite.getFrequencyCode());
         prescription.setDuration(favorite.getDuration());
         prescription.setDurationUnit(favorite.getDurationUnit());
-        prescription.favoriteCourse = prescription.hasRecordedDuration();
+        prescription.setFavoriteCourse(prescription.hasRecordedDuration());
         prescription.setRepeat(favorite.getRepeat());
         if (favorite.getRecordedRepeat() == null) prescription.recordSourceNullDefaults(4);
         prescription.setNosubs(favorite.getNosubs());
@@ -324,11 +324,13 @@ public class RxPrescriptionData {
         prescription.setCustomInstr(favorite.getCustomInstr());
         prescription.setDosage(favorite.getDosage());
         prescription.setMedicationComponents(favorite.getMedicationComponents());
-        prescription.recordStoredMedicationText(favorite.getQuantity(), favorite.getUnitName(), favorite.getDosage());
+        prescription.recordStoredMedicationText(
+                favorite.getQuantity(), favorite.getUnitName(), favorite.getDosage(),
+                StagedSig.CardOrigin.FAVORITE_TEMPLATE);
         prescription.setDispenseInternal(Boolean.TRUE.equals(favorite.getDispenseInternal()));
         RxUtil.normalizeCarriedQuantity(prescription, favorite.getQuantity(), favorite.getUnitName());
         // A time-based supply cannot replace a fractional or textual treatment course.
-        if (prescription.favoriteCourse && (Drug.wholeQuantity(favorite.getDuration()) == null
+        if (prescription.isFavoriteCourse() && (Drug.wholeQuantity(favorite.getDuration()) == null
                 || RxUtil.findNDays(favorite.getDurationUnit()) == 0)) {
             prescription.setDurationSpecifiedByUser(true);
         }
@@ -370,8 +372,7 @@ public class RxPrescriptionData {
         prescription.copyDoseFrom(rePrescribe);
         prescription.setFrequencyCode(rePrescribe.getFrequencyCode());
         prescription.setDuration(rePrescribe.getDuration());
-        prescription.durationEstimatedFromQuantity = rePrescribe.durationEstimatedFromQuantity;
-        prescription.setDurationSpecifiedByUser(rePrescribe.isDurationSpecifiedByUser());
+        prescription.setDurationProvenance(rePrescribe.getStagedSig().durationProvenance());
         prescription.setDurationUnit(rePrescribe.getDurationUnit());
         prescription.setQuantity(rePrescribe.getQuantity());
         prescription.setRepeat(rePrescribe.getRepeat());
@@ -390,6 +391,9 @@ public class RxPrescriptionData {
         prescription.setUnitName(rePrescribe.getRecordedUnitName());
         prescription.setMethod(rePrescribe.getMethod());
         prescription.setRoute(rePrescribe.getRoute());
+        if (!rePrescribe.getCatalogRoute().isEmpty()) {
+            prescription.setCatalogRoute(rePrescribe.getCatalogRoute());
+        }
         prescription.setDrugForm(rePrescribe.getDrugForm());
         prescription.setCustomInstr(rePrescribe.getCustomInstr());
         prescription.setDosage(rePrescribe.getDosage());
@@ -397,7 +401,8 @@ public class RxPrescriptionData {
         prescription.recordStoredMedicationText(
                 rePrescribe.getRecordedQuantity(),
                 rePrescribe.getRecordedUnitName(),
-                rePrescribe.getRecordedDosage());
+                rePrescribe.getRecordedDosage(),
+                StagedSig.CardOrigin.RENEWAL_FROM_ISSUED);
         prescription.setLongTerm(rePrescribe.getLongTerm());
         prescription.setShortTerm(rePrescribe.getShortTerm());
         prescription.setCustomNote(rePrescribe.isCustomNote());
@@ -786,25 +791,20 @@ public class RxPrescriptionData {
         public void setSourceRowVersion(Long version) { sourceRowVersion = version; }
         private Date savedCreateDate;
 
-        private String draftRevision = java.util.UUID.randomUUID().toString();
-        private int calculationSequence;
-        private String calculationWindow;
-        private int calculationWindowStart;
+        private StagedSig.DraftVersion draftVersion = StagedSig.DraftVersion.fresh();
 
         /** The identity of this draft version, independent of its reusable numeric card key. */
         public String getDraftRevision() {
-            return draftRevision;
+            return draftVersion.draftRevision();
         }
 
         /** Consumes the rendered draft version before persistence while holding the workspace lock. */
         public void advanceDraftRevision() {
-            draftRevision = java.util.UUID.randomUUID().toString();
-            calculationSequence = 0;
-            calculationWindow = null;
+            draftVersion = draftVersion.advanceRevision();
         }
 
         public int getCalculationSequence() {
-            return calculationSequence;
+            return draftVersion.calculationSequence();
         }
 
         /**
@@ -813,8 +813,8 @@ public class RxPrescriptionData {
          * @return int the incremented sequence recorded on this card
          */
         public int advanceCalculationSequence() {
-            calculationWindow = null;
-            return ++calculationSequence;
+            draftVersion = draftVersion.advanceSequence();
+            return draftVersion.calculationSequence();
         }
 
         /**
@@ -826,9 +826,7 @@ public class RxPrescriptionData {
          * @return boolean whether the observed state still permits a calculation
          */
         public boolean canCalculateFrom(int acknowledged, String window) {
-            return acknowledged == calculationSequence
-                    || (window != null && window.equals(calculationWindow)
-                        && acknowledged >= calculationWindowStart && acknowledged < calculationSequence);
+            return draftVersion.canCalculateFrom(acknowledged, window);
         }
 
         /**
@@ -840,10 +838,9 @@ public class RxPrescriptionData {
          * @param window String identity of the requesting browser window, or null
          */
         public void applyWindowCalculation(Prescription calculated, int sequence, int acknowledged, String window) {
-            int windowStart = window != null && window.equals(calculationWindow) ? calculationWindowStart : acknowledged;
+            StagedSig.DraftVersion nextVersion = draftVersion.withWindowCalculation(sequence, acknowledged, window);
             applyCalculation(calculated, sequence);
-            calculationWindowStart = windowStart;
-            calculationWindow = window;
+            draftVersion = nextVersion;
         }
 
         /** The parser replaces scalar fields and creates a fresh policy result. */
@@ -863,17 +860,11 @@ public class RxPrescriptionData {
             copy.randomId = randomId;
             copy.pendingSubmission = pendingSubmission;
             copy.sourceRowVersion = sourceRowVersion;
-            copy.draftRevision = draftRevision;
-            copy.calculationSequence = calculationSequence;
-            copy.calculationWindow = calculationWindow;
-            copy.calculationWindowStart = calculationWindowStart;
+            copy.draftVersion = draftVersion;
             copy.sourceNullDefaultColumns = sourceNullDefaultColumns;
-            copy.carriedDirections = carriedDirections;
             copy.rxCreatedDate = rxCreatedDate;
             copy.rxDate = rxDate;
             copy.endDate = endDate;
-            copy.favoriteCourse = favoriteCourse;
-            copy.authoredFavoriteEndDate = authoredFavoriteEndDate;
             copy.pickupDate = pickupDate;
             copy.pickupTime = pickupTime;
             copy.writtenDate = writtenDate;
@@ -889,11 +880,13 @@ public class RxPrescriptionData {
             copy.BN = BN;
             copy.GCN_SEQNO = GCN_SEQNO;
             copy.customName = customName;
-            copy.copyDoseFrom(this);
+            copy.takeMin = takeMin;
+            copy.takeMax = takeMax;
             copy.frequencyCode = frequencyCode;
             copy.duration = duration;
             copy.durationUnit = durationUnit;
-            copy.copyDispenseFieldsFrom(this);
+            copy.quantity = quantity;
+            copy.unitName = unitName;
             copy.repeat = repeat;
             copy.lastRefillDate = lastRefillDate;
             copy.nosubs = nosubs;
@@ -914,8 +907,6 @@ public class RxPrescriptionData {
             copy.route = route;
             copy.drugForm = drugForm;
             copy.dosage = dosage;
-            copy.storedDosage = storedDosage;
-            copy.preserveStoredDosage = preserveStoredDosage;
             copy.medicationComponents = medicationComponents;
             copy.outsideProviderName = outsideProviderName;
             copy.outsideProviderOhip = outsideProviderOhip;
@@ -926,9 +917,6 @@ public class RxPrescriptionData {
             copy.archivedDate = archivedDate;
             copy.discontinuedLatest = discontinuedLatest;
             copy.special_instruction = special_instruction;
-            copy.durationSpecifiedByUser = durationSpecifiedByUser;
-            copy.durationFromMitte = durationFromMitte;
-            copy.durationEstimatedFromQuantity = durationEstimatedFromQuantity;
             copy.customNote = customNote;
             copy.nonAuthoritative = nonAuthoritative;
             copy.eTreatmentType = eTreatmentType;
@@ -942,7 +930,6 @@ public class RxPrescriptionData {
             copy.drugFormList = drugFormList;
             copy.datesReprinted = datesReprinted;
             copy.dispenseInternal = dispenseInternal;
-            copy.policyViolations = policyViolations == null ? new ArrayList<>() : new ArrayList<>(policyViolations);
             copy.stagedSig = stagedSig;
             copy.drugReferenceId = drugReferenceId;
             copy.drugReasonCode = drugReasonCode;
@@ -967,34 +954,26 @@ public class RxPrescriptionData {
             special = calculated.special;
             route = calculated.route;
             method = calculated.method;
-            copyDoseFrom(calculated);
+            takeMin = calculated.takeMin;
+            takeMax = calculated.takeMax;
             duration = calculated.duration;
             durationUnit = calculated.durationUnit;
-            durationSpecifiedByUser = calculated.durationSpecifiedByUser;
-            durationFromMitte = calculated.durationFromMitte;
-            durationEstimatedFromQuantity = calculated.durationEstimatedFromQuantity;
             frequencyCode = calculated.frequencyCode;
             prn = calculated.prn;
-            copyDispenseFieldsFrom(calculated);
-            policyViolations = calculated.policyViolations;
-            stagedSig = calculated.stagedSig.withKnownStrengthRequired(stagedSig.knownStrengthRequired());
-            calculationSequence = sequence;
-            calculationWindow = null;
+            quantity = calculated.quantity;
+            unitName = calculated.unitName;
+            stagedSig = stagedSig.withAppliedCalculationFrom(calculated.stagedSig);
+            draftVersion = draftVersion.withSequence(sequence);
         }
 
         /** Copies the displayed dispense values and their original recorded values as a unit. */
         public void copyDispenseFieldsFrom(Prescription source) {
             quantity = source.quantity;
             unitName = source.unitName;
-            storedQuantity = source.storedQuantity;
-            storedUnitName = source.storedUnitName;
-            carriedPackageUnit = source.carriedPackageUnit;
-            unconfirmedDispenseUnit = source.unconfirmedDispenseUnit;
-            preserveStoredDispenseFields = source.preserveStoredDispenseFields;
             stagedSig = stagedSig.withDispenseOwnershipFrom(source.stagedSig);
         }
 
-        // Immutable value object holding staged quantity-ownership, parser feedback, and card-edit flags.
+        // Immutable value object holding staged provenance, quantity ownership, dose bounds, validation, and edit flags.
         private StagedSig stagedSig = StagedSig.EMPTY;
 
         /**
@@ -1037,30 +1016,32 @@ public class RxPrescriptionData {
 
         /** A structured edit takes precedence over any future re-reading of the same text for a renamed product. */
         public void markStructuredDirectionsEdited() {
-            stagedSig = stagedSig.withStructuredDirectionsEdited();
-            retainStructuredDirections();
+            stagedSig = stagedSig.withStructuredDirectionsEdited().withCarriedDirections(true);
         }
 
         /** The parser writes both exact fractions. A numeric edit clears only the bound it replaces. */
         public boolean hasParsedDose() {
-            return exactTakeMin != null || takeMaxNumerator != null;
+            return stagedSig.exactDoseBounds().hasAnyParsed();
         }
 
         public boolean hasStructuredOverrides() {
+            StagedSig.ExactDoseBounds bounds = stagedSig.exactDoseBounds();
             return stagedSig.structuredDirectionsEdited()
-                    || (carriedDirections && (exactTakeMin == null || takeMaxNumerator == null));
+                    || (stagedSig.carriedDirections() && (!bounds.hasParsedMin() || !bounds.hasParsedMax()));
         }
 
         /** Preserve each recorded or edited field independently of a recalculated bound on the same dose. */
         public void retainStructuredOverridesFrom(Prescription source) {
             stagedSig = stagedSig.withStructuredDirectionsEdited();
-            if (source.exactTakeMin == null) setTakeMin(source.takeMin);
-            if (source.takeMaxNumerator == null) setTakeMax(source.takeMax);
+            StagedSig.ExactDoseBounds sourceBounds = source.stagedSig.exactDoseBounds();
+            if (!sourceBounds.hasParsedMin()) setTakeMin(source.takeMin);
+            if (!sourceBounds.hasParsedMax()) setTakeMax(source.takeMax);
             // A generated bound conflicting with the manual one must be reviewed. Keep its parsed origin
             // so a further product change can calculate it again.
             if (takeMin > takeMax && takeMax > 0) {
-                if (takeMaxNumerator != null) setTakeMax(BigDecimal.ZERO, BigDecimal.ONE);
-                else if (exactTakeMin != null) setTakeMin(BigDecimal.ZERO, BigDecimal.ONE);
+                StagedSig.ExactDoseBounds currentBounds = stagedSig.exactDoseBounds();
+                if (currentBounds.hasParsedMax()) setTakeMax(BigDecimal.ZERO, BigDecimal.ONE);
+                else if (currentBounds.hasParsedMin()) setTakeMin(BigDecimal.ZERO, BigDecimal.ONE);
             }
             method = source.method;
             route = source.route;
@@ -1068,9 +1049,7 @@ public class RxPrescriptionData {
             prn = source.prn;
             duration = source.duration;
             durationUnit = source.durationUnit;
-            durationSpecifiedByUser = source.durationSpecifiedByUser;
-            durationFromMitte = source.durationFromMitte;
-            durationEstimatedFromQuantity = source.durationEstimatedFromQuantity;
+            stagedSig = stagedSig.withDurationProvenance(source.stagedSig.durationProvenance());
         }
 
         /**
@@ -1172,41 +1151,102 @@ public class RxPrescriptionData {
             stagedSig = stagedSig.withClarifications(clarifications);
         }
 
-        // Verified package wording from the issued prescription, kept only on the staged card.
-        private String carriedPackageUnit;
-
-        public String getCarriedPackageUnit() { return carriedPackageUnit; }
+        /** Verified package wording from the issued prescription, kept only on the staged card. */
+        public String getCarriedPackageUnit() { return stagedSig.storedProvenance().carriedPackageUnit(); }
 
         /** Discards clinical details that belong to a product being replaced on the card. */
         public void clearProductSpecificDetails() {
             medicationComponents = null;
-            carriedPackageUnit = null;
+            stagedSig = stagedSig.withStoredProvenance(stagedSig.storedProvenance().withCarriedPackageUnit(null));
         }
 
-        private boolean carriedDirections;
         private int sourceNullDefaultColumns;
 
         /** A recorded or manually edited card keeps its directions when it is rendered again. */
-        public boolean hasCarriedDirections() { return carriedDirections; }
+        public boolean hasCarriedDirections() { return stagedSig.carriedDirections(); }
 
         /** Keeps accepted structured directions when a later page render restores the draft. */
-        public void retainStructuredDirections() { carriedDirections = true; }
+        public void retainStructuredDirections() { stagedSig = stagedSig.withCarriedDirections(true); }
+
+        /**
+         * Returns the staged card's provenance ({@link StagedSig.CardOrigin#NEW},
+         * {@link StagedSig.CardOrigin#RENEWAL_FROM_ISSUED}, or {@link StagedSig.CardOrigin#FAVORITE_TEMPLATE}).
+         *
+         * @return StagedSig.CardOrigin card provenance
+         */
+        public StagedSig.CardOrigin getCardOrigin() { return stagedSig.cardOrigin(); }
+
+        /**
+         * Marks this card as an already-issued chart renewal so S19 {@code asIssued} checks can
+         * distinguish unchanged renewals from favorites and newly authored cards.
+         */
+        public void markIssuedRenewal() {
+            stagedSig = stagedSig.withCardOrigin(StagedSig.CardOrigin.RENEWAL_FROM_ISSUED).withCarriedDirections(true);
+        }
+
+        /**
+         * Returns {@code true} only when this card is an unedited renewal of an already-issued
+         * chart prescription (never a favorite template or renamed product).
+         *
+         * @return boolean {@code true} when exempt from save blockers under S19 {@code asIssued}
+         */
+        public boolean isUnchangedIssuedRenewal() {
+            return stagedSig.isUnchangedIssuedRenewal(draftVersion.calculationSequence());
+        }
+
+        /**
+         * Returns the immutable DrugRef/catalog route hint (e.g. {@code OPHTHALMIC}, {@code OTIC}),
+         * distinct from the mutable parsed SIG {@link #getRoute()}.
+         *
+         * @return String catalog route hint, or empty string when none is set
+         */
+        public String getCatalogRoute() { return stagedSig.catalogRoute(); }
+
+        /**
+         * Updates the immutable DrugRef/catalog route hint (or clears it on product change).
+         *
+         * @param catalogRoute String catalog route text, or empty/null to clear
+         */
+        public void setCatalogRoute(String catalogRoute) {
+            stagedSig = stagedSig.withCatalogRoute(catalogRoute);
+        }
+
+        /**
+         * Clears only the mutable parsed SIG route without disturbing the immutable catalog route hint.
+         */
+        public void clearParsedRoute() {
+            this.route = "";
+        }
 
         void recordSourceNullDefaults(int mask) {
             this.sourceNullDefaultColumns = mask;
         }
 
         void recordStoredMedicationText(String quantityText, String dispenseUnit, String dosageText) {
-            this.carriedDirections = true;
-            recordStoredQuantity(quantityText, dispenseUnit);
-            this.storedDosage = dosageText;
-            this.preserveStoredDosage = true;
+            recordStoredMedicationText(quantityText, dispenseUnit, dosageText, StagedSig.CardOrigin.RENEWAL_FROM_ISSUED);
+        }
+
+        void recordStoredMedicationText(String quantityText, String dispenseUnit, String dosageText,
+                                        StagedSig.CardOrigin origin) {
+            stagedSig = stagedSig
+                    .withCardOrigin(origin)
+                    .withCarriedDirections(true)
+                    .withStoredProvenance(stagedSig.storedProvenance()
+                            .withStoredMedicationText(quantityText, dispenseUnit, dosageText));
         }
 
         private void recordStoredQuantity(String quantityText, String dispenseUnit) {
-            this.storedQuantity = quantityText;
-            this.storedUnitName = dispenseUnit;
-            this.preserveStoredDispenseFields = true;
+            stagedSig = stagedSig.withStoredProvenance(
+                    stagedSig.storedProvenance().withStoredQuantity(quantityText, dispenseUnit));
+        }
+
+        private void setFavoriteCourse(boolean favorite) {
+            stagedSig = stagedSig.withStoredProvenance(
+                    stagedSig.storedProvenance().withFavoriteCourse(favorite));
+        }
+
+        private void setDurationProvenance(StagedSig.DurationProvenance provenance) {
+            stagedSig = stagedSig.withDurationProvenance(provenance);
         }
 
         /**
@@ -1214,7 +1254,7 @@ public class RxPrescriptionData {
          * quantity left blank ({@link #leaveQuantityBlank}).
          */
         public boolean hasRecordedDispenseFields() {
-            return preserveStoredDispenseFields;
+            return stagedSig.storedProvenance().preserveStoredDispenseFields();
         }
 
         /**
@@ -1224,7 +1264,7 @@ public class RxPrescriptionData {
          * @return String exact quantity text, or {@code null} when none was recorded
          */
         public String getRecordedQuantity() {
-            return hasRecordedDispenseFields() ? storedQuantity : quantity;
+            return hasRecordedDispenseFields() ? stagedSig.storedProvenance().storedQuantity() : quantity;
         }
 
         /**
@@ -1233,7 +1273,7 @@ public class RxPrescriptionData {
          * @return String exact dispense unit text, or {@code null} when none was recorded
          */
         public String getRecordedUnitName() {
-            return hasRecordedDispenseFields() ? storedUnitName : getUnitName();
+            return hasRecordedDispenseFields() ? stagedSig.storedProvenance().storedUnitName() : getUnitName();
         }
 
         /**
@@ -1242,14 +1282,13 @@ public class RxPrescriptionData {
          * @return String exact product strength text, or {@code null} when none was recorded
          */
         public String getRecordedDosage() {
-            return preserveStoredDosage ? storedDosage : getDosage();
+            return stagedSig.storedProvenance().preserveStoredDosage()
+                    ? stagedSig.storedProvenance().storedDosage() : getDosage();
         }
 
         java.util.Date rxCreatedDate = null;
         java.util.Date rxDate = null;
         java.util.Date endDate = null;
-        private boolean favoriteCourse;
-        private Date authoredFavoriteEndDate;
         java.util.Date pickupDate = null;
         java.util.Date pickupTime = null;
         java.util.Date writtenDate = null;
@@ -1267,9 +1306,6 @@ public class RxPrescriptionData {
         String customName = null; // custom
         float takeMin = 0;
         float takeMax = 0;
-        private String exactTakeMin;
-        private java.math.BigDecimal takeMaxNumerator;
-        private java.math.BigDecimal takeMaxDenominator;
         String frequencyCode = null;
         String duration = null;
         String durationUnit = null;
@@ -1295,22 +1331,19 @@ public class RxPrescriptionData {
         String route = null;
         String drugForm = null;
         String dosage = null;
-        private String storedQuantity;
-        private String storedUnitName;
-        private boolean preserveStoredDispenseFields;
-        private String unconfirmedDispenseUnit;
 
         /** Exact historical spelling retained solely for a source-marked archive and reconciliation. */
-        public String getUnconfirmedDispenseUnit() { return unconfirmedDispenseUnit; }
+        public String getUnconfirmedDispenseUnit() { return stagedSig.storedProvenance().unconfirmedDispenseUnit(); }
 
         private void recordMedicationFields(Drug drug, CdsImportedDispenseUnitResolver.State state) {
             String effective = state.effectiveUnit(drug);
             setUnitName(effective);
-            recordStoredMedicationText(drug.getQuantity(), effective, drug.getDosage());
-            unconfirmedDispenseUnit = state == CdsImportedDispenseUnitResolver.State.UNCONFIRMED ? drug.getUnitName() : null;
+            recordStoredMedicationText(drug.getQuantity(), effective, drug.getDosage(),
+                    StagedSig.CardOrigin.RENEWAL_FROM_ISSUED);
+            String unconfirmed = state == CdsImportedDispenseUnitResolver.State.UNCONFIRMED ? drug.getUnitName() : null;
+            stagedSig = stagedSig.withStoredProvenance(
+                    stagedSig.storedProvenance().withUnconfirmedDispenseUnit(unconfirmed));
         }
-        private String storedDosage;
-        private boolean preserveStoredDosage;
         private String medicationComponents;
 
         public String getMedicationComponents() { return medicationComponents; }
@@ -1325,9 +1358,6 @@ public class RxPrescriptionData {
         private Date archivedDate;
         private boolean discontinuedLatest = false;
         String special_instruction = null;
-        private boolean durationSpecifiedByUser = false;
-        private boolean durationFromMitte = false;
-        private boolean durationEstimatedFromQuantity;
         private boolean customNote = false;
         boolean nonAuthoritative = false;
         String eTreatmentType = null;
@@ -1342,8 +1372,6 @@ public class RxPrescriptionData {
         private String drugFormList = "";
         private String datesReprinted = "";
         private boolean dispenseInternal = false;
-
-        private List<String> policyViolations = new ArrayList<String>();
 
         private int drugReferenceId;
 
@@ -1417,11 +1445,11 @@ public class RxPrescriptionData {
         }
 
         public List<String> getPolicyViolations() {
-            return policyViolations;
+            return stagedSig.policyViolations();
         }
 
         public void setPolicyViolations(List<String> policyViolations) {
-            this.policyViolations = policyViolations;
+            stagedSig = stagedSig.withPolicyViolations(policyViolations);
         }
 
         public void setDrugReferenceId(int drugId2) {
@@ -1514,21 +1542,27 @@ public class RxPrescriptionData {
         }
 
         public boolean isDurationSpecifiedByUser() {
-            return durationSpecifiedByUser;
+            return stagedSig.durationProvenance().isSpecifiedByUser();
         }
 
         public void setDurationSpecifiedByUser(boolean b) {
-            this.durationSpecifiedByUser = b;
-            this.durationFromMitte = false;
-            if (b) durationEstimatedFromQuantity = false;
+            if (b) {
+                stagedSig = stagedSig.withDurationProvenance(StagedSig.DurationProvenance.USER_SPECIFIED);
+            } else if (stagedSig.durationProvenance().isSpecifiedByUser()) {
+                stagedSig = stagedSig.withDurationProvenance(StagedSig.DurationProvenance.NONE);
+            }
         }
 
         public boolean isDurationFromMitte() {
-            return durationFromMitte;
+            return stagedSig.durationProvenance().isFromMitte();
         }
 
         public void setDurationFromMitte(boolean fromMitte) {
-            this.durationFromMitte = fromMitte;
+            if (fromMitte) {
+                stagedSig = stagedSig.withDurationProvenance(StagedSig.DurationProvenance.MITTE);
+            } else if (stagedSig.durationProvenance().isFromMitte()) {
+                stagedSig = stagedSig.withDurationProvenance(StagedSig.DurationProvenance.USER_SPECIFIED);
+            }
         }
 
         public String getSpecialInstruction() {
@@ -1651,7 +1685,7 @@ public class RxPrescriptionData {
 
         /** Restores the last committed row after a correction-save transaction rolls back. */
         public void restoreSavedIdentity(int previousDrugId, String previousScriptNo, String previousDraftRevision) {
-            restoreSavedIdentity(previousDrugId, previousScriptNo, previousDraftRevision, this.calculationSequence);
+            restoreSavedIdentity(previousDrugId, previousScriptNo, previousDraftRevision, getCalculationSequence());
         }
 
         /**
@@ -1666,9 +1700,8 @@ public class RxPrescriptionData {
                 int previousCalculationSequence) {
             this.drugId = previousDrugId;
             this.script_no = previousScriptNo;
-            this.draftRevision = previousDraftRevision;
-            this.calculationSequence = previousCalculationSequence;
-            this.calculationWindow = null;
+            this.draftVersion = new StagedSig.DraftVersion(
+                    previousDraftRevision, previousCalculationSequence, null, draftVersion.calculationWindowStart());
         }
 
         public String getProviderNo() {
@@ -1710,7 +1743,10 @@ public class RxPrescriptionData {
 
         public void setEndDate(java.util.Date RHS) {
             this.endDate = RHS;
-            if (favoriteCourse) authoredFavoriteEndDate = RHS;
+            if (isFavoriteCourse()) {
+                stagedSig = stagedSig.withStoredProvenance(
+                        stagedSig.storedProvenance().withAuthoredFavoriteEndDate(RHS));
+            }
         }
 
         public java.util.Date getWrittenDate() {
@@ -1788,7 +1824,7 @@ public class RxPrescriptionData {
 
         /** Whether this draft carries an explicitly recorded course from a prescription favorite. */
         public boolean isFavoriteCourse() {
-            return favoriteCourse;
+            return stagedSig.storedProvenance().favoriteCourse();
         }
 
         /** Blank and numeric zero both mark an unspecified course on a prescription favorite. */
@@ -1798,17 +1834,18 @@ public class RxPrescriptionData {
 
         /** An unquantified or unrepresentable favorite course needs an end date chosen by the prescriber. */
         public boolean isFavoriteEndDateRequired() {
-            return favoriteCourse && calculatedCourseEnd() == null;
+            return isFavoriteCourse() && calculatedCourseEnd() == null;
         }
 
         public Date getAuthoredFavoriteEndDate() {
-            return authoredFavoriteEndDate;
+            return stagedSig.storedProvenance().authoredFavoriteEndDate();
         }
 
         public boolean hasValidFavoriteEndDate() {
-            return !isFavoriteEndDateRequired() || authoredFavoriteEndDate != null && getRxDate() != null
+            Date authored = getAuthoredFavoriteEndDate();
+            return !isFavoriteEndDateRequired() || authored != null && getRxDate() != null
                     && org.apache.commons.lang3.time.DateUtils.truncatedCompareTo(
-                            authoredFavoriteEndDate, getRxDate(), java.util.Calendar.DATE) >= 0;
+                            authored, getRxDate(), java.util.Calendar.DATE) >= 0;
         }
 
         public void calcEndDate() {
@@ -1817,7 +1854,7 @@ public class RxPrescriptionData {
             RxUtil.applyMitteDuration(this);
             Date calculated = calculatedCourseEnd();
             if (calculated != null) endDate = calculated;
-            else if (favoriteCourse) endDate = authoredFavoriteEndDate;
+            else if (isFavoriteCourse()) endDate = getAuthoredFavoriteEndDate();
         }
 
         /** End dates have day precision. Include every fill before rounding a partial day upward. */
@@ -1829,7 +1866,7 @@ public class RxPrescriptionData {
             } else {
                 BigDecimal amount = numericCourse();
                 int daysPerUnit = (int) RxUtil.findNDays(durationUnit);
-                if (amount == null || favoriteCourse && amount.signum() > 0 && daysPerUnit == 0) return null;
+                if (amount == null || isFavoriteCourse() && amount.signum() > 0 && daysPerUnit == 0) return null;
                 try {
                     long fills = RxUtil.coversAllFills(this) ? 1L : 1L + Math.max(0, getRepeat());
                     days = amount.multiply(BigDecimal.valueOf(daysPerUnit)).multiply(BigDecimal.valueOf(fills))
@@ -1933,30 +1970,39 @@ public class RxPrescriptionData {
 
         private void copyDoseFrom(Prescription source) {
             takeMin = source.takeMin;
-            exactTakeMin = source.exactTakeMin;
             takeMax = source.takeMax;
-            takeMaxNumerator = source.takeMaxNumerator;
-            takeMaxDenominator = source.takeMaxDenominator;
+            stagedSig = stagedSig.withExactDoseBounds(source.stagedSig.exactDoseBounds());
         }
 
         public void setTakeMin(float RHS) {
             this.takeMin = RHS;
-            exactTakeMin = null;
+            stagedSig = stagedSig.withExactDoseBounds(stagedSig.exactDoseBounds().withMin(null));
         }
 
         /** Keeps the authored minimum for the editor's dispensing calculation. */
         public void setTakeMin(java.math.BigDecimal numerator, java.math.BigDecimal denominator) {
             if (denominator.signum() <= 0) throw new IllegalArgumentException("Dose denominator must be positive");
             takeMin = numerator.divide(denominator, java.math.MathContext.DECIMAL64).floatValue();
-            exactTakeMin = numerator + "/" + denominator;
+            stagedSig = stagedSig.withExactDoseBounds(
+                    stagedSig.exactDoseBounds().withMin(new io.github.carlos_emr.carlos.prescript.sig.ExactAmount(numerator, denominator)));
         }
 
         /** @return the parsed numerator and denominator, or null when only a numeric minimum is known */
-        public String getExactTakeMin() { return exactTakeMin; }
+        public String getExactTakeMin() { return stagedSig.exactDoseBounds().minText(); }
+
+        /** @return ExactAmount exact parsed lower dose, or {@code null} when only a numeric minimum is known */
+        public io.github.carlos_emr.carlos.prescript.sig.ExactAmount getExactTakeMinAmount() {
+            return stagedSig.exactDoseBounds().min();
+        }
 
         /** Returns the staged ratio only when the maximum came from an exact parsed dose. */
         public String getExactTakeMax() {
-            return takeMaxNumerator == null ? null : takeMaxNumerator + "/" + takeMaxDenominator;
+            return stagedSig.exactDoseBounds().maxText();
+        }
+
+        /** @return ExactAmount exact parsed upper dose, or {@code null} when only a numeric maximum is known */
+        public io.github.carlos_emr.carlos.prescript.sig.ExactAmount getExactTakeMaxAmount() {
+            return stagedSig.exactDoseBounds().max();
         }
 
         public String getTakeMinString() {
@@ -1969,8 +2015,7 @@ public class RxPrescriptionData {
 
         public void setTakeMax(float RHS) {
             this.takeMax = RHS;
-            takeMaxNumerator = null;
-            takeMaxDenominator = null;
+            stagedSig = stagedSig.withExactDoseBounds(stagedSig.exactDoseBounds().withMax(null));
         }
 
         /**
@@ -1984,15 +2029,21 @@ public class RxPrescriptionData {
         public void setTakeMax(java.math.BigDecimal numerator, java.math.BigDecimal denominator) {
             if (denominator.signum() <= 0) throw new IllegalArgumentException("Dose denominator must be positive");
             takeMax = numerator.divide(denominator, java.math.MathContext.DECIMAL64).floatValue();
-            takeMaxNumerator = numerator;
-            takeMaxDenominator = denominator;
+            stagedSig = stagedSig.withExactDoseBounds(
+                    stagedSig.exactDoseBounds().withMax(new io.github.carlos_emr.carlos.prescript.sig.ExactAmount(numerator, denominator)));
         }
 
         /** @return BigDecimal exact parsed numerator, or null for legacy/numerically edited doses */
-        public java.math.BigDecimal getTakeMaxNumerator() { return takeMaxNumerator; }
+        public java.math.BigDecimal getTakeMaxNumerator() {
+            io.github.carlos_emr.carlos.prescript.sig.ExactAmount max = stagedSig.exactDoseBounds().max();
+            return max == null ? null : max.numerator();
+        }
 
         /** @return BigDecimal exact parsed denominator, or null for legacy/numerically edited doses */
-        public java.math.BigDecimal getTakeMaxDenominator() { return takeMaxDenominator; }
+        public java.math.BigDecimal getTakeMaxDenominator() {
+            io.github.carlos_emr.carlos.prescript.sig.ExactAmount max = stagedSig.exactDoseBounds().max();
+            return max == null ? null : max.denominator();
+        }
 
         public String getTakeMaxString() {
             return RxUtil.FloatToString(this.takeMax);
@@ -2012,16 +2063,24 @@ public class RxPrescriptionData {
 
         public void setDuration(String RHS) {
             this.duration = RHS;
-            durationEstimatedFromQuantity = false;
+            if (stagedSig.durationProvenance().isEstimatedFromQuantity()) {
+                stagedSig = stagedSig.withDurationProvenance(StagedSig.DurationProvenance.NONE);
+            }
         }
 
         /** An estimated course can be discarded when a later edit makes it impossible to calculate. */
         public void applyEstimatedDuration(String estimate) {
             duration = estimate;
-            durationEstimatedFromQuantity = estimate != null;
+            if (estimate != null) {
+                stagedSig = stagedSig.withDurationProvenance(StagedSig.DurationProvenance.ESTIMATED_FROM_QUANTITY);
+            } else if (stagedSig.durationProvenance().isEstimatedFromQuantity()) {
+                stagedSig = stagedSig.withDurationProvenance(StagedSig.DurationProvenance.NONE);
+            }
         }
 
-        public boolean isDurationEstimatedFromQuantity() { return durationEstimatedFromQuantity; }
+        public boolean isDurationEstimatedFromQuantity() {
+            return stagedSig.durationProvenance().isEstimatedFromQuantity();
+        }
 
         public String getDurationUnit() {
             return this.durationUnit;
@@ -2037,7 +2096,8 @@ public class RxPrescriptionData {
 
         /** The combined quantity and unit displayed on the staged prescription card. */
         public String getDispenseQuantityText() {
-            if (preserveStoredDispenseFields && storedQuantity == null) return "";
+            StagedSig.StoredProvenance stored = stagedSig.storedProvenance();
+            if (stored.preserveStoredDispenseFields() && stored.storedQuantity() == null) return "";
             return PrescriptionDispensingFooter.quantityWithUnit(getQuantity(), unitName);
         }
 
@@ -2048,17 +2108,20 @@ public class RxPrescriptionData {
 
         /** Carries the verified package measurement independently of the editable amount and repeats. */
         public void setCarriedDispenseDisplay(String amount, String displayUnit, String sourcePackageUnit) {
-            carriedPackageUnit = sourcePackageUnit;
+            stagedSig = stagedSig.withStoredProvenance(
+                    stagedSig.storedProvenance().withCarriedPackageUnit(sourcePackageUnit));
             if (amount != null && !amount.isBlank()) quantity = amount;
             unitName = displayUnit;
         }
 
         public void setQuantity(String RHS) {
-            stagedSig = stagedSig.withQuantitySetDirectly();
+            StagedSig updated = stagedSig.withQuantitySetDirectly();
+            StagedSig.StoredProvenance stored = updated.storedProvenance();
             if (!Objects.equals(this.quantity, RHS)
-                    || preserveStoredDispenseFields && storedQuantity == null && "0".equals(RHS)) {
-                preserveStoredDispenseFields = false;
+                    || stored.preserveStoredDispenseFields() && stored.storedQuantity() == null && "0".equals(RHS)) {
+                updated = updated.withStoredProvenance(stored.withoutPreservedDispenseFields());
             }
+            stagedSig = updated;
             if (RHS == null || RHS.equals("null") || RHS.length() < 1) {
                 this.quantity = "0";
             } else {
@@ -2336,7 +2399,7 @@ public class RxPrescriptionData {
 
         /** Imported history cannot silently resolve unknown currentness, substitution or authority. */
         public void requireSafeImportedRenewal() {
-            if (unconfirmedDispenseUnit != null) throw PrescriptionDispensingFooter.ConflictingInstructionsException.unconfirmedUnit();
+            if (getUnconfirmedDispenseUnit() != null) throw PrescriptionDispensingFooter.ConflictingInstructionsException.unconfirmedUnit();
             requireOrderedDose();
             PrescriptionDispensingFooter.requireConsistentDispensing(getSpecial(), getRecordedQuantity(), getRecordedUnitName(), getRecordedRepeat());
             if (cdsCurrentness != null && (!"CURRENT".equals(cdsCurrentness)
@@ -2507,9 +2570,10 @@ public class RxPrescriptionData {
 
         /** An absent historical upper bound may be zero. Two recorded bounds must agree on their order. */
         public void requireOrderedDose() {
+            StagedSig.ExactDoseBounds bounds = stagedSig.exactDoseBounds();
             // Only historical rows may carry a one-sided dose without reconciling a product edit.
-            if (stagedSig.productChanged() && ((takeMin > 0 && takeMax == 0 && takeMaxNumerator != null && exactTakeMin == null)
-                    || (takeMax > 0 && takeMin == 0 && exactTakeMin != null && takeMaxNumerator == null))) {
+            if (stagedSig.productChanged() && ((takeMin > 0 && takeMax == 0 && bounds.hasParsedMax() && !bounds.hasParsedMin())
+                    || (takeMax > 0 && takeMin == 0 && bounds.hasParsedMin() && !bounds.hasParsedMax()))) {
                 throw new Drug.InvalidDoseRangeException();
             }
             Drug.requireOrderableDose(takeMin, takeMax);
@@ -2591,13 +2655,14 @@ public class RxPrescriptionData {
             drug.setDosage(getDosage());
             drug.setMedicationComponents(getMedicationComponents());
             drug.setUnitName(getUnitName());
-            if (hasRecordedDispenseFields() || preserveStoredDosage) {
+            StagedSig.StoredProvenance stored = stagedSig.storedProvenance();
+            if (stored.preserveStoredDispenseFields() || stored.preserveStoredDosage()) {
                 drug.setExactMedicationDetails(
-                        hasRecordedDispenseFields() ? storedQuantity : drug.getQuantity(),
+                        stored.preserveStoredDispenseFields() ? stored.storedQuantity() : drug.getQuantity(),
                         // A non-prescribing status copy must keep the original unconfirmed spelling for review.
-                        unconfirmedDispenseUnit != null ? unconfirmedDispenseUnit
-                                : hasRecordedDispenseFields() ? storedUnitName : drug.getUnitName(),
-                        preserveStoredDosage ? storedDosage : drug.getDosage(),
+                        stored.unconfirmedDispenseUnit() != null ? stored.unconfirmedDispenseUnit()
+                                : stored.preserveStoredDispenseFields() ? stored.storedUnitName() : drug.getUnitName(),
+                        stored.preserveStoredDosage() ? stored.storedDosage() : drug.getDosage(),
                         getMedicationComponents());
             }
             drug.setLongTerm(getLongTerm());
@@ -2639,7 +2704,7 @@ public class RxPrescriptionData {
                     this.getCustomInstr(), this.getRecordedDosage());
             fav.setRecordedRepeat(this.getRecordedRepeat());
             fav.special = PrescriptionDispensingFooter.favoriteDirections(fav.special, fav.quantity, fav.unitName,
-                    fav.repeat, fav.nosubs, carriedPackageUnit);
+                    fav.repeat, fav.nosubs, getCarriedPackageUnit());
             fav.setDispenseInternal(this.getDispenseInternal());
             fav.setMedicationComponents(getMedicationComponents());
 
@@ -2744,7 +2809,8 @@ public class RxPrescriptionData {
          */
         public void setUnitName(java.lang.String unitName) {
             if (!Objects.equals(this.unitName, unitName)) {
-                preserveStoredDispenseFields = false;
+                stagedSig = stagedSig.withStoredProvenance(
+                        stagedSig.storedProvenance().withoutPreservedDispenseFields());
             }
             this.unitName = unitName;
         }
@@ -2759,12 +2825,20 @@ public class RxPrescriptionData {
         }
 
         /**
-         * Setter for property route.
+         * Setter for property route. When {@code route} carries DrugRef catalog organ metadata
+         * ({@code ophthalmic} or {@code otic}), it is also captured in {@link #getCatalogRoute()}
+         * so subsequent SIG parsing never wipes catalog metadata.
          *
          * @param route New value of property route.
          */
         public void setRoute(java.lang.String route) {
             this.route = route;
+            if (route != null) {
+                String lower = route.toLowerCase(Locale.ROOT);
+                if (lower.contains("ophthalmic") || lower.contains("otic")) {
+                    stagedSig = stagedSig.withCatalogRoute(route);
+                }
+            }
         }
 
         public java.lang.String getDrugForm() {
@@ -2822,7 +2896,7 @@ public class RxPrescriptionData {
          */
         public void setDosage(java.lang.String dosage) {
             this.dosage = dosage;
-            this.preserveStoredDosage = false;
+            stagedSig = stagedSig.withStoredProvenance(stagedSig.storedProvenance().withoutPreservedDosage());
         }
 
         public Integer getRefillDuration() {

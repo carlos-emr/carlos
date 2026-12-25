@@ -1251,7 +1251,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(parsed.path("quantityNotice").asText()).contains("xyzzy");
         var acknowledged = calculate("updateQty", "quantity", "");
         assertThat(acknowledged.path("quantityNotice").asText()).contains("xyzzy");
-        assertThat(StagedSigCalculator.notice(card.copyForCalculation(), request)).contains("xyzzy");
+        assertThat(StagedSigNoticeFormatter.notice(card.copyForCalculation(), request)).contains("xyzzy");
         calculate("parseInstructions", "instruction", "Take 1 tab BID x 7 days");
         assertThat(card.getUnreadDirections()).isEmpty();
     }
