@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -145,7 +146,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
     void shouldEnforcePrivilegesAndRedirectThroughContextualLaunchAndOneIdStepUp() throws Exception {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         ContextualLaunchService launch = mock(ContextualLaunchService.class);
-        EConsult2Action action = new EConsult2Action(sec, launch);
+        EConsult2Action action = new EConsult2Action(sec, launch, mock(DemographicDao.class));
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/econsult");
         req.setContextPath("/carlos");

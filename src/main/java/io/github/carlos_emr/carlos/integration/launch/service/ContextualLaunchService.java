@@ -96,9 +96,10 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><strong>Zero PHI in browser URLs or logs:</strong> patient HIN (OID
  *       {@code 2.16.840.1.113883.4.59}) and practitioner CPSO/CNO/MINC identifiers flow exclusively
  *       over server-to-server CMS and FHIR channels, never in query parameters.</li>
- *   <li><strong>Step-up recovery:</strong> when no active ONE ID gateway grant exists, stages only
- *       non-PHI resume state in the session and returns {@link OneIdReturnDestination#ECONSULT_RESUME}.
- *       The same state is staged when the patient was not confirmed, for the reconnect that page offers.</li>
+ *   <li><strong>Step-up recovery:</strong> when no active ONE ID gateway grant exists, returns
+ *       {@link OneIdReturnDestination#ECONSULT_RESUME}. Nothing about the patient is kept in the session,
+ *       which several eConsult windows share: each window notes its own launch
+ *       ({@code econsult-resume.js}) and asks for it again after ONE ID.</li>
  * </ul>
  *
  * @since 2026-12-21
@@ -119,26 +120,6 @@ public class ContextualLaunchService {
 
     /** Medical Identification Number for Canada (MINC) naming system URI. */
     public static final String MINC_SYSTEM = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-minc";
-
-    /** Session key holding non-PHI pending demographic id across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_DEMOGRAPHIC_NO =
-            ContextualLaunchService.class.getName() + ".resumeDemographicNo";
-
-    /** Session key holding non-PHI pending launch target code across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_TARGET =
-            ContextualLaunchService.class.getName() + ".resumeTarget";
-
-    /** Session key holding non-PHI pending encounter id across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_ENCOUNTER_ID =
-            ContextualLaunchService.class.getName() + ".resumeEncounterId";
-
-    /** Session key holding non-PHI pending ServiceRequest id across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_SERVICE_REQUEST_ID =
-            ContextualLaunchService.class.getName() + ".resumeServiceRequestId";
-
-    /** Session key holding validated HTTPS partner target override across ONE ID step-up reconnect. */
-    public static final String SESSION_RESUME_TARGET_URL =
-            ContextualLaunchService.class.getName() + ".resumeTargetUrl";
 
     private static final String DEFAULT_CMS_TOOLBAR_KEY = "hub.url";
     private static final Duration CMS_WHOLE_CALL = Duration.ofSeconds(5);
@@ -317,13 +298,11 @@ public class ContextualLaunchService {
         OneIdGrantEnforcementService.GatewayGrantDecision gatewayDecision =
                 oneIdGrantEnforcementService.resolveGatewayGrant(httpRequest);
         if (gatewayDecision.isAuthoritySelectionPending()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "PENDING",
                     launchRequest.correlationId(), "ONEID_AUTHORITY_PENDING");
             return ContextualLaunchResult.authorityPending(gatewayDecision.refusalReason());
         }
         if (!gatewayDecision.isVerified()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
                     launchRequest.correlationId(), gatewayDecision.refusalReason());
             return ContextualLaunchResult.stepUpRequired(
@@ -333,7 +312,6 @@ public class ContextualLaunchService {
         OneIdGrantEnforcementService.VerifiedGatewayGrant verified = gatewayDecision.verified();
         Optional<OneIdLaunchContext> launchContextOpt = oneIdLaunchContextResolver.resolve(verified);
         if (launchContextOpt.isEmpty()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
                     launchRequest.correlationId(), "ONEID_LAUNCH_CONTEXT_UNREADABLE");
             return ContextualLaunchResult.stepUpRequired(
@@ -345,7 +323,6 @@ public class ContextualLaunchService {
         // session is Direct ONE ID (including hybrid Direct ONE ID + Step-Up gateway sessions).
         DirectGrantResolution grantResolution = resolveDirectOneIdGrantId(httpRequest, verified);
         if (grantResolution.unresolved()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
                     launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
             return ContextualLaunchResult.stepUpRequired(
@@ -365,10 +342,6 @@ public class ContextualLaunchService {
         CmsContextOutcome cmsContext = synchronizeCmsContext(
                 httpRequest, loggedInInfo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
         if (cmsContext.refusal() != null) {
-            if (ContextualLaunchResult.PATIENT_CONTEXT_NOT_CONFIRMED.equals(cmsContext.refusal().errorCategory())) {
-                // The page offers to connect ONE ID again, and that return must be to this patient.
-                stageNonPhiResumeNote(httpRequest, launchRequest);
-            }
             return cmsContext.refusal();
         }
         String cmsHubTopic = cmsContext.hubTopic();
@@ -390,7 +363,6 @@ public class ContextualLaunchService {
                 oneIdContext.uaoUpi(),
                 cmsHubTopic);
 
-        clearResumeNote(httpRequest);
         recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "SUCCESS",
                 launchRequest.correlationId(), null);
         return ContextualLaunchResult.ready(
@@ -443,38 +415,6 @@ public class ContextualLaunchService {
         return configDao.findSingleton()
                 .map(c -> c.isEnabled() && c.isContextualLaunchEnabled())
                 .orElse(false);
-    }
-
-    /**
-     * Reads any non-PHI pending resume target previously stored in the session before ONE ID step-up.
-     *
-     * @param request HttpServletRequest resumed request on {@code /econsult/resume}
-     * @return Optional&lt;ContextualLaunchRequest&gt; pending launch request without PHI
-     */
-    public Optional<ContextualLaunchRequest> readPendingResumeRequest(HttpServletRequest request, String correlationId) {
-        if (request == null) {
-            return Optional.empty();
-        }
-        HttpSession session = request.getSession(false);
-        if (session == null) {
-            return Optional.empty();
-        }
-        Object demObj = session.getAttribute(SESSION_RESUME_DEMOGRAPHIC_NO);
-        if (!(demObj instanceof Integer demographicNo) || demographicNo <= 0) {
-            return Optional.empty();
-        }
-        Object targetObj = session.getAttribute(SESSION_RESUME_TARGET);
-        ContextualLaunchTarget target = targetObj instanceof String raw
-                ? ContextualLaunchTarget.parseOrDefault(raw)
-                : ContextualLaunchTarget.OTNHUB_ECONSULT;
-        String encounterId = session.getAttribute(SESSION_RESUME_ENCOUNTER_ID) instanceof String s && !s.isBlank()
-                ? s : null;
-        String serviceRequestId = session.getAttribute(SESSION_RESUME_SERVICE_REQUEST_ID) instanceof String s && !s.isBlank()
-                ? s : null;
-        String targetUrlOverride = session.getAttribute(SESSION_RESUME_TARGET_URL) instanceof String s && !s.isBlank()
-                ? s : null;
-        return Optional.of(new ContextualLaunchRequest(
-                target, demographicNo, encounterId, serviceRequestId, targetUrlOverride, correlationId));
     }
 
     /**
@@ -693,47 +633,6 @@ public class ContextualLaunchService {
         }
         return io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter
                 .deriveValidatedRequestFhirBaseUrl(request);
-    }
-
-    private static void stageNonPhiResumeNote(
-            HttpServletRequest request, ContextualLaunchRequest launchRequest) {
-        if (request == null || launchRequest == null) {
-            return;
-        }
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.setAttribute(SESSION_RESUME_DEMOGRAPHIC_NO, Integer.valueOf(launchRequest.demographicNo()));
-            session.setAttribute(SESSION_RESUME_TARGET, launchRequest.target().getCode());
-            if (launchRequest.encounterId() != null && !launchRequest.encounterId().isBlank()) {
-                session.setAttribute(SESSION_RESUME_ENCOUNTER_ID, launchRequest.encounterId());
-            } else {
-                session.removeAttribute(SESSION_RESUME_ENCOUNTER_ID);
-            }
-            if (launchRequest.serviceRequestId() != null && !launchRequest.serviceRequestId().isBlank()) {
-                session.setAttribute(SESSION_RESUME_SERVICE_REQUEST_ID, launchRequest.serviceRequestId());
-            } else {
-                session.removeAttribute(SESSION_RESUME_SERVICE_REQUEST_ID);
-            }
-            if (launchRequest.targetUrlOverride() != null && !launchRequest.targetUrlOverride().isBlank()) {
-                session.setAttribute(SESSION_RESUME_TARGET_URL, launchRequest.targetUrlOverride());
-            } else {
-                session.removeAttribute(SESSION_RESUME_TARGET_URL);
-            }
-        }
-    }
-
-    private static void clearResumeNote(HttpServletRequest request) {
-        if (request == null) {
-            return;
-        }
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.removeAttribute(SESSION_RESUME_DEMOGRAPHIC_NO);
-            session.removeAttribute(SESSION_RESUME_TARGET);
-            session.removeAttribute(SESSION_RESUME_ENCOUNTER_ID);
-            session.removeAttribute(SESSION_RESUME_SERVICE_REQUEST_ID);
-            session.removeAttribute(SESSION_RESUME_TARGET_URL);
-        }
     }
 
     private static String mapFhirGender(String sex) {

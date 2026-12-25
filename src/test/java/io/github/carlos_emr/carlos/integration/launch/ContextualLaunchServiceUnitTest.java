@@ -70,6 +70,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -218,11 +219,8 @@ class ContextualLaunchServiceUnitTest {
         assertThat(result.returnDestination()).isEqualTo(OneIdReturnDestination.ECONSULT_RESUME);
         assertThat(result.returnDestination().getApplicationPath()).isEqualTo("/econsult/resume");
 
-        // Non-PHI resume note staged cleanly in session.
-        Optional<ContextualLaunchRequest> pending = launchService.readPendingResumeRequest(req, "corr-resume");
-        assertThat(pending).isPresent();
-        assertThat(pending.get().demographicNo()).isEqualTo(1001);
-        assertThat(pending.get().target()).isEqualTo(ContextualLaunchTarget.OTNHUB_ECONSULT);
+        // The session is shared by every eConsult window, so nothing about the patient is kept in it.
+        assertThat(Collections.list(req.getSession(false).getAttributeNames())).isEmpty();
     }
 
     @Test

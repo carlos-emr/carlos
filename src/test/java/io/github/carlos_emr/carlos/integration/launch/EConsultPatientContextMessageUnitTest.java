@@ -5,20 +5,25 @@
 package io.github.carlos_emr.carlos.integration.launch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsPatientContext;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
-import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
-import io.github.carlos_emr.carlos.integration.launch.web.EConsultResume2Action;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
@@ -26,8 +31,8 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Properties;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ServletActionContext;
@@ -36,24 +41,27 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * What the user is told when eConsult is not opened because Ontario Health's context service does
- * not hold this patient: a page that says so and what to do, from the chart and after ONE ID.
+ * What the user is shown on the way to eConsult, from the chart and after ONE ID: whose eConsult it
+ * is, and when it is not opened because Ontario Health's context service does not hold this patient,
+ * that this is so and what to do.
  *
  * @since 2026-12-24
  */
 @Tag("unit")
 @Tag("cms")
-@DisplayName("eConsult: the message when the patient could not be set")
+@DisplayName("eConsult: the pages before it opens")
 class EConsultPatientContextMessageUnitTest {
 
     private static final String PAGE = "/WEB-INF/jsp/launch/econsultResume.jsp";
 
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final ContextualLaunchService launchService = mock(ContextualLaunchService.class);
+    private final DemographicDao demographicDao = mock(DemographicDao.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/econsult");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -61,6 +69,11 @@ class EConsultPatientContextMessageUnitTest {
     void setUp() {
         when(securityInfoManager.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        when(launchService.isEnabled()).thenReturn(true);
+        Demographic patient = new Demographic();
+        patient.setLastName("FAKE-Gamma");
+        patient.setFirstName("FAKE-Pat");
+        when(demographicDao.getDemographicById(1001)).thenReturn(patient);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), clinician());
         ActionContext.of().bind();
         ServletActionContext.setRequest(request);
@@ -141,30 +154,105 @@ class EConsultPatientContextMessageUnitTest {
     @Test
     @DisplayName("should name what the chart lacks when the launch goes on after ONE ID")
     void shouldShowMissingItems_afterOneId() throws Exception {
-        when(launchService.isEnabled()).thenReturn(true);
-        when(launchService.readPendingResumeRequest(any(), any())).thenReturn(Optional.of(new ContextualLaunchRequest(
-                ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-1")));
         when(launchService.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.patientContextIncomplete(List.of("BIRTH_DATE")));
+        request.setParameter("resumed", "1");
+        assertThat(openFromChart()).isEqualTo("continueLaunch");
 
-        assertThat(new EConsultResume2Action(securityInfoManager, launchService).execute()).isEqualTo("success");
+        request.removeParameter("resumed");
+        assertThat(openFromChart()).isEqualTo("notLaunched");
 
-        assertThat(request.getAttribute("econsultErrorCategory")).isEqualTo("PATIENT_CONTEXT_INCOMPLETE");
         assertThat(request.getAttribute("econsultMissingItems")).isEqualTo(List.of("BIRTH_DATE"));
+        assertThatThePageNamesThePatient("UNAVAILABLE");
+    }
+
+    @Test
+    @DisplayName("should show whose eConsult opens, and open it only on Continue, when the window comes back from ONE ID")
+    void shouldLaunchOnContinue_afterOneId() throws Exception {
+        when(launchService.prepareLaunch(any(), any(), any())).thenReturn(ready());
+        request.setParameter("resumed", "1");
+
+        assertThat(openFromChart()).isEqualTo("continueLaunch");
+
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThatThePageNamesThePatient("CONTINUE");
+        verify(launchService, never()).prepareLaunch(any(), any(), any());
+
+        request.removeParameter("resumed");
+        assertThat(openFromChart()).isEqualTo("none");
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("https://otnhub.example.test/launch");
+        ArgumentCaptor<ContextualLaunchRequest> launched = ArgumentCaptor.forClass(ContextualLaunchRequest.class);
+        verify(launchService).prepareLaunch(any(), any(), launched.capture());
+        assertThat(launched.getValue().demographicNo()).isEqualTo(1001);
+        assertThat(launched.getValue().encounterId()).isEqualTo("FAKE-e1");
+        assertThat(launched.getValue().serviceRequestId()).isEqualTo("FAKE-s1");
+    }
+
+    @Test
+    @DisplayName("should offer no Continue button when the launch has been switched off meanwhile")
+    void shouldAnswerNotFound_whenSwitchedOffMeanwhile() throws Exception {
+        when(launchService.isEnabled()).thenReturn(false);
+        request.setParameter("resumed", "1");
+
+        assertThat(openFromChart()).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        verifyNoInteractions(demographicDao);
+    }
+
+    @Test
+    @DisplayName("should open eConsult at once when no trip to ONE ID was needed")
+    void shouldRedirect_whenOpenedFromChart() throws Exception {
+        when(launchService.prepareLaunch(any(), any(), any())).thenReturn(ready());
+
+        assertThat(openFromChart()).isEqualTo("none");
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("https://otnhub.example.test/launch");
+        verifyNoInteractions(demographicDao);
+    }
+
+    @Test
+    @DisplayName("should show a page, not redirect, before the window leaves for ONE ID or the organization choice")
+    void shouldShowPageWithPatient_beforeOneId() throws Exception {
+        when(launchService.prepareLaunch(any(), any(), any()))
+                .thenReturn(ContextualLaunchResult.stepUpRequired(OneIdReturnDestination.ECONSULT_RESUME, "GRANT_ABSENT"))
+                .thenReturn(ContextualLaunchResult.authorityPending("AUTHORITY_PENDING"));
+
+        assertThat(openFromChart()).isEqualTo("stepUp");
+        assertThatThePageNamesThePatient("STEP_UP_REQUIRED");
+        assertThat(openFromChart()).isEqualTo("chooseOrganisation");
+        assertThatThePageNamesThePatient("AUTHORITY_PENDING");
+
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("should not read the name of a patient the user may not see")
+    void shouldReadNoName_withoutChartAccess() {
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(false);
+
+        assertThatThrownBy(this::openFromChart).isInstanceOf(SecurityException.class);
+
+        verifyNoInteractions(demographicDao, launchService);
     }
 
     @Test
     @DisplayName("should have a page and words in every language for both messages")
     void shouldHavePageAndWords_forBothMessages() throws Exception {
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-encounter.xml")))
-                .contains("<result name=\"notLaunched\">" + PAGE + "</result>");
+                .contains("<result name=\"notLaunched\">" + PAGE + "</result>",
+                        "<result name=\"stepUp\">" + PAGE + "</result>",
+                        "<result name=\"chooseOrganisation\">" + PAGE + "</result>",
+                        "<result name=\"continueLaunch\">" + PAGE + "</result>");
         assertThat(Files.readString(Path.of("src/main/webapp" + PAGE)))
                 .contains("econsultErrorCategory eq 'PATIENT_CONTEXT_INCOMPLETE'",
                         "econsultErrorCategory eq 'PATIENT_CONTEXT_NOT_CONFIRMED'", "econsult-reconnect-form");
         for (String language : List.of("en", "es", "fr", "pl", "pt_BR")) {
             Properties words = words(language);
             assertThat(words).as(language).containsKeys("smart.launch.patient.incomplete",
-                    "smart.launch.patient.incomplete.action", "smart.launch.patient.notConfirmed");
+                    "smart.launch.patient.incomplete.action", "smart.launch.patient.notConfirmed",
+                    "smart.launch.patient.label", "smart.launch.organisation.notice", "smart.launch.organisation.btn");
             for (CmsPatientContext.Item item : CmsPatientContext.Item.values()) {
                 assertThat(words).as(language).containsKey("smart.launch.patient.item." + item.name());
             }
@@ -172,9 +260,26 @@ class EConsultPatientContextMessageUnitTest {
     }
 
     private String openFromChart() throws IOException {
-        EConsult2Action action = new EConsult2Action(securityInfoManager, launchService);
+        EConsult2Action action = new EConsult2Action(securityInfoManager, launchService, demographicDao);
         action.setDemographicNo("1001");
+        action.setEncounterId("FAKE-e1");
+        action.setServiceRequestId("FAKE-s1");
         return action.execute();
+    }
+
+    private void assertThatThePageNamesThePatient(String status) {
+        assertThat(request.getAttribute("econsultResumeStatus")).isEqualTo(status);
+        assertThat(request.getAttribute("econsultPatientName")).isEqualTo("FAKE-Gamma, FAKE-Pat");
+        assertThat(request.getAttribute("econsultDemographicNo")).isEqualTo(1001);
+        assertThat(request.getAttribute("econsultEncounterId")).isEqualTo("FAKE-e1");
+        assertThat(request.getAttribute("econsultServiceRequestId")).isEqualTo("FAKE-s1");
+        assertThat(response.getHeader("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+    }
+
+    private static ContextualLaunchResult ready() {
+        return ContextualLaunchResult.ready("https://otnhub.example.test/launch", "FAKE-launch",
+                Instant.parse("2026-12-25T12:03:00Z"), "FAKE-topic", "FAKE-UAO-001");
     }
 
     private static Properties words(String language) throws IOException {

@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsEndpointResolver;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
@@ -29,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchReques
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
+import io.github.carlos_emr.carlos.integration.launch.web.EConsultResume2Action;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchContext;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayRequest;
@@ -45,7 +47,10 @@ import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidat
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Collections;
 import java.util.Optional;
+import org.apache.struts2.ActionContext;
+import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -54,6 +59,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Which patient Ontario Health's context service holds when a clinical application is launched:
@@ -214,7 +220,7 @@ class ContextualLaunchPatientContextUnitTest {
     @Test
     @DisplayName("should go on with this patient, not an earlier one, when ONE ID is connected again")
     void shouldResumeRefusedPatient_afterOneIdIsConnectedAgain() {
-        // The first launch stops for ONE ID and is given up, which leaves its patient noted for the return.
+        // An earlier launch stops for ONE ID and is given up.
         when(enforcementService.resolveGatewayGrant(request)).thenReturn(
                 new OneIdGrantEnforcementService.GatewayGrantDecision(null, "GRANT_ABSENT"));
         assertThat(launch(FIRST_PATIENT).status()).isEqualTo(ContextualLaunchResult.Status.STEP_UP_REQUIRED);
@@ -223,14 +229,61 @@ class ContextualLaunchPatientContextUnitTest {
         assertThat(launch(SECOND_PATIENT).errorCategory()).isEqualTo("PATIENT_CONTEXT_NOT_CONFIRMED");
         contextService.restart();
 
-        // What /econsult/resume does after the message's "Connect with Ontario ONE ID" button.
-        Optional<ContextualLaunchRequest> pending = launchService.readPendingResumeRequest(request, "corr-resume");
+        // The window asks for its own patient again after the message's "Connect" button.
+        assertThat(launch(SECOND_PATIENT).status()).isEqualTo(ContextualLaunchResult.Status.READY);
 
-        assertThat(pending).map(ContextualLaunchRequest::demographicNo).contains(SECOND_PATIENT);
-        assertThat(launchService.prepareLaunch(request, clinician(), pending.orElseThrow()).status())
-                .isEqualTo(ContextualLaunchResult.Status.READY);
         assertThat(contextService.events()).containsExactly("Patient-open " + SECOND_CARD);
-        assertThat(launchService.readPendingResumeRequest(request, "corr-resume")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should launch no patient by itself when a window comes back from ONE ID")
+    void shouldLaunchNobody_whenWindowReturnsFromOneId() throws Exception {
+        // Two windows of one session wait for ONE ID, each for its own patient.
+        when(enforcementService.resolveGatewayGrant(request)).thenReturn(
+                new OneIdGrantEnforcementService.GatewayGrantDecision(null, "GRANT_ABSENT"));
+        assertThat(launch(FIRST_PATIENT).status()).isEqualTo(ContextualLaunchResult.Status.STEP_UP_REQUIRED);
+        assertThat(launch(SECOND_PATIENT).status()).isEqualTo(ContextualLaunchResult.Status.STEP_UP_REQUIRED);
+        when(enforcementService.resolveGatewayGrant(request)).thenReturn(connected);
+
+        // The server cannot tell which of them has come back; only the window knows its patient.
+        request.setMethod("GET");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician());
+        ActionContext.of().bind();
+        try {
+            ServletActionContext.setRequest(request);
+            ServletActionContext.setResponse(new MockHttpServletResponse());
+            assertThat(new EConsultResume2Action(securityInfoManager, launchService).execute()).isEqualTo("success");
+        } finally {
+            ActionContext.clear();
+        }
+
+        assertThat(request.getAttribute("econsultResumeStatus")).isEqualTo("CONNECTED");
+        assertThat(contextService.events()).isEmpty();
+        verifyNoInteractions(ehrLaunchService);
+        assertThat(Collections.list(request.getSession().getAttributeNames()))
+                .noneMatch(name -> name.contains("ContextualLaunch"));
+    }
+
+    @Test
+    @DisplayName("should open the patient the page names when another was launched while the page waited")
+    void shouldLaunchNamedPatient_whenAnotherWasLaunchedMeanwhile() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), any())).thenReturn(true);
+
+        // One window is back from ONE ID and shows its Continue button. Nothing is opened yet.
+        request.setParameter("resumed", "1");
+        MockHttpServletResponse page = openEconsult(FIRST_PATIENT);
+        assertThat(page.getRedirectedUrl()).isNull();
+        assertThat(request.getAttribute("econsultDemographicNo")).isEqualTo(FIRST_PATIENT);
+        assertThat(contextService.events()).isEmpty();
+        verifyNoInteractions(ehrLaunchService);
+
+        launch(SECOND_PATIENT);
+        request.removeParameter("resumed");
+        MockHttpServletResponse continued = openEconsult(FIRST_PATIENT);
+
+        assertThat(continued.getRedirectedUrl()).contains("cms_topic=" + ContextServiceHarness.TOPIC);
+        assertThat(contextService.events()).containsExactly("Patient-open " + SECOND_CARD,
+                "Patient-close " + SECOND_CARD, "Patient-open " + FIRST_CARD);
     }
 
     @Test
@@ -262,6 +315,24 @@ class ContextualLaunchPatientContextUnitTest {
         launch(FIRST_PATIENT);
 
         assertThat(contextService.requests()).extracting(OneAccessGatewayRequest::getRequiredClinicalObject).containsExactly("_con");
+    }
+
+    /** Opens {@code /econsult} as a browser window does. */
+    private MockHttpServletResponse openEconsult(int demographicNo) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.setMethod("GET");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician());
+        ActionContext.of().bind();
+        try {
+            ServletActionContext.setRequest(request);
+            ServletActionContext.setResponse(response);
+            EConsult2Action action = new EConsult2Action(securityInfoManager, launchService, demographicDao);
+            action.setDemographicNo(String.valueOf(demographicNo));
+            action.execute();
+        } finally {
+            ActionContext.clear();
+        }
+        return response;
     }
 
     private ContextualLaunchResult launch(int demographicNo) {
