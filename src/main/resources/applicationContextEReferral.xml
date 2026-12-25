@@ -267,6 +267,7 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="messageLogDao" ref="eReferralMessageLogDao"/>
+        <property name="smartPlatformConfigDao" ref="smartPlatformConfigDao"/>
         <property name="consultationRequestDao" ref="consultationRequestDao"/>
     </bean>
 

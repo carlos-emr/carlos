@@ -40,9 +40,19 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
         super(EReferralMessageLog.class);
     }
 
-    /** Finds the entry of a message this clinic sends. */
+    /** Finds the entry of a message this clinic sends, whichever partner it is for. */
     public Optional<EReferralMessageLog> findOutbound(String messageHeaderId) {
-        return findInStream(EReferralMessageLog.DIRECTION_OUTBOUND, "", "", messageHeaderId);
+        if (messageHeaderId == null || messageHeaderId.isBlank()) {
+            return Optional.empty();
+        }
+        return entityManager.createQuery(
+                        "SELECT m FROM EReferralMessageLog m WHERE m.direction = :direction AND m.clientId = ''"
+                                + " AND m.messageHeaderId = :mhId ORDER BY m.id",
+                        EReferralMessageLog.class)
+                .setParameter("direction", EReferralMessageLog.DIRECTION_OUTBOUND)
+                .setParameter("mhId", messageHeaderId)
+                .setMaxResults(1)
+                .getResultStream().findFirst();
     }
 
     /**

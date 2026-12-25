@@ -70,6 +70,8 @@ public class EReferralMessageLog extends AbstractModel<Long> {
      */
     public static final String CONVERSION_HEADER_PREFIX = "mh-conv-";
 
+    private static final int SOURCE_ENDPOINT_LENGTH = 255;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -81,8 +83,11 @@ public class EReferralMessageLog extends AbstractModel<Long> {
     @Column(name = "client_id", nullable = false, length = 128)
     private String clientId = "";
 
-    /** The partner whose message it is, since one app can carry the messages of several, else empty. */
-    @Column(name = "source_endpoint", nullable = false, length = 255)
+    /**
+     * The partner whose message an inbound one is, since one app can carry the messages of several. For a revocation
+     * notice of this clinic, the partner address it is for. Else empty.
+     */
+    @Column(name = "source_endpoint", nullable = false, length = SOURCE_ENDPOINT_LENGTH)
     private String sourceEndpoint = "";
 
     /** The id of one transmission of an inbound message: a message that is sent again gets a new one. */
@@ -167,6 +172,20 @@ public class EReferralMessageLog extends AbstractModel<Long> {
 
     public void setSourceEndpoint(String sourceEndpoint) {
         this.sourceEndpoint = sourceEndpoint;
+    }
+
+    /** Records the partner address a message of this clinic is for, cut to the length of the column. */
+    public void setPartnerAddress(String address) {
+        this.sourceEndpoint = cutToColumn(address);
+    }
+
+    /** Whether a message of this clinic is for the partner at the given address. */
+    public boolean isForPartnerAt(String address) {
+        return address != null && !address.isEmpty() && cutToColumn(address).equals(sourceEndpoint);
+    }
+
+    private static String cutToColumn(String address) {
+        return address.length() > SOURCE_ENDPOINT_LENGTH ? address.substring(0, SOURCE_ENDPOINT_LENGTH) : address;
     }
 
     public String getBundleId() {

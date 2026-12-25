@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.ChangedValue;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.WaitingCorrection;
@@ -346,6 +347,59 @@ class EReferralPagesJspIntegrationTest {
         assertThat(page.substring(ontario, link)).doesNotContain("<% } %>");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should tell the clinician that the partner does not know of the revocation, only when that is so")
+    void shouldSayPartnerWasNotTold_onRevokedReferral(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+        EReferralRequest revoked = referral(EReferralRequest.STATUS_REVOKED);
+        revoked.setRevoked(true);
+
+        Document notTold = detail(locale, revoked, null, Map.of("ereferralPartnerNotTold", true));
+        Document told = detail(locale, revoked, null, Map.of("ereferralPartnerNotTold", false));
+
+        assertThat(notTold.selectFirst("#ereferralPartnerNotTold[role=alert]").text())
+                .isEqualTo(text(locale, "ereferral.detail.partnerNotTold")).contains("CARLOS");
+        assertThat(told.selectFirst("#ereferralPartnerNotTold")).isNull();
+        assertThat(told.text()).contains(text(locale, "ereferral.detail.revokedNotice"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should let the administrator see which referral and partner a waiting notice is for, and why it waits")
+    void shouldExplainWaitingNotices_onSettingsPage(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+        List<EReferralMessageLog> waiting = List.of(
+                waiting("DIRECT_MESSAGING_DISABLED", "https://partner.example.test/fhir?a=<b>"),
+                waiting("PARTNER_ENDPOINT_UNCONFIGURED", ""), waiting("PARTNER_ADDRESS_CHANGED", ""),
+                waiting("PARTNER_ADDRESS_UNKNOWN", ""), waiting("HTTP_422", ""));
+
+        Document html = settings(locale, waiting, "");
+
+        assertThat(cells(html, 0)).startsWith("FAKE-mh", "revoke-service-request", "FAKE-sr-1",
+                "https://partner.example.test/fhir?a=<b>");
+        assertThat(html.select("tbody td:nth-child(5)").eachText()).containsExactly(
+                text(locale, "ereferral.admin.deadLetter.reason.messagingOff"),
+                text(locale, "ereferral.admin.deadLetter.reason.noAddress"),
+                text(locale, "ereferral.admin.deadLetter.reason.addressChanged"),
+                text(locale, "ereferral.admin.deadLetter.reason.addressUnknown"), "HTTP_422");
+        assertThat(html.selectFirst("#ereferralNotRequeued")).isNull();
+        assertThat(settings(locale, waiting, "0").selectFirst("#ereferralNotRequeued").text())
+                .isEqualTo(text(locale, "ereferral.admin.deadLetter.notRequeued"));
+        assertThat(settings(locale, waiting, "1").selectFirst("#ereferralNotRequeued")).isNull();
+    }
+
+    private static EReferralMessageLog waiting(String reason, String partner) {
+        EReferralMessageLog message = new EReferralMessageLog();
+        message.setId(1L);
+        message.setMessageHeaderId("FAKE-mh");
+        message.setEventCode("revoke-service-request");
+        message.setServiceRequestRef("FAKE-sr-1");
+        message.setPartnerAddress(partner);
+        message.setErrorCategory(reason);
+        return message;
+    }
+
     private static Document queue(Locale locale, JspRenderServer.RequestSetup setup) throws Exception {
         return render(QUEUE, locale, setup);
     }
@@ -386,10 +440,16 @@ class EReferralPagesJspIntegrationTest {
     }
 
     private static Document settings(Locale locale) throws Exception {
-        return render(SETTINGS, locale, request -> {
+        return settings(locale, List.of(), "");
+    }
+
+    private static Document settings(Locale locale, List<EReferralMessageLog> deadLetters, String requeued)
+            throws Exception {
+        return server.request(SETTINGS).parameter("requeued", requeued).render(request -> {
+            request.setAttribute("ereferralLocale", locale);
             request.setAttribute("ereferralConfig", new SmartPlatformConfig());
-            request.setAttribute("deadLetterMessages", List.of());
-        });
+            request.setAttribute("deadLetterMessages", deadLetters);
+        }).assertOk().document();
     }
 
     private static Document render(String jsp, Locale locale, JspRenderServer.RequestSetup setup) throws Exception {

@@ -118,6 +118,9 @@
     </form>
 
     <h2 class="h5 mb-2"><fmt:message key="ereferral.admin.deadLetter.title"/></h2>
+    <c:if test="${param.requeued eq '0'}">
+        <div id="ereferralNotRequeued" class="alert alert-warning" role="alert"><fmt:message key="ereferral.admin.deadLetter.notRequeued"/></div>
+    </c:if>
     <c:choose>
         <c:when test="${empty deadLetterMessages}">
             <div class="alert alert-success" role="status"><fmt:message key="ereferral.admin.deadLetter.empty"/></div>
@@ -128,6 +131,8 @@
                 <tr>
                     <th scope="col"><fmt:message key="ereferral.admin.deadLetter.headerId"/></th>
                     <th scope="col"><fmt:message key="ereferral.admin.deadLetter.event"/></th>
+                    <th scope="col"><fmt:message key="ereferral.col.requestId"/></th>
+                    <th scope="col"><fmt:message key="ereferral.admin.deadLetter.partnerAddress"/></th>
                     <th scope="col"><fmt:message key="ereferral.admin.deadLetter.error"/></th>
                     <th scope="col"><fmt:message key="ereferral.col.actions"/></th>
                 </tr>
@@ -137,7 +142,17 @@
                     <tr>
                         <td><carlos:encode value="${dl.messageHeaderId}"/></td>
                         <td><carlos:encode value="${dl.eventCode}"/></td>
-                        <td><carlos:encode value="${dl.errorCategory}"/></td>
+                        <td><carlos:encode value="${dl.serviceRequestRef}"/></td>
+                        <td class="text-break"><carlos:encode value="${empty dl.sourceEndpoint ? '-' : dl.sourceEndpoint}"/></td>
+                        <td>
+                            <c:choose>
+                                <c:when test="${dl.errorCategory eq 'DIRECT_MESSAGING_DISABLED'}"><fmt:message key="ereferral.admin.deadLetter.reason.messagingOff"/></c:when>
+                                <c:when test="${dl.errorCategory eq 'PARTNER_ENDPOINT_UNCONFIGURED'}"><fmt:message key="ereferral.admin.deadLetter.reason.noAddress"/></c:when>
+                                <c:when test="${dl.errorCategory eq 'PARTNER_ADDRESS_CHANGED'}"><fmt:message key="ereferral.admin.deadLetter.reason.addressChanged"/></c:when>
+                                <c:when test="${dl.errorCategory eq 'PARTNER_ADDRESS_UNKNOWN'}"><fmt:message key="ereferral.admin.deadLetter.reason.addressUnknown"/></c:when>
+                                <c:otherwise><carlos:encode value="${dl.errorCategory}"/></c:otherwise>
+                            </c:choose>
+                        </td>
                         <td>
                             <c:if test="${canWriteSettings}">
                                 <form method="post" action="<c:url value='/admin/ereferral/requeueMessage'/>">

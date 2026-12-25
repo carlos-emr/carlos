@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.retry;
 
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
@@ -281,7 +282,11 @@ public class EReferralRetryWorkerService {
     }
 
     /**
-     * Safely re-queues a dead-lettered message for manual redelivery by an authorized administrator.
+     * Safely re-queues a dead-lettered message for manual redelivery by an authorized administrator. A revocation notice
+     * is queued only when it can be sent now, and only for the partner address it is for. When none was recorded, the
+     * administrator decides with this that it is for the present one.
+     *
+     * @return boolean whether the message was queued
      */
     @Transactional
     public boolean requeueDeadLetterMessage(long messageLogId, String adminProviderNo, String correlationId) {
@@ -291,6 +296,16 @@ public class EReferralRetryWorkerService {
         EReferralMessageLog entry = messageLogDao.find(messageLogId);
         if (entry == null || !entry.isDeadLettered()) {
             return false;
+        }
+        if (EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode().equals(entry.getEventCode())) {
+            String address = configDao.findSingleton().filter(SmartPlatformConfig::isMessageDeliveryConfigured)
+                    .map(SmartPlatformConfig::findPartnerMessagingUrl).orElse(null);
+            if (address != null && entry.getSourceEndpoint().isEmpty()) {
+                entry.setPartnerAddress(address);
+            }
+            if (!entry.isForPartnerAt(address)) {
+                return false;
+            }
         }
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         entry.setDeadLettered(false);

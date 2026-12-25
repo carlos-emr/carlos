@@ -102,6 +102,11 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 422, "UNSUPPORTED_EVENT_CODE");
         }
         EReferralEventCode eventCode = eventOpt.get();
+        if (eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST && !entry.isForPartnerAt(targetUrl)) {
+            // Another partner must not learn of the referral. An administrator decides on a notice without an address.
+            return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 409,
+                    entry.getSourceEndpoint().isEmpty() ? "PARTNER_ADDRESS_UNKNOWN" : "PARTNER_ADDRESS_CHANGED");
+        }
 
         Optional<EReferralRequest> reqOpt = requestDao.findByFhirServiceRequestId(entry.getServiceRequestRef());
         if (reqOpt.isEmpty()) {

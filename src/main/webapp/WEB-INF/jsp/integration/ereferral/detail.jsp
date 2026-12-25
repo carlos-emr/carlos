@@ -62,6 +62,9 @@
             <div class="alert alert-secondary" role="status">
                 <fmt:message key="ereferral.detail.revokedNotice"/>
             </div>
+            <c:if test="${ereferralPartnerNotTold}">
+                <div id="ereferralPartnerNotTold" class="alert alert-danger" role="alert"><fmt:message key="ereferral.detail.partnerNotTold"/></div>
+            </c:if>
         </c:when>
         <c:otherwise>
             <c:if test="${ereferralNeedsToBeSeen}">

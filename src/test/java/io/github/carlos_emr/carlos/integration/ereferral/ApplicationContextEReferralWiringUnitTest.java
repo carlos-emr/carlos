@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionna
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import java.beans.Introspector;
 import java.lang.reflect.Constructor;
@@ -195,6 +196,7 @@ class ApplicationContextEReferralWiringUnitTest {
         beans.registerSingleton("eReferralCommunicationDao", mock(EReferralCommunicationDao.class));
         beans.registerSingleton("eReferralQuestionnaireResponseDao", mock(EReferralQuestionnaireResponseDao.class));
         beans.registerSingleton("eReferralMessageLogDao", mock(EReferralMessageLogDao.class));
+        beans.registerSingleton("smartPlatformConfigDao", mock(SmartPlatformConfigDao.class));
         beans.registerSingleton("smartAuditService", mock(SmartAuditService.class));
         beans.registerSingleton("smartClock", Clock.systemUTC());
         beans.registerSingleton("consultationRequestDao", mock(ConsultationRequestDao.class));

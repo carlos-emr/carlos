@@ -102,6 +102,18 @@ Documents that wait for Ocean stay as well. They are put there from a consultati
 CARLOS knows only whose they are, not which referral they are for. So revoking an eReferral does
 not remove them, and the PDF of an eReferral does not list them.
 
+CARLOS also makes a notice for the partner. It holds only the id of the referral and says that it is
+revoked. CARLOS sends it when it is set up to send messages (see "Whether a message reaches the
+other side" below). Otherwise the details page says that the other side has not been told, and the
+clinician must tell them in another way.
+
+A notice that could not be sent when the referral was revoked is not sent on its own later. It waits
+on the settings page under **Dead-Letter Outbound Messages**, with the id of the referral, the
+partner's address and the reason. Look at that list when you switch messaging on. **Requeue
+Message** sends a notice, but only while messaging is on, and only to the partner address the notice
+was made for. If that address is no longer in use, tell the partner in another way. A notice for
+which no address is recorded goes to the address that is set when you press the button.
+
 ## What a partner system can rely on
 
 This is for the person who connects a partner system. It says how CARLOS treats the messages that

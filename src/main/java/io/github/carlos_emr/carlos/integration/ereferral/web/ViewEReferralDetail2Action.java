@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireSer
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralEarlierTexts;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -197,8 +198,10 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
                 && !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty());
         request.setAttribute("ereferralDeliveryStates", deliveryStates(comms));
-        request.setAttribute("ereferralMessagesDelivered", configDao.findSingleton()
-                .filter(SmartPlatformConfig::isMessageDeliveryConfigured).isPresent());
+        SmartPlatformConfig config = configDao.findSingleton().orElse(null);
+        request.setAttribute("ereferralMessagesDelivered", config != null && config.isMessageDeliveryConfigured());
+        request.setAttribute("ereferralPartnerNotTold", entity.isRevoked() && EReferralRevocationService
+                .isPartnerNotTold(messageLogDao.findByServiceRequestRef(serviceRequestId), config));
         showForms(request, qrs);
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));

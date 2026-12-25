@@ -22,9 +22,11 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
+import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action;
@@ -337,6 +339,19 @@ class EReferralSettingsUnitTest {
         due.setServiceRequestRef("fake-sr");
         var delivery = new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao);
         assertThat(delivery.attemptRedelivery(due).delivered()).as("delivery agrees").isEqualTo(queued == 1);
+    }
+
+    @Test
+    void shouldSayMessageWasNotQueued_whenRequeueingIsRefused() throws Exception {
+        when(security.hasPrivilege(any(), eq("_admin.ereferral"), any(), isNull())).thenReturn(true);
+        var requeue = new RequeueEReferralMessage2Action(security, availability,
+                new EReferralRetryWorkerService(availability, configDao, messageLogDao, auditService, clock));
+        requeue.setMessageLogId(5L);
+
+        run(requeue, "POST", "/admin/ereferral/requeueMessage");
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).isEqualTo("/admin/ereferral/viewSettings?requeued=0");
     }
 
     @Test

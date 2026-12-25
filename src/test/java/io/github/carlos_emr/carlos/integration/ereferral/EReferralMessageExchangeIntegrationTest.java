@@ -10,10 +10,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -31,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageL
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
+import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.ChangedValue;
@@ -39,6 +43,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirect
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -134,7 +139,10 @@ class EReferralMessageExchangeIntegrationTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final SmartAuditService audit = mock(SmartAuditService.class);
     private EReferralDirectMessagingService messaging;
+    private final SmartPlatformConfig config = new SmartPlatformConfig();
+    private final EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
     private EReferralRevocationService revocation;
+    private EReferralRetryWorkerService delivery;
 
     @BeforeEach
     void setUp() {
@@ -154,7 +162,6 @@ class EReferralMessageExchangeIntegrationTest {
         }
 
         when(availability.isOntarioBillingRegion()).thenReturn(true);
-        SmartPlatformConfig config = new SmartPlatformConfig();
         config.setEnabled(true);
         config.setDirectMessagingEnabled(true);
         config.setFhirBaseUrl(CARLOS);
@@ -196,6 +203,12 @@ class EReferralMessageExchangeIntegrationTest {
         };
         revocation = new EReferralRevocationService(requestDao, communicationDao, qrDao, null, clock);
         revocation.setMessageLogDao(messageLogDao);
+        revocation.setSmartPlatformConfigDao(configDao);
+        lenient().when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
+                new EReferralOutboundTransport.DeliveryResult(true, 200, "FAKE", "corr", null, null, false));
+        delivery = new EReferralRetryWorkerService(availability, configDao, messageLogDao, null, clock);
+        delivery.setRetryDeliveryHandler(
+                new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao));
         messaging = new EReferralDirectMessagingService(availability, configDao, requestDao, messageLogDao,
                 communicationDao, qrDao, revocation, new SdcQuestionnaireService(), null, null, null,
                 security, audit, clock);
@@ -612,9 +625,6 @@ class EReferralMessageExchangeIntegrationTest {
         notice.setMessageHeaderId("mh-rec-fake");
         notice.setEventCode(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode());
         notice.setServiceRequestRef(SR);
-        EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
-        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
-                new EReferralOutboundTransport.DeliveryResult(true, 200, "mh-rec-fake", "corr", null, null, false));
 
         new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao)
                 .attemptRedelivery(notice);
@@ -626,6 +636,77 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(header.getSource().getEndpoint()).isEqualTo(CARLOS);
         assertThat(EReferralMessageBundleBuilder.encode(sent.getValue()))
                 .contains("FAKE first reason", HCN, "FAKE first answer").doesNotContain("mh-1\"");
+    }
+
+    // ---- telling the partner that this clinic revoked a referral ---------------------------------------------------
+
+    @Test
+    void shouldKeepNoticeForAdministrator_whenMessagingIsOffAtRevocation() throws Exception {
+        receiveReferral();
+        config.setDirectMessagingEnabled(false);
+        String pageThatSaysSo = "/ereferral/viewDetail?serviceRequestId=" + SR;
+
+        assertThat(revokeOnPage()).isEqualTo(pageThatSaysSo);
+        assertThat(revokeOnPage()).as("a second tab").isEqualTo(pageThatSaysSo);
+        assertThat(openDetails().getAttribute("ereferralPartnerNotTold")).isEqualTo(true);
+
+        config.setDirectMessagingEnabled(true);
+        now = now.plus(Duration.ofDays(200));
+        assertThat(sentTo()).as("months later, without anybody deciding on it").isEmpty();
+        assertThat(messageLogDao.findDeadLettered(50)).extracting(EReferralMessageLog::getServiceRequestRef)
+                .as("on the administrator's list").containsExactly(SR);
+
+        assertThat(requeueNotice()).isTrue();
+        assertThat(sentTo()).containsExactly(PARTNER);
+        assertThat(openDetails().getAttribute("ereferralPartnerNotTold")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldNeverSendNoticeElsewhere_whenPartnerAddressChanges() throws Exception {
+        receiveReferral();
+        assertThat(revokeOnPage()).as("it can be sent").isEqualTo("/ereferral/viewWorkqueue");
+        assertThat(messageLogDao.findOutbound(notices().getFirst().getMessageHeaderId())).isPresent();
+        assertThat(openDetails().getAttribute("ereferralPartnerNotTold")).isEqualTo(false);
+
+        config.setPccgEndpointUrl("https://another-partner.example.test/fhir/r4");
+
+        assertThat(sentTo()).isEmpty();
+        assertThat(notices().getFirst().getErrorCategory()).isEqualTo("PARTNER_ADDRESS_CHANGED");
+        assertThat(openDetails().getAttribute("ereferralPartnerNotTold")).isEqualTo(true);
+        assertThat(requeueNotice()).as("not by the administrator either").isFalse();
+        assertThat(sentTo()).isEmpty();
+
+        config.setPccgEndpointUrl(PARTNER);
+        assertThat(requeueNotice()).isTrue();
+        assertThat(sentTo()).containsExactly(PARTNER);
+    }
+
+    @Test
+    void shouldSendNoticeWhereAdministratorDecides_whenNoAddressWasKnown() throws Exception {
+        receiveReferral();
+        config.setPccgEndpointUrl(null);
+        assertThat(revokeOnPage()).startsWith("/ereferral/viewDetail");
+        assertThat(requeueNotice()).as("there is still nowhere to send it").isFalse();
+
+        config.setPccgEndpointUrl(PARTNER);
+        assertThat(sentTo()).isEmpty();
+        assertThat(requeueNotice()).isTrue();
+        config.setPccgEndpointUrl("https://another-partner.example.test/fhir/r4");
+
+        assertThat(sentTo()).as("the administrator saw the other address").isEmpty();
+    }
+
+    @Test
+    void shouldNotSendNotice_whenItWasQueuedWithoutAnAddress() {
+        receiveReferral();
+        revocation.revokeAndErasePhi(SR, "999998", null, "corr", true);
+        session.createMutationQuery("update EReferralMessageLog set sourceEndpoint = '', deadLettered = false,"
+                + " outcome = 'RETRY_PENDING', nextRetryAt = createdAt where direction = 'OUTBOUND'").executeUpdate();
+        session.clear();
+
+        assertThat(sentTo()).isEmpty();
+        assertThat(notices().getFirst().getErrorCategory()).isEqualTo("PARTNER_ADDRESS_UNKNOWN");
+        assertThat(notices().getFirst().isDeadLettered()).isTrue();
     }
 
     // ---- one message twice, and two messages with one id -----------------------------------------------------------
@@ -1411,6 +1492,37 @@ class EReferralMessageExchangeIntegrationTest {
                 .filter(change -> "ereferral.col.status".equals(change.labelKey())
                         || change.proposed() != null && change.proposed().contains("ServiceRequest.status"))
                 .toList();
+    }
+
+    /** Presses Revoke and returns the page that follows. */
+    private String revokeOnPage() throws Exception {
+        var action = new RevokeEReferralRequest2Action(security, availability, requestDao, revocation);
+        action.setServiceRequestId(SR);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        run(action, new MockHttpServletRequest("POST", "/ereferral/revokeRequest"), response);
+        session.flush();
+        session.clear();
+        return response.getHeader("Location");
+    }
+
+    private boolean requeueNotice() {
+        boolean queued = delivery.requeueDeadLetterMessage(notices().getFirst().getId(), "999998", "corr");
+        session.flush();
+        session.clear();
+        return queued;
+    }
+
+    /** Runs the delivery once and returns the addresses it sent something to. */
+    private List<String> sentTo() {
+        ArgumentCaptor<String> address = ArgumentCaptor.forClass(String.class);
+        clearInvocations(transport);
+        delivery.processDueRetries();
+        session.flush();
+        session.clear();
+        verify(transport, atLeast(0))
+                .redeliverViaDirectPartnerWithoutLogging(address.capture(), any(), any(), any());
+        verifyNoMoreInteractions(transport);
+        return address.getAllValues();
     }
 
     private static String run(ActionSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
