@@ -129,28 +129,16 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         dto.setDocDescription("   ");
         assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("OTN eConsult Consultation");
 
-        // 2. Normal text with HTML metacharacters is encoded via SafeEncode.forHtmlContent
+        // 2. Text with HTML metacharacters is stored as written: every page encodes it when it shows it
         dto.setDocDescription("Cardiology reply & plan");
-        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("Cardiology reply &amp; plan");
+        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("Cardiology reply & plan");
 
-        // 3. Entity-heavy text never splits an HTML entity and stays <= 255 code points
-        dto.setDocDescription("x&".repeat(100));
-        String entityBounded = converter.getAsDomainObject(info, dto).getDocdesc();
-        assertThat(entityBounded).isEqualTo("x&amp;".repeat(42) + "x");
-        assertThat(Document.descriptionFits(entityBounded)).isTrue();
-
-        // 4. 4-byte emoji (surrogate pairs) truncated by Unicode code points without splitting surrogates
+        // 3. 4-byte emoji (surrogate pairs) truncated by Unicode code points without splitting surrogates
         dto.setDocDescription("\uD83D\uDE00".repeat(300));
         String emojiBounded = converter.getAsDomainObject(info, dto).getDocdesc();
         assertThat(emojiBounded).isEqualTo("\uD83D\uDE00".repeat(255));
         assertThat(emojiBounded.codePointCount(0, emojiBounded.length())).isEqualTo(Document.DESCRIPTION_MAX_LENGTH);
         assertThat(Document.descriptionFits(emojiBounded)).isTrue();
-
-        // 5. Repeated '<' never splits &lt;
-        dto.setDocDescription("<".repeat(100));
-        String ltBounded = converter.getAsDomainObject(info, dto).getDocdesc();
-        assertThat(ltBounded).isEqualTo("&lt;".repeat(63));
-        assertThat(Document.descriptionFits(ltBounded)).isTrue();
     }
 
     @Test
