@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ServletActionContext;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -29,6 +31,7 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 @Tag("fast")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class VaccineCatalogue2ActionUnitTest extends CarlosUnitTestBase {
     private final CanadianVaccineCatalogueManager catalogue = mock(CanadianVaccineCatalogueManager.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);

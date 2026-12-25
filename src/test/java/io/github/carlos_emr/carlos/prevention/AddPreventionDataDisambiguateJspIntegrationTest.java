@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -73,6 +74,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -104,6 +106,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @Tag("integration")
 @Tag("prevention")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class AddPreventionDataDisambiguateJspIntegrationTest {
     private static final String INDEX = "/WEB-INF/jsp/prevention/index.jsp";
     private static final String PAGE = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp";

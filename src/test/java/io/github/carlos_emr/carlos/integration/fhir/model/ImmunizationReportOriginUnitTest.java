@@ -28,10 +28,12 @@ import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.integration.fhir.interfaces.ResourceAttributeFilterInterface.OptionalFHIRAttribute;
 import io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirConfigurationManager;
 import io.github.carlos_emr.carlos.integration.fhir.resources.ResourceAttributeFilter;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.hl7.fhir.dstu3.model.codesystems.ImmunizationOrigin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -46,6 +48,7 @@ import static org.mockito.Mockito.when;
 
 /** Verifies the external HL7 contract, including the DHIR historical-record override. */
 @DisplayName("FHIR immunization report origin contract")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ImmunizationReportOriginUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest

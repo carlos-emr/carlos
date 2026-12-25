@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.UserActivityFilter;
@@ -73,6 +74,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -91,6 +93,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @Tag("integration")
 @Tag("schedule")
 @DisplayName("Day and week schedule page")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class AppointmentDaySheetJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/provider/appointmentprovideradminday.jsp";
     private static final String VIEWER = "101";

@@ -164,6 +164,14 @@ contexts. Most contexts hold a complete Hibernate setup, and at Spring's own
 limit of 32 they filled half of the 2 GB heap. Prefer the shared context of
 `CarlosTestBase` to a new `@ContextConfiguration`.
 
+Mockito keeps a mock for as long as one of its answers refers back to it, and a
+lambda that uses a field of the test class is enough. The test instance stays in
+memory with it, and everything the instance holds: a session factory for each
+test, a parsed file, a chart of thousands of rows. Such a class puts
+`@ExtendWith(MockInvocationReleaseExtension.class)` on its top-level class, which
+releases its mocks when it has finished. Do not use it on a class that loads a
+Spring test context, because a later class may share the mock beans.
+
 ## Core Components
 
 ### 1. CarlosTestBase - Foundation Class

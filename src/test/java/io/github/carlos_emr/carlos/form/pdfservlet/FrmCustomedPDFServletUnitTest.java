@@ -51,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -59,6 +60,7 @@ import org.openpdf.text.pdf.PdfWriter;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
@@ -94,6 +96,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 @Tag("unit")
 @Tag("web")
 @Tag("security")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest

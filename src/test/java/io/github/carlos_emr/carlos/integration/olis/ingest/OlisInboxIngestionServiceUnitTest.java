@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -80,6 +81,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -100,6 +102,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @Tag("unit")
 @Tag("olis")
 @DisplayName("Track 2 Batch 10b — OlisInboxIngestionService OSCAR 19 Invariants & Version Chaining")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class OlisInboxIngestionServiceUnitTest {
 
     private Hl7TextMessageDao hl7TextMessageDao;

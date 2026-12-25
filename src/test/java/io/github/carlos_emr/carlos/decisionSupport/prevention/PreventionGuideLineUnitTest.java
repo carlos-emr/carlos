@@ -27,12 +27,14 @@ package io.github.carlos_emr.carlos.decisionSupport.prevention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.InputStream;
 
 import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.kie.api.KieBase;
 
 /**
@@ -47,6 +49,7 @@ import org.kie.api.KieBase;
 @Tag("unit")
 @Tag("drools")
 @DisplayName("PreventionGuideLine unit tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class PreventionGuideLineUnitTest {
 
     @Test

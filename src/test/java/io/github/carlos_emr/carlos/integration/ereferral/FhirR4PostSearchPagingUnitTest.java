@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -50,6 +52,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Tag("ereferral")
 @Tag("search")
 @DisplayName("FHIR R4 search by POST: links to the next page")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class FhirR4PostSearchPagingUnitTest {
 
     private static final String BASE = "https://emr.example.test/carlos/fhir/r4";

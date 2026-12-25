@@ -28,12 +28,14 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.form.data.FrmData;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -70,6 +72,7 @@ import static org.mockito.Mockito.mockStatic;
 @Tag("form")
 @Tag("encounter")
 @DisplayName("Forms module item row agrees with the latest form shortcut")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class EctFormDataShortcutLatestIntegrationTest {
     private static final String FORM_NAME = "Growth 0-36m";
     private static final String FORM_TABLE = "formGrowth0_36";

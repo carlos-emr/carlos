@@ -39,11 +39,13 @@ import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -74,6 +76,7 @@ import static org.mockito.Mockito.when;
  */
 @Tag("unit")
 @DisplayName("ProviderPropertyAction full Preferences form")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ProviderPropertyActionFullFormUnitTest {
 
     private UserPropertyDAO dao;

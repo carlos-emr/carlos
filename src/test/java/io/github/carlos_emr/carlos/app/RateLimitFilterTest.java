@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.app;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.RateLimitFilter.FixedWindowCounter;
 import io.github.carlos_emr.carlos.app.RateLimitFilter.RateConfig;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
 
 import java.io.Reader;
@@ -70,6 +72,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("security")
 @DisplayName("RateLimitFilter")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class RateLimitFilterTest extends CarlosUnitTestBase {
 
     private MockedStatic<CarlosProperties> carlosPropertiesMock;

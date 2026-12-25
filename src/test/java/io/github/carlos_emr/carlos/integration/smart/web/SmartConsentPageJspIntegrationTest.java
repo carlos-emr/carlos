@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationS
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mobile.MobileBrowser;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -50,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -65,6 +67,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  */
 @DisplayName("SMART consent page")
 @Tag("integration")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class SmartConsentPageJspIntegrationTest {
 
     private static final String PAGE = "/WEB-INF/jsp/smart/consent.jsp";

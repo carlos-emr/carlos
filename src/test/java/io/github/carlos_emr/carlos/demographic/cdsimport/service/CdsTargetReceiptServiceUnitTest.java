@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState;
 import io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportReceiptDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -50,6 +51,7 @@ import org.hibernate.Session;
 import org.hibernate.jdbc.ReturningWork;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -58,6 +60,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * columns make it.
  */
 @Tag("unit")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsTargetReceiptServiceUnitTest {
     private static final String RUN = "11111111-1111-4111-8111-111111111111";
     private static final String UNIT = "c".repeat(64);

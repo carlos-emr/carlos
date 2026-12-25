@@ -29,11 +29,14 @@ import io.github.carlos_emr.carlos.casemgmt.dao.*;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportNoteAccessDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.engine.CdsExportRunControl;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 @Tag("unit")
 @Tag("cds-export")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsExportNoteSourceReaderUnitTest {
     private final CaseManagementNoteDAO notes = mock(CaseManagementNoteDAO.class);
     private final CdsExportNoteAccessDao scopes = mock(CdsExportNoteAccessDao.class);

@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -42,6 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Which appointments a connected application gets: those partners reported, as reported, and no others. */
 @Tag("unit")
 @DisplayName("FHIR R4 Appointment read and search")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class FhirR4AppointmentUnitTest {
 
     private static final String BASE = "https://emr.example.test/carlos/fhir/r4";

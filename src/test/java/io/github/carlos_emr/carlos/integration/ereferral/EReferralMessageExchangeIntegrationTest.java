@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService.SmartPrincipal;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
 import java.time.Duration;
@@ -106,6 +107,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -126,6 +128,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @Tag("integration")
 @Tag("ereferral")
 @DisplayName("eReferral message exchange")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class EReferralMessageExchangeIntegrationTest {
 
     private static final String SR = "fake-sr-1";

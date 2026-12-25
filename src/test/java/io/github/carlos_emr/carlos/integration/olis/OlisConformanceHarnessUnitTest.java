@@ -77,6 +77,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -102,6 +103,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -118,6 +120,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 @Tag("unit")
 @Tag("olis")
 @DisplayName("Track 2 Batch 10c — Offline Stage 4 Conformance Harness & Zero-PHI Log Verification")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class OlisConformanceHarnessUnitTest {
 
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-20T18:00:00Z"), ZoneOffset.UTC);

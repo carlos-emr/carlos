@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.provider.web;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -30,6 +32,7 @@ import static org.mockito.Mockito.when;
 @Tag("integration")
 @Tag("lab")
 @DisplayName("Lab macro preferences page")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class LabMacroPrefsJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/provider/setLabMacroPrefs.jsp";
     private static final String STORED = "[{\"name\":\"FAKE stored\"}]";

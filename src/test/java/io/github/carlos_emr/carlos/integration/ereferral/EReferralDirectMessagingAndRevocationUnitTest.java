@@ -72,6 +72,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolExcepti
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.math.BigDecimal;
@@ -125,6 +126,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -147,6 +149,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  */
 @Tag("unit")
 @DisplayName("Track 2 Batch 11b — FHIR Direct Messaging ($process-message) & Revocation PHI Erasure")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class EReferralDirectMessagingAndRevocationUnitTest {
 
     private static final String PARTNER_ADDRESS = "https://partner.example.test/$process-message";

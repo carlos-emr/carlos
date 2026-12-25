@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.ProfileSecrets;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import org.jsoup.Connection;
 import org.jsoup.nodes.Document;
@@ -56,6 +57,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
@@ -82,6 +84,7 @@ import static org.mockito.Mockito.when;
 @Tag("integration")
 @Tag("oneid")
 @DisplayName("ONE ID settings page: what the administrator sees, types and saves")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class OneIdSettingsPageIntegrationTest {
 
     private static final String PAGE = "/WEB-INF/jsp/admin/oneid/settings.jsp";

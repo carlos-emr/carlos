@@ -34,12 +34,14 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsFieldParser;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsXmlParser;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsTemporal;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -54,6 +56,7 @@ import org.junit.jupiter.api.io.TempDir;
  */
 @Tag("unit")
 @Tag("cds-export")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsExportCareImportedDeletionUnitTest {
     private static final String RUN = "11111111-1111-4111-8111-111111111111",
             HASH = "a".repeat(64),

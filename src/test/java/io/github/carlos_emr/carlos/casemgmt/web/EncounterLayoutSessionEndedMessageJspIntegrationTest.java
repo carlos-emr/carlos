@@ -15,6 +15,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +31,7 @@ import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -55,6 +57,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 @Tag("integration")
 @Tag("casemgmt")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class EncounterLayoutSessionEndedMessageJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp";
     private static final String NOTES_PANEL = "/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp";

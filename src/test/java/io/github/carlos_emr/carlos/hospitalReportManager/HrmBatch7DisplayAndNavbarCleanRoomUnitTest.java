@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayVi
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -55,6 +56,7 @@ import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -72,6 +74,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Tag("unit")
 @Tag("cleanroom")
 @DisplayName("Batch 7 displayHRMReport.jsp clean-room render tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
 
     private static final String DISPLAY_JSP = "/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp";

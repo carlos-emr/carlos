@@ -29,12 +29,15 @@ import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
 import io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.engine.CdsExportRunControl;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.*;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Independently valid transport can still contain a wrong clinical selection or dependency. */
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsExportImmunizationCaptureValidatorUnitTest {
     private static final String HASH = "a".repeat(64);
     private final CdsExportNativeCaptureService captures =

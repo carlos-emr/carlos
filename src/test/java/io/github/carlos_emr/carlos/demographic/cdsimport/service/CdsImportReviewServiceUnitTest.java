@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.*;
 import io.github.carlos_emr.carlos.commn.dto.CdsImportReviewSummaryDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsImportReviewOriginDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.*;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -49,6 +50,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -60,6 +62,7 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 @SuppressWarnings("unchecked")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsImportReviewServiceUnitTest {
     @TempDir Path root;
     private static final String RUN = "19df2cb9-cc1a-40c6-898c-014242438e25";
