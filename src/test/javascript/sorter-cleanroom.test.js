@@ -74,6 +74,7 @@ class FakeElement {
     this.height = 0;
     this.naturalWidth = 0;
     this.naturalHeight = 0;
+    this.complete = true; // As a browser reports an image that has no src yet.
     this.dataset = {};
     this.attrs = {};
     this.children = [];
@@ -241,7 +242,16 @@ class FakeElement {
   }
 }
 
-function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FAKE Patient' } = {}) {
+/** Gives a page its picture, as the image loader does. */
+function loadPicture(img, page) {
+  img.naturalWidth = 200;
+  img.naturalHeight = 300;
+  img.src = `blob:page-${page}`;
+  img.setAttribute('data-document-image-blob', `blob:page-${page}`);
+  img.dispatch('load');
+}
+
+function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FAKE Patient', loaded = true } = {}) {
   const root = new FakeElement('body');
   const workspace = new FakeElement('main');
   workspace.id = 'carlos-split-workspace';
@@ -294,10 +304,7 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
     const li = new FakeElement('li');
     const img = new FakeElement('img');
     img.className = 'page';
-    img.naturalWidth = 200;
-    img.naturalHeight = 300;
-    img.src = `blob:page-${i}`;
-    img.setAttribute('data-document-image-blob', `blob:page-${i}`);
+    if (loaded) loadPicture(img, i);
     li.appendChild(img);
     picker.appendChild(li);
   }
@@ -599,4 +606,42 @@ test('sorter preserves builder and switches status to role=alert on rejection or
   assert.equal(env.fetchCalls.length, 1, 'tampered revision must abort before transport');
   assert.equal(statusEl.getAttribute('role'), 'alert');
   assert.equal(env.builder.children.length, 1);
+});
+
+test('sorter keeps a page image that is still loading and shows it rotated once it has loaded', () => {
+  const env = setupWorkspace({ loaded: false });
+  const [first, second] = env.picker.querySelectorAll('div[rotate]');
+  const image = first.querySelector('img.page');
+  first.dispatch('click');
+  second.dispatch('click', { shiftKey: true });
+
+  env.buttons.tool_rotate.dispatch('click');
+  env.buttons.tool_rotate.dispatch('click');
+  assert.equal(first.querySelector('img.page'), image, 'the loader gives up on an image that leaves the page');
+  assert.equal(first.querySelector('canvas.page'), null);
+  assert.equal(first.getAttribute('rotate'), '180', 'the rotation asked for is saved');
+
+  loadPicture(image, 1);
+  const canvas = first.querySelector('canvas.page');
+  assert.equal(canvas.angle, 180);
+  assert.deepEqual([canvas.width, canvas.height], [200, 300]);
+  assert.equal(canvas.canvasOps.find((op) => op[0] === 'drawImage')[1], image);
+  assert.deepEqual(env.retainedCalls.map(({ from, to }) => [from, to]), [[image, canvas]]);
+  assert.equal(second.querySelector('canvas.page'), null, 'the other page is still loading');
+
+  env.buttons.tool_rotate.dispatch('click');
+  assert.equal(first.querySelector('canvas.page').angle, 270);
+  assert.equal(second.getAttribute('rotate'), '270');
+});
+
+test('sorter leaves the image alone when it loads after being turned all the way round', () => {
+  const env = setupWorkspace({ loaded: false });
+  const wrapper = env.picker.querySelectorAll('div[rotate]')[0];
+  const image = wrapper.querySelector('img.page');
+  wrapper.dispatch('click');
+  for (let i = 0; i < 4; i++) env.buttons.tool_rotate.dispatch('click');
+
+  loadPicture(image, 1);
+  assert.equal(wrapper.getAttribute('rotate'), '0');
+  assert.equal(wrapper.querySelector('img.page'), image);
 });

@@ -148,7 +148,27 @@ window.popup = function (height, width, url, name) {
         if (isNaN(prevAngle)) {
             prevAngle = 0;
         }
-        var nextAngle = (prevAngle + 90) % 360;
+        wrapper.setAttribute("rotate", String((prevAngle + 90) % 360));
+
+        // An image without a src yet also counts as complete, but has no size.
+        if (origSource.complete && origSource.naturalWidth) {
+            drawRotatedPage(wrapper);
+        } else if (!wrapper._carlosRotatesOnLoad) {
+            // A canvas drawn now would stay empty: the loader gives up on an image that is no longer in the page.
+            wrapper._carlosRotatesOnLoad = true;
+            origSource.addEventListener("load", function () {
+                if (wrapper.getAttribute("rotate") !== "0") {
+                    drawRotatedPage(wrapper);
+                }
+            }, { once: true });
+        }
+    }
+
+    /** Replaces the page picture by its loaded image, turned by the wrapper's rotate attribute. */
+    function drawRotatedPage(wrapper) {
+        var currentEl = wrapper.querySelector("canvas.page, img.page");
+        var origSource = wrapper._carlosOrigPageSource;
+        var nextAngle = parseInt(wrapper.getAttribute("rotate"), 10);
 
         var srcW = origSource.naturalWidth || origSource.width || 100;
         var srcH = origSource.naturalHeight || origSource.height || 100;
@@ -180,7 +200,6 @@ window.popup = function (height, width, url, name) {
         if (currentEl.parentNode === wrapper) {
             wrapper.replaceChild(rotated, currentEl);
         }
-        wrapper.setAttribute("rotate", String(nextAngle));
     }
 
     function openZoomDialog(wrapper) {

@@ -55,13 +55,18 @@ function splitHtml() {
     return html;
 }
 
-async function withSplitter(body) {
-    const state = {saves: [], errors: [], answer: null};
+/** With holdPictures, the page pictures stay unanswered until the test calls state.showPictures(). */
+async function withSplitter(body, {holdPictures = false} = {}) {
+    const state = {saves: [], errors: [], answer: null, showPictures: null};
+    const picturesShown = holdPictures ? new Promise(resolve => { state.showPictures = resolve; }) : null;
     const server = http.createServer((req, res) => {
         const url = new URL(req.url, 'http://fixture');
         const send = (content, type, status = 200) => { res.writeHead(status, {'Content-Type': type}); res.end(content); };
         if (url.pathname === '/oscarMDS/ViewSplit') return send(splitHtml(), 'text/html; charset=UTF-8');
-        if (url.pathname === '/documentManager/ManageDocument') return send(PAGE_IMAGE, 'image/gif');
+        if (url.pathname === '/documentManager/ManageDocument') {
+            Promise.resolve(picturesShown).then(() => send(PAGE_IMAGE, 'image/gif'));
+            return;
+        }
         if (url.pathname === '/documentManager/SplitDocument') {
             let data = '';
             req.on('data', chunk => { data += chunk; });
@@ -87,7 +92,7 @@ async function withSplitter(body) {
     });
     try {
         await page.goto('/oscarMDS/ViewSplit');
-        await page.waitForFunction(() => Array.from(document.querySelectorAll('img.page')).every(img => img.complete && img.naturalWidth > 0));
+        if (!holdPictures) await picturesLoaded(page);
         await body(page, state);
         assert.deepEqual(state.errors, []);
     } finally {
@@ -96,6 +101,8 @@ async function withSplitter(body) {
         await new Promise(resolve => server.close(resolve));
     }
 }
+
+const picturesLoaded = page => page.waitForFunction(() => Array.from(document.querySelectorAll('img.page')).every(img => img.complete && img.naturalWidth > 0));
 
 /** Moves the focus with the Tab key to the control of that name and presses a key on it. */
 async function pressOn(page, name, key) {
@@ -175,3 +182,19 @@ test('shouldCloseTheWindow_withTheKeyboard', async () => withSplitter(async page
     await pressOn(page, LABELS['global.btnClose'], 'Space');
     assert.equal(await page.evaluate(() => window.FAKE_CLOSED), 1);
 }));
+
+test('shouldShowThePageRotated_whenRotatedBeforeItsPictureHasLoaded', async () => withSplitter(async (page, state) => {
+    await pressOn(page, 'Select page 1', 'Space');
+    await pressOn(page, 'Rotate', 'Enter');
+    assert.equal(await page.locator('#picker canvas').count(), 0);
+    state.showPictures();
+    await page.waitForSelector('#picker canvas');
+    await picturesLoaded(page);
+    const [size, painted] = await page.locator('#picker canvas').evaluate(canvas => [[canvas.width, canvas.height],
+        canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value, i) => i % 4 === 3 && value > 0)]);
+    const natural = await page.locator('#picker img.page').first().evaluate(img => [img.naturalHeight, img.naturalWidth]);
+    assert.deepEqual(size, natural, 'a quarter turn of the whole picture');
+    assert.ok(painted, 'the page is not blank');
+    assert.equal(await page.locator('#picker div[rotate]').first().getAttribute('rotate'), '90');
+    assert.equal(await page.locator('#picker .document-image-status').filter({hasText: /./}).count(), 0, 'nothing says that a page is still loading');
+}, {holdPictures: true}));
