@@ -159,6 +159,7 @@ on/V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
 common/V1.0.59.92__widen_patient_alert.sql
 on/V1.0.59.93__store_ereferral_appointments.sql
 on/V1.0.59.94__recognise_replaced_hrm_files.sql
+common/V1.0.59.95__separate_independent_hrm_reports.sql
 common/V1.0.59.98__use_numeric_rules_for_gad7_and_crl.sql
 bc/V1.0.59.99__grant_system_provider_ticklers.sql
 on/V1.0.59.110__index_oneid_token_cleanup_by_login.sql

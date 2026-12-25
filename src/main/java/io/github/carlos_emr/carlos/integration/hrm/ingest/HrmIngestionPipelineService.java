@@ -293,7 +293,8 @@ public class HrmIngestionPipelineService {
 
         // Resolve patient demographic before version-chain lookup so parent matching is patient-scoped.
         Demographic matchedDemo = hrmRoutingService.matchDemographic(report);
-        Integer parentReportId = resolveParentReportId(report, digests, formerStyle, matchedDemo);
+        VersionLink version = resolveVersionLink(report, digests, formerStyle, matchedDemo);
+        Integer parentReportId = version.originalId();
 
         // Durable atomic write to DOCUMENT_DIR immediately prior to persisting the new HRMDocument row.
         File storedFile;
@@ -306,6 +307,7 @@ public class HrmIngestionPipelineService {
 
         Date now = Date.from(clock.instant());
         HRMDocument document = buildDocumentEntity(report, digests, storedFile.getName(), parentReportId, now);
+        document.setIndependent(version.independent());
         hrmDocumentDao.persist(document);
         hrmDocumentDao.flush();
 
@@ -416,7 +418,15 @@ public class HrmIngestionPipelineService {
         }
     }
 
-    private Integer resolveParentReportId(
+    /**
+     * The report a new message is a version of.
+     *
+     * @param originalId  first version, null when the message is a report of its own
+     * @param independent whether only this link names its other versions, because the report number does not
+     */
+    private record VersionLink(Integer originalId, boolean independent) { }
+
+    private VersionLink resolveVersionLink(
             HRMReport report, HrmReportDigests digests, HrmReportDigests formerStyle, Demographic matchedDemo) {
         // Check changed-demographic parent linkage first.
         for (String demographicFreeMd5 :
@@ -425,9 +435,9 @@ public class HrmIngestionPipelineService {
             if (nonDemoMatches != null && !nonDemoMatches.isEmpty()) {
                 List<HRMDocument> roots = hrmDocumentDao.findRootReportsByNonDemographicHash(demographicFreeMd5);
                 if (roots != null && !roots.isEmpty()) {
-                    return roots.get(0).getId();
+                    return versionOf(roots.get(0).getId());
                 }
-                return rootIdOf(nonDemoMatches.get(0));
+                return versionOf(rootIdOf(nonDemoMatches.get(0)));
             }
         }
 
@@ -438,28 +448,37 @@ public class HrmIngestionPipelineService {
                 && report.getSendingFacilityReportNo() != null
                 && !report.getSendingFacilityReportNo().isBlank()) {
             Date reportDate = resolveReportDate(report);
-            if (reportDate != null) {
-                Integer exactDateParent = selectPatientScopedParent(
-                        hrmDocumentDao.findByFacilityReportKey(
-                                report.getSendingFacilityId(),
-                                report.getSendingFacilityReportNo(),
-                                reportDate),
-                        report,
-                        matchedDemo,
-                        false);
-                if (exactDateParent != null) {
-                    return exactDateParent;
-                }
-            }
-            return selectPatientScopedParent(
-                    hrmDocumentDao.findByFacilityAndReportNo(
+            List<HRMDocument> sameDate = reportDate == null
+                    ? List.of()
+                    : hrmDocumentDao.findByFacilityReportKey(
                             report.getSendingFacilityId(),
-                            report.getSendingFacilityReportNo()),
-                    report,
-                    matchedDemo,
-                    true);
+                            report.getSendingFacilityReportNo(),
+                            reportDate);
+            List<HRMDocument> sameNumber = hrmDocumentDao.findByFacilityAndReportNo(
+                    report.getSendingFacilityId(),
+                    report.getSendingFacilityReportNo());
+            if (sameNumber.stream().anyMatch(stored -> stored.isIndependent()
+                    && matchesCandidatePatient(stored, report, matchedDemo, true))) {
+                // The hospital uses this number for two reports of the patient. Only the report date can tell which
+                // one the message amends. Without that it stays by itself: linked to the wrong one, it would hide it.
+                List<Integer> originals = sameDate.stream()
+                        .filter(stored -> matchesCandidatePatient(stored, report, matchedDemo, true))
+                        .map(HrmIngestionPipelineService::rootIdOf)
+                        .distinct()
+                        .toList();
+                return originals.size() == 1 ? versionOf(originals.getFirst()) : new VersionLink(null, true);
+            }
+            Integer exactDateParent = selectPatientScopedParent(sameDate, report, matchedDemo, false);
+            return versionOf(exactDateParent != null
+                    ? exactDateParent
+                    : selectPatientScopedParent(sameNumber, report, matchedDemo, true));
         }
-        return null;
+        return versionOf(null);
+    }
+
+    private VersionLink versionOf(Integer originalId) {
+        HRMDocument original = originalId == null ? null : hrmDocumentDao.find(originalId.intValue());
+        return new VersionLink(originalId, original != null && original.isIndependent());
     }
 
     private Integer selectPatientScopedParent(

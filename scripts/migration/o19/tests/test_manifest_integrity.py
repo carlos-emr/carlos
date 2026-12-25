@@ -1319,6 +1319,22 @@ class TestAdaptiveAndHeldColumns(unittest.TestCase):
                     self.assertFalse(
                         {c.lower() for c in adaptive | held} & mapped)
 
+    def test_every_carlos_column_the_map_leaves_unfilled_is_ruled(self):
+        for province, data in self.profiles():
+            for table, entry in data["TABLES"].items():
+                if entry["class"] not in ("copy", "merge"):
+                    continue
+                with self.subTest(province=province, table=table):
+                    ruled = {c.lower() for part in ("cols", "value_exprs",
+                                                    "dropped", "adaptive",
+                                                    "held")
+                             for c in entry.get(part, ())}
+                    ruled.update(c.lower()
+                                 for c in entry.get("renames", {}).values())
+                    self.assertEqual(
+                        [], [c for c in data["CARLOS_COLUMNS"][table]
+                             if c.lower() not in ruled])
+
     def test_every_adaptive_rule_names_a_type_and_its_origin(self):
         for province, data in self.profiles():
             for table, entry in data["TABLES"].items():

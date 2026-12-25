@@ -538,6 +538,34 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         return link;
     }
 
+    /** A report can be shown as a version of another by its number alone, without a stored link between the two. */
+    @ParameterizedTest(name = "stored link {0}")
+    @CsvSource({"true", "false"})
+    void shouldOfferToSeparateTheReports_whenOneIsShownAsAVersionOfTheOther(boolean linked, @TempDir Path tempDir)
+            throws Exception {
+        HrmReportDisplayViewModel vm = sampleViewModel(
+                false, true, BinaryPreviewKind.NONE, 1, linked ? RELATED : List.of());
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            Document html = server.render(DISPLAY_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+            }).assertOk().document();
+
+            assertThat(html.select("#carlos-hrm-similar-notice88 button").eachAttr("onclick"))
+                    .containsExactly("carlosHrmDetachReport('88'); return false;");
+            assertThat(html.select("#carlos-hrm-similar-notice88 li")).hasSize(linked ? 2 : 0);
+        }
+    }
+
+    private static final List<RelatedReportRow> RELATED = List.of(
+            new RelatedReportRow(88, true, "2026-10-14", "Current"),
+            new RelatedReportRow(87, false, "2026-10-10", "Prior"));
+
     private static HrmReportDisplayViewModel sampleViewModel(
             boolean inline, boolean linked, BinaryPreviewKind kind, int commentCount) {
         return sampleViewModel(inline, linked, kind, true, commentCount);
@@ -551,6 +579,11 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
     private static HrmReportDisplayViewModel sampleViewModel(
             boolean inline, boolean linked, BinaryPreviewKind kind, boolean printable, int commentCount,
             String checksum) {
+        return sampleViewModel(inline, linked, kind, commentCount, RELATED);
+    }
+
+    private static HrmReportDisplayViewModel sampleViewModel(boolean inline, boolean linked, BinaryPreviewKind kind,
+            int commentCount, List<RelatedReportRow> related) {
         List<CommentRow> comments = commentCount == 1
                 ? List.of(new CommentRow(701, "999998", "FAKE-Doc", "FAKE note", "2026-10-15 10:00"))
                 : List.of(
@@ -571,9 +604,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                 List.of(new AssignedProviderRow(301, "999998", "FAKE-Provider", false, "")),
                 List.of(new SubClassRow(401, "Cardiology", "CARD", "Cardiology Consult", "2026-10-14", false)),
                 List.of(new AccompanyingObservationRow("ECG", "ECG", "Normal sinus rhythm", "2026-10-14")),
-                List.of(
-                        new RelatedReportRow(88, true, "2026-10-14", "Current"),
-                        new RelatedReportRow(87, false, "2026-10-10", "Prior")),
+                related,
                 comments,
                 List.of(new CategoryChoiceRow(2, "Cardiology"), new CategoryChoiceRow(3, "Surgery")),
                 List.of(

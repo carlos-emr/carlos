@@ -14,7 +14,7 @@
   "FlowSheetUserCreated": ["createdBy", "scope", "scopeDemographicNo", "scopeProviderNo", "template", "xmlContent"],
   "FunctionalCentre": ["enableCbiForm"],
   "HRMCategory": ["sendingFacilityId"],
-  "HRMDocument": ["className", "dob", "formattedName", "gender", "hcn", "recipientId", "recipientName", "recipientProviderNo", "sourceFacilityReportNo", "subClassName"],
+  "HRMDocument": ["className", "dob", "formattedName", "gender", "hcn", "independent", "recipientId", "recipientName", "recipientProviderNo", "sourceFacilityReportNo", "subClassName"],
   "HRMDocumentSubClass": ["sendingFacilityId"],
   "HRMDocumentToDemographic": ["cds_patient_key"],
   "HRMDocumentToProvider": ["filed", "mrpDemographicNo"],

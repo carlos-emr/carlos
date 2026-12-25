@@ -69,6 +69,7 @@ public final class CdsExportPatientTableReadSupport {
                         "hcn",
                         "hrmCategoryId",
                         "id",
+                        "independent",
                         "numDuplicatesReceived",
                         "parentReport",
                         "recipientId",

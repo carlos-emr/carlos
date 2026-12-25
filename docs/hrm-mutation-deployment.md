@@ -30,6 +30,15 @@ A report filed to no patient is governed by the module right alone, as before, s
 reports can still be opened and matched. Lists evaluate read-only (`listFilter`); opening one
 report uses the ordinary privilege check.
 
+## Independent reports
+
+A hospital may use one report number for two different reports of a patient. "Mark as Independent Report"
+(`makeIndependent`) sets `HRMDocument.independent` and removes the stored link (`parentReport`). The chart,
+the inbox and the version history (`HrmVersionService`) then list the report by itself: its later versions
+are found by the stored link, no longer by the report number. A later message with that number is linked to
+the one report of the same report date. When the date fits neither or both, the message is listed as a report
+of its own, since as a version of the wrong report it would hide that report.
+
 ## Audit
 
 Every change through `Modify`, and the inbox's File and Forward of a hospital report, writes its rows

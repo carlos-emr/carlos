@@ -307,8 +307,9 @@ public class HrmReportMutationService {
 
     /**
      * Detaches a report from its parent/sibling group, safely handling zero and self-parent
-     * links and promoting a remaining child when detaching a root. Locks root and all child
-     * reports in ascending ID order and verifies read authorization on every affected report.
+     * links and promoting a remaining child when detaching a root. The report is marked, since
+     * lists would otherwise still group the two by the report number they share. Locks root and
+     * all child reports in ascending ID order and verifies read authorization on every affected report.
      */
     public HrmReportMutationOutcome makeIndependent(LoggedInInfo actor, String rawReportId) {
         Integer reportId = parsePositiveInt(rawReportId);
@@ -347,6 +348,7 @@ public class HrmReportMutationService {
                     status.setRollbackOnly();
                     return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
                 }
+                locked.setIndependent(true);
                 Integer parent = locked.getParentReport();
                 if (parent != null && parent.intValue() > 0 && parent.intValue() != id) {
                     locked.setParentReport(null);
@@ -378,10 +380,8 @@ public class HrmReportMutationService {
                         remainingChildren.add(lockedChild);
                     }
                 }
-                if (parent != null) {
-                    locked.setParentReport(null);
-                    hrmDocumentDao.merge(locked);
-                }
+                locked.setParentReport(null);
+                hrmDocumentDao.merge(locked);
                 audit.recordUpdate(actor, id, "made independent; original report before: none");
                 if (!remainingChildren.isEmpty()) {
                     HRMDocument newRoot = remainingChildren.get(0);

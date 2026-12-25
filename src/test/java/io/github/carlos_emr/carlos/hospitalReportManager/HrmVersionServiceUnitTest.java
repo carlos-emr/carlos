@@ -14,6 +14,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class HrmVersionServiceUnitTest extends CarlosUnitTestBase {
@@ -240,12 +242,57 @@ class HrmVersionServiceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /**
+     * All five carry one report number. A user marked 31 as a report of its own: 33 corrects it, and 30 is the
+     * report that it was taken for, with its correction 32. 34 belongs to another patient.
+     */
+    @Test void shouldKeepAnIndependentReportApart_withItsOwnCorrections() {
+        var docs = mock(HRMDocumentDao.class);
+        var links = mock(HRMDocumentToDemographicDao.class);
+        var security = mock(SecurityInfoManager.class);
+        var info = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(info, "_hrm", "r", (String) null)).thenReturn(true);
+        authorizeDisplayedPatient(links, security, info);
+        when(docs.findVersionCandidates(null, null)).thenReturn(List.of(candidate(30, 5), candidate(32, 5, 30),
+                independent(31, 5, 31), independent(33, 5, 31), independent(34, 9, 31)));
+        var patient = new io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic();
+        patient.setDemographicNo(5);
+        for (int id : new int[] {30, 31, 32, 33}) {
+            HRMDocument stored = document(id);
+            stored.setIndependent(id == 31 || id == 33);
+            if (id > 31) stored.setParentReport(id - 2);
+            when(docs.find(id)).thenReturn(stored);
+            when(links.findByHrmDocumentId(id)).thenReturn(List.of(patient));
+        }
+        var service = new HrmVersionService(docs, links, security);
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            for (int id = 30; id <= 34; id++) {
+                HRMReport file = version("10" + id, "7");
+                String name = id + ".xml";
+                parser.when(() -> HRMReportParser.parseReport(any(), eq(name))).thenReturn(file);
+            }
+
+            assertThat(service.inboxVersions(null, null).earlierByNewest())
+                    .containsOnly(Map.entry(32, List.of(30)), Map.entry(33, List.of(31)));
+
+            for (int[] pair : new int[][] {{33, 31}, {32, 30}, {31, 33}}) {
+                assertThat(service.history(info, docs.find(pair[0]), version("1000", "7"), "30,31,32,33", Locale.ENGLISH)
+                        .versions()).as("history of %d", pair[0]).extracting(HrmVersionService.Version::id)
+                        .containsExactly(pair[1]);
+            }
+        }
+    }
+
+    private static HRMDocumentDao.VersionCandidate independent(int id, int patient, int original) {
+        return new HRMDocumentDao.VersionCandidate(id, id + ".xml", patient, original, true);
+    }
+
     private static HRMDocumentDao.VersionCandidate candidate(int id, int patient) {
         return candidate(id, patient, id);
     }
 
     private static HRMDocumentDao.VersionCandidate candidate(int id, int patient, int original) {
-        return new HRMDocumentDao.VersionCandidate(id, id + ".xml", patient, original);
+        return new HRMDocumentDao.VersionCandidate(id, id + ".xml", patient, original, false);
     }
 
     private static HRMReport version(String messageDate, String recipient) {

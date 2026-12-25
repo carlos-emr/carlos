@@ -49,15 +49,24 @@ public class HrmVersionService {
         public History { versions = List.copyOf(versions); }
     }
 
-    /** Incomplete source identifiers cannot establish that two messages are versions of one report. */
+    /**
+     * What the versions of one report have in common. Incomplete source identifiers cannot establish that two
+     * messages are versions of one report. A hospital may also use one number for two reports of a patient: once a
+     * user has marked one of them as independent, its versions share {@code singleDocument}, their first version.
+     */
     public record ReportGroup(String facility, String reportNumber, String recipient, Set<Integer> patients, Integer singleDocument) {
         static ReportGroup single(int document) {
             return new ReportGroup(null, null, null, Set.of(), document);
         }
 
         /** Groups inbox messages using the same source fields and patient links as the chart viewer. */
-        public static ReportGroup forLinks(HRMReport report, Collection<HRMDocumentToDemographic> links, int document) {
+        public static ReportGroup forLinks(HRMReport report, Collection<HRMDocumentToDemographic> links, HRMDocument document) {
             return of(report, patientIds(links), document);
+        }
+
+        static ReportGroup of(HRMReport report, Set<Integer> patients, HRMDocument document) {
+            if (report == null || patients.isEmpty() || !document.isIndependent()) return of(report, patients, document.getId());
+            return new ReportGroup(null, null, null, Set.copyOf(patients), originalOf(document));
         }
 
         static ReportGroup of(HRMReport report, Set<Integer> patients, int document) {
@@ -108,7 +117,7 @@ public class HrmVersionService {
      * <p>Reports filed to the same patients are versions of one another when their files form one
      * {@link ReportGroup}, or when they are stored with the same original. The link is needed because only
      * the first recipient's copy of each version is kept: the files of two versions can name different
-     * recipients although both versions went to both.</p>
+     * recipients although both versions went to both. Only the link counts for a report marked as independent.</p>
      *
      * <p>A report whose file cannot be read is no version of any other, so it never hides one.</p>
      *
@@ -132,9 +141,9 @@ public class HrmVersionService {
             if (version == null) return;
             keys.add(version.key());
             Set<Integer> patients = patientsOf.get(document);
-            for (Object shared : List.of(
-                    ReportGroup.of(version.facility(), version.reportNumber(), version.recipient(), patients, document),
-                    new LinkedVersions(candidate.originalId(), patients))) {
+            Object linked = new LinkedVersions(candidate.originalId(), patients);
+            for (Object shared : candidate.independent() ? List.of(linked) : List.of(linked,
+                    ReportGroup.of(version.facility(), version.reportNumber(), version.recipient(), patients, document))) {
                 int other = representative(sameReportAs, firstWith.computeIfAbsent(shared, first -> document));
                 int self = representative(sameReportAs, document);
                 if (self != other) sameReportAs.put(self, other);
@@ -201,7 +210,7 @@ public class HrmVersionService {
         if (candidates.length > MAX_HISTORY_IDS) return new History(List.of(), true);
         Set<Integer> scope = patientIds(patients.findByHrmDocumentId(displayed.getId()));
         if (scope.isEmpty() || !canRead(info, scope)) return new History(List.of(), true);
-        var group = ReportGroup.of(report, scope, displayed.getId());
+        var group = ReportGroup.of(report, scope, displayed);
         List<HRMDocument> rows = new ArrayList<>();
         Set<Integer> seen = new HashSet<>();
         boolean incomplete = false;
@@ -217,7 +226,7 @@ public class HrmVersionService {
             }
             HRMReport other = HRMReportParser.parseReport(info, candidate.getReportFile());
             if (other == null || !(originalOf(candidate) == originalOf(displayed)
-                    || group.equals(ReportGroup.of(other, scope, id)))) { incomplete = true; continue; }
+                    || group.equals(ReportGroup.of(other, scope, candidate)))) { incomplete = true; continue; }
             rows.add(candidate);
         }
         return new History(format(rows, locale), incomplete);

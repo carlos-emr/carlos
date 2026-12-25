@@ -143,6 +143,10 @@ public class HRMDocument extends AbstractModel<Integer> {
     @Column(name = "sourceFacilityReportNo", length = 100)
     private String sourceFacilityReportNo;
 
+    /** The report shares its number with a different report, so only {@link #parentReport} names its versions. */
+    @Column(name = "independent", nullable = false)
+    private boolean independent;
+
     @Transient
     private String displayName;
 
@@ -274,6 +278,14 @@ public class HRMDocument extends AbstractModel<Integer> {
 
     public void setParentReport(Integer parentReport) {
         this.parentReport = parentReport;
+    }
+
+    public boolean isIndependent() {
+        return independent;
+    }
+
+    public void setIndependent(boolean independent) {
+        this.independent = independent;
     }
 
     public String getSourceFacility() {

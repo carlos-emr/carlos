@@ -120,6 +120,7 @@ migration/
            V1.0.59.83__appointment_search.sql
            V1.0.59.85__mobile_authorizations.sql
            V1.0.59.92__widen_patient_alert.sql
+           V1.0.59.95__separate_independent_hrm_reports.sql
            V1.0.59.98__use_numeric_rules_for_gad7_and_crl.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
@@ -212,6 +213,8 @@ Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (C
 `on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
 `on/V1.0.59.91` (Track 2 hardening). `on/V1.0.59.93` adds the column that keeps the appointments a partner
 reports for an eReferral. `on/V1.0.59.94` records the size and time of HRM files, to notice a replaced file.
+`common/V1.0.59.95` marks an HRM report that shares its number with a different report of the patient, in
+an invisible column for the same reason as `V1.0.59.74`.
 `common/V1.0.59.98` gives the measurement types GAD7 and CRL the numeric rules their
 seeded rule ids never named; `python3 scripts/test-measurement-validation-migration.py` checks it on both
 provinces' seed rows, run like the regressions below. `bc/V1.0.59.99` grants the system provider `-1` the tickler

@@ -258,7 +258,7 @@ public class HRMResultsData {
                 mappedRow.label = HRMUtil.unreadableName(doc, mappedRow.label, loggedInInfo.getLocale());
             }
             HrmVersionService.ReportGroup group =
-                    HrmVersionService.ReportGroup.forLinks(report, links, docId.intValue());
+                    HrmVersionService.ReportGroup.forLinks(report, links, doc);
 
             grouped.computeIfAbsent(group, ignored -> new ArrayList<>())
                     .add(new CandidateInboxEntry(docId, report, mappedRow));

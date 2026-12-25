@@ -1317,9 +1317,9 @@ context and schema are now built once):
   parser's routing (`HRMReportParser`) and `HrmProviderRoutingService` write 0; OSCAR 19's
   sign-off screen sent 1 or 0, and the migration copies its rows unchanged.
 - Notes is `[CARLOS HRM report source context]` with the report row (`hrmReport`: description,
-  category id, duplicate count, parent report, recipient, the patient identity the report named,
-  class and subclass names, dates), its patient links, every comment that was not deleted, with
-  its author's public name (`comments`, `providers`), every accompanying subclass with its active
+  category id, duplicate count, parent report, whether it was marked as independent, recipient,
+  the patient identity the report named, class and subclass names, dates), its patient links,
+  every comment that was not deleted, with its author's public name (`comments`, `providers`), every accompanying subclass with its active
   flag (`subClasses`), every sign-off, the message file state and the message values with no
   element (`message`: ReviewedDateTime, ReviewingOHIPPhysicianId, every TransactionInformation
   entry, and any value too long for its element). A comment with `deleted` 1 is not shown in the

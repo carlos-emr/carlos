@@ -366,6 +366,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(root.getParentReport()).isNull();
         assertThat(child1.getParentReport()).isNull();
         assertThat(child2.getParentReport()).isEqualTo(81);
+        assertThat(List.of(root, child1, child2)).extracting(HRMDocument::isIndependent).containsExactly(true, false, false);
         verify(hrmDocumentDao).merge(root);
         verify(hrmDocumentDao).merge(child1);
         verify(hrmDocumentDao).merge(child2);

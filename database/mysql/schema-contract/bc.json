@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "e6b76e57ed95d1e4a6c7eb46a246e461866ff34c0437ac9b11ede80f5580813e",
+ "migration_sha256": "988e1b9b34c05dba36f486f7523ea4e08922a7406350548a1a4c7218941d7914",
  "province": "bc",
  "schema": {
   "checks": [
@@ -3676,6 +3676,18 @@
     null,
     null,
     1
+   ],
+   [
+    "HRMDocument",
+    "independent",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "INVISIBLE",
+    null,
+    null,
+    null,
+    26
    ],
    [
     "HRMDocument",

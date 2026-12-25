@@ -71,8 +71,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
 import jdk.jfr.Recording;
@@ -439,6 +442,32 @@ class HrmIngestionPipelineServiceUnitTest {
         String corrected = buildHrmXml("FAKE-Right", "8888888888", "D12345", "FAKE-RPT-10")
                 .replace("FAKE-MSG-FAKE-RPT-10", "FAKE-MSG-CORRECTED");
         assertThat(ingestNewDocument(corrected, 81).getParentReport()).isEqualTo(original.getId());
+    }
+
+    /** Reports 60 and 65 share their number and patient, but a user marked 65 as a report of its own. 66 corrects 65. */
+    @ParameterizedTest(name = "dated like {0}")
+    @CsvSource({"60, 60, false", "65 66, 65, true", "60 65, , true", ", , true"})
+    void shouldFollowTheReportOfTheSameDate_whenTheNumberNamesTwoReports(
+            String sameDate, Integer original, boolean independent) throws Exception {
+        Map<String, HRMDocument> stored = new HashMap<>();
+        for (int id : new int[] {60, 65, 66}) {
+            HRMDocument report = new HRMDocument();
+            report.setId(id);
+            report.setFormattedName("FAKE-Sample, FAKE-Right");
+            report.setParentReport(id == 66 ? 65 : null);
+            report.setIndependent(id != 60);
+            stored.put(String.valueOf(id), report);
+            when(documentDao.find(id)).thenReturn(report);
+        }
+        when(documentDao.findByFacilityAndReportNo(any(), eq("FAKE-RPT-12"))).thenReturn(
+                List.of(stored.get("60"), stored.get("65"), stored.get("66")));
+        when(documentDao.findByFacilityReportKey(any(), eq("FAKE-RPT-12"), any())).thenReturn(
+                sameDate == null ? List.of() : Stream.of(sameDate.split(" ")).map(stored::get).toList());
+
+        HRMDocument filed = ingestNewDocument(buildHrmXml("FAKE-Right", "8888888888", "D12345", "FAKE-RPT-12"), 67);
+
+        assertThat(filed.getParentReport()).isEqualTo(original);
+        assertThat(filed.isIndependent()).isEqualTo(independent);
     }
 
     @Test

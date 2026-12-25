@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -17,12 +18,14 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,6 +52,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -78,6 +82,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     @Autowired private HRMDocumentToProviderDao routes;
     @Autowired private HRMDocumentToDemographicDao patientLinks;
     @Autowired private InboxCategoryDao categoryDao;
+    @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     @TempDir private Path documentDirectory;
 
@@ -244,6 +249,33 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldListBothReports_whenOneIsMarkedAsIndependent() throws Exception {
+        int first = report("FAKE-1", "20261201080000", "S", 1);
+        int second = report("FAKE-1", "20261205080000", "S", 5, "D123456", first);
+        route(first, PROVIDER, 0);
+        route(second, PROVIDER, 0);
+        assertThat(rows(PROVIDER, NEW)).containsExactly(second);
+        assertThat(chartList()).containsExactly(second + " " + first);
+
+        assertThat(new HrmReportMutationService(permissive(), documents, patientLinks, routes, null, null, null, null,
+                null, null, null, transactions).makeIndependent(new LoggedInInfo(), String.valueOf(second)).success())
+                .isTrue();
+        em.flush();
+        em.clear();
+
+        assertThat(rows(PROVIDER, NEW)).containsExactly(second, first);
+        assertThat(count(PROVIDER, NEW)).isEqualTo(2);
+        assertThat(chartList()).containsExactly(second + " ", first + " ");
+
+        int correction = report("FAKE-1", "20261206080000", "S", 6, "D123456", second);
+        documents.find(correction).setIndependent(true);
+        route(correction, PROVIDER, 0);
+
+        assertThat(rows(PROVIDER, NEW)).containsExactly(correction, first);
+        assertThat(chartList()).containsExactly(correction + " " + second, first + " ");
+    }
+
+    @Test
     void shouldListTheCancellation_whenTheHospitalSentNoMessageDate() throws Exception {
         int original = report("FAKE-1", "", "S", 1);
         int cancellation = report("FAKE-1", "", "C", 2);
@@ -337,6 +369,32 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
                 .setParameter("name", "inboxDateSearchType").executeUpdate();
         em.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
         em.flush();
+    }
+
+    /** The patient's chart list, newest first: each report shown with the IDs of its earlier versions. */
+    private List<String> chartList() {
+        String region = CarlosProperties.getInstance().getProperty("billregion");
+        CarlosProperties.getInstance().setProperty("billregion", "ON");
+        SecurityInfoManager security = permissive();
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            return HRMUtil.listHRMDocuments(new LoggedInInfo(), "time_received", false, String.valueOf(patient), true)
+                    .stream().map(row -> row.get("id") + " " + row.get("duplicateLabIds")).toList();
+        } finally {
+            if (region == null) {
+                CarlosProperties.getInstance().remove("billregion");
+            } else {
+                CarlosProperties.getInstance().setProperty("billregion", region);
+            }
+        }
+    }
+
+    private SecurityInfoManager permissive() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), eq(patient))).thenReturn(true);
+        return security;
     }
 
     private List<Integer> rows(String provider, String status) {

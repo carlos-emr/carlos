@@ -258,7 +258,7 @@ public final class HRMUtil {
                 }
             }
 
-            HrmVersionService.ReportGroup group = HrmVersionService.ReportGroup.forLinks(report, docLinks, docId);
+            HrmVersionService.ReportGroup group = HrmVersionService.ReportGroup.forLinks(report, docLinks, doc);
             loadedByDocId.put(docId, new LoadedEntry(docId, doc, report, group));
         }
 

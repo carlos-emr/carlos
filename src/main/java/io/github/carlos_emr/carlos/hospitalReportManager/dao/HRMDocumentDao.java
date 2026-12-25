@@ -383,8 +383,10 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
      * @param reportFile    String stored XML file name
      * @param demographicNo int patient the report is filed to
      * @param originalId    int first version the report is linked to, or its own ID when it has none
+     * @param independent   boolean whether only that link, not the report number, names its other versions
      */
-    public record VersionCandidate(int documentId, String reportFile, int demographicNo, int originalId) {
+    public record VersionCandidate(int documentId, String reportFile, int demographicNo, int originalId,
+            boolean independent) {
     }
 
     /**
@@ -409,7 +411,8 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         // primary key, joining the other way would scan them once per report.
         StringBuilder sql = new StringBuilder(
                 "SELECT DISTINCT d.id AS documentId, d.reportFile AS reportFile, l.demographicNo AS demographicNo, "
-                        + "CASE WHEN d.parentReport > 0 THEN d.parentReport ELSE d.id END AS originalId "
+                        + "CASE WHEN d.parentReport > 0 THEN d.parentReport ELSE d.id END AS originalId, "
+                        + "CASE WHEN d.independent THEN 1 ELSE 0 END AS independent "
                         + "FROM HRMDocumentToProvider r "
                         + "JOIN HRMDocument d ON d.id = r.hrmDocumentId "
                         + "JOIN HRMDocumentToDemographic l ON l.hrmDocumentId = r.hrmDocumentId "
@@ -454,7 +457,8 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
                     (String) tuple.get("reportFile"),
                     // The production column is text, holding a number.
                     Integer.parseInt(tuple.get("demographicNo").toString().trim()),
-                    ((Number) tuple.get("originalId")).intValue()));
+                    ((Number) tuple.get("originalId")).intValue(),
+                    ((Number) tuple.get("independent")).intValue() == 1));
         }
         return candidates;
     }

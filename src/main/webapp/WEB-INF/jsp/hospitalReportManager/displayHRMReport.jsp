@@ -315,6 +315,15 @@
                                     </c:forEach>
                                     </tbody>
                                 </table>
+                                <%-- Grouped by the report number alone: the notice above is shown only for a stored link. --%>
+                                <c:if test="${empty vm.relatedReports()}">
+                                    <div id="carlos-hrm-similar-notice${vm.reportId()}" class="mt-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                onclick="carlosHrmDetachReport('${vm.reportId()}'); return false;">
+                                            Mark as Independent Report
+                                        </button>
+                                    </div>
+                                </c:if>
                             </c:if>
                         </div>
                     </c:if>
