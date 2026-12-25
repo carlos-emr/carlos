@@ -31,19 +31,57 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @SuppressWarnings("unchecked")
 public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> implements SecObjPrivilegeDao {
 
+    private static final String PATIENT_DIRECTIVES_KEY = "commn:patientDirectives";
+    private static final String OBJECT_KEY_PREFIX = "commn:obj:";
+    private static final String ROLE_OBJ_KEY_PREFIX = "commn:roleObj:";
+
+    private static final Comparator<SecObjPrivilege> OBJECT_NAMES_ORDER =
+            Comparator.comparingInt(SecObjPrivilege::getPriority).reversed()
+                    .thenComparing(s -> s.getId() != null ? s.getId().getObjectName() : null,
+                            Comparator.nullsLast(String::compareTo))
+                    .thenComparing(s -> s.getId() != null ? s.getId().getRoleUserGroup() : null,
+                            Comparator.nullsLast(String::compareTo));
+
+    private CacheManager cacheManager;
+
     public SecObjPrivilegeDaoImpl() {
         super(SecObjPrivilege.class);
+    }
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache authCache() {
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES);
     }
 
     @Override
@@ -90,6 +128,7 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
     @Override
     @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public SecObjPrivilege findForUpdate(io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey id) {
@@ -102,29 +141,148 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
 
     @Override
     public List<SecObjPrivilege> findByRoleUserGroupAndObjectName(String roleUserGroup, String objectName) {
+        Cache cache = authCache();
+        String cacheKey = null;
+        if (cache != null && roleUserGroup != null && objectName != null) {
+            cacheKey = ROLE_OBJ_KEY_PREFIX + roleUserGroup + "\u0000" + objectName;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<SecObjPrivilege>) wrapper.get());
+            }
+        }
+
         String sql = "select s FROM SecObjPrivilege s WHERE s.id.roleUserGroup = ?1 AND  s.id.objectName = ?2";
 
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, roleUserGroup);
         query.setParameter(2, objectName);
 
-
         List<SecObjPrivilege> result = query.getResultList();
-
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(result)));
+            return copyList(result);
+        }
         return result;
     }
 
     @Override
     public List<SecObjPrivilege> findByObjectNames(Collection<String> objectNames) {
+        if (objectNames == null || objectNames.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Cache cache = authCache();
+        if (cache == null) {
+            return queryByObjectNames(objectNames);
+        }
+
+        Set<String> uniqueRequested = new LinkedHashSet<>(objectNames);
+        Set<String> patientDirectives = null;
+        List<SecObjPrivilege> combined = new ArrayList<>();
+        List<String> missed = new ArrayList<>();
+
+        for (String objectName : uniqueRequested) {
+            if (objectName == null) {
+                continue;
+            }
+            if (objectName.indexOf('$') >= 0) {
+                if (patientDirectives == null) {
+                    patientDirectives = loadPatientDirectiveObjectNames(cache);
+                }
+                if (!patientDirectives.contains(normalizeObjectKey(objectName))) {
+                    continue;
+                }
+            }
+            Cache.ValueWrapper wrapper = cache.get(OBJECT_KEY_PREFIX + objectName);
+            if (wrapper != null) {
+                List<SecObjPrivilege> cachedRows = (List<SecObjPrivilege>) wrapper.get();
+                for (SecObjPrivilege row : cachedRows) {
+                    combined.add(SecObjPrivilege.copyOf(row));
+                }
+            } else {
+                missed.add(objectName);
+            }
+        }
+
+        if (!missed.isEmpty()) {
+            List<SecObjPrivilege> fetched = queryByObjectNames(missed);
+            if (missed.size() == 1) {
+                String soleKey = OBJECT_KEY_PREFIX + missed.get(0);
+                cache.put(soleKey, Collections.unmodifiableList(copyList(fetched)));
+                for (SecObjPrivilege row : fetched) {
+                    combined.add(SecObjPrivilege.copyOf(row));
+                }
+            } else {
+                Map<String, List<SecObjPrivilege>> byExact = new HashMap<>();
+                Map<String, List<SecObjPrivilege>> byNormalized = new HashMap<>();
+                for (SecObjPrivilege row : fetched) {
+                    String rowObj = row.getId() != null ? row.getId().getObjectName() : null;
+                    if (rowObj != null) {
+                        byExact.computeIfAbsent(rowObj, k -> new ArrayList<>()).add(row);
+                        byNormalized.computeIfAbsent(normalizeObjectKey(rowObj), k -> new ArrayList<>()).add(row);
+                    }
+                    combined.add(SecObjPrivilege.copyOf(row));
+                }
+                Map<String, Integer> normalizedRequestCount = new HashMap<>();
+                for (String req : missed) {
+                    normalizedRequestCount.merge(normalizeObjectKey(req), 1, Integer::sum);
+                }
+                for (String req : missed) {
+                    String norm = normalizeObjectKey(req);
+                    List<SecObjPrivilege> rowsForReq = normalizedRequestCount.getOrDefault(norm, 0) == 1
+                            ? byNormalized.getOrDefault(norm, Collections.emptyList())
+                            : byExact.getOrDefault(req, Collections.emptyList());
+                    cache.put(OBJECT_KEY_PREFIX + req, Collections.unmodifiableList(copyList(rowsForReq)));
+                }
+            }
+        }
+
+        if (uniqueRequested.size() > 1 && combined.size() > 1) {
+            combined.sort(OBJECT_NAMES_ORDER);
+        }
+        return combined;
+    }
+
+    private List<SecObjPrivilege> queryByObjectNames(Collection<String> objectNames) {
         String sql = "select s FROM SecObjPrivilege s WHERE s.id.objectName IN (?1) "
                 + "order by s.priority desc, s.id.objectName asc, s.id.roleUserGroup asc";
 
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, objectNames);
+        return query.getResultList();
+    }
 
-        List<SecObjPrivilege> result = query.getResultList();
+    private Set<String> loadPatientDirectiveObjectNames(Cache cache) {
+        Cache.ValueWrapper wrapper = cache.get(PATIENT_DIRECTIVES_KEY);
+        if (wrapper != null) {
+            return (Set<String>) wrapper.get();
+        }
+        Query query = entityManager.createQuery(
+                "select distinct s.id.objectName FROM SecObjPrivilege s WHERE s.id.objectName LIKE '%$%'");
+        List<String> rows = query.getResultList();
+        Set<String> normalized = new HashSet<>(rows.size() * 2);
+        for (String name : rows) {
+            if (name != null) {
+                normalized.add(normalizeObjectKey(name));
+            }
+        }
+        Set<String> immutable = Collections.unmodifiableSet(normalized);
+        cache.put(PATIENT_DIRECTIVES_KEY, immutable);
+        return immutable;
+    }
 
-        return result;
+    private static String normalizeObjectKey(String objectName) {
+        return OscarRoleObjectPrivilege.asciiLowerCase(objectName.stripTrailing());
+    }
+
+    private static List<SecObjPrivilege> copyList(List<SecObjPrivilege> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<SecObjPrivilege> copies = new ArrayList<>(source.size());
+        for (SecObjPrivilege item : source) {
+            copies.add(SecObjPrivilege.copyOf(item));
+        }
+        return copies;
     }
 
     @Override
@@ -165,4 +323,57 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
         query.setParameter(3, providerNo);
         return query.getResultList();
     }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override
+    public SecObjPrivilege saveEntity(SecObjPrivilege entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<SecObjPrivilege> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<SecObjPrivilege> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<SecObjPrivilege> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<SecObjPrivilege> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override public void batchPersistAtomically(List<SecObjPrivilege> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override public void batchPersistAtomically(List<SecObjPrivilege> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<SecObjPrivilege> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<SecObjPrivilege> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SecObjPrivilege> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SecObjPrivilege> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SecObjPrivilege> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SecObjPrivilege> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

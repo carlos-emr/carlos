@@ -81,5 +81,25 @@ public class SecObjPrivilege extends AbstractModel<SecObjPrivilegePrimaryKey> {
         this.providerNo = providerNo;
     }
 
+    /**
+     * Returns a detached copy of {@code source} with an independent primary key instance, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source SecObjPrivilege entity to copy, may be {@code null}
+     * @return SecObjPrivilege detached copy, or {@code null}
+     */
+    public static SecObjPrivilege copyOf(SecObjPrivilege source) {
+        if (source == null) {
+            return null;
+        }
+        SecObjPrivilege copy = new SecObjPrivilege();
+        if (source.id != null) {
+            copy.id = new SecObjPrivilegePrimaryKey(source.id.getRoleUserGroup(), source.id.getObjectName());
+        }
+        copy.privilege = source.privilege;
+        copy.priority = source.priority;
+        copy.providerNo = source.providerNo;
+        return copy;
+    }
 
 }

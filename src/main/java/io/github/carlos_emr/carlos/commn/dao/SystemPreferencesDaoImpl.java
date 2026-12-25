@@ -31,7 +31,14 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.Query;
@@ -40,8 +47,23 @@ import java.util.*;
 @Repository
 @SuppressWarnings("unchecked")
 public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences> implements SystemPreferencesDao {
+
+    private static final String BY_NAME_PREFIX = "sp:n:";
+    private static final String BY_NAMES_PREFIX = "sp:ns:";
+
+    private CacheManager cacheManager;
+
     public SystemPreferencesDaoImpl() {
         super(SystemPreferences.class);
+    }
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache prefCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.SYSTEM_PREFERENCES);
     }
 
     @Override
@@ -49,6 +71,7 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
         return findPreferenceByName(name.name());
     }
 
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
     @Override
     public <T extends Enum<T>> void upsertPreference(Enum<T> name, String value) {
         Date now = new Date();
@@ -71,6 +94,7 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
         }
     }
 
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
     @Override
     public <T extends Enum<T>> void upsertPreferences(Map<T, String> values) {
         // Joins the DAO's class-level transaction, so the whole group commits or rolls back together.
@@ -83,23 +107,62 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
      * DEPRECATED: use enumerator
      */
     private SystemPreferences findPreferenceByName(String name) {
+        Cache cache = prefCache();
+        String cacheKey = null;
+        if (cache != null && name != null) {
+            cacheKey = BY_NAME_PREFIX + name;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return SystemPreferences.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+
         Query query = entityManager.createQuery(
                 "FROM SystemPreferences sp WHERE sp.name = ?1 ORDER BY sp.updateDate DESC, sp.id DESC");
         query.setParameter(1, name);
 
         List<SystemPreferences> results = query.getResultList();
-        if (!results.isEmpty()) {
-            return results.get(0);
+        SystemPreferences result = results.isEmpty() ? null : results.get(0);
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, SystemPreferences.copyOf(result));
+            return SystemPreferences.copyOf(result);
         }
-
-        return null;
+        return result;
     }
 
     private List<SystemPreferences> findPreferencesByNames(List<String> names) {
+        if (names == null || names.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        Cache cache = prefCache();
+        String cacheKey = null;
+        if (cache != null) {
+            TreeSet<String> sorted = new TreeSet<>();
+            boolean hasNull = false;
+            for (String n : names) {
+                if (n == null) {
+                    hasNull = true;
+                } else {
+                    sorted.add(n);
+                }
+            }
+            if (!hasNull) {
+                cacheKey = BY_NAMES_PREFIX + String.join("\u0000", sorted);
+                Cache.ValueWrapper wrapper = cache.get(cacheKey);
+                if (wrapper != null) {
+                    return copyList((List<SystemPreferences>) wrapper.get());
+                }
+            }
+        }
+
         Query query = entityManager.createQuery("FROM SystemPreferences sp WHERE sp.name IN (?1)");
         query.setParameter(1, names);
 
         List<SystemPreferences> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
         return results;
     }
 
@@ -178,4 +241,68 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
         SystemPreferences preference = findPreferenceByName(preferenceName);
         return (preference != null && trueValueStr.equals(preference.getValue()));
     }
+
+    private static List<SystemPreferences> copyList(List<SystemPreferences> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<SystemPreferences> copies = new ArrayList<>(source.size());
+        for (SystemPreferences item : source) {
+            copies.add(SystemPreferences.copyOf(item));
+        }
+        return copies;
+    }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override
+    public SystemPreferences saveEntity(SystemPreferences entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<SystemPreferences> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<SystemPreferences> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<SystemPreferences> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<SystemPreferences> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override public void batchPersistAtomically(List<SystemPreferences> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override public void batchPersistAtomically(List<SystemPreferences> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<SystemPreferences> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<SystemPreferences> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SystemPreferences> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SystemPreferences> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SystemPreferences> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.SYSTEM_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SystemPreferences> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

@@ -31,28 +31,63 @@
 
 package io.github.carlos_emr.carlos.daos.security;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 
 @Transactional
 public class SecroleDaoImpl extends AbstractJpaDao implements SecroleDao {
 
+    private static final String ALL_ROLES_KEY = "sec:all";
+    private static final String BY_ID_KEY_PREFIX = "sec:id:";
+    private static final String BY_NAME_KEY_PREFIX = "sec:name:";
+
     private Logger logger = MiscUtils.getLogger();
 
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache authCache() {
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.SEC_ROLES);
+    }
+
     @Override
+    @SuppressWarnings("unchecked")
     public List<Secrole> getRoles() {
-        @SuppressWarnings("unchecked")
+        Cache cache = authCache();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(ALL_ROLES_KEY);
+            if (wrapper != null) {
+                return copyList((List<Secrole>) wrapper.get());
+            }
+        }
+
         List<Secrole> results = (List<Secrole>) JpqlQueryHelper.find(entityManager(), "from Secrole r order by roleName");
 
         logger.debug("getRoles: # of results=" + results.size());
 
+        if (cache != null) {
+            cache.put(ALL_ROLES_KEY, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
         return results;
     }
 
@@ -62,10 +97,23 @@ public class SecroleDaoImpl extends AbstractJpaDao implements SecroleDao {
             throw new IllegalArgumentException();
         }
 
+        Cache cache = authCache();
+        String cacheKey = BY_ID_KEY_PREFIX + id;
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return Secrole.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+
         Secrole result = entityManager().find(Secrole.class, Long.valueOf(id));
 
         logger.debug("getRole: id=" + id + ",found=" + (result != null));
 
+        if (cache != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, Secrole.copyOf(result));
+            return Secrole.copyOf(result);
+        }
         return result;
     }
 
@@ -76,12 +124,25 @@ public class SecroleDaoImpl extends AbstractJpaDao implements SecroleDao {
             throw new IllegalArgumentException();
         }
 
+        Cache cache = authCache();
+        String cacheKey = BY_NAME_KEY_PREFIX + roleName;
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return Secrole.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+
         List lst = JpqlQueryHelper.find(entityManager(), "from Secrole r where r.roleName = ?1", roleName);
         if (lst != null && lst.size() > 0)
             result = (Secrole) lst.get(0);
 
         logger.debug("getRoleByName: roleName=" + roleName + ",found=" + (result != null));
 
+        if (cache != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, Secrole.copyOf(result));
+            return Secrole.copyOf(result);
+        }
         return result;
     }
 
@@ -91,6 +152,7 @@ public class SecroleDaoImpl extends AbstractJpaDao implements SecroleDao {
                 "schema gap: Secrole.userDefined is not present in the secRole schema or mapping; reconcile schema before reintroducing");
     }
 
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
     @Override
     public void save(Secrole secrole) {
         if (secrole == null) {
@@ -103,6 +165,17 @@ public class SecroleDaoImpl extends AbstractJpaDao implements SecroleDao {
             entityManager().merge(secrole);
         }
 
+    }
+
+    private static List<Secrole> copyList(List<Secrole> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<Secrole> copies = new ArrayList<>(source.size());
+        for (Secrole item : source) {
+            copies.add(Secrole.copyOf(item));
+        }
+        return copies;
     }
 
 }

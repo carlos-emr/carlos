@@ -152,20 +152,31 @@ public class Provider extends AbstractModel<String> implements Comparable<Provid
         sex = provider.sex;
         ohipNo = provider.ohipNo;
         specialty = provider.specialty;
-        dob = provider.dob;
+        dob = provider.dob == null ? null : new Date(provider.dob.getTime());
         hsoNo = provider.hsoNo;
         providerActivity = provider.providerActivity;
         firstName = provider.firstName;
         rmaNo = provider.rmaNo;
-        signedConfidentiality = provider.signedConfidentiality;
+        signedConfidentiality = provider.signedConfidentiality == null ? null : new Date(provider.signedConfidentiality.getTime());
         practitionerNo = provider.practitionerNo;
         practitionerNoType = provider.practitionerNoType;
         email = provider.email;
         title = provider.title;
         lastUpdateUser = provider.lastUpdateUser;
-        lastUpdateDate = provider.lastUpdateDate;
+        lastUpdateDate = provider.lastUpdateDate == null ? null : new Date(provider.lastUpdateDate.getTime());
         supervisor = provider.supervisor;
 
+    }
+
+    /**
+     * Returns a detached copy of {@code source} with independent {@link Date} fields, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Provider entity to copy, may be {@code null}
+     * @return Provider detached copy, or {@code null}
+     */
+    public static Provider copyOf(Provider source) {
+        return source == null ? null : new Provider(source);
     }
     @jakarta.persistence.Transient
 

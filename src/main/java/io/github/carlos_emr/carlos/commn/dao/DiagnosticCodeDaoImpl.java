@@ -31,39 +31,87 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @SuppressWarnings("unchecked")
 public class DiagnosticCodeDaoImpl extends AbstractDaoImpl<DiagnosticCode> implements DiagnosticCodeDao {
 
+    private static final String BY_CODE_PREFIX = "dx:c:";
+    private static final String BY_CODE_REGION_PREFIX = "dx:cr:";
+    private static final String BY_SERVICE_TYPE_PREFIX = "dx:st:";
+
+    private CacheManager cacheManager;
+
     public DiagnosticCodeDaoImpl() {
         super(DiagnosticCode.class);
     }
 
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache dxCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.DIAGNOSTIC_CODES);
+    }
 
     public List<DiagnosticCode> findByDiagnosticCode(String diagnosticCode) {
+        Cache cache = dxCache();
+        String cacheKey = null;
+        if (cache != null && diagnosticCode != null) {
+            cacheKey = BY_CODE_PREFIX + diagnosticCode;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<DiagnosticCode>) wrapper.get());
+            }
+        }
         String sql = "select x from DiagnosticCode x where x.diagnosticCode=?1";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, diagnosticCode);
 
         List<DiagnosticCode> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
         return results;
     }
 
     public List<DiagnosticCode> findByDiagnosticCodeAndRegion(String diagnosticCode, String region) {
+        Cache cache = dxCache();
+        String cacheKey = null;
+        if (cache != null && diagnosticCode != null && region != null) {
+            cacheKey = BY_CODE_REGION_PREFIX + diagnosticCode + "\u0000" + region;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<DiagnosticCode>) wrapper.get());
+            }
+        }
         String sql = "select x from DiagnosticCode x where x.diagnosticCode=?1 and x.region=?2";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, diagnosticCode);
         query.setParameter(2, region);
 
         List<DiagnosticCode> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
         return results;
     }
 
@@ -116,11 +164,7 @@ public class DiagnosticCodeDaoImpl extends AbstractDaoImpl<DiagnosticCode> imple
     }
 
     public List<DiagnosticCode> getByDxCode(String dxCode) {
-        Query query = entityManager.createQuery("select bdx from DiagnosticCode bdx where bdx.diagnosticCode = ?1");
-        query.setParameter(1, dxCode);
-
-        List<DiagnosticCode> results = query.getResultList();
-        return results;
+        return findByDiagnosticCode(dxCode);
     }
 
 
@@ -138,11 +182,25 @@ public class DiagnosticCodeDaoImpl extends AbstractDaoImpl<DiagnosticCode> imple
     }
 
     public List<io.github.carlos_emr.carlos.commn.dao.projection.DiagnosticCodeRow> findDiagnosictsAndCtlDiagCodesByServiceType(String serviceType) {
+        Cache cache = dxCache();
+        String cacheKey = null;
+        if (cache != null && serviceType != null) {
+            cacheKey = BY_SERVICE_TYPE_PREFIX + serviceType;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return new ArrayList<>((List<io.github.carlos_emr.carlos.commn.dao.projection.DiagnosticCodeRow>) wrapper.get());
+            }
+        }
         String sql = "SELECT new io.github.carlos_emr.carlos.commn.dao.projection.DiagnosticCodeRow(d.diagnosticCode, d.description) FROM DiagnosticCode d, CtlDiagCode c WHERE c.diagnosticCode = d.diagnosticCode AND c.serviceType = ?1 ORDER BY d.description";
         jakarta.persistence.TypedQuery<io.github.carlos_emr.carlos.commn.dao.projection.DiagnosticCodeRow> query =
                 entityManager.createQuery(sql, io.github.carlos_emr.carlos.commn.dao.projection.DiagnosticCodeRow.class);
         query.setParameter(1, serviceType);
-        return query.getResultList();
+        List<io.github.carlos_emr.carlos.commn.dao.projection.DiagnosticCodeRow> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, List.copyOf(results));
+            return new ArrayList<>(results);
+        }
+        return results;
     }
 
     @Override
@@ -163,4 +221,68 @@ public class DiagnosticCodeDaoImpl extends AbstractDaoImpl<DiagnosticCode> imple
 
         return getSingleResultOrNull(query);
     }
+
+    private static List<DiagnosticCode> copyList(List<DiagnosticCode> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<DiagnosticCode> copies = new ArrayList<>(source.size());
+        for (DiagnosticCode item : source) {
+            copies.add(DiagnosticCode.copyOf(item));
+        }
+        return copies;
+    }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override
+    public DiagnosticCode saveEntity(DiagnosticCode entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<DiagnosticCode> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<DiagnosticCode> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<DiagnosticCode> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<DiagnosticCode> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override public void batchPersistAtomically(List<DiagnosticCode> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override public void batchPersistAtomically(List<DiagnosticCode> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<DiagnosticCode> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<DiagnosticCode> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<DiagnosticCode> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<DiagnosticCode> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<DiagnosticCode> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.DIAGNOSTIC_CODES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<DiagnosticCode> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

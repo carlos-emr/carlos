@@ -56,7 +56,9 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
+        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
     })
     @Override
     public void save(SecProvider transientInstance) {
@@ -73,7 +75,9 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
+        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
     })
     @Override
     public void saveOrUpdate(SecProvider transientInstance) {
@@ -94,7 +98,9 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
+        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
     })
     @Override
     public void delete(SecProvider persistentInstance) {
@@ -278,7 +284,9 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
+        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
     })
     @Override
     public SecProvider merge(SecProvider detachedInstance) {
@@ -296,7 +304,9 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
+        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
     })
     @Override
     public void attachDirty(SecProvider instance) {
@@ -313,7 +323,9 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
+        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
     })
     @Override
     public void attachClean(SecProvider instance) {

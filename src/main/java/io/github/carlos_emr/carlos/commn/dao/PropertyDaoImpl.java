@@ -33,18 +33,44 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.Property;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements PropertyDao {
 
+    private static final String BY_NAME_PREFIX = "prop:n:";
+    private static final String GLOBAL_BY_NAME_PREFIX = "prop:gn:";
+    private static final String BY_NAME_PROV_PREFIX = "prop:np:";
+    private static final String BY_PROV_PREFIX = "prop:p:";
+    private static final String CHECK_BY_NAME_PREFIX = "prop:check:";
+
+    private CacheManager cacheManager;
+
     public PropertyDaoImpl() {
         super(Property.class);
+    }
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache propCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.PROPERTIES);
     }
 
     /**
@@ -53,13 +79,29 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
      * @param name: property key name
      */
     @Override
+    @SuppressWarnings("unchecked")
     public List<Property> findByName(String name) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && name != null) {
+            cacheKey = BY_NAME_PREFIX + name;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<Property>) wrapper.get());
+            }
+        }
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.name=?1";
         Query query = entityManager.createQuery(sqlCommand);
         query.setParameter(1, name);
-        return query.getResultList();
+        List<Property> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
 
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
     @org.springframework.transaction.annotation.Transactional(
             propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -82,17 +124,32 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
      * @return list of properties found matching criteria
      */
     @Override
+    @SuppressWarnings("unchecked")
     public List<Property> findGlobalByName(String name) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && name != null) {
+            cacheKey = GLOBAL_BY_NAME_PREFIX + name;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<Property>) wrapper.get());
+            }
+        }
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.name=?1 and x.providerNo is null";
         Query query = entityManager.createQuery(sqlCommand);
         query.setParameter(1, name);
-        return query.getResultList();
+        List<Property> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
 
     @Override
-	public List<Property> findGlobalByName(Property.PROPERTY_KEY propertyName) {
-		return findGlobalByName(propertyName.name());
-	}
+    public List<Property> findGlobalByName(Property.PROPERTY_KEY propertyName) {
+        return findGlobalByName(propertyName.name());
+    }
 
     public List<Property> findByNameAndProvider(Property.PROPERTY_KEY propertyName, String providerNo) {
         return findByNameAndProvider(propertyName.name(), providerNo);
@@ -103,22 +160,61 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
      */
     @Deprecated
     @Override
+    @SuppressWarnings("unchecked")
     public List<Property> findByNameAndProvider(String propertyName, String providerNo) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && propertyName != null && providerNo != null) {
+            cacheKey = BY_NAME_PROV_PREFIX + propertyName + "\u0000" + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<Property>) wrapper.get());
+            }
+        }
         Query query = createQuery("p", "p.name = ?1 AND p.providerNo = ?2");
         query.setParameter(1, propertyName);
         query.setParameter(2, providerNo);
-        return query.getResultList();
+        List<Property> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<Property> findByProvider(String providerNo) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && providerNo != null) {
+            cacheKey = BY_PROV_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<Property>) wrapper.get());
+            }
+        }
         Query query = createQuery("p", "p.providerNo = ?1");
         query.setParameter(1, providerNo);
-        return query.getResultList();
+        List<Property> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
 
     @Override
     public Property checkByName(String name) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && name != null) {
+            cacheKey = CHECK_BY_NAME_PREFIX + name;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return Property.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
 
         // property.name is not unique (per-provider rows share names), so two overlapping first
         // saves of a clinic setting can leave two rows. Take the oldest: every checkByName read
@@ -129,7 +225,12 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
         query.setMaxResults(1);
 
         List<?> rows = query.getResultList();
-        return rows.isEmpty() ? null : (Property) rows.get(0);
+        Property result = rows.isEmpty() ? null : (Property) rows.get(0);
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, Property.copyOf(result));
+            return Property.copyOf(result);
+        }
+        return result;
     }
 
     @Override
@@ -151,6 +252,7 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
         return query.getResultList();
     }
 
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
     public void removeByName(String name) {
         String sqlCommand = "delete from " + modelClass.getSimpleName() + " where name=?1";
@@ -185,4 +287,68 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
         List<Property> properties = findByNameAndProvider(name, providerNo);
         return !properties.isEmpty() && "true".equals(properties.get(0).getValue());
     }
+
+    private static List<Property> copyList(List<Property> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<Property> copies = new ArrayList<>(source.size());
+        for (Property item : source) {
+            copies.add(Property.copyOf(item));
+        }
+        return copies;
+    }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public Property saveEntity(Property entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<Property> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<Property> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<Property> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<Property> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override public void batchPersistAtomically(List<Property> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override public void batchPersistAtomically(List<Property> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<Property> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<Property> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<Property> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<Property> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<Property> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<Property> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

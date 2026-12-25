@@ -32,11 +32,20 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -45,29 +54,64 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ClinicDAOImpl extends AbstractDaoImpl<Clinic> implements ClinicDAO {
 
+    private static final String ALL_KEY = "clinic:all";
+    private static final String PRIMARY_KEY = "clinic:primary";
+
+    private CacheManager cacheManager;
+
     public ClinicDAOImpl() {
         super(Clinic.class);
+    }
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache clinicCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.CLINIC);
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public List<Clinic> findAll() {
+        Cache cache = clinicCache();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(ALL_KEY);
+            if (wrapper != null) {
+                return copyList((List<Clinic>) wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
         List<Clinic> results = query.getResultList();
+        if (cache != null) {
+            cache.put(ALL_KEY, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
         return results;
     }
 
     @Override
     public Clinic getClinic() {
+        Cache cache = clinicCache();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(PRIMARY_KEY);
+            if (wrapper != null) {
+                return Clinic.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
         Query query = entityManager.createQuery("select c from Clinic c");
         @SuppressWarnings("unchecked")
         List<Clinic> codeList = query.getResultList();
-        if (codeList.size() > 0) {
-            return codeList.get(0);
+        Clinic result = codeList.isEmpty() ? null : codeList.get(0);
+        if (cache != null) {
+            DaoCacheSupport.putNullable(cache, PRIMARY_KEY, Clinic.copyOf(result));
+            return Clinic.copyOf(result);
         }
-        return null;
+        return result;
     }
 
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
     @Override
     public void save(Clinic clinic) {
         if (clinic.getId() != null && clinic.getId().intValue() > 0) {
@@ -76,5 +120,69 @@ public class ClinicDAOImpl extends AbstractDaoImpl<Clinic> implements ClinicDAO 
             persist(clinic);
         }
     }
+
+    private static List<Clinic> copyList(List<Clinic> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<Clinic> copies = new ArrayList<>(source.size());
+        for (Clinic item : source) {
+            copies.add(Clinic.copyOf(item));
+        }
+        return copies;
+    }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override
+    public Clinic saveEntity(Clinic entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<Clinic> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<Clinic> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<Clinic> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<Clinic> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override public void batchPersistAtomically(List<Clinic> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override public void batchPersistAtomically(List<Clinic> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override public void batchRemoveAtomically(List<Clinic> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true)
+    @Override public void batchRemoveAtomically(List<Clinic> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<Clinic> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<Clinic> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<Clinic> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.CLINIC, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<Clinic> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 
 }

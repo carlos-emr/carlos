@@ -32,15 +32,25 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
@@ -53,9 +63,27 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implements UserPropertyDAO {
 
+    private static final String INCOMING_DOC_Q_PREFIX = "up:inDocQ:";
+    private static final String PROV_NAME_PREFIX = "up:pn:";
+    private static final String NAME_PREFIX = "up:n:";
+    private static final String ALL_BY_PROV_PREFIX = "up:allP:";
+    private static final String MAP_BY_NAMES_PREFIX = "up:pNames:";
+
     // The preceding two coordination keys belong to provider linking and prevention settings.
     private static final int MCEDT_ACCOUNT_LOCK = ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK + 2;
 
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache propCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.PROPERTIES);
+    }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
     @Transactional
     public void replaceMcedtPassword(String encrypted) {
@@ -96,9 +124,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
                 && entityManager.find(Provider.class, providerNo, LockModeType.PESSIMISTIC_WRITE) != null;
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public UserProperty findIncomingDocumentQueue(String providerNo) {
+    private UserProperty findManagedIncomingDocumentQueue(String providerNo) {
         return entityManager.createQuery("select p from UserProperty p where p.providerNo = :owner "
                         + "and p.name = :name order by p.id", UserProperty.class)
                 .setParameter("owner", providerNo)
@@ -106,6 +132,27 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
                 .setMaxResults(1).getResultList().stream().findFirst().orElse(null);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public UserProperty findIncomingDocumentQueue(String providerNo) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && providerNo != null) {
+            cacheKey = INCOMING_DOC_Q_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return UserProperty.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+        UserProperty result = findManagedIncomingDocumentQueue(providerNo);
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, UserProperty.copyOf(result));
+            return UserProperty.copyOf(result);
+        }
+        return result;
+    }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void selectIncomingDocumentQueue(String providerNo, String queue) {
@@ -115,7 +162,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
         if (!lockProviderPreferences(providerNo)) {
             throw new SecurityException("Unknown incoming document queue preference owner");
         }
-        UserProperty preference = findIncomingDocumentQueue(providerNo);
+        UserProperty preference = findManagedIncomingDocumentQueue(providerNo);
         if (preference == null) {
             preference = new UserProperty();
             preference.setName(UserProperty.INCOMING_DOCUMENT_DEFAULT_QUEUE);
@@ -133,6 +180,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
      * no property row to lock yet. Deleting all matching rows also repairs historical duplicates.
      * The owner lock and replacement remain in one transaction, so Default cannot leave a stale copy.
      */
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
     @Transactional
     public void replaceTicklerTaskAssignee(String providerNo, String value) {
@@ -152,14 +200,15 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
         }
     }
 
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     @Override
     public void delete(UserProperty prop) {
         if (prop != null && prop.getId() != null) {
             remove(prop.getId());
         }
     }
-    
 
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     public void saveProp(String provider, String userPropertyName, String value) {
         UserProperty prop = getProp(provider, userPropertyName);
         if (prop == null) {
@@ -171,7 +220,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
         saveProp(prop);
     }
 
-
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     public void saveProp(UserProperty prop) {
         if (prop.getId() != null && prop.getId().intValue() > 0) {
             merge(prop);
@@ -181,6 +230,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     //Should properties be updateable?
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     public void saveProp(String name, String val) {
         if (val != null) {
             UserProperty prop = getProp(name);
@@ -195,7 +245,8 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
 
     public String getStringValue(String provider, String propertyName) {
         try {
-            return getProp(provider, propertyName).getValue();
+            UserProperty prop = getProp(provider, propertyName);
+            return prop == null ? null : prop.getValue();
         } catch (Exception e) {
             return null;
         }
@@ -218,6 +269,16 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public UserProperty getProp(String prov, String name) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && prov != null && name != null) {
+            cacheKey = PROV_NAME_PREFIX + prov + "\u0000" + name;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return UserProperty.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+
         // Oldest row first: legacy data can hold duplicate (provider, name) rows, and saveProp must
         // update the same row getProviderPropertiesByNames reads.
         Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1 and p.name = ?2 order by p.id");
@@ -228,32 +289,65 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
         List<UserProperty> list = query.getResultList();
         // Database collation can also return non-contact settings such as RXPHONE.
         // Use the same exact key and oldest id as the bulk preferences display.
-        if (list == null || list.isEmpty()) return null;
-        return PhoneFields.isContactKey("property", name)
-                ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
-                : list.getFirst();
+        UserProperty result;
+        if (list == null || list.isEmpty()) {
+            result = null;
+        } else {
+            result = PhoneFields.isContactKey("property", name)
+                    ? list.stream().filter(row -> name.equals(row.getName())).findFirst().orElse(null)
+                    : list.getFirst();
+        }
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, UserProperty.copyOf(result));
+            return UserProperty.copyOf(result);
+        }
+        return result;
     }
 
     public UserProperty getProp(String name) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && name != null) {
+            cacheKey = NAME_PREFIX + name;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return UserProperty.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+
         Query query = entityManager.createQuery("select p from UserProperty p where p.name = ?1");
         query.setParameter(1, name);
 
         @SuppressWarnings("unchecked")
         List<UserProperty> list = query.getResultList();
-        if (list != null && list.size() > 0) {
-            UserProperty prop = list.get(0);
-            return prop;
-        } else
-            return null;
+        UserProperty result = (list != null && !list.isEmpty()) ? list.get(0) : null;
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, UserProperty.copyOf(result));
+            return UserProperty.copyOf(result);
+        }
+        return result;
     }
 
+    @SuppressWarnings("unchecked")
     public List<UserProperty> getDemographicProperties(String providerNo) {
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null && providerNo != null) {
+            cacheKey = ALL_BY_PROV_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<UserProperty>) wrapper.get());
+            }
+        }
+
         Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1");
         query.setParameter(1, providerNo);
 
-        @SuppressWarnings("unchecked")
         List<UserProperty> list = query.getResultList();
-
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(list)));
+            return copyList(list);
+        }
         return list;
     }
 
@@ -262,17 +356,38 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Map<String, String> getProviderPropertiesByNames(String providerNo, Collection<String> names) {
         Map<String, String> map = new HashMap<>();
         if (providerNo == null || names == null || names.isEmpty()) {
             return map;
         }
+        Cache cache = propCache();
+        String cacheKey = null;
+        if (cache != null) {
+            TreeSet<String> sorted = new TreeSet<>();
+            boolean hasNull = false;
+            for (String n : names) {
+                if (n == null) {
+                    hasNull = true;
+                } else {
+                    sorted.add(n);
+                }
+            }
+            if (!hasNull) {
+                cacheKey = MAP_BY_NAMES_PREFIX + providerNo + "\u0000" + String.join("\u0001", sorted);
+                Cache.ValueWrapper wrapper = cache.get(cacheKey);
+                if (wrapper != null) {
+                    return new HashMap<>((Map<String, String>) wrapper.get());
+                }
+            }
+        }
+
         Query query = entityManager.createQuery(
                 "select p from UserProperty p where p.providerNo = ?1 and p.name in ?2 order by p.id");
         query.setParameter(1, providerNo);
         query.setParameter(2, names);
 
-        @SuppressWarnings("unchecked")
         List<UserProperty> list = query.getResultList();
         for (UserProperty p : list) {
             // Ordered by id: a duplicated name resolves to its oldest row, deterministically, even
@@ -281,9 +396,13 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
                 map.put(p.getName(), p.getValue());
             }
         }
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableMap(new HashMap<>(map)));
+        }
         return map;
     }
 
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
     public void saveProperties(String providerNo, Map<String, String> props) {
         for (String key : props.keySet()) {
             String value = props.get(key);
@@ -300,4 +419,68 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
             saveProp(prop);
         }
     }
+
+    private static List<UserProperty> copyList(List<UserProperty> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<UserProperty> copies = new ArrayList<>(source.size());
+        for (UserProperty item : source) {
+            copies.add(UserProperty.copyOf(item));
+        }
+        return copies;
+    }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override
+    public UserProperty saveEntity(UserProperty entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<UserProperty> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<UserProperty> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<UserProperty> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<UserProperty> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override public void batchPersistAtomically(List<UserProperty> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override public void batchPersistAtomically(List<UserProperty> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<UserProperty> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<UserProperty> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<UserProperty> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<UserProperty> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<UserProperty> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.PROPERTIES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<UserProperty> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

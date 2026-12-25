@@ -306,4 +306,60 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
         return appointmentScreenQuickLinks;
     }
 
+    /**
+     * Returns a detached deep copy of {@code source} with independent copies of {@code lastUpdated}
+     * and all three element collections, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source ProviderPreference entity to copy, may be {@code null}
+     * @return ProviderPreference detached deep copy, or {@code null}
+     */
+    public static ProviderPreference copyOf(ProviderPreference source) {
+        if (source == null) {
+            return null;
+        }
+        ProviderPreference copy = new ProviderPreference();
+        copy.providerNo = source.providerNo;
+        copy.startHour = source.startHour;
+        copy.endHour = source.endHour;
+        copy.everyMin = source.everyMin;
+        copy.myGroupNo = source.myGroupNo;
+        copy.colourTemplate = source.colourTemplate;
+        copy.newTicklerWarningWindow = source.newTicklerWarningWindow;
+        copy.defaultServiceType = source.defaultServiceType;
+        copy.defaultCaisiPmm = source.defaultCaisiPmm;
+        copy.defaultNewOscarCme = source.defaultNewOscarCme;
+        copy.printQrCodeOnPrescriptions = source.printQrCodeOnPrescriptions;
+        copy.appointmentScreenLinkNameDisplayLength = source.appointmentScreenLinkNameDisplayLength;
+        copy.defaultDoNotDeleteBilling = source.defaultDoNotDeleteBilling;
+        copy.defaultDxCode = source.defaultDxCode;
+        copy.defaultBillingLocation = source.defaultBillingLocation;
+        copy.lastUpdated = source.lastUpdated == null ? null : new Date(source.lastUpdated.getTime());
+
+        copy.appointmentScreenForms = source.appointmentScreenForms == null
+                ? new HashSet<>()
+                : new HashSet<>(source.appointmentScreenForms);
+
+        HashSet<EformLink> eformCopies = new HashSet<>();
+        if (source.appointmentScreenEForms != null) {
+            for (EformLink link : source.appointmentScreenEForms) {
+                if (link != null) {
+                    eformCopies.add(new EformLink(link.getAppointmentScreenEForm(), link.geteFormName()));
+                }
+            }
+        }
+        copy.appointmentScreenEForms = eformCopies;
+
+        HashSet<QuickLink> quickLinkCopies = new HashSet<>();
+        if (source.appointmentScreenQuickLinks != null) {
+            for (QuickLink link : source.appointmentScreenQuickLinks) {
+                if (link != null) {
+                    quickLinkCopies.add(new QuickLink(link.getName(), link.getUrl()));
+                }
+            }
+        }
+        copy.appointmentScreenQuickLinks = quickLinkCopies;
+
+        return copy;
+    }
+
 }

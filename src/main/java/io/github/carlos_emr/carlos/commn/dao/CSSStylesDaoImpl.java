@@ -31,25 +31,145 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.CssStyle;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class CSSStylesDaoImpl extends AbstractDaoImpl<CssStyle> implements CSSStylesDAO {
 
+    private static final String ALL_KEY = "css:all";
+    private static final String BY_ID_PREFIX = "css:id:";
+
+    private CacheManager cacheManager;
+
     public CSSStylesDaoImpl() {
         super(CssStyle.class);
     }
 
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache cssCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.BILLING_CSS_STYLES);
+    }
+
+    @Override
+    public CssStyle find(Object id) {
+        if (id == null) {
+            return null;
+        }
+        Cache cache = cssCache();
+        String cacheKey = BY_ID_PREFIX + id;
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return CssStyle.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+        CssStyle result = super.find(id);
+        if (cache != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, CssStyle.copyOf(result));
+            return CssStyle.copyOf(result);
+        }
+        return result;
+    }
+
     @SuppressWarnings("unchecked")
     public List<CssStyle> findAll() {
+        Cache cache = cssCache();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(ALL_KEY);
+            if (wrapper != null) {
+                return copyList((List<CssStyle>) wrapper.get());
+            }
+        }
         String sql = "select css from CssStyle css where css.status = ?1 order by css.name";
         Query q = entityManager.createQuery(sql);
         q.setParameter(1, CssStyle.ACTIVE);
 
-        return q.getResultList();
+        List<CssStyle> results = q.getResultList();
+        if (cache != null) {
+            cache.put(ALL_KEY, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
+
+    private static List<CssStyle> copyList(List<CssStyle> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<CssStyle> copies = new ArrayList<>(source.size());
+        for (CssStyle item : source) {
+            copies.add(CssStyle.copyOf(item));
+        }
+        return copies;
+    }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override
+    public CssStyle saveEntity(CssStyle entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<CssStyle> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<CssStyle> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<CssStyle> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<CssStyle> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override public void batchPersistAtomically(List<CssStyle> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override public void batchPersistAtomically(List<CssStyle> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<CssStyle> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<CssStyle> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<CssStyle> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<CssStyle> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<CssStyle> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.BILLING_CSS_STYLES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<CssStyle> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

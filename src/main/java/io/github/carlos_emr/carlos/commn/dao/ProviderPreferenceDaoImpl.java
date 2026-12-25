@@ -33,12 +33,25 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.List;
+
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import jakarta.persistence.LockModeType;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class ProviderPreferenceDaoImpl extends AbstractDaoImpl<ProviderPreference> implements ProviderPreferenceDao {
+
+    private static final String BY_ID_PREFIX = "pref:id:";
+
+    private CacheManager cacheManager;
 
     public ProviderPreferenceDaoImpl() {
         super(ProviderPreference.class);
@@ -53,4 +66,87 @@ public class ProviderPreferenceDaoImpl extends AbstractDaoImpl<ProviderPreferenc
         }
         return preference;
     }
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache prefCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.PROVIDER_PREFERENCES);
+    }
+
+    @Override
+    public ProviderPreference find(Object id) {
+        if (id == null) {
+            return null;
+        }
+        Cache cache = prefCache();
+        String cacheKey = BY_ID_PREFIX + id;
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return ProviderPreference.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+        ProviderPreference result = super.find(id);
+        if (cache != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, ProviderPreference.copyOf(result));
+            return ProviderPreference.copyOf(result);
+        }
+        return result;
+    }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override
+    public ProviderPreference saveEntity(ProviderPreference entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<ProviderPreference> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<ProviderPreference> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<ProviderPreference> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<ProviderPreference> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override public void batchPersistAtomically(List<ProviderPreference> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override public void batchPersistAtomically(List<ProviderPreference> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<ProviderPreference> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true)
+    @Override public void batchRemoveAtomically(List<ProviderPreference> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<ProviderPreference> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<ProviderPreference> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<ProviderPreference> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = CacheConfig.PROVIDER_PREFERENCES, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<ProviderPreference> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

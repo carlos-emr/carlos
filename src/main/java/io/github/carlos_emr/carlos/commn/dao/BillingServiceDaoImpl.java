@@ -28,7 +28,12 @@ import java.text.DateFormat;
 import java.text.ParseException;
 
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
@@ -37,10 +42,17 @@ import jakarta.persistence.LockModeType;
 
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.NativeSql;
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.SecObjectName;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import org.hibernate.Session;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -49,8 +61,45 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 @SuppressWarnings("unchecked")
 public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> implements BillingServiceDao {
 
+    private static final String SLI_PREFIX = "bs:sli:";
+    private static final String BY_CODE_REGION_PREFIX = "bs:cr:";
+    private static final String BY_SERVICE_CODE_PREFIX = "bs:sc:";
+    private static final String SEARCH_DESC_PREFIX = "bs:desc:";
+    private static final String LATEST_FEE_PREFIX = "bs:lf:";
+    private static final String MAGIC_PREFIX = "bs:magic:";
+    private static final String CODE_DESC_PREFIX = "bs:cdesc:";
+
+    private CacheManager cacheManager;
+
     private static String legacyText(Object value) {
         return org.apache.commons.lang3.StringUtils.trimToEmpty(io.github.carlos_emr.carlos.util.NativeQueryValues.asString(value));
+    }
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache billingCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.BILLING_SERVICES);
+    }
+
+    private static String formatDateKey(Date date) {
+        if (date instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate().toString();
+        }
+        return Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate().toString();
+    }
+
+    private static List<BillingService> copyList(List<BillingService> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<BillingService> copies = new ArrayList<>(source.size());
+        for (BillingService item : source) {
+            copies.add(BillingService.copyOf(item));
+        }
+        return copies;
     }
 
     @Override
@@ -123,33 +172,73 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
     }
 
     public boolean codeRequiresSLI(String code) {
+        Cache cache = billingCache();
+        String cacheKey = null;
+        if (cache != null && code != null) {
+            cacheKey = SLI_PREFIX + code;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return Boolean.TRUE.equals(wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("select bs  from BillingService bs where bs.serviceCode like (?1) and sliFlag = TRUE");
         query.setParameter(1, code + "%");
 
 
         List<BillingService> list = query.getResultList();
-        return list.size() > 0;
+        boolean result = list.size() > 0;
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, result);
+        }
+        return result;
     }
 
     public List<BillingService> findBillingCodesByCode(String code, String region) {
+        Cache cache = billingCache();
+        String cacheKey = null;
+        if (cache != null && code != null && region != null) {
+            cacheKey = BY_CODE_REGION_PREFIX + code + "\u0000" + region;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<BillingService>) wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("select bs  from BillingService bs where bs.serviceCode like (?1) and region = (?2) order by bs.billingserviceDate");
         query.setParameter(1, code + "%");
         query.setParameter(2, region);
 
 
         List<BillingService> list = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(list)));
+            return copyList(list);
+        }
         return list;
     }
 
     public List<BillingService> findByServiceCode(String code) {
+        Cache cache = billingCache();
+        String cacheKey = null;
+        if (cache != null && code != null) {
+            cacheKey = BY_SERVICE_CODE_PREFIX + code;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<BillingService>) wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("select bs  from BillingService bs where bs.serviceCode = ?1 order by bs.billingserviceDate desc");
         query.setParameter(1, code);
 
 
         List<BillingService> list = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(list)));
+            return copyList(list);
+        }
         return list;
     }
 
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
     @Override
     @org.springframework.transaction.annotation.Transactional(
             propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -170,6 +259,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         return true;
     }
 
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
     @Override
     @org.springframework.transaction.annotation.Transactional(
             propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -241,6 +331,15 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
     }
 
     public String searchDescBillingCode(String code, String region) {
+        Cache cache = billingCache();
+        String cacheKey = null;
+        if (cache != null && code != null && region != null) {
+            cacheKey = SEARCH_DESC_PREFIX + code + "\u0000" + region + "\u0000" + LocalDate.now();
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return (String) wrapper.get();
+            }
+        }
 
         Query query = entityManager.createQuery("select bs  from BillingService bs where bs.description <> '' AND bs.description <> '----' AND bs.region = (?1) and bs.serviceCode like (?2) and bs.billingserviceDate = (select max(b2.billingserviceDate) from BillingService b2 where b2.serviceCode = bs.serviceCode and b2.billingserviceDate <= (?3))  order by bs.billingserviceDate desc");
         query.setParameter(1, region);
@@ -249,10 +348,11 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
 
 
         List<BillingService> list = query.getResultList();
-        if (list.size() == 0) {
-            return "----";
+        String result = list.size() == 0 ? "----" : list.get(0).getDescription();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, result);
         }
-        return list.get(0).getDescription();
+        return result;
     }
 
     public List<BillingService> search(String str, String region, Date billingDate) {
@@ -290,7 +390,16 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
 
     @Override
     public BillingService findLatestFee(String code, String region, Date serviceDate) {
-        return entityManager.createQuery("select bs from BillingService bs"
+        Cache cache = billingCache();
+        String cacheKey = null;
+        if (cache != null && code != null && region != null && serviceDate != null) {
+            cacheKey = LATEST_FEE_PREFIX + code + "\u0000" + region + "\u0000" + formatDateKey(serviceDate);
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return BillingService.copyOf(DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+        BillingService result = entityManager.createQuery("select bs from BillingService bs"
                         + " where bs.serviceCode = :code and bs.region = :region and bs.billingserviceDate <= :day"
                         + " order by bs.billingserviceDate desc, bs.billingserviceNo desc", BillingService.class)
                 .setParameter("code", code)
@@ -298,6 +407,11 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
                 .setParameter("day", serviceDate)
                 .setMaxResults(1)
                 .getSingleResultOrNull();
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, BillingService.copyOf(result));
+            return BillingService.copyOf(result);
+        }
+        return result;
     }
 
     public BillingService searchPrivateBillingCode(String privateCode, Date billingDate) {
@@ -310,6 +424,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         return getSingleResultOrNull(query);
     }
 
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
     public boolean editBillingCodeDesc(String desc, String val, Integer codeId) {
         boolean retval = true;
         BillingService billingservice = find(codeId);
@@ -319,6 +434,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         return retval;
     }
 
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
     public boolean editBillingCode(String val, Integer codeId) {
         boolean retval = true;
         BillingService billingservice = find(codeId);
@@ -327,6 +443,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         return retval;
     }
 
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
     public boolean insertBillingCode(String code, String date, String description, String termDate, String region) {
         boolean retval = true;
         BillingService bs = new BillingService();
@@ -475,13 +592,27 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
     }
 
     public List<io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceCodeMagicRow> findBillingServiceAndCtlBillingServiceByMagic(String serviceType, String serviceGroup, Date billReferenceDate) {
+        Cache cache = billingCache();
+        String cacheKey = null;
+        if (cache != null && serviceType != null && serviceGroup != null && billReferenceDate != null) {
+            cacheKey = MAGIC_PREFIX + serviceType + "\u0000" + serviceGroup + "\u0000" + formatDateKey(billReferenceDate);
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return new ArrayList<>((List<io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceCodeMagicRow>) wrapper.get());
+            }
+        }
         String sql = "SELECT new io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceCodeMagicRow(b.serviceCode, b.description, b.value, b.percentage, b.displayStyle, b.sliFlag, c.serviceType, c.serviceGroupName) FROM BillingService b, CtlBillingService c WHERE c.serviceCode = b.serviceCode AND c.status='A' AND c.serviceType = ?1 AND c.serviceGroup = ?2 AND b.billingserviceDate in (SELECT MAX(b2.billingserviceDate) FROM BillingService b2 WHERE b2.billingserviceDate <= ?3 AND b2.serviceCode = b.serviceCode) AND b.billingserviceNo = (SELECT MAX(b3.billingserviceNo) FROM BillingService b3 WHERE b3.billingserviceDate = b.billingserviceDate AND b3.serviceCode = b.serviceCode) ORDER BY c.serviceOrder";
         jakarta.persistence.TypedQuery<io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceCodeMagicRow> query =
                 entityManager.createQuery(sql, io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceCodeMagicRow.class);
         query.setParameter(1, serviceType);
         query.setParameter(2, serviceGroup);
         query.setParameter(3, billReferenceDate);
-        return query.getResultList();
+        List<io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceCodeMagicRow> results = query.getResultList();
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, List.copyOf(results));
+            return new ArrayList<>(results);
+        }
+        return results;
     }
 
     public List<Object> findBillingCodesByCodeAndTerminationDate(String serviceCode, Date serviceDate) {
@@ -505,16 +636,28 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
     }
 
     public String getCodeDescription(String val, String billReferalDate) {
+        Cache cache = billingCache();
+        String cacheKey = null;
+        if (cache != null && val != null && billReferalDate != null) {
+            cacheKey = CODE_DESC_PREFIX + val + "\u0000" + billReferalDate;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return DaoCacheSupport.unwrapNullable(wrapper);
+            }
+        }
         DateFormat df = new SimpleDateFormat("yyyy-MM-dd");
+
+        Date serviceDate;
+        try {
+            serviceDate = df.parse(billReferalDate);
+        } catch (ParseException e1) {
+            return null;
+        }
 
         String sql = "select x from BillingService x where x.serviceCode=?1 and x.billingserviceDate = (select max(y.billingserviceDate) from BillingService y where y.billingserviceDate <=?2 and y.serviceCode =?3)";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, val);
-        try {
-            query.setParameter(2, df.parse(billReferalDate));
-        } catch (ParseException e1) {
-            return null;
-        }
+        query.setParameter(2, serviceDate);
         query.setParameter(3, val);
         String retval = null;
 
@@ -523,18 +666,68 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
             BillingService b = billingServices.get(0);
             retval = b.getDescription();
 
-            Date serviceDate = null;
-            try {
-                serviceDate = df.parse(billReferalDate);
-            } catch (ParseException e) {
-                return null;
-            }
             Date tDate = b.getTerminationDate();
             if (tDate.before(serviceDate)) {
                 retval = BillingONItem.DEFUNCT_FEE;
             }
         }
 
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, retval);
+        }
         return retval;
     }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override
+    public BillingService saveEntity(BillingService entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<BillingService> oList) { super.batchPersist(oList); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<BillingService> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<BillingService> oList) { super.batchRemove(oList); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<BillingService> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override public void batchPersistAtomically(List<BillingService> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override public void batchPersistAtomically(List<BillingService> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override public void batchRemoveAtomically(List<BillingService> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override public void batchRemoveAtomically(List<BillingService> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<BillingService> list) { super.batchPersistWithIndependentCommits(list); }
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<BillingService> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<BillingService> list) { super.batchRemoveWithIndependentCommits(list); }
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<BillingService> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }

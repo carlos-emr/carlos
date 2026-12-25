@@ -62,5 +62,20 @@ public class CtlBillingType extends AbstractModel<String> {
         this.billType = billType;
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source CtlBillingType entity to copy, may be {@code null}
+     * @return CtlBillingType detached copy, or {@code null}
+     */
+    public static CtlBillingType copyOf(CtlBillingType source) {
+        if (source == null) {
+            return null;
+        }
+        CtlBillingType copy = new CtlBillingType();
+        copy.id = source.id;
+        copy.billType = source.billType;
+        return copy;
+    }
 
 }

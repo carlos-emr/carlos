@@ -310,4 +310,25 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
         assign(null, null);
     }
 
+    /**
+     * Returns a detached copy of {@code source} copying raw backing fields directly (without
+     * re-normalizing phone values), or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source UserProperty entity to copy, may be {@code null}
+     * @return UserProperty detached copy, or {@code null}
+     */
+    public static UserProperty copyOf(UserProperty source) {
+        if (source == null) {
+            return null;
+        }
+        UserProperty copy = new UserProperty();
+        copy.id = source.id;
+        copy.name = source.name;
+        copy.value = source.value;
+        copy.providerNo = source.providerNo;
+        copy.valueArray = source.valueArray == null ? null : source.valueArray.clone();
+        copy.checked = source.checked;
+        return copy;
+    }
+
 }
