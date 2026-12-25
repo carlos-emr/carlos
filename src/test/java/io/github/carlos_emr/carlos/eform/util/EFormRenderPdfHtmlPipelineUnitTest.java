@@ -727,7 +727,8 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"${oscar_image_path}", "$%7Boscar_image_path%7D", "../eform/displayImage.do?imagefile="})
+    @ValueSource(strings = {"${oscar_image_path}", "$%7Boscar_image_path%7D", "../eform/displayImage.do?imagefile=",
+            "/carlos/eform/displayImage?imagefile="})
     void shouldLoadPictureOfRichTextLetter_forEveryAddressTheEditorStores(String address, @TempDir Path images)
             throws IOException {
         Files.write(images.resolve("logo (1).png"), new byte[] {1});

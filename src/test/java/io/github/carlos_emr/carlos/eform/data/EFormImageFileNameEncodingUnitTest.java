@@ -14,11 +14,18 @@
 
 package io.github.carlos_emr.carlos.eform.data;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Entities;
+import org.jsoup.parser.Parser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -205,5 +212,44 @@ class EFormImageFileNameEncodingUnitTest {
 
         assertThat(html.split(java.util.regex.Pattern.quote("imagefile=Dr%20O'Fake%20%5B1%5D.png\""), -1)).hasSize(3);
         assertThat(html).contains("imagefile=O'Fake%20%281%29.js\"></script>");
+    }
+
+    @Test
+    @DisplayName("should keep the words beside a picture when a saved letter is opened again")
+    void shouldKeepWordsBesidePicture_whenSavedLetterIsOpenedAgain() {
+        // A letter is markup kept in a text box: the editor escapes it, and the saved form escapes it again.
+        String letter = "<img alt=\"\" src=\"${oscar_image_path}logo[1].png\"><br>(416) 555-0100 [FAKE]<p>FAKE {letter}</p>";
+        EForm saved = new EForm();
+        saved.setFormHtml("<html><body><form><textarea name=\"Letter\"></textarea></form></body></html>");
+        saved.setValues(new ArrayList<>(List.of("Letter")), new ArrayList<>(List.of(Entities.escape(letter))));
+
+        EForm reopened = new EForm();
+        reopened.setFormHtml(saved.getFormHtml());
+        reopened.setImagePath("/carlos");
+
+        String shown = Jsoup.parse(reopened.getFormHtml()).selectFirst("textarea").wholeText();
+        assertThat(Parser.unescapeEntities(shown, false)).isEqualTo(letter
+                .replace("${oscar_image_path}logo[1].png", "/carlos/eform/displayImage?imagefile=logo%5B1%5D.png"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"&quot;", "&amp;quot;", "&amp;amp;quot;", "&#34;", "&#x22;", "&#39;", "&#039;", "&apos;"})
+    @DisplayName("should end the file name at an escaped quote")
+    void shouldEndFileName_atEscapedQuote(String quote) {
+        String after = quote + "&gt;(416)&nbsp;555-0100[FAKE]";
+
+        assertThat(substituted("<input value=\"" + quote + "${oscar_image_path}logo[1].png" + after + "\">"))
+                .contains("imagefile=logo%5B1%5D.png" + after + "\">");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<a onclick=\"show(&quot;${oscar_image_path}&quot;+names[i])\">FAKE</a>",
+            "<a onclick=\"show(&quot;&lt;img src=&#39;${oscar_image_path}&quot;+names[i]+&quot;&#39;&gt;&quot;)\">FAKE</a>",
+            "<textarea>&lt;img src=${oscar_image_path}logo.png&gt;(416)&nbsp;555-0100</textarea>"})
+    @DisplayName("should leave what follows an escaped quote or bracket alone")
+    void shouldLeaveFollowingText_afterEscapedDelimiter(String markup) {
+        assertThat(substituted(markup))
+                .contains(markup.replace("${oscar_image_path}", "/carlos/eform/displayImage?imagefile="));
     }
 }

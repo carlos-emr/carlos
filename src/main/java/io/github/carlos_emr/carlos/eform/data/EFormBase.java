@@ -176,6 +176,10 @@ public class EFormBase {
      */
     private static final String URL_HOSTILE_FILENAME_CHARACTERS = "[]{}|\\^ ()";
 
+    /** A quote or angle bracket written as a character reference, escaped once or more often. */
+    private static final Pattern ESCAPED_DELIMITER = Pattern.compile(
+            "&(?:amp;)*+(?:quot|apos|lt|gt|#0*+(?:34|39|60|62)|#x0*+(?:22|27|3c|3e));", Pattern.CASE_INSENSITIVE);
+
     /**
      * Percent-encodes {@link #URL_HOSTILE_FILENAME_CHARACTERS} in the filename that follows a
      * just-substituted {@code imagefile=} prefix, in place.
@@ -188,7 +192,9 @@ public class EFormBase {
      *   <li><strong>Unquoted</strong> ({@code url(${oscar_image_path}bg.png)}) — the first quote,
      *       {@code >}, {@code )} or whitespace ends it. The {@code )} case matters for
      *       {@code style="background-image:url(…)"}, where encoding the closing paren would
-     *       corrupt the CSS.</li>
+     *       corrupt the CSS. A quote or angle bracket that is itself escaped ends it too: a saved
+     *       letter is markup held in a text box ({@code &amp;lt;img src=&amp;quot;${oscar_image_path}logo.png&amp;quot;}),
+     *       and what follows its picture is the letter's own text.</li>
      *   <li><strong>In program text</strong>, any quote or backtick ends it. Forms add the filename at
      *       runtime ({@code '${oscar_image_path}' + name}), also inside markup they write
      *       ({@code "<img src='${oscar_image_path}" + name + "'>"}): there the quote that ends the
@@ -217,7 +223,8 @@ public class EFormBase {
             boolean atEnd = closes
                     || (current == '\\' && (inScript || isQuote(next, false)))
                     || (current == '$' && next == '{')
-                    || (!quoted && (current == '>' || current == ')' || Character.isWhitespace(current)));
+                    || (!quoted && (current == '>' || current == ')' || Character.isWhitespace(current)
+                            || (current == '&' && ESCAPED_DELIMITER.matcher(html).region(index, html.length()).lookingAt())));
             if (atEnd) {
                 return;
             }
