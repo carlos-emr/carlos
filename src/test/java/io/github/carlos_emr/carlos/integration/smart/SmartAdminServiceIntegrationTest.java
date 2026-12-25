@@ -234,6 +234,28 @@ class SmartAdminServiceIntegrationTest {
         assertThat(client().isEnabled()).isTrue();
     }
 
+    @Test
+    @DisplayName("should tell application ids apart that differ in upper and lower case only")
+    void shouldKeepRegisteredClient_whenAnIdDiffersInCaseOnly() {
+        // The packaged MariaDB compares this column without regard to case, unlike H2.
+        session.createNativeMutationQuery(
+                "ALTER TABLE fhir_smart_client ALTER COLUMN client_id VARCHAR_IGNORECASE(128) NOT NULL").executeUpdate();
+        saveClient("FAKE App");
+
+        assertThat(clients.findByClientId("fake-CLIENT")).isEmpty();
+        assertThatThrownBy(() -> service.registerClient(administrator, "fake-CLIENT", "FAKE other App",
+                SmartClient.AUTH_CLIENT_SECRET_BASIC, "FAKE-other-secret-0123456789", null, null,
+                List.of("https://other.example.test/callback"), "launch patient/Patient.rs"))
+                .isInstanceOf(SmartClientEntryException.class)
+                .extracting("field", "messageKey").containsExactly("clientId", "smart.admin.error.clientIdCase");
+
+        session.clear();
+        assertThat(service.listClients(administrator)).extracting(SmartClient::getClientId, SmartClient::getDisplayName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("FAKE-client", "FAKE App"));
+        saveClient("FAKE App renamed");
+        assertThat(client().getDisplayName()).isEqualTo("FAKE App renamed");
+    }
+
     @ParameterizedTest(name = "[{index}] {0}")
     @MethodSource("secretKeyMaterial")
     @DisplayName("should not store key material that only the application may know")

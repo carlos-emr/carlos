@@ -42,7 +42,7 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
     }
 
     /**
-     * Finds a registered SMART client by exact {@code client_id}.
+     * Finds a registered SMART client by exact {@code client_id}, which is case-sensitive (RFC 6749).
      *
      * @param clientId String OAuth2 client identifier
      * @return Optional&lt;SmartClient&gt; matching client if present
@@ -54,8 +54,8 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
         TypedQuery<SmartClient> query = entityManager.createQuery(
                 "SELECT c FROM SmartClient c WHERE c.clientId = :clientId", SmartClient.class);
         query.setParameter("clientId", clientId);
-        List<SmartClient> rows = query.getResultList();
-        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+        // The column's collation ignores case, so the row can hold an id in other letters.
+        return query.getResultList().stream().filter(client -> clientId.equals(client.getClientId())).findFirst();
     }
 
     /**

@@ -166,6 +166,14 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         authorizationDao.setBeforeActivation(null);
     }
 
+    /** The column ignores case on MariaDB; client ids are case-sensitive (RFC 6749). */
+    @Test
+    @DisplayName("should not take a client id in other letters for the registered one")
+    void shouldFindClient_onlyByItsExactId() {
+        assertThat(clientDao.findByClientId(CLIENT_ID)).isPresent();
+        assertThat(clientDao.findByClientId("fake-PARTNER-app")).isEmpty();
+    }
+
     @Test
     @DisplayName("should issue a working token for a code once and revoke it when the code comes back")
     void shouldIssueTokenOnce_whenCodeIsExchanged() throws Exception {

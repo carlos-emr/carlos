@@ -26,6 +26,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
@@ -146,6 +147,9 @@ public class SmartAdminService {
 
         Instant now = clock.instant();
         SmartClient client = clientDao.findByClientId(clientId).orElseGet(SmartClient::new);
+        if (client.getId() == null && isRegisteredInOtherLetters(clientId)) {
+            throw new SmartClientEntryException("clientId", "smart.admin.error.clientIdCase");
+        }
         boolean isNew = client.getId() == null;
         client.setClientId(clientId);
         client.setDisplayName(displayName.trim());
@@ -171,6 +175,15 @@ public class SmartAdminService {
                     "ADMIN", clientId, "SUCCESS", null, null);
         }
         return client;
+    }
+
+    /** The unique key of the table ignores case, so the database takes only one of two such ids. */
+    // Ids hold ASCII letters, digits, dots, hyphens and underscores only, so no language changes the comparison.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "Client ids hold ASCII letters, digits, dots, hyphens and underscores only")
+    private boolean isRegisteredInOtherLetters(String clientId) {
+        return clientDao.findAllOrdered().stream()
+                .anyMatch(registered -> clientId.equalsIgnoreCase(registered.getClientId()));
     }
 
     private void validateClientMetadata(String clientId, String displayName, List<String> redirectUris) {
