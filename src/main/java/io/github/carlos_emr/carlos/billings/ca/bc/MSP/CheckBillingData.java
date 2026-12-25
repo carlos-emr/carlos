@@ -298,7 +298,7 @@ public class CheckBillingData {
      */
     private static String checkOinRegistration(String insurer, String registration) {
         if (insurer == null || insurer.isBlank() || insurer.matches("PP|WC")
-                || (registration != null && registration.matches(".*[1-9].*"))) {
+                || TeleplanClaimFields.holdsNumber(registration)) {
             return "";
         }
         return "C02:P102 OIN Registration Num Wrong! ";

@@ -559,7 +559,7 @@
             r_doctor_ohip = SxmlMisc.getXmlContent(d.getFamilyDoctor(), "rdohip") == null ? "" : SxmlMisc.getXmlContent(d.getFamilyDoctor(), "rdohip");
         }
 
-        HCTYPE = d.getHcType() == null ? "" : d.getHcType();
+        HCTYPE = TeleplanClaimFields.billedCardType(d.getHcType(), d.getHin(), billingmaster);
         if ("M".equals(DemoSex)) HCSex = "1";
         if ("F".equals(DemoSex)) HCSex = "2";
         roster_status = d.getRosterStatus();

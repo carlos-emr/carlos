@@ -723,7 +723,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     @CsvSource(nullValues = "NULL", value = {
             "AB,NULL,'',AB,123456789", "AB,' ',AB,AB,123456789", "AB,987654321,AB,AB,987654321",
             "'',123456789,AB,AB,123456789", "NULL,123456789,'',AB,123456789", "NULL,NULL,AB,AB,123456789",
-            "SK,'',AB,SK,''", "'',9411800006,AB,'',''", "'',123456789,PP,PP,''", "BC,123456789,AB,'',''"})
+            "AB,000000000,AB,AB,123456789", "'',9411800006,AB,'',''", "'',123456789,PP,PP,''", "BC,123456789,AB,'',''"})
     void shouldNameTheInsurerAndItsNumberTogether_whenTheChartHasLostOneOfThem(
             String cardType, String chartNumber, String posted, String insurer, String registration) throws Exception {
         var action = edit("O");
@@ -737,8 +737,85 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         }
         assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
         assertThat(claim.getOinRegistrationNo()).isEqualTo(registration);
-        assertThat(claim.getPhn()).isEqualTo(registration.isEmpty() && !"SK".equals(insurer)
-                ? chartNumber : "000000000");
+        assertThat(claim.getPhn()).isEqualTo(registration.isEmpty() ? chartNumber : "000000000");
+    }
+
+    /** The check digit tells a BC health number from another province's, so the claim was billed to the wrong plan. */
+    @ParameterizedTest(name = "billed as [{0}] with [{1}], card type [{2}], posted insurer [{3}]")
+    @CsvSource(nullValues = "NULL", value = {"AB,9411800006,'','','',9411800006", "AB,9411800006,NULL,AB,'',9411800006",
+            "AB,9411800006,'',IN,IN,9411800006", "ON,9411800007,'','',ON,000000000"})
+    void shouldBillTheBcNumber_whenItWasSentToAnotherProvinceByMistake(
+            String billed, String number, String cardType, String posted, String insurer, String phn) throws Exception {
+        var action = edit("O");
+        patient.setHcType(cardType);
+        patient.setHin(number);
+        action.setInsurerCode(posted);
+        claim.setOinInsurerCode(billed);
+        claim.setOinRegistrationNo(number);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
+        assertThat(claim.getPhn()).isEqualTo(phn);
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("ON".equals(insurer) ? number : "");
+    }
+
+    /** Teleplan would get the insurer with zeros, and nothing on the claim would name the patient. */
+    @ParameterizedTest(name = "chart type [{0}], number [{1}], billed as [{2}] with [{3}]")
+    @CsvSource(nullValues = "NULL", value = {"SK,'',AB,123456789", "AB,NULL,AB,''", "AB,' ',AB,000000000",
+            "SK,0000000000,AB,123456789", "SK,NULL,'',''"})
+    void shouldSendNoClaim_whenTheChartNamesAnotherInsurerWithoutANumber(
+            String cardType, String chartNumber, String billed, String registration) throws Exception {
+        var action = edit("O");
+        patient.setHcType(cardType);
+        patient.setHin(chartNumber);
+        claim.setPhn("0000000000");
+        claim.setOinInsurerCode(billed);
+        claim.setOinRegistrationNo(registration);
+        claim.setServiceDate("20261014");
+
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.healthNumberMissing");
+            assertThat(claim.getBillingstatus()).isEqualTo("R");
+            assertThat(claim.getServiceDate()).isEqualTo("20261014");
+
+            action.setStatus("");
+            action.setSubmit(BillingReProcessBill2Action.SUBMIT_SETTLE);
+            assertThat(action.execute()).as("a settled claim is not sent").isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo("S");
+        assertThat(claim.getOinInsurerCode()).isEqualTo(billed);
+        assertThat(claim.getOinRegistrationNo()).isEqualTo(registration);
+        assertThat(claim.getPhn()).isEqualTo("0000000000");
+    }
+
+    @Test
+    void shouldKeepTheNumberOfTheClaim_whenBillStatusCannotSendItAgain() throws Exception {
+        edit("");
+        patient.setHcType("SK");
+        claim.setPhn("0000000000");
+        claim.setClarificationCode("00");
+        claim.setBillAmount("12.50");
+        claim.setServiceDate("20261015");
+        claim.setOinInsurerCode("AB");
+        claim.setOinRegistrationNo("123456789");
+        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
+        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
+        request.removeParameter("billingmasterNo");
+        request.setParameter("billCheck", "7_41");
+        request.setParameter("submitOperation", BillingReProcessBill2Action.SUBMIT_REPROCESS_AND_RESUBMIT);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED))
+                .isEqualTo(Map.of("7", "error.refusal.healthNumberMissing"));
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        assertThat(claim.getOinInsurerCode()).isEqualTo("AB");
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("123456789");
     }
 
     @Test

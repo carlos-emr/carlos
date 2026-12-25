@@ -206,6 +206,8 @@ public class BillingReProcessBill2Action extends ActionSupport {
         NO_SUCH_BILL(HttpServletResponse.SC_NOT_FOUND, null, null),
         SERVICE_DATE(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.validServiceDate",
                 "Enter the billing date as year, month and day."),
+        HEALTH_NUMBER(HttpServletResponse.SC_BAD_REQUEST, "error.refusal.healthNumberMissing",
+                "The chart names another insurer but has no health number."),
         PHYSICIAN(HttpServletResponse.SC_BAD_REQUEST, null, "Select a physician with billing and practitioner numbers.");
 
         private final int status;
@@ -240,12 +242,16 @@ public class BillingReProcessBill2Action extends ActionSupport {
             if (serviceDate == null || (sent && BcBillingDates.compactOrNull(serviceDate) == null)) {
                 return Refusal.SERVICE_DATE;
             }
+            Coverage coverage = coverage(patient, form.getInsurerCode(), claim);
+            if (sent && !coverage.namesPatient()) {
+                return Refusal.HEALTH_NUMBER;
+            }
             form.setServiceDate(serviceDate);
             if (!applyPhysician(form.getProviderNo(), invoice, claim)) {
                 return Refusal.PHYSICIAN;
             }
 
-            applyPatient(patient, form.getInsurerCode(), claim);
+            applyPatient(patient, coverage, claim);
             applyService(form, claim);
             applyFee(form, change.claim(), claim);
             if (BcBillingDates.compactOrNull(serviceDate) != null) {
@@ -327,12 +333,39 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return new LineStatus(status, null);
     }
 
-    private static void applyPatient(Demographic patient, String insurer, Billingmaster claim) {
+    /** The insurer of a claim (P100) and the number that names the patient there (P102, blank on a BC claim). */
+    private record Coverage(boolean local, String insurer, String registration) {
+        boolean namesPatient() {
+            return local || TeleplanClaimFields.holdsNumber(registration);
+        }
+    }
+
+    private static Coverage coverage(Demographic patient, String selected, Billingmaster claim) {
+        String bcInsurer = TeleplanClaimFields.insurerForBcPatient(selected);
+        String cardType = bcInsurer.isEmpty()
+                ? TeleplanClaimFields.billedCardType(patient.getHcType(), patient.getHin(), claim)
+                : Objects.toString(patient.getHcType(), "");
+        return TeleplanClaimFields.namesOtherInsurer(cardType, CarlosProperties.getInstance().getProperty("billregion"))
+                ? new Coverage(false, cardType, otherInsurerRegistration(patient, cardType, claim))
+                : new Coverage(true, bcInsurer, "");
+    }
+
+    /** Keep the number the claim was billed with when the chart names the same insurer but has lost the number. */
+    private static String otherInsurerRegistration(Demographic patient, String cardType, Billingmaster claim) {
+        if (TeleplanClaimFields.holdsNumber(patient.getHin())) {
+            return patient.getHin() + Objects.toString(patient.getVer(), "");
+        }
+        return cardType.equals(claim.getOinInsurerCode()) ? claim.getOinRegistrationNo() : "";
+    }
+
+    private static void applyPatient(Demographic patient, Coverage coverage, Billingmaster claim) {
         String dob = DemographicData.getDob(patient);
         claim.setBirthDate(dob);
-        String cardType = billedCardType(patient, insurer, claim);
-        boolean local = !TeleplanClaimFields.namesOtherInsurer(
-                cardType, CarlosProperties.getInstance().getProperty("billregion"));
+        if (!coverage.namesPatient()) {
+            // This claim is not sent. Its own insurer and number say more than the chart does.
+            return;
+        }
+        boolean local = coverage.local();
         if (local) {
             String hin = patient.getHin();
             claim.setPhn(hin == null ? "" : hin.trim() + Objects.toString(patient.getVer(), "").trim());
@@ -341,8 +374,8 @@ public class BillingReProcessBill2Action extends ActionSupport {
             claim.setPhn("000000000");
             claim.setNameVerify("0000");
         }
-        claim.setOinRegistrationNo(local ? "" : otherInsurerRegistration(patient, cardType, claim));
-        claim.setOinInsurerCode(local ? TeleplanClaimFields.insurerForBcPatient(insurer) : cardType);
+        claim.setOinRegistrationNo(coverage.registration());
+        claim.setOinInsurerCode(coverage.insurer());
         claim.setOinBirthdate(local ? "" : dob);
         claim.setOinFirstName(local ? "" : patient.getFirstName());
         claim.setOinSecondName("");
@@ -353,31 +386,6 @@ public class BillingReProcessBill2Action extends ActionSupport {
         claim.setOinAddress3("");
         claim.setOinAddress4("");
         claim.setOinPostalcode(local ? "" : patient.getPostal());
-    }
-
-    /**
-     * The chart's card type. A chart without one says nothing against the insurer the claim names, unless it
-     * has another number by now: a province's number must not go out as a BC health number.
-     */
-    private static String billedCardType(Demographic patient, String insurer, Billingmaster claim) {
-        String cardType = Objects.toString(patient.getHcType(), "");
-        String billed = claim.getOinInsurerCode();
-        boolean provinceOnly = TeleplanClaimFields.insurerForBcPatient(billed).isEmpty()
-                && TeleplanClaimFields.insurerForBcPatient(insurer).isEmpty();
-        // The stored registration can carry the version after the number.
-        String registration = claim.getOinRegistrationNo();
-        boolean sameNumber = !registration.isBlank()
-                && registration.startsWith(Objects.toString(patient.getHin(), "").trim());
-        return cardType.isBlank() && provinceOnly && sameNumber ? billed : cardType;
-    }
-
-    /** Keep the number the claim was billed with when the chart names the same insurer but has lost the number. */
-    private static String otherInsurerRegistration(Demographic patient, String cardType, Billingmaster claim) {
-        String hin = Objects.toString(patient.getHin(), "");
-        if (hin.isBlank()) {
-            return cardType.equals(claim.getOinInsurerCode()) ? claim.getOinRegistrationNo() : "";
-        }
-        return hin + Objects.toString(patient.getVer(), "");
     }
 
     private void applyService(BillingReProcessBill2Form form, Billingmaster claim) {

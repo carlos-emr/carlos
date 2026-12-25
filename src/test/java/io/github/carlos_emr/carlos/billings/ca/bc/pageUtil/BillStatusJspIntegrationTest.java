@@ -55,6 +55,8 @@ class BillStatusJspIntegrationTest {
     void shouldNameTheBillsThatWereNotSaved_withTheReason() throws Exception {
         assertThat(alerts(Map.of("9554601", "billing.billingCorrection.alert.validServiceDate"))).containsExactly(
                 "Not saved: invoice 9554601. Enter the billing date as year, month and day, for example 20260131.");
+        assertThat(alerts(Map.of("9554602", "error.refusal.healthNumberMissing"))).singleElement().asString()
+                .startsWith("Not saved: invoice 9554602. The chart names another province");
     }
 
     @Test

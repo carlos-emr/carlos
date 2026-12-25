@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import org.apache.commons.lang3.StringUtils;
 import java.math.BigDecimal;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /** Teleplan 4.8 claim fields shared by the writer, WorkSafeBC records and validation. */
@@ -131,6 +132,32 @@ public final class TeleplanClaimFields {
      */
     public static String insurerForBcPatient(String insurerCode) {
         return StringUtils.equalsAny(insurerCode, "IN", "PP", "WC") ? insurerCode : "";
+    }
+
+    /**
+     * The card type a claim is billed by: the chart's. A chart without one says nothing against the province the
+     * claim names, unless it holds another number by now. A valid BC health number belongs to the BC plan.
+     *
+     * @param cardType the card type of the chart, may be {@code null}
+     * @param healthNumber the health number of the chart, may be {@code null}
+     * @param claim the stored claim
+     * @return the card type, or an empty string when neither names one
+     */
+    public static String billedCardType(String cardType, String healthNumber, Billingmaster claim) {
+        String billed = claim.getOinInsurerCode();
+        if (StringUtils.isNotBlank(cardType) || StringUtils.isBlank(billed) || !insurerForBcPatient(billed).isEmpty()) {
+            return Objects.toString(cardType, "");
+        }
+        String number = StringUtils.trimToEmpty(healthNumber);
+        boolean bcNumber = number.matches("9[0-9]{9}") && new CheckBillingData().checkPHN(number);
+        // The stored registration can carry the version after the number.
+        String registration = claim.getOinRegistrationNo();
+        return !bcNumber && holdsNumber(registration) && registration.startsWith(number) ? billed : "";
+    }
+
+    /** Whether a text holds a health number. P102 is padded with zeros, so zeros alone name nobody. */
+    public static boolean holdsNumber(String registration) {
+        return registration != null && registration.matches(".*[1-9].*");
     }
 
     /** §2.4.1 P14–P18. Other insurers use the registration in P102 instead. */

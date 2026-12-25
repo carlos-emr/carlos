@@ -91,16 +91,20 @@ class AdjustBillJspIntegrationTest {
         }
     }
 
-    @ParameterizedTest(name = "card type [{0}]")
-    @CsvSource(value = {"NULL,9411800006,''", "'',9411800006,''", "BC,9411800006,''", "AB,0000000000,123456789"},
+    @ParameterizedTest(name = "card type [{0}], number [{1}], billed as [{2}] with [{3}] or [{4}]")
+    @CsvSource(value = {"NULL,9411800006,'',9411800006,'',9411800006 Type", "'',9411800006,'',9411800006,'',9411800006 Type",
+            "BC,9411800006,'',9411800006,'',9411800006 Type BC", "AB,123456789,AB,000000000,123456789,123456789 Type AB",
+            "'',123456789,AB,000000000,123456789,123456789 Type AB", "NULL,NULL,AB,000000000,123456789,123456789 Type AB"},
             nullValues = "NULL")
-    void shouldShowTheNumberTheClaimIsSentWith_forEveryCardType(String cardType, String phn, String registration)
-            throws Exception {
+    void shouldShowTheNumberTheClaimIsSentWith_forEveryCardType(String cardType, String chartNumber, String insurer,
+            String phn, String registration, String expected) throws Exception {
         Demographic patient = new Demographic();
         patient.setDemographicNo(101);
         patient.setHcType(cardType);
+        patient.setHin(chartNumber);
         when(PATIENTS.getDemographic("101")).thenReturn(patient);
         CLAIM.setPhn(phn);
+        CLAIM.setOinInsurerCode(insurer);
         CLAIM.setOinRegistrationNo(registration);
 
         String shown = server.request(PAGE).parameter("billingmaster_no", "41").render(request -> {
@@ -108,6 +112,6 @@ class AdjustBillJspIntegrationTest {
             request.getSession().setAttribute("user", "999998");
         }).assertOk().document().select("td.bCellData:containsOwn(Health#)").text();
 
-        assertThat(shown).contains("AB".equals(cardType) ? registration : phn);
+        assertThat(shown).isEqualTo("Health# : " + expected);
     }
 }

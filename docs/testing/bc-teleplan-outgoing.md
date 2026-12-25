@@ -77,8 +77,12 @@ to correct.
 A claim for another insurer sends zeros in place of the BC health number, so
 P102 is the only number that names the patient. Simulation and the claim
 report show `C02:P102` when a claim names an insurer but holds no registration
-number. Reprocessing a claim turns it into a BC claim when the chart no longer
-names another insurer and no longer holds the number the claim was billed with.
+number. A reprocessed claim follows the card type of the chart. When the chart has
+no card type, the claim keeps its insurer and its number, unless the chart holds
+another number or a valid BC health number. Then it becomes a BC claim. When the
+chart names another insurer and has no number, the claim keeps the number it was
+billed with for that insurer. Without one, CARLOS does not send the claim again:
+Adjust Bill refuses it, and Bill Status names the invoice and saves the others.
 
 WorkSafeBC forms must belong to the patient on the claim. The writer
 checks the chart PHN against any populated form and claim identifiers and
