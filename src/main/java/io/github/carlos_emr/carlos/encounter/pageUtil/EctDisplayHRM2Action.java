@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -35,6 +36,8 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Populates the eChart left navigation bar with Hospital Report Manager (HRM) documents
@@ -123,6 +126,8 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
         OscarLogDao oscarLogDao = resolveOptionalOscarLogDao();
         String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
 
+        List<QuickOpenEntry> quickOpenEntries = new ArrayList<>();
+        Map<String, Integer> reportsPerKey = new HashMap<>();
         for (HashMap<String, ? extends Object> doc : documents) {
             if (doc == null || doc.get("id") == null) {
                 continue;
@@ -134,7 +139,6 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
 
             String rawName = resolveDisplayName(doc);
             String truncatedTitle = crop(rawName, MAX_LEN_TITLE, CROP_LEN_TITLE);
-            String truncatedKey = crop(rawName, MAX_LEN_KEY, CROP_LEN_KEY);
 
             StringBuilder targetUrl = new StringBuilder(safeContextPath)
                     .append("/hospitalReportManager/Display?id=").append(reportId)
@@ -153,6 +157,8 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
 
             Date parsedDate = parseReportDate(doc.get("report_date"));
             item.setDate(parsedDate);
+            String quickOpenKey = crop(rawName, MAX_LEN_KEY, CROP_LEN_KEY)
+                    + (parsedDate == null ? "" : "(" + DateUtils.formatDate(parsedDate, request.getLocale()) + ")");
 
             // The chart's style sheet paints over the row colour, so the mark is text, as for unread labs.
             String unreadMark = "";
@@ -171,11 +177,20 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
             item.setBgColour(bgColour);
 
             dao.addItem(item);
-            dao.addAutoCompleteItem(truncatedKey, popupInvocation, bgColour);
+            quickOpenEntries.add(new QuickOpenEntry(quickOpenKey, reportId, popupInvocation, bgColour));
+            reportsPerKey.merge(quickOpenKey, 1, Integer::sum);
+        }
+        // The page keeps one action per key, so reports that share name and date also need their number.
+        for (QuickOpenEntry entry : quickOpenEntries) {
+            String key = reportsPerKey.get(entry.key()) > 1 ? entry.key() + " #" + entry.reportId() : entry.key();
+            dao.addAutoCompleteItem(key, entry.popupInvocation(), entry.bgColour());
         }
 
         dao.sortItems(NavBarDisplayDAO.DATESORT_ASC);
         return true;
+    }
+
+    private record QuickOpenEntry(String key, String reportId, String popupInvocation, String bgColour) {
     }
 
     private static OscarLogDao resolveOptionalOscarLogDao() {

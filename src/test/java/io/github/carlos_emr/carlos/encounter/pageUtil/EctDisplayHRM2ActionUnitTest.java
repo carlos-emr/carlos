@@ -149,6 +149,29 @@ class EctDisplayHRM2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should offer every report in the quick-open box under a name with its date")
+    void shouldOfferEveryReportInQuickOpen_underItsOwnDatedName() {
+        NavBarDisplayDAO section = section(List.of(
+                report(56, "Medical Records Report", "2026-11-08 09:30:00", ""),
+                report(55, "Medical Records Report", "2026-11-07 09:30:00", ""),
+                report(54, "Discharge Summary", "2026-11-06 16:00:00", ""),
+                report(53, "Discharge Instructions", "2026-11-06 08:00:00", ""),
+                report(52, "FAKE short", "", "")));
+
+        // The page keeps one action per name and the last one wins, so a repeated name loses a report.
+        Map<String, String> quickOpen = new LinkedHashMap<>();
+        section.getAutoCompleteItems().forEach(entry -> quickOpen.put(entry.key(), entry.jsExpression()));
+        assertThat(quickOpen.keySet()).containsExactly(
+                "Medical R...(2026-11-08)", "Medical R...(2026-11-07)",
+                "Discharge...(2026-11-06) #54", "Discharge...(2026-11-06) #53", "FAKE short");
+        assertThat(quickOpen.get("Medical R...(2026-11-08)")).contains("Display?id=56&");
+        assertThat(quickOpen.get("Medical R...(2026-11-07)")).contains("Display?id=55&");
+        assertThat(quickOpen.get("Discharge...(2026-11-06) #54")).contains("Display?id=54&");
+        assertThat(quickOpen.get("Discharge...(2026-11-06) #53")).contains("Display?id=53&");
+        assertThat(quickOpen.get("FAKE short")).contains("Display?id=52&");
+    }
+
+    @Test
     @DisplayName("should open a report from the patient's report list with the ids of its earlier versions")
     void shouldCarryEarlierVersionIds_inReportListLink() throws IOException {
         String jsp = Files.readString(REPORT_LIST, StandardCharsets.UTF_8);
