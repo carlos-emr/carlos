@@ -375,7 +375,7 @@ public class StoredDocumentMutationPersistenceService {
                 publishedFileName,
                 "",
                 actingProvider,
-                actingProvider,
+                lockedDoc.getDoccreator(),
                 "",
                 'A',
                 obsDate,
