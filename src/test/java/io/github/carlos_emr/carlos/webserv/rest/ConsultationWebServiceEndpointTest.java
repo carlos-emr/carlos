@@ -237,6 +237,7 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithRequest_whenValidIdProvided() {
             ConsultationRequest consultRequest = new ConsultationRequest();
             consultRequest.setDemographicId(1);
+            consultRequest.setProviderNo("999002");
 
             when(mockConsultationManager.getRequest(any(LoggedInInfo.class), any()))
                 .thenReturn(consultRequest);
@@ -279,9 +280,33 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(wireJson.at("/demographicId").intValue()).isEqualTo(1);
                 assertThat(wireJson.at("/faxList")).hasSize(1);
                 assertThat(wireJson.at("/faxList/0/faxNumber").textValue()).isEqualTo(sender.getFaxNumber());
-                assertThat(wireJson.at("/providerNo").textValue()).isEqualTo("999001");
+                assertThat(wireJson.at("/providerNo").textValue())
+                        .as("the provider who referred, not the caller").isEqualTo("999002");
             }
 
+        }
+
+        @Test
+        @DisplayName("should offer the caller as the referring provider of a new request")
+        void shouldOfferTheCaller_forANewRequest() {
+            when(mockConsultationManager.getConsultationServices()).thenReturn(Collections.emptyList());
+            when(mockProviderDao.getActiveTeams()).thenReturn(Collections.emptyList());
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999001");
+            when(mockClinicDAO.getClinic()).thenReturn(new io.github.carlos_emr.carlos.commn.model.Clinic());
+
+            try (var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class);
+                    var rx = org.mockito.Mockito.mockConstruction(
+                            io.github.carlos_emr.carlos.demographic.data.RxInformation.class)) {
+                properties.when(io.github.carlos_emr.CarlosProperties::getInstance)
+                        .thenReturn(org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class));
+                Response response = request().path("/consults/getRequest")
+                    .query("requestId", 0)
+                    .query("demographicId", 1)
+                    .get();
+
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(responseJson(response).at("/providerNo").textValue()).isEqualTo("999001");
+            }
         }
     }
 

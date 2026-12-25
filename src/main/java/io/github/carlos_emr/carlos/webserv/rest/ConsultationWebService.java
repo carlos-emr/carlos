@@ -238,6 +238,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
         } else {
             requirePatientConsultRead(demographicId);
             request.setDemographicId(demographicId);
+            // Only a new request starts with the caller; a stored one keeps the provider who referred.
+            request.setProviderNo(getLoggedInInfo().getLoggedInProviderNo());
 
             RxInformation rx = new RxInformation();
             String info = rx.getAllergies(getLoggedInInfo(), demographicId.toString());
@@ -250,7 +252,6 @@ public class ConsultationWebService extends AbstractServiceImpl {
         request.setFaxList(getFaxList());
         request.setServiceList(serviceConverter.getAllAsTransferObjects(getLoggedInInfo(), consultationManager.getConsultationServices()));
         request.setSendToList(providerDao.getActiveTeams());
-        request.setProviderNo(getLoggedInInfo().getLoggedInProviderNo());
 
         if (datesAsTimestamp) {
             // Converts the dates to dates that appear as unix timestamps when returned
