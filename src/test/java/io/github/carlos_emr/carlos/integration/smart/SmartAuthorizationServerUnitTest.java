@@ -560,13 +560,12 @@ class SmartAuthorizationServerUnitTest {
 
     @Test
     void shouldDelegateReplayRevocationsAndJtiRecordingToRequiresNewService() throws Exception {
-        // Phase C B1 & NEW-BLOCKER-1: verify SmartReplayProtectionService carries Propagation.REQUIRES_NEW on all 4 methods
+        // Phase C B1 & NEW-BLOCKER-1: verify SmartReplayProtectionService carries Propagation.REQUIRES_NEW on all 3 methods
         var cls = io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService.class;
         var revokeMethod = cls.getMethod("revokeGrantAndFamily", String.class, String.class, String.class, Instant.class);
         var jtiMethod = cls.getMethod("recordJtiIfFresh", String.class, String.class, Instant.class, Instant.class);
         var consumeCodeMethod = cls.getMethod("consumeCodeAtomically", Long.class, Instant.class);
-        var consumeRefreshMethod = cls.getMethod("consumeRefreshAtomically", Long.class, Instant.class);
-        for (var m : List.of(revokeMethod, jtiMethod, consumeCodeMethod, consumeRefreshMethod)) {
+        for (var m : List.of(revokeMethod, jtiMethod, consumeCodeMethod)) {
             assertThat(m.getAnnotation(org.springframework.transaction.annotation.Transactional.class).propagation())
                     .as("%s must run in REQUIRES_NEW", m.getName())
                     .isEqualTo(org.springframework.transaction.annotation.Propagation.REQUIRES_NEW);
@@ -606,14 +605,17 @@ class SmartAuthorizationServerUnitTest {
         assertThat(issued.get("access_token")).isNotNull();
         verify(replaySvc).consumeCodeAtomically(any(), eq(NOW));
 
-        // Refresh rotation also consumes prior refresh token via REQUIRES_NEW
+        // Refresh rotation uses up the prior refresh token in the transaction that saves the renewed grant,
+        // and before it: a separate transaction would let a revocation pass between the two.
         String refreshToken = (String) issued.get("refresh_token");
         Map<String, Object> rotated = svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null, refreshToken,
                 CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
                 signClientAssertion("fake-jti-b1-rot"), null, BASE_FHIR_URL), "corr-b1-rot");
         assertThat(rotated.get("access_token")).isNotNull();
-        verify(replaySvc).consumeRefreshAtomically(any(), eq(NOW));
+        var rotation = org.mockito.Mockito.inOrder(authorizationDao);
+        rotation.verify(authorizationDao).consumeRefreshAtomically(any(), eq(NOW));
+        rotation.verify(authorizationDao).persist(any(SmartAuthorization.class));
 
         // Replaying the consumed authorization code delegates revocation through REQUIRES_NEW even as SmartProtocolException is thrown
         assertThatThrownBy(() -> svc.exchangeToken(new SmartAuthorizationService.TokenRequest(

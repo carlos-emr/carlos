@@ -646,8 +646,40 @@ public class SmartAuthorizationService {
         String fhirBaseUrl = resolveFhirBaseUrl(config, request.requestBaseUrl());
         String tokenEndpoint = fhirBaseUrl + "/smart/token";
         SmartClient client = authenticateClient(request, tokenEndpoint);
-        return grantTransaction.execute(
-                status -> exchangeGrant(config, fhirBaseUrl, client, request, correlationId));
+        try {
+            return grantTransaction.execute(
+                    status -> exchangeGrant(config, fhirBaseUrl, client, request, correlationId));
+        } catch (RefreshTokenGoneException gone) {
+            throw refuseUsedRefreshToken(gone.prior, client, correlationId);
+        }
+    }
+
+    /**
+     * Ends the family of a refresh token that another request used up or revoked first. This runs after the
+     * exchange has been rolled back: it changes the rows that the exchange may still have locked.
+     */
+    private SmartProtocolException refuseUsedRefreshToken(
+            SmartAuthorization prior, SmartClient client, String correlationId) {
+        boolean revoked = authorizationDao.findByGrantId(prior.getGrantId())
+                .map(current -> SmartAuthorization.STATUS_REVOKED.equals(current.getStatus()))
+                .orElse(true);
+        String reason = revoked ? "CONCURRENT_REVOCATION" : "REFRESH_TOKEN_REUSE";
+        revokeEntireGrant(prior, reason, clock.instant());
+        recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATE",
+                client.getClientId(), OUTCOME_DENIED, correlationId, reason);
+        return new SmartProtocolException(400, ERR_INVALID_GRANT,
+                revoked ? "Refresh grant was concurrently revoked" : "Refresh token already rotated");
+    }
+
+    /** Another request used up or revoked this refresh token first; rolls the exchange back. */
+    private static final class RefreshTokenGoneException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final transient SmartAuthorization prior;
+
+        private RefreshTokenGoneException(SmartAuthorization prior) {
+            super("refresh token already used or revoked", null, false, false);
+            this.prior = prior;
+        }
     }
 
     private Map<String, Object> exchangeGrant(SmartPlatformConfig config, String fhirBaseUrl, SmartClient client,
@@ -895,10 +927,11 @@ public class SmartAuthorizationService {
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
         String idToken = issueIdToken(prior, effectiveScopes, null, fhirBaseUrl, now, accessExp);
 
-        int rotated = replayProtectionService.consumeRefreshAtomically(prior.getId(), now);
-        if (rotated != 1) {
-            revokeEntireGrant(prior, "REFRESH_TOKEN_REUSE", now);
-            throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh token already rotated");
+        // First the old token, then the renewed grant, in this one transaction. A revocation from elsewhere
+        // either came first, and nothing is left to use up here, or it waits for this row and then finds the
+        // renewed grant as well.
+        if (authorizationDao.consumeRefreshAtomically(prior.getId(), now) != 1) {
+            throw new RefreshTokenGoneException(prior);
         }
 
         String newAccessToken = SmartSecretHasher.generateOpaqueToken();
@@ -927,18 +960,6 @@ public class SmartAuthorizationService {
         next.setLastUpdateUser(prior.getProviderNo());
         next.setLastUpdateDate(now);
         authorizationDao.persist(next);
-
-        // Guard against concurrent revocation racing with rotation: if prior was concurrently
-        // revoked or the account became inactive before commit, revoke the family and fail closed.
-        boolean concurrentlyRevoked = authorizationDao.findByGrantId(prior.getGrantId())
-                .map(rechecked -> SmartAuthorization.STATUS_REVOKED.equals(rechecked.getStatus()))
-                .orElse(false);
-        if (concurrentlyRevoked || !isNativeAccountLive(prior.getSecurityNo(), prior.getProviderNo())) {
-            revokeEntireGrant(next, "CONCURRENT_REVOCATION", now);
-            recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATE",
-                    client.getClientId(), OUTCOME_DENIED, correlationId, "CONCURRENT_REVOCATION");
-            throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh grant was concurrently revoked");
-        }
 
         recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
                 client.getClientId(), OUTCOME_SUCCESS, correlationId, null);

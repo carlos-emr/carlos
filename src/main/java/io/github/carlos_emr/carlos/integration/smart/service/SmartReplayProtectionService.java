@@ -124,21 +124,4 @@ public class SmartReplayProtectionService {
         }
         return authorizationDao.consumeCodeAtomically(authorizationId, now);
     }
-
-    /**
-     * Atomically consumes an active refresh token for rotation in an independent
-     * {@code REQUIRES_NEW} transaction so the outer token-exchange transaction never holds a row
-     * lock on {@code fhir_smart_authorization} if {@link #revokeGrantAndFamily} must run on reuse.
-     *
-     * @param authorizationId Long SMART authorization row primary key
-     * @param now             Instant current UTC timestamp
-     * @return int {@code 1} if consumed for rotation, {@code 0} if already rotated, revoked, or expired
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public int consumeRefreshAtomically(Long authorizationId, Instant now) {
-        if (authorizationDao == null || authorizationId == null) {
-            return 0;
-        }
-        return authorizationDao.consumeRefreshAtomically(authorizationId, now);
-    }
 }

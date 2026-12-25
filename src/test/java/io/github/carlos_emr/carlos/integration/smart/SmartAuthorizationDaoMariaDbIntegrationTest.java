@@ -34,6 +34,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
@@ -57,6 +58,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationS
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.charset.StandardCharsets;
@@ -70,6 +72,11 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
@@ -124,6 +131,8 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     private static final String BASE_URL = "https://emr.example.test/carlos/fhir/r4";
     private static final String VERIFIER = "FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789";
     private static final int PATIENT = 1001;
+    private static final int LOGIN = 128;
+    private static final boolean ON_MARIADB = "true".equals(System.getenv("CARLOS_TEST_MARIADB_DAO"));
 
     @Autowired private SmartAuthorizationService service;
     @Autowired private RevocableAuthorizationDao authorizationDao;
@@ -164,6 +173,8 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     @AfterEach
     void clearHook() {
         authorizationDao.setBeforeActivation(null);
+        authorizationDao.setBeforeRenewedGrant(null);
+        service.setAccountLivenessResolver(null);
     }
 
     /** The column ignores case on MariaDB; client ids are case-sensitive (RFC 6749). */
@@ -228,13 +239,90 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     void shouldRotateRefreshToken_whenOfflineAccessWasGranted() throws Exception {
         Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
 
-        Map<String, Object> renewed = service.exchangeToken(new SmartAuthorizationService.TokenRequest(
-                "refresh_token", null, null, null, (String) token.get("refresh_token"), null, null, null,
-                basicCredentials(), BASE_URL), "corr-refresh");
+        Map<String, Object> renewed = refresh((String) token.get("refresh_token"), null);
 
         assertThat((String) renewed.get("access_token")).isNotBlank().isNotEqualTo(token.get("access_token"));
         assertThat(service.authenticateBearerToken((String) renewed.get("access_token"), "corr-renewed")
                 .demographicNo()).isEqualTo(PATIENT);
+    }
+
+    /** A password change in the moment between using up the old refresh token and saving the new grant. */
+    @Test
+    @DisplayName("should leave no working token when the grants of the login end while one is renewed")
+    void shouldRefuseRenewedToken_whenLoginIsRevokedDuringRefresh() throws Exception {
+        Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
+        AtomicReference<CompletableFuture<Integer>> passwordChange = new AtomicReference<>();
+        AtomicBoolean passedInBetween = new AtomicBoolean();
+        authorizationDao.setBeforeRenewedGrant(() -> {
+            passwordChange.set(CompletableFuture.supplyAsync(
+                    () -> new TransactionTemplate(transactions).execute(status ->
+                            authorizationDao.revokeBySecurityNo(LOGIN, "FAKE_PASSWORD_CHANGE", Instant.now()))));
+            try {
+                passwordChange.get().get(1, TimeUnit.SECONDS);
+                passedInBetween.set(true);
+            } catch (TimeoutException waitsForTheRefresh) {
+                // As it must: it goes on when the refresh has ended and then finds the renewed grant too.
+            } catch (InterruptedException | ExecutionException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+
+        Map<String, Object> renewed = refresh((String) token.get("refresh_token"), null);
+
+        assertThat(passedInBetween).isFalse();
+        if (!ON_MARIADB) {
+            // H2 ends a transaction that had to wait for a changed row; InnoDB goes on with the newest rows.
+            passwordChange.get().exceptionally(refusedByH2 -> 0).get(20, TimeUnit.SECONDS);
+            return;
+        }
+        assertThat(passwordChange.get().get(20, TimeUnit.SECONDS)).isPositive();
+        assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-late"))
+                .isInstanceOf(SmartProtocolException.class);
+        assertThatThrownBy(() -> refresh((String) renewed.get("refresh_token"), null))
+                .isInstanceOf(SmartProtocolException.class);
+    }
+
+    @Test
+    @DisplayName("should answer a renewal at once when the login is switched off meanwhile")
+    void shouldNotWaitForItself_whenLoginEndsDuringRefresh() throws Exception {
+        Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
+        AccountLivenessResolver liveness = Mockito.mock(AccountLivenessResolver.class);
+        AtomicBoolean live = new AtomicBoolean(true);
+        Mockito.when(liveness.isLoginLive(LOGIN)).thenAnswer(call -> live.get());
+        Mockito.when(liveness.isProviderLive("999998")).thenAnswer(call -> live.get());
+        service.setAccountLivenessResolver(liveness);
+        authorizationDao.setBeforeRenewedGrant(() -> live.set(false));
+
+        Map<String, Object> renewed = refresh((String) token.get("refresh_token"), null);
+
+        assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-off"))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessage("Clinician account is no longer active");
+    }
+
+    /** Two requests with the same refresh token: the second to arrive ends the grant of the first. */
+    @Test
+    @DisplayName("should end the whole family when two requests bring the same refresh token")
+    void shouldRevokeFamily_whenRefreshTokenIsUsedTwiceAtOnce() throws Exception {
+        Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
+        String refreshToken = (String) token.get("refresh_token");
+        AtomicReference<CompletableFuture<Map<String, Object>>> second = new AtomicReference<>();
+        authorizationDao.setBeforeRenewedGrant(() -> {
+            authorizationDao.setBeforeRenewedGrant(null);
+            second.set(CompletableFuture.supplyAsync(() -> refresh(refreshToken, null)));
+            try {
+                second.get().get(1, TimeUnit.SECONDS);
+            } catch (TimeoutException | ExecutionException | InterruptedException e) {
+                // It waits for the first request or was refused; both are looked at below.
+            }
+        });
+
+        Map<String, Object> renewed = refresh(refreshToken, null);
+
+        assertThatThrownBy(() -> second.get().get(20, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(SmartProtocolException.class);
+        assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-twice"))
+                .isInstanceOf(SmartProtocolException.class);
     }
 
     @Test
@@ -307,7 +395,7 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         grant.setGrantId(UUID.randomUUID().toString());
         grant.setClientId(clientId);
         grant.setProviderNo("999998");
-        grant.setSecurityNo(128);
+        grant.setSecurityNo(LOGIN);
         grant.setDemographicNo(PATIENT);
         grant.setAuthMethod("NATIVE_MFA");
         grant.setRedirectUri(REDIRECT_URI);
@@ -330,6 +418,12 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
                 basicCredentials(), BASE_URL), "corr-exchange");
     }
 
+    private Map<String, Object> refresh(String refreshToken, String scope) {
+        return service.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "refresh_token", null, null, null, refreshToken, null, null, null,
+                basicCredentials(), BASE_URL, scope), "corr-refresh");
+    }
+
     private static String basicCredentials() {
         return "Basic " + Base64.getEncoder().encodeToString(
                 (CLIENT_ID + ":" + CLIENT_SECRET).getBytes(StandardCharsets.UTF_8));
@@ -339,9 +433,26 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         return authorizationDao.findByCodeHash(SmartSecretHasher.sha256Hex(code)).orElseThrow();
     }
 
-    /** The real DAO, with a moment for another request between using up a code and activating it. */
+    /**
+     * The real DAO, with a moment for another request between using up a code and activating it, and
+     * between using up a refresh token and saving the renewed grant.
+     */
     public static class RevocableAuthorizationDao extends SmartAuthorizationDao {
         private volatile Runnable beforeActivation;
+        private volatile Runnable beforeRenewedGrant;
+
+        public void setBeforeRenewedGrant(Runnable beforeRenewedGrant) {
+            this.beforeRenewedGrant = beforeRenewedGrant;
+        }
+
+        @Override
+        public void persist(AbstractModel<?> grant) {
+            if (beforeRenewedGrant != null
+                    && SmartAuthorization.STATUS_ACTIVE.equals(((SmartAuthorization) grant).getStatus())) {
+                beforeRenewedGrant.run();
+            }
+            super.persist(grant);
+        }
 
         public void setBeforeActivation(Runnable beforeActivation) {
             this.beforeActivation = beforeActivation;
