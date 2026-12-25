@@ -62,6 +62,7 @@
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -374,6 +375,8 @@
                                         <%} %>
                                     </tr>
                                     <c:forEach var="diagnotics" items="${allDiagnostics.dxResearchBeanVector}" varStatus="ctr">
+                                        <%-- end_date is the time of the last change; the list shows its day. --%>
+                                        <c:set var="lastChanged" value="${fn:substring(diagnotics.end_date, 0, 10)}"/>
                                         <c:choose>
                                             <c:when test="${diagnotics.status == 'A'}">
                                                 <tr>
@@ -390,7 +393,7 @@
                                                                    value="${carlos:forHtmlAttribute(diagnotics.start_date)}" style="display:none"/>
                                                         </a>
                                                     </td>
-                                                    <td class="notResolved">${carlos:forHtml(empty diagnotics.end_date ? '' : diagnotics.end_date)}</td>
+                                                    <td class="notResolved">${carlos:forHtml(lastChanged)}</td>
                                                     <c:if test="${not disable}">
                                                         <td class="notResolved">
                                                             <a href="#" onclick="submitDxAction('C','','${diagnotics.dxResearchNo}','${demographicNo}','${providerNo}'); return false;">
@@ -408,10 +411,11 @@
                                             </c:when>
                                             <c:when test="${diagnotics.status == 'C'}">
                                                 <tr>
+                                                    <td>${carlos:forHtml(diagnotics.type)}</td>
                                                     <td>${carlos:forHtml(diagnotics.dxSearchCode)}</td>
                                                     <td>${carlos:forHtml(diagnotics.description)}</td>
                                                     <td>${carlos:forHtml(diagnotics.start_date)}</td>
-                                                    <td>${carlos:forHtml(diagnotics.end_date)}</td>
+                                                    <td>${carlos:forHtml(lastChanged)}</td>
                                                     <c:if test="${not disable}">
                                                         <td>
                                                             <fmt:message key="oscarResearch.oscarDxResearch.dxResearch.btnResolve"/> |
