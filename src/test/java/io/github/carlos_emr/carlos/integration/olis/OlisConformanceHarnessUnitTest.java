@@ -33,6 +33,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
@@ -44,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
@@ -53,6 +56,7 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
@@ -224,7 +228,8 @@ class OlisConformanceHarnessUnitTest {
         ingestionService = new OlisInboxIngestionService(
                 hl7ResponseParser, fhirBundleParser, fhirToHl7Converter,
                 hl7TextMessageDao, hl7TextInfoDao, providerLabRoutingDao,
-                patientLabRoutingDao, labRoutingLookupDao, measurementMapDao,
+                patientLabRoutingDao, labRoutingLookupDao, new OlisPatientResolver(labRoutingLookupDao, mock(DemographicDao.class),
+                        new DemographicMergeResolver(mock(DemographicMergedDao.class))), measurementMapDao,
                 RecordedMeasurementFiling.into(new ArrayList<>(), storedMeasurementsExts), FIXED_CLOCK,
                 mock(PlatformTransactionManager.class));
         pdfComposer = new OlisLabPdfComposer();

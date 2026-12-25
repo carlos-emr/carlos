@@ -34,18 +34,22 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
@@ -100,6 +104,7 @@ class OlisInboxIngestionServiceUnitTest {
     private ProviderLabRoutingDao providerLabRoutingDao;
     private PatientLabRoutingDao patientLabRoutingDao;
     private LabRoutingLookupDao labRoutingLookupDao;
+    private DemographicDao demographicDao;
     private MeasurementMapDao measurementMapDao;
     private OlisInboxIngestionService service;
 
@@ -119,6 +124,7 @@ class OlisInboxIngestionServiceUnitTest {
         providerLabRoutingDao = mock(ProviderLabRoutingDao.class);
         patientLabRoutingDao = mock(PatientLabRoutingDao.class);
         labRoutingLookupDao = mock(LabRoutingLookupDao.class);
+        demographicDao = mock(DemographicDao.class);
         measurementMapDao = mock(MeasurementMapDao.class);
 
         nextLabId = new AtomicInteger(1000);
@@ -211,6 +217,8 @@ class OlisInboxIngestionServiceUnitTest {
                 providerLabRoutingDao,
                 patientLabRoutingDao,
                 labRoutingLookupDao,
+                new OlisPatientResolver(labRoutingLookupDao, demographicDao,
+                        new DemographicMergeResolver(mock(DemographicMergedDao.class))),
                 measurementMapDao,
                 RecordedMeasurementFiling.into(storedMeasurements, storedMeasurementsExts),
                 fixedClock,
@@ -221,6 +229,16 @@ class OlisInboxIngestionServiceUnitTest {
     void shouldPersistOscar19InvariantsAndMeasurementsWithOlisStatus_whenIngestingAbnormalReport() {
         when(labRoutingLookupDao.findHl7Patients(anyString(), anyString(), anyString(), anyString(), anyString(), eq(true)))
                 .thenReturn(List.of(new LabRoutingLookupDao.Patient(420, "999998")));
+        Demographic chart = new Demographic();
+        chart.setDemographicNo(420);
+        chart.setProviderNo("999998");
+        chart.setHin("9999999991");
+        chart.setLastName("Fake-Last");
+        chart.setSex("F");
+        chart.setYearOfBirth("1985");
+        chart.setMonthOfBirth("01");
+        chart.setDateOfBirth("01");
+        when(demographicDao.getDemographicById(420)).thenReturn(chart);
         when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("55555"), eq(true), any(), eq(false)))
                 .thenReturn(List.of("999998"));
         when(measurementMapDao.findOntarioFlowsheet(eq("718-7"), any(), eq(true)))

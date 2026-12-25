@@ -178,6 +178,14 @@
         <constructor-arg ref="olisNomenclatureLoaderService"/>
     </bean>
 
+    <bean id="olisPatientResolver"
+          class="io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver"
+          lazy-init="true">
+        <constructor-arg ref="labRoutingLookupDao"/>
+        <constructor-arg ref="demographicDao"/>
+        <constructor-arg ref="demographicMergeResolver"/>
+    </bean>
+
     <bean id="olisInboxIngestionService"
           class="io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService"
           lazy-init="true">
@@ -189,6 +197,7 @@
         <constructor-arg ref="providerLabRoutingDao"/>
         <constructor-arg ref="patientLabRoutingDaoImpl"/>
         <constructor-arg ref="labRoutingLookupDao"/>
+        <constructor-arg ref="olisPatientResolver"/>
         <constructor-arg ref="measurementMapDaoImpl"/>
         <constructor-arg ref="labMeasurementFilingService"/>
         <constructor-arg ref="olisClock"/>

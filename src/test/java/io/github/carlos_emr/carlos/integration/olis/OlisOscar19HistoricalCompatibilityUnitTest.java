@@ -29,6 +29,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
@@ -39,9 +41,11 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
@@ -142,7 +146,8 @@ class OlisOscar19HistoricalCompatibilityUnitTest {
                 hl7Parser,
                 new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(),
-                msgDao, infoDao, provDao, patDao, lookupDao, mapDao,
+                msgDao, infoDao, provDao, patDao, lookupDao, new OlisPatientResolver(lookupDao, mock(DemographicDao.class),
+                        new DemographicMergeResolver(mock(DemographicMergedDao.class))), mapDao,
                 RecordedMeasurementFiling.into(new ArrayList<>(), savedExt),
                 Clock.fixed(Instant.parse("2026-12-20T18:00:00Z"), ZoneOffset.UTC),
                 mock(PlatformTransactionManager.class));

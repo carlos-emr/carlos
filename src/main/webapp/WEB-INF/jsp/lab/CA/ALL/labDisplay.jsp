@@ -111,6 +111,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.PatientLabRouting" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Tickler" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
+<%@ page import="io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.LabRequestReportLink" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.*" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.AcknowledgementData" %>
@@ -1983,6 +1984,20 @@ input[id^='acklabel_']{
                                                                 </td>
                                                                 <td colspan="2"></td>
                                                             </tr>
+                                                            <% if (!isLinkedToDemographic && handler instanceof OlisHl7DisplayHandler) {
+                                                                   pageContext.setAttribute("olisPatientOpen", SpringUtils.getBean(OlisPatientResolver.class)
+                                                                           .openElements(((OlisHl7DisplayHandler) handler).getNormalizedReport().patient())); %>
+                                                            <c:if test="${not empty olisPatientOpen}">
+                                                            <tr>
+                                                                <td colspan="4">
+                                                                    <div class="FieldData" data-testid="olis-patient-open">
+                                                                        <c:set var="olisPatientDetails"><c:forEach items="${olisPatientOpen}" var="element" varStatus="position"><c:if test="${!position.first}">, </c:if><fmt:message key="olis.patient.element.${element}"/></c:forEach></c:set>
+                                                                        <fmt:message key="oscarMDS.segmentDisplay.msgOlisPatientOpen"><fmt:param value="${olisPatientDetails}"/></fmt:message>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                            </c:if>
+                                                            <% } %>
                                                             <% if (isLinkedToDemographic && demoI > 0) { %>
                                                             <tr>
                                                                 <td style="white-space:nowrap;">

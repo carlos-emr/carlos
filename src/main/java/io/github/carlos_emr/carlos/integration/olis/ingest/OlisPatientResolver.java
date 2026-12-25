@@ -1,0 +1,100 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.olis.ingest;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Finds the chart in which a report from OLIS is filed when nobody chose one.
+ *
+ * <p>OntarioMD OLIS04.09 lets a report be filed without a person only when health number, sex, birth date and last
+ * name all match ({@link OlisPatientIdentity}). Every other report waits in the inbox for somebody to match it.</p>
+ *
+ * @since 2026-12-25
+ */
+public class OlisPatientResolver {
+
+    /**
+     * The chart of a report.
+     *
+     * @param demographicNo Integer the chart, or {@code null} when the report has to be matched by hand
+     * @param mrpProviderNo String the provider of the chart, or {@code null} for none
+     */
+    public record Match(Integer demographicNo, String mrpProviderNo) {
+        static final Match NONE = new Match(null, null);
+    }
+
+    private final LabRoutingLookupDao lookups;
+    private final DemographicDao demographics;
+    private final DemographicMergeResolver merges;
+
+    /**
+     * Creates the resolver.
+     *
+     * @param lookups      LabRoutingLookupDao finds the charts with a health number
+     * @param demographics DemographicDao reads a chart
+     * @param merges       DemographicMergeResolver follows a merged chart to the one that remains
+     */
+    public OlisPatientResolver(
+            LabRoutingLookupDao lookups, DemographicDao demographics, DemographicMergeResolver merges) {
+        this.lookups = Objects.requireNonNull(lookups, "lookups");
+        this.demographics = Objects.requireNonNull(demographics, "demographics");
+        this.merges = Objects.requireNonNull(merges, "merges");
+    }
+
+    /**
+     * Finds the chart of the patient a report names.
+     *
+     * @param patient PatientSnapshot the patient as the report states it (nullable)
+     * @return Match the chart, or no chart when none or more than one patient agrees in all four elements
+     */
+    public Match resolve(PatientSnapshot patient) {
+        // Merged charts are one patient, and the chart that remains takes the report. A merge that leads to no
+        // single chart gives null here, which keeps the report out of every chart.
+        List<Integer> charts = chartsWithHealthNumber(patient).stream()
+                .filter(chart -> OlisPatientIdentity.compare(chart, patient).matched())
+                .map(chart -> merges.findHead(chart.getDemographicNo()))
+                .distinct().toList();
+        Demographic chart = charts.size() == 1 && charts.getFirst() != null
+                ? demographics.getDemographicById(charts.getFirst()) : null;
+        return chart == null ? Match.NONE : new Match(chart.getDemographicNo(), chart.getProviderNo());
+    }
+
+    /**
+     * Tells why a report was not filed in the chart that holds its health number.
+     *
+     * @param patient PatientSnapshot the patient as the report states it (nullable)
+     * @return Set&lt;OlisPatientIdentity.Element&gt; the details that differ from that chart or are missing, for the
+     *         chart that agrees best; empty when no chart holds the number
+     */
+    public Set<OlisPatientIdentity.Element> openElements(PatientSnapshot patient) {
+        return chartsWithHealthNumber(patient).stream()
+                .map(chart -> OlisPatientIdentity.compare(chart, patient).open())
+                .min(Comparator.comparingInt(Set::size))
+                .orElse(Set.of());
+    }
+
+    /**
+     * The lookup only lists the charts with this number. Which one is the patient's is decided by the comparison,
+     * because the lookup lets a sex or a birth date that the report does not state match every chart.
+     */
+    private List<Demographic> chartsWithHealthNumber(PatientSnapshot patient) {
+        String healthNumber = patient == null ? "" : OlisPatientIdentity.healthNumber(patient.hin());
+        if (healthNumber.isEmpty()) {
+            return List.of();
+        }
+        return lookups.findHl7Patients("", "", "", "", healthNumber, true).stream()
+                .map(candidate -> demographics.getDemographicById(candidate.demographicNo()))
+                .toList();
+    }
+}

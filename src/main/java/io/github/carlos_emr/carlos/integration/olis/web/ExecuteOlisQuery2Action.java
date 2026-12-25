@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
@@ -214,7 +215,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         }
         Demographic patient = demographicDao.getDemographicById(demographicNo);
         String hin = resolveVerifiedHin(request, patient);
-        LocalDate dob = parseDate(firstNonBlank(request.getParameter("birthDate"), formatDemoDob(patient)));
+        LocalDate dob = parseDate(
+                firstNonBlank(request.getParameter("birthDate"), OlisPatientIdentity.birthDate(patient)));
         boolean requestedOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
 
         if (requestedOverride && !consentCoordinator.hasVerifiedActiveOverride(
@@ -490,7 +492,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         if (demographicNo != null) {
             builder.demographicNo(demographicNo);
         }
-        LocalDate dob = parseDate(formatDemoDob(patient));
+        LocalDate dob = parseDate(OlisPatientIdentity.birthDate(patient));
         if (dob != null) {
             builder.patientDob(dob);
         }
@@ -595,47 +597,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         dto.put("birthDate", reported.dob());
         dto.put("sex", reported.sex());
         dto.put("hin", reported.hin());
-        dto.put("matched", isPatientOf(chart, reported));
+        dto.put("matched", OlisPatientIdentity.compare(chart, reported).matched());
         return dto;
-    }
-
-    /** OntarioMD OLIS04.09: matched means that health number, sex, birth date and last name all agree. */
-    private static boolean isPatientOf(Demographic chart, PatientSnapshot reported) {
-        return chart != null
-                && isSame(chart.getHin(), reported.hin())
-                && isSameSex(chart.getSex(), reported.sex())
-                && isSame(formatDemoDob(chart), reported.dob())
-                && isSameName(chart.getLastName(), reported.lastName());
-    }
-
-    /**
-     * OLIS knows male, female and unknown only. A chart with another code (X, O, U) says nothing that OLIS could
-     * agree with, so it does not speak against the patient. Automatic filing compares in the same way
-     * ({@code LabRoutingLookupDao.findHl7Patients}).
-     */
-    private static boolean isSameSex(String inChart, String reported) {
-        String sex = StringUtils.trimToEmpty(inChart).toUpperCase(Locale.ROOT);
-        return switch (sex) {
-            case "" -> false;
-            case "M", "F" -> isSame(sex, reported);
-            default -> !reported.isBlank();
-        };
-    }
-
-    /** Laboratories write names without accents, apostrophes and hyphens, or with other ones than the chart. */
-    private static boolean isSameName(String inChart, String reported) {
-        String name = plainLetters(inChart);
-        return !name.isEmpty() && name.equals(plainLetters(reported));
-    }
-
-    private static String plainLetters(String name) {
-        return StringUtils.stripAccents(StringUtils.defaultString(name)).replaceAll("[^\\p{L}\\p{N}]+", "")
-                .toUpperCase(Locale.ROOT);
-    }
-
-    /** Spaces, hyphens and letter case make no difference; what the chart does not state is never the same. */
-    private static boolean isSame(String inChart, String reported) {
-        return inChart != null && !inChart.isBlank() && normalizeHin(inChart).equals(normalizeHin(reported));
     }
 
     private static String nameOf(PractitionerInfo practitioner) {
@@ -698,16 +661,12 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         if (StringUtils.isBlank(patient.getHin())) {
             throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.noHealthNumber"));
         }
-        String chartHin = normalizeHin(patient.getHin());
+        String chartHin = OlisPatientIdentity.healthNumber(patient.getHin());
         String submittedHin = request.getParameter("hin");
-        if (StringUtils.isNotBlank(submittedHin) && !chartHin.equals(normalizeHin(submittedHin))) {
+        if (StringUtils.isNotBlank(submittedHin) && !chartHin.equals(OlisPatientIdentity.healthNumber(submittedHin))) {
             throw new OlisValidationException("Submitted health card number does not match the selected patient chart");
         }
         return chartHin;
-    }
-
-    private static String normalizeHin(String raw) {
-        return raw.replaceAll("[\\s-]+", "").trim().toUpperCase(Locale.ROOT);
     }
 
     /** Only the queries about one patient: the other ones bring results of other people to the chart. */
@@ -750,20 +709,6 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
     private static Instant parseInstantEnd(String raw) {
         LocalDate d = parseDate(raw);
         return d == null ? null : d.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant();
-    }
-
-    private static String formatDemoDob(Demographic patient) {
-        if (patient == null || patient.getYearOfBirth() == null
-                || patient.getMonthOfBirth() == null || patient.getDateOfBirth() == null) {
-            return null;
-        }
-        String y = patient.getYearOfBirth().trim();
-        String m = patient.getMonthOfBirth().trim();
-        String d = patient.getDateOfBirth().trim();
-        if (y.length() != 4 || m.isEmpty() || d.isEmpty()) {
-            return null;
-        }
-        return y + "-" + (m.length() == 1 ? "0" + m : m) + "-" + (d.length() == 1 ? "0" + d : d);
     }
 
     private static String firstNonBlank(String a, String b) {

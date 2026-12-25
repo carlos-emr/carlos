@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
@@ -41,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
@@ -106,6 +108,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     @Autowired Hl7TextMessageDao messages;
     @Autowired Hl7TextInfoDao infos;
     @Autowired DemographicDao demographics;
+    @Autowired DemographicMergedDao merges;
     @Autowired LabMeasurementFilingService filing;
     @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
 
@@ -134,7 +137,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         placerGroup = "FAKE-PGN-" + UUID.randomUUID().toString().substring(0, 12);
         ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
-                measurementMap, filing, Clock.systemUTC(), transactions);
+                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap, filing, Clock.systemUTC(), transactions);
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
                     .executeUpdate();

@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
-import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
@@ -125,6 +124,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     private final ProviderLabRoutingDao providerLabRoutingDao;
     private final PatientLabRoutingDao patientLabRoutingDao;
     private final LabRoutingLookupDao labRoutingLookupDao;
+    private final OlisPatientResolver patientResolver;
     private final MeasurementMapDao measurementMapDao;
     private final LabMeasurementFilingService measurementFiling;
     private final Clock clock;
@@ -141,7 +141,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @param hl7TextInfoDao        Hl7TextInfoDao HL7 metadata DAO
      * @param providerLabRoutingDao ProviderLabRoutingDao clinician inbox routing DAO
      * @param patientLabRoutingDao  PatientLabRoutingDao patient chart routing DAO
-     * @param labRoutingLookupDao   LabRoutingLookupDao patient/provider matcher DAO
+     * @param labRoutingLookupDao   LabRoutingLookupDao provider matcher DAO
+     * @param patientResolver       OlisPatientResolver finds the chart of a report that nobody imports into one
      * @param measurementMapDao     MeasurementMapDao LOINC-to-flowsheet mapping DAO
      * @param measurementFiling     LabMeasurementFilingService files a report's measurements after its commit
      * @param clock                 Clock UTC clock
@@ -156,6 +157,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             ProviderLabRoutingDao providerLabRoutingDao,
             PatientLabRoutingDao patientLabRoutingDao,
             LabRoutingLookupDao labRoutingLookupDao,
+            OlisPatientResolver patientResolver,
             MeasurementMapDao measurementMapDao,
             LabMeasurementFilingService measurementFiling,
             Clock clock,
@@ -168,6 +170,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         this.providerLabRoutingDao = Objects.requireNonNull(providerLabRoutingDao, "providerLabRoutingDao");
         this.patientLabRoutingDao = Objects.requireNonNull(patientLabRoutingDao, "patientLabRoutingDao");
         this.labRoutingLookupDao = Objects.requireNonNull(labRoutingLookupDao, "labRoutingLookupDao");
+        this.patientResolver = Objects.requireNonNull(patientResolver, "patientResolver");
         this.measurementMapDao = Objects.requireNonNull(measurementMapDao, "measurementMapDao");
         this.measurementFiling = Objects.requireNonNull(measurementFiling, "measurementFiling");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -350,7 +353,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 firstNonBlank(report.fillerOrderNumber(), handler.getFillerOrderNumber(), accessionNum), 50);
 
         // Resolve patient first so version-chain lookups stay strictly scoped to the same patient and OLIS_HL7 source
-        MatchedPatient matchedPatient = resolvePatient(report.patient(), explicitDemographicNo);
+        OlisPatientResolver.Match matchedPatient = explicitDemographicNo != null && explicitDemographicNo > 0
+                ? new OlisPatientResolver.Match(explicitDemographicNo, null) : patientResolver.resolve(report.patient());
 
         // Locate existing version chain (never overwriting or deleting prior versions)
         List<Hl7TextInfo> existingVersions = findExistingVersionChain(
@@ -752,31 +756,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             }
         }
         return null;
-    }
-
-    private record MatchedPatient(Integer demographicNo, String mrpProviderNo) {
-    }
-
-    private MatchedPatient resolvePatient(PatientSnapshot patient, Integer explicitDemographicNo) {
-        if (explicitDemographicNo != null && explicitDemographicNo > 0) {
-            return new MatchedPatient(explicitDemographicNo, null);
-        }
-        if (patient == null) {
-            return new MatchedPatient(null, null);
-        }
-        String hin = patient.hin();
-        String dob = patient.dob().length() >= 10 ? patient.dob().substring(0, 10) : "";
-        String sex = patient.sex();
-        List<LabRoutingLookupDao.Patient> matches = labRoutingLookupDao.findHl7Patients(
-                patient.lastName(), patient.firstName(), sex, dob, hin, true);
-        if (matches != null && matches.size() == 1) {
-            LabRoutingLookupDao.Patient m = matches.get(0);
-            if (m.demographicNo() > 0) {
-                String mrp = (m.providerNo() != null && !m.providerNo().isBlank()) ? m.providerNo().trim() : null;
-                return new MatchedPatient(m.demographicNo(), mrp);
-            }
-        }
-        return new MatchedPatient(null, null);
     }
 
     private record ProviderRoutingOutcome(

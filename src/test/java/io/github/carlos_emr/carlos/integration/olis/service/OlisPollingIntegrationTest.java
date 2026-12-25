@@ -14,6 +14,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
@@ -22,6 +24,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
@@ -34,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisTransactionLogDao;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
@@ -88,6 +92,8 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
     @Autowired PatientLabRoutingDao patients;
     @Autowired ProviderLabRoutingDao providers;
     @Autowired LabRoutingLookupDao lookups;
+    @Autowired DemographicDao demographics;
+    @Autowired DemographicMergedDao merges;
     @Autowired MeasurementMapDao measurementMap;
     @Autowired Hl7TextMessageDao messages;
     @Autowired Hl7TextInfoDao infos;
@@ -125,7 +131,7 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         }).when(faultyInfos).persist(any());
         ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(), messages, faultyInfos, providers, patients, lookups,
-                measurementMap, filing, clock, transactions);
+                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap, filing, clock, transactions);
         removeEverything();
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
