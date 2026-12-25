@@ -255,6 +255,8 @@ not take the address from the request, because whoever sends a request can choos
 - **Withdraw Now** is for a key that somebody else may have copied. CARLOS stops publishing it at
   once and, if it was the key in use, creates a new one. An application that has kept a copy of the
   key list may trust the old key until it fetches the list again.
+- An application finds the address of the key list and the signature type in
+  `.well-known/openid-configuration` below the FHIR base URL. Anybody may read that page.
 
 **Applications.** A vendor proves who it is with a client secret or with keys of its own.
 

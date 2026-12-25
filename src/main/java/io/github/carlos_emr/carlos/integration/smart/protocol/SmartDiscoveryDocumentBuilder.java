@@ -36,8 +36,8 @@ import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.UriType;
 
 /**
- * Builds SMART-on-FHIR v2.0 discovery documents ({@code /.well-known/smart-configuration} and
- * FHIR R4 {@code CapabilityStatement} for {@code /fhir/r4/metadata}).
+ * Builds SMART-on-FHIR v2.0 discovery documents ({@code /.well-known/smart-configuration},
+ * {@code /.well-known/openid-configuration} and FHIR R4 {@code CapabilityStatement} for {@code /fhir/r4/metadata}).
  *
  * <p>Advertises EHR-launch-only capabilities (deliberately omitting {@code launch-standalone}
  * because SMART browser login-resume is not wired into the native login forms).</p>
@@ -102,6 +102,28 @@ public final class SmartDiscoveryDocumentBuilder {
                 "permission-patient",
                 "permission-offline",
                 "authorize-post"));
+        return doc;
+    }
+
+    /**
+     * Builds the {@code GET /fhir/r4/.well-known/openid-configuration} JSON object, which an application
+     * fetches at the issuer of an identity token to check that token. It holds what OpenID Connect Discovery
+     * 1.0 section 3 requires; everything about launches is in the SMART configuration.
+     *
+     * @param fhirBaseUrl             String canonical {@code <baseUrl>/fhir/r4} URL, the issuer of the tokens
+     * @param idTokenSigningAlgorithm String signature type of the identity tokens issued now
+     * @return Map&lt;String, Object&gt; OpenID provider metadata
+     */
+    public static Map<String, Object> buildOpenIdConfiguration(String fhirBaseUrl, String idTokenSigningAlgorithm) {
+        String base = normalizeBase(fhirBaseUrl);
+        Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("issuer", base);
+        doc.put("authorization_endpoint", base + "/smart/authorize");
+        doc.put("token_endpoint", base + "/smart/token");
+        doc.put("jwks_uri", base + "/smart/jwks");
+        doc.put("response_types_supported", List.of("code"));
+        doc.put("subject_types_supported", List.of("public"));
+        doc.put("id_token_signing_alg_values_supported", List.of(idTokenSigningAlgorithm));
         return doc;
     }
 

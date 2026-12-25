@@ -87,6 +87,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             FhirSmartProtocolFilter.class.getName() + ".RESOLVED_FHIR_BASE_URL";
 
     static final String DISCOVERY_PATH = "/fhir/r4/.well-known/smart-configuration";
+    static final String OPENID_CONFIGURATION_PATH = "/fhir/r4/.well-known/openid-configuration";
     static final String METADATA_PATH = "/fhir/r4/metadata";
     static final String JWKS_PATH = "/fhir/r4/smart/jwks";
     static final String AUTHORIZE_PATH = "/fhir/r4/smart/authorize";
@@ -206,6 +207,10 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             if (DISCOVERY_PATH.equals(path)) {
                 requireMethod(request, "GET");
                 JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildSmartConfiguration(
+                        fhirBaseUrl, adminService.idTokenSigningAlgorithm()));
+            } else if (OPENID_CONFIGURATION_PATH.equals(path)) {
+                requireMethod(request, "GET");
+                JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildOpenIdConfiguration(
                         fhirBaseUrl, adminService.idTokenSigningAlgorithm()));
             } else if (METADATA_PATH.equals(path)) {
                 requireMethod(request, "GET");
@@ -478,6 +483,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         return METADATA_PATH.equals(path)
                 || (path.startsWith(FHIR_R4_PREFIX + "/")
                         && !DISCOVERY_PATH.equals(path)
+                        && !OPENID_CONFIGURATION_PATH.equals(path)
                         && !JWKS_PATH.equals(path)
                         && !AUTHORIZE_PATH.equals(path)
                         && !TOKEN_PATH.equals(path));

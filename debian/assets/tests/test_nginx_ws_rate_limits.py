@@ -78,6 +78,14 @@ def route_throttle(path):
 
 class TestWsRateLimits(unittest.TestCase):
 
+    def test_both_discovery_documents_have_the_discovery_limit(self):
+        for name in ("smart-configuration", "openid-configuration"):
+            with self.subTest(name=name):
+                body = route_throttle(f"/carlos/fhir/r4/.well-known/{name}")
+                self.assertIn("zone=carlos_smart_discovery ", body)
+        self.assertNotIn("zone=carlos_smart_discovery ",
+                         route_throttle("/carlos/fhir/r4/.well-known/other-configuration"))
+
     def test_mobile_throttles_preserve_the_json_error_contract(self):
         site = strip_comments(SITE.read_text(encoding="utf-8"))
         metadata = site.split("location = /.well-known/oauth-authorization-server/carlos {", 1)[1].split("}", 1)[0]

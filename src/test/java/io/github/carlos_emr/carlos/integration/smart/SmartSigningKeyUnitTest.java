@@ -15,6 +15,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
@@ -103,25 +104,60 @@ class SmartSigningKeyUnitTest {
         if (type != null) {
             store(envelopes.generateSigningKey(type, "999998", NOW));
         }
+        for (String name : List.of("smart-configuration", "openid-configuration")) {
+            assertThat(json(get("GET", "/fhir/r4/.well-known/" + name)).get("id_token_signing_alg_values_supported"))
+                    .as(name).isEqualTo(List.of(published));
+        }
+    }
+
+    /** SMART App Launch 2.0, "Steps for using an ID token"; OpenID Connect Discovery 1.0, sections 3 and 4. */
+    @Test
+    @DisplayName("should tell an application at the issuer of an identity token how to check it")
+    void shouldServeOpenIdConfiguration_atIssuerOfIdToken() throws Exception {
+        store(envelopes.generateSigningKey("RS256", "999998", NOW));
+        String issuer = SignedJWT.parse(new SmartIdTokenIssuer(keys, envelopes)
+                        .issueIdToken(BASE + "/", "FAKE-client", "999998", true, null, NOW, NOW.plusSeconds(900)))
+                .getJWTClaimsSet().getIssuer();
+        String path = java.net.URI.create(issuer).getPath().substring("/carlos".length());
+
+        MockHttpServletResponse response = get("GET", path + "/.well-known/openid-configuration");
+
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(json(response)).isEqualTo(Map.of(
+                "issuer", issuer,
+                "authorization_endpoint", BASE + "/smart/authorize",
+                "token_endpoint", BASE + "/smart/token",
+                "jwks_uri", BASE + "/smart/jwks",
+                "response_types_supported", List.of("code"),
+                "subject_types_supported", List.of("public"),
+                "id_token_signing_alg_values_supported", List.of("RS256")));
+
+        MockHttpServletResponse post = get("POST", "/fhir/r4/.well-known/openid-configuration");
+        assertThat(post.getStatus()).isEqualTo(405);
+        assertThat(json(post)).as("not a FHIR answer").containsKey("error").doesNotContainKey("resourceType");
+    }
+
+    private static Map<String, Object> json(MockHttpServletResponse response) throws Exception {
+        return new com.fasterxml.jackson.databind.ObjectMapper().readValue(response.getContentAsString(),
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() { });
+    }
+
+    private MockHttpServletResponse get(String method, String path) throws Exception {
         SmartAuthorizationService authorization = mock(SmartAuthorizationService.class);
         when(authorization.loadEnabledSmartConfig()).thenReturn(Optional.of(new SmartPlatformConfig()));
         when(authorization.resolveFhirBaseUrl(ArgumentMatchers.any())).thenReturn(BASE);
-        MockHttpServletRequest request =
-                new MockHttpServletRequest("GET", "/carlos/fhir/r4/.well-known/smart-configuration");
+        when(authorization.authenticateBearerToken(ArgumentMatchers.any(), ArgumentMatchers.any()))
+                .thenThrow(new SmartProtocolException(401, "invalid_token", "FAKE"));
+        MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos" + path);
         request.setContextPath("/carlos");
-        request.setServletPath("/fhir/r4/.well-known/smart-configuration");
+        request.setServletPath(path);
         request.setSecure(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
-
         FhirSmartProtocolFilter filter =
                 new FhirSmartProtocolFilter(authorization, admin, List.of(), Clock.fixed(NOW, ZoneOffset.UTC));
         filter.setMaintenanceFilter(mock(CdsImportMaintenanceFilter.class));
         filter.doFilter(request, response, new MockFilterChain());
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        Map<?, ?> document = new com.fasterxml.jackson.databind.ObjectMapper()
-                .readValue(response.getContentAsString(), Map.class);
-        assertThat(document.get("id_token_signing_alg_values_supported")).isEqualTo(List.of(published));
+        return response;
     }
 
     private void store(SmartSigningKey key) {

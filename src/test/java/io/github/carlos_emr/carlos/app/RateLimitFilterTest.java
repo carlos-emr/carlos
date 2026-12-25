@@ -349,6 +349,8 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
             for (String path : new String[]{
                     "/.well-known/oauth-authorization-server",
                     "/oauth2/token",
+                    "/fhir/r4/.well-known/smart-configuration",
+                    "/fhir/r4/.well-known/openid-configuration",
                     "/mobile/v1/schedule"}) {
                 // Each initialised filter owns a cleanup executor; release it before the next one.
                 filter.destroy();

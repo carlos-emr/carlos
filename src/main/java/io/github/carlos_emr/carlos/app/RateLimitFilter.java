@@ -406,7 +406,8 @@ public final class RateLimitFilter implements Filter {
             if (path.startsWith("/mobile/v1/") || "/oauth2/token".equals(path) || "/oauth2/authorize".equals(path)
                     || "/.well-known/oauth-authorization-server".equals(path)
                     || path.startsWith("/fhir/r4/smart/")
-                    || "/fhir/r4/.well-known/smart-configuration".equals(path)) {
+                    || "/fhir/r4/.well-known/smart-configuration".equals(path)
+                    || "/fhir/r4/.well-known/openid-configuration".equals(path)) {
                 String id = java.util.UUID.randomUUID().toString();
                 response.setHeader("Cache-Control", "no-store");
                 response.setHeader("X-Correlation-ID", id);
