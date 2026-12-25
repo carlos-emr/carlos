@@ -30,6 +30,7 @@
 package io.github.carlos_emr.carlos.tickler;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -77,14 +78,15 @@ public class TicklerCreator {
 
 
     /**
-     * Returns true if a tickler with the specified parameters exists
+     * Returns true if an active tickler with the specified parameters exists, whatever its service date: one that a
+     * user postponed is still there.
      *
      * @param demoNo  String
      * @param message String
      * @return boolean
      */
     public boolean ticklerExists(LoggedInInfo loggedInInfo, String demoNo, String message) {
-        CustomFilter filter = new CustomFilter();
+        CustomFilter filter = new CustomFilter(true);
         filter.setDemographicNo(demoNo);
         filter.setMessage(message);
         filter.setStatus("A");
@@ -93,12 +95,15 @@ public class TicklerCreator {
     }
 
     /**
-     * resolveTicklers
+     * Closes the active ticklers of these patients whose text contains {@code remString}, except those that
+     * {@code keep} accepts.
      *
      * @param cdmPatientNos Vector (strings)
      * @param remString     String
+     * @param keep          Predicate the ticklers to leave alone
      */
-    public void resolveTicklers(LoggedInInfo loggedInInfo, String providerNo, List<String> cdmPatientNos, String remString) {
-        ticklerManager.resolveTicklers(loggedInInfo, providerNo, cdmPatientNos, remString);
+    public void resolveTicklersExcept(LoggedInInfo loggedInInfo, String providerNo, List<String> cdmPatientNos,
+                                      String remString, Predicate<Tickler> keep) {
+        ticklerManager.resolveTicklersExcept(loggedInInfo, providerNo, cdmPatientNos, remString, keep);
     }
 }

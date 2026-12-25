@@ -1,0 +1,247 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
+
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO.CdmPatientRow;
+import io.github.carlos_emr.carlos.commn.model.BillingCdmServiceCodes;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+/** The job polls every few minutes. What it leaves behind is checked on real tickler rows. */
+@Tag("integration")
+@Tag("tickler")
+@Transactional
+@DisplayName("BC chronic-disease reminders over several polls")
+class CDMReminderHlpIntegrationTest extends CarlosTestBase {
+
+    private static final String DOCTOR = "999998";
+    private static final String COLLEAGUE = "999999";
+    private static final int DIABETIC = 880401;
+    private static final int CARDIAC = 880402;
+    private static final String DIABETES_DUE = "SERVICE CODE 14050 - Never billed for this patient";
+    private static final String HEART_FAILURE_DUE = "SERVICE CODE 14051 - Never billed for this patient";
+
+    @Autowired private TicklerManager ticklers;
+    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
+
+    private final BillingmasterDAO bills = mock(BillingmasterDAO.class);
+    private final List<CdmPatientRow> registry = new ArrayList<>();
+    private final LoggedInInfo system = new LoggedInInfo();
+
+    @BeforeEach
+    void registerPatients() {
+        for (String provider : List.of("-1", DOCTOR, COLLEAGUE)) {
+            IntegrationTestSeedService.ensureProviderExists(entityManager, provider);
+        }
+        for (int patient : List.of(DIABETIC, CARDIAC)) {
+            IntegrationTestSeedService.ensureDemographicExists(entityManager, patient);
+        }
+        registry.add(new CdmPatientRow(String.valueOf(DIABETIC), DOCTOR, "250"));
+        registry.add(new CdmPatientRow(String.valueOf(CARDIAC), DOCTOR, "428"));
+        Provider job = new Provider();
+        job.setProviderNo("-1");
+        system.setLoggedInProvider(job);
+    }
+
+    /** One round of the job, with the given setting of {@code CDM_ALERTS}. */
+    private void poll(String... configuredCodes) throws Exception {
+        BillingCdmServiceCodesDao codes = mock(BillingCdmServiceCodesDao.class);
+        when(codes.findAll()).thenReturn(List.of(new BillingCdmServiceCodes("250", "14050"),
+                new BillingCdmServiceCodes("428", "14051")));
+        DxresearchDAO diagnoses = mock(DxresearchDAO.class);
+        when(diagnoses.findActiveCdmPatients(anyList())).thenReturn(List.copyOf(registry));
+        try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+            beans.when(() -> SpringUtils.getBean(BillingCdmServiceCodesDao.class)).thenReturn(codes);
+            beans.when(() -> SpringUtils.getBean(DxresearchDAO.class)).thenReturn(diagnoses);
+            beans.when(() -> SpringUtils.getBean(BillingmasterDAO.class)).thenReturn(bills);
+            beans.when(() -> SpringUtils.getBean(TicklerManager.class)).thenReturn(ticklers);
+            new CDMReminderHlp().manageCDMTicklers(system, "-1", configuredCodes);
+        }
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private void bill(int patient, String serviceCode, Date serviceDate) {
+        Billingmaster line = mock(Billingmaster.class);
+        when(line.getServiceDateAsDate()).thenReturn(serviceDate);
+        when(bills.findByDemoNoCodeAndStatuses(eq(patient), eq(serviceCode), any())).thenReturn(List.of(line));
+    }
+
+    private static Date at(LocalDate day, int hour, int minute) {
+        return Date.from(day.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant());
+    }
+
+    /** Every reminder ever made for the two patients, oldest first. */
+    private List<Tickler> reminders() {
+        return entityManager.createQuery("select t from Tickler t where t.demographicNo in (:patients) order by t.id",
+                Tickler.class).setParameter("patients", List.of(DIABETIC, CARDIAC)).getResultList();
+    }
+
+    @Test
+    @DisplayName("a reminder that is still right stays the same row, poll after poll")
+    void shouldLeaveTheReminderAlone_whileItIsStillRight() throws Exception {
+        poll("250", "428");
+        List<Integer> made = reminders().stream().map(Tickler::getId).toList();
+
+        for (int round = 0; round < 4; round++) {
+            poll("250", "428");
+        }
+
+        assertThat(made).hasSize(2);
+        assertThat(reminders()).extracting(Tickler::getId, Tickler::getStatus).containsExactly(
+                tuple(made.get(0), Tickler.STATUS.A), tuple(made.get(1), Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("only the reminder of a service that was billed meanwhile is closed")
+    void shouldCloseTheReminder_whenTheServiceWasBilled() throws Exception {
+        poll("250", "428");
+        bill(DIABETIC, "14050", at(LocalDate.now(), 0, 0));
+
+        poll("250", "428");
+
+        assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
+                tuple(DIABETES_DUE, Tickler.STATUS.D), tuple(HEART_FAILURE_DUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("a reminder whose text is out of date is replaced once")
+    void shouldReplaceTheReminder_whenItsTextIsOutOfDate() throws Exception {
+        poll("250");
+        LocalDate lastBilled = LocalDate.now().minusDays(400);
+        bill(DIABETIC, "14050", at(lastBilled, 0, 0));
+
+        poll("250");
+        poll("250");
+
+        assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
+                tuple(DIABETES_DUE, Tickler.STATUS.D), tuple(lastBilledOn(lastBilled), Tickler.STATUS.A));
+    }
+
+    /**
+     * Counting whole days from the elapsed time loses one while the clock is an hour ahead of the billing date's.
+     * A bill late in the day has the same effect, at any hour and in any time zone this test runs in.
+     */
+    @Test
+    @DisplayName("the text names the day of the bill, not a day counted back from the time of the poll")
+    void shouldNameTheDayOfTheBill_whateverTheTimeOfThePoll() throws Exception {
+        LocalDate lastBilled = LocalDate.now().minusDays(400);
+        bill(DIABETIC, "14050", at(lastBilled, 23, 59));
+
+        poll("250");
+
+        assertThat(reminders()).extracting(Tickler::getMessage).containsExactly(lastBilledOn(lastBilled));
+    }
+
+    @Test
+    @DisplayName("the reminders of a code that was taken out of the setting are closed")
+    void shouldCloseTheReminder_whenItsCodeIsNoLongerConfigured() throws Exception {
+        poll("250", "428");
+
+        poll("428");
+
+        assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
+                tuple(DIABETES_DUE, Tickler.STATUS.D), tuple(HEART_FAILURE_DUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("the reminder follows the patient to another doctor")
+    void shouldGiveTheReminderToTheNewDoctor_whenThePatientChangedDoctor() throws Exception {
+        poll("250");
+        registry.set(0, new CdmPatientRow(String.valueOf(DIABETIC), COLLEAGUE, "250"));
+
+        poll("250");
+        poll("250");
+
+        assertThat(reminders()).extracting(Tickler::getTaskAssignedTo, Tickler::getStatus).containsExactly(
+                tuple(DOCTOR, Tickler.STATUS.D), tuple(COLLEAGUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("a reminder that a user handed to a colleague stays with the colleague")
+    void shouldLeaveTheReminderAlone_whenAUserReassignedIt() throws Exception {
+        poll("250");
+        reminders().get(0).setTaskAssignedTo(COLLEAGUE);
+        entityManager.flush();
+
+        poll("250");
+
+        assertThat(reminders()).extracting(Tickler::getTaskAssignedTo, Tickler::getStatus)
+                .containsExactly(tuple(COLLEAGUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("a reminder that a user postponed is waited for, not made a second time")
+    void shouldLeaveTheReminderAlone_whenAUserPostponedIt() throws Exception {
+        poll("250");
+        int made = reminders().get(0).getId();
+
+        for (int months = 6; months <= 18; months += 6) {
+            Date postponedTo = at(LocalDate.now().plusMonths(months), 0, 0);
+            entityManager.find(Tickler.class, made).setServiceDate(postponedTo);
+            entityManager.flush();
+
+            poll("250");
+            poll("250");
+
+            assertThat(reminders()).extracting(Tickler::getId, Tickler::getStatus, t -> t.getServiceDate().getTime())
+                    .containsExactly(tuple(made, Tickler.STATUS.A, postponedTo.getTime()));
+        }
+    }
+
+    @Test
+    @DisplayName("a tickler of a user that mentions a service code is no reminder of this job")
+    void shouldLeaveOtherTicklersAlone_whenTheyMentionAServiceCode() throws Exception {
+        Tickler own = new Tickler();
+        own.setDemographicNo(DIABETIC);
+        own.setMessage("FAKE note: ask about SERVICE CODE 14050");
+        own.setCreator(COLLEAGUE);
+        own.setTaskAssignedTo(COLLEAGUE);
+        entityManager.persist(own);
+
+        poll("428");
+
+        assertThat(reminders()).extracting(Tickler::getCreator, Tickler::getStatus).containsExactly(
+                tuple(COLLEAGUE, Tickler.STATUS.A), tuple(DOCTOR, Tickler.STATUS.A));
+    }
+
+    private static String lastBilledOn(LocalDate day) {
+        return "SERVICE CODE 14050 - Last Billed On: " + new SimpleDateFormat("dd-MMM-yy").format(at(day, 0, 0));
+    }
+}

@@ -26,19 +26,29 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.GregorianCalendar;
+import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.tickler.TicklerCreator;
 import io.github.carlos_emr.carlos.util.LegacyReadResult;
 
 public class CDMReminderHlp {
     public CDMReminderHlp() {
+    }
+
+    /** A reminder that is due now. It is made in the name of the patient's doctor and assigned to that doctor. */
+    private record Reminder(String patientNo, String doctorNo, String text) {
+        static Reminder of(Tickler tickler) {
+            return new Reminder(String.valueOf(tickler.getDemographicNo()), tickler.getCreator(), tickler.getMessage());
+        }
     }
 
     private String[] createCDMCodeArray(List<String[]> codes) {
@@ -51,17 +61,28 @@ public class CDMReminderHlp {
     }
 
 
+    /**
+     * Brings the chronic-disease billing reminders up to date: closes those that are no longer right, and makes one
+     * where the yearly service of a configured disease is due and has none. This runs every few minutes, so a
+     * reminder that is still right must stay the row it is: a user may have it open or have handed it to a colleague.
+     *
+     * @param loggedInInfo LoggedInInfo the caller the ticklers are closed and made as
+     * @param providerNo String the provider number of that caller
+     * @param alertCodes String[] the diagnostic codes to remind of, as configured in {@code CDM_ALERTS}
+     */
     public void manageCDMTicklers(LoggedInInfo loggedInInfo, String providerNo, String[] alertCodes) throws Exception {
         //get all demographics with a problem that falls within CDM category
         TicklerCreator crt = new TicklerCreator();
         ServiceCodeValidationLogic lgc = new ServiceCodeValidationLogic();
         List cdmServiceCodes = lgc.getCDMCodes();
-        alertCodes = createCDMCodeArray(cdmServiceCodes);
+        Set<String> configuredCodes = Arrays.stream(alertCodes).map(String::trim).collect(Collectors.toSet());
 
         final String remString = "SERVICE CODE";
-        List cdmPatients = this.getCDMPatients(alertCodes);
+        // Every chronic disease, not only the configured ones: a reminder of a disease that was taken out of the
+        // setting still has to be closed.
+        List cdmPatients = this.getCDMPatients(createCDMCodeArray(cdmServiceCodes));
         List cdmPatientNos = extractPatientNos(cdmPatients);
-        crt.resolveTicklers(loggedInInfo, providerNo, cdmPatientNos, remString);
+        Set<Reminder> due = new LinkedHashSet<>();
 
         for (Iterator iter = cdmPatients.iterator(); iter.hasNext(); ) {
             MiscUtils.checkShutdownSignaled();
@@ -70,6 +91,9 @@ public class CDMReminderHlp {
             String demoNo = dxRecord[0];
             String provNo = dxRecord[1];
             String dxcode = dxRecord[2];
+            if (!configuredCodes.contains(dxcode)) {
+                continue;
+            }
             for (Iterator iterb = cdmServiceCodes.iterator(); iterb.hasNext(); ) {
                 String[] cdmRecord = (String[]) iterb.next();
                 String cdmCode = cdmRecord[0]; //A declared cdm code
@@ -81,20 +105,28 @@ public class CDMReminderHlp {
                      */
                     int daysPast = lgc.daysSinceCodeLastBilled(demoNo, cdmServiceCode);
                     if (daysPast > 365) {
-                        GregorianCalendar cal = new GregorianCalendar();
-                        cal.add(Calendar.DAY_OF_YEAR, -daysPast);
-                        java.util.Date dateLastBilled = cal.getTime();
+                        // Not counted back from now: across a change of the clock that names the day after the bill
+                        // for one hour of every night, and each change of the text replaces the reminder.
+                        java.util.Date dateLastBilled = lgc.dateCodeLastBilled(demoNo, cdmServiceCode);
                         SimpleDateFormat formatter = new SimpleDateFormat("dd-MMM-yy");
                         String newfmt = formatter.format(dateLastBilled);
                         String message = remString + " " + cdmServiceCode + " - Last Billed On: " + newfmt;
-                        crt.createTickler(loggedInInfo, demoNo, provNo, message);
+                        due.add(new Reminder(demoNo, provNo, message));
                     } else if (daysPast < 0) {
                         String message =
                                 remString + " " + cdmServiceCode + " - Never billed for this patient";
-                        crt.createTickler(loggedInInfo, demoNo, provNo, message);
+                        due.add(new Reminder(demoNo, provNo, message));
                     }
                 }
             }
+        }
+
+        // A tickler that only mentions a service code is somebody's own note and not a reminder of this job.
+        crt.resolveTicklersExcept(loggedInInfo, providerNo, cdmPatientNos, remString,
+                tickler -> !tickler.getMessage().startsWith(remString) || due.contains(Reminder.of(tickler)));
+        for (Reminder reminder : due) {
+            MiscUtils.checkShutdownSignaled();
+            crt.createTickler(loggedInInfo, reminder.patientNo(), reminder.doctorNo(), reminder.text());
         }
     }
 

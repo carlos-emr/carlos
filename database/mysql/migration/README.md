@@ -154,6 +154,7 @@ migration/
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
            V1.0.59.84__align_wcb_provider_no.sql
+           V1.0.59.99__grant_system_provider_ticklers.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
@@ -213,7 +214,8 @@ Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (C
 reports for an eReferral. `on/V1.0.59.94` records the size and time of HRM files, to notice a replaced file.
 `common/V1.0.59.98` gives the measurement types GAD7 and CRL the numeric rules their
 seeded rule ids never named; `python3 scripts/test-measurement-validation-migration.py` checks it on both
-provinces' seed rows, run like the regressions below. `on/V1.0.59.110` indexes the ONE ID token clean-up queue
+provinces' seed rows, run like the regressions below. `bc/V1.0.59.99` grants the system provider `-1` the tickler
+right its chronic-disease reminders need. `on/V1.0.59.110` indexes the ONE ID token clean-up queue
 by login, so that a password change does not wait for another user's token. `on/V1.0.59.111` keeps a partner's
 correction beside the referral until a clinician decides on it, records which sender a message id belongs to,
 and compares partner-chosen ids exactly. The next available version is `V1.0.59.112`.

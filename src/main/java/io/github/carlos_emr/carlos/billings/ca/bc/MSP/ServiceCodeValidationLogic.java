@@ -27,9 +27,12 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceAgeRulesDao;
@@ -177,6 +180,20 @@ public class ServiceCodeValidationLogic {
             }
         }
         return result;
+    }
+
+    /**
+     * The service date of the patient's latest bill for this code.
+     *
+     * @param demoNo String the patient
+     * @param code String the service code
+     * @return Date the service date, or {@code null} when the code was never billed for the patient
+     */
+    public Date dateCodeLastBilled(String demoNo, String code) {
+        BillingmasterDAO dao = SpringUtils.getBean(BillingmasterDAO.class);
+        return dao.findByDemoNoCodeAndStatuses(ConversionUtils.fromIntString(demoNo), code, List.of("D", "R", "F"))
+                .stream().map(Billingmaster::getServiceDateAsDate).filter(Objects::nonNull)
+                .max(Comparator.naturalOrder()).orElse(null);
     }
 
     /**
