@@ -1488,6 +1488,14 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("csrf-token-other-argument-inspected", 6509, TICKLERS, "status", XSS,
                               extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
 
+    # Every chart carries a signed random token (ChartProgramContext) in its addresses. With a dot
+    # before the signature, a signature starting with "nsr" was the file name ".nsr" (930120) and that
+    # chart answered 403. The separator is an underscore now; no exemption is needed for it.
+    chart_context = "MTI6MDpBQUFBQUFBQUFBQUFBQUFBQUFBQUE_nsr" + "A" * 40
+    for name, route in (("entry", "/carlos/casemgmt/ViewForward?action=view&demographicNo=12"),
+                        ("notes", "/carlos/CaseManagementEntry?method=setUpMainEncounter&demographicNo=12")):
+        cases.append(request_case(f"chart-context-file-name-{name}", 7555, route, "chartContext", chart_context, "GET"))
+
     # Issue #6802 (#6891): multi-value parameter (HPP) cardinality, case-sensitive selectors & multiline anchor enforcement
     # across REQUEST-901 form_class rules and REQUEST-900 conditional rules (1402, 1098, 1142, 1096, 1097).
     cases.append(request_case("form-discharge-multiline-prose", 6802, rourke, "admissionNotes", corpus,

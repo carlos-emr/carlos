@@ -106,6 +106,25 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
         assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
     }
 
+    @Test
+    void shouldIssueTokenWithoutADot_forTheWebFirewall() {
+        MockHttpServletRequest entered = chart(new MockHttpSession(), "101");
+        ChartProgramContext.remember(entered, "0");
+
+        assertThat(ChartProgramContext.token(entered)).matches("[A-Za-z0-9_-]+_[A-Za-z0-9_-]{43}");
+    }
+
+    @Test
+    void shouldKeepTheChartOpen_whenItsTokenHasTheFormerSeparator() {
+        MockHttpSession session = new MockHttpSession();
+        MockHttpServletRequest entered = chart(session, "101");
+        ChartProgramContext.remember(entered, "11");
+        String token = ChartProgramContext.token(entered);
+        String former = token.substring(0, token.length() - 44) + "." + token.substring(token.length() - 43);
+
+        assertThat(ChartProgramContext.resolve(reload(session, "101", former))).isEqualTo("11");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"101", "101:0:", "101:0:short", "101:0:nonce:extra", "invalid:0", "101:invalid"})
     void shouldRefuseMalformedWindowDataEvenFromAnOlderIssuer(String payload) throws Exception {
@@ -172,7 +191,7 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
         ChartProgramContext.remember(initial, "11");
         String token = ChartProgramContext.token(initial);
         String forged = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(payload.getBytes(StandardCharsets.US_ASCII)) + token.substring(token.indexOf('.'));
+                .encodeToString(payload.getBytes(StandardCharsets.US_ASCII)) + token.substring(token.length() - 44);
         MockHttpServletRequest attempt = reload(session, "101", forged);
 
         assertThatThrownBy(() -> ChartProgramContext.remember(attempt, "33")).isInstanceOf(SecurityException.class);

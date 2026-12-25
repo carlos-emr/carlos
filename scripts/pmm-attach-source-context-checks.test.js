@@ -29,10 +29,10 @@ test('a forged chart context always carries another MAC, also when the genuine o
     const mac = Buffer.alloc(32, middle); mac[31] = last << 4 | last;
     const signature = mac.toString('base64url');
     assert.equal(signature.length, 43);
-    const token = `${payload}.${signature}`;
+    const token = `${payload}_${signature}`;
     const forged = forgeSignature(token);
-    const [forgedPayload, forgedSignature] = forged.split('.');
-    assert.equal(forgedPayload, payload);
+    const forgedSignature = forged.slice(-43);
+    assert.equal(forged.slice(0, -43), `${payload}_`);
     assert.match(forgedSignature, /^[A-Za-z0-9_-]{43}$/);
     assert.equal([...forgedSignature].filter((character, index) => character !== signature[index]).length, 1);
     assert.equal(forgedSignature.at(-1), signature.at(-1), 'the last character, whose low bits the decoder discards, is left alone');

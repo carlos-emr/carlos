@@ -254,7 +254,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     }
     @Test
     void shouldRefuseForgedOrForeignContextBeforeClinicalLookup_whenUsingNativeGroupSelection() {
-        int signature = token.indexOf('.') + 1;
+        int signature = token.length() - 43;
         request.setParameter("chartContext", token.substring(0, signature)
                 + (token.charAt(signature) == 'A' ? "B" : "A") + token.substring(signature + 1));
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);

@@ -1668,7 +1668,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             ChartProgramContext.remember(otherPatient, "7");
             context = ChartProgramContext.token(otherPatient);
         } else {
-            int signature = context.indexOf('.') + 1;
+            int signature = context.length() - 43;
             context = context.substring(0, signature) + (context.charAt(signature) == 'A' ? 'B' : 'A')
                     + context.substring(signature + 1);
         }

@@ -51,6 +51,11 @@ public final class ChartProgramContext {
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
     private static final String REQUEST_CONTEXT = PREFIX + "requestContext";
+    // Stands before the signature. Never a dot: followed by random letters it now and then spells a
+    // file name on the web firewall's list (".nsr"), and that chart then answers 403.
+    private static final String SEPARATOR = "_";
+    /** Base64url length of the 32-byte signature that ends every token. */
+    private static final int SIGNATURE_LENGTH = 43;
     private ChartProgramContext() { }
 
     /**
@@ -146,7 +151,7 @@ public final class ChartProgramContext {
                 RANDOM.nextBytes(key);
                 session.setAttribute(SIGNING_KEY, key);
             }
-            current = ENCODER.encodeToString(payload) + "." + ENCODER.encodeToString(sign(payload, key));
+            current = ENCODER.encodeToString(payload) + SEPARATOR + ENCODER.encodeToString(sign(payload, key));
             if (chosen == null) session.removeAttribute(PREFIX + patient);
             else BoundedSessionAttributes.put(session, "chartPrograms", PREFIX + patient, chosen);
         }
@@ -268,7 +273,9 @@ public final class ChartProgramContext {
         if (values != null) {
             if (values.length == 0) throw new SecurityException("Missing chart context");
             for (String value : values) {
-                if (value == null || value.length() > 128 || !value.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}")
+                if (value == null || value.length() > 128
+                        // The dot is the former separator, in a chart left open across an upgrade.
+                        || !value.matches("[A-Za-z0-9_-]+[._][A-Za-z0-9_-]{43}")
                         || (current != null && !current.equals(value))) {
                     throw new SecurityException("Invalid chart context");
                 }
@@ -298,10 +305,10 @@ public final class ChartProgramContext {
         Object existing = session.getAttribute(SIGNING_KEY);
         if (!(existing instanceof byte[] key)) throw new SecurityException("Unknown chart context");
         try {
-            String[] parts = token.split("\\.", -1);
-            if (parts.length != 2) throw new SecurityException("Invalid chart context");
-            byte[] payload = DECODER.decode(parts[0]);
-            byte[] supplied = DECODER.decode(parts[1]);
+            int signature = token.length() - SIGNATURE_LENGTH;
+            if (signature < 2) throw new SecurityException("Invalid chart context");
+            byte[] payload = DECODER.decode(token.substring(0, signature - 1));
+            byte[] supplied = DECODER.decode(token.substring(signature));
             if (!MessageDigest.isEqual(sign(payload, key), supplied)) {
                 throw new SecurityException("Invalid chart context");
             }
