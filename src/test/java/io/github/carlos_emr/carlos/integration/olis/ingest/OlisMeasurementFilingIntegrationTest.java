@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -89,6 +90,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -134,6 +136,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     private OlisInboxIngestionService ingestion;
     private TransactionTemplate tx;
     private int patient;
+    private int remainingChart;
     private String placerGroup;
     private String oldFilter;
 
@@ -153,21 +156,40 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
         placerGroup = "FAKE-PGN-" + UUID.randomUUID().toString().substring(0, 12);
         ingestion = ingestion(messages);
+        remainingChart = 0;
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
                     .executeUpdate();
-            var demo = new Demographic();
-            demo.setFirstName("FAKE-OLIS");
-            demo.setLastName(placerGroup);
-            demo.setPrefName("");
-            demo.setYearOfBirth("1980");
-            demo.setMonthOfBirth("01");
-            demo.setDateOfBirth("02");
-            demo.setSex("F");
-            demo.setPatientStatus("AC");
-            demo.setProviderNo("999998");
-            demographics.save(demo);
-            patient = demo.getDemographicNo();
+            patient = chart(null);
+        });
+    }
+
+    private int chart(String healthNumber) {
+        var demo = new Demographic();
+        demo.setFirstName("FAKE-OLIS");
+        demo.setLastName(placerGroup);
+        demo.setPrefName("");
+        demo.setHin(healthNumber);
+        demo.setYearOfBirth("1980");
+        demo.setMonthOfBirth("01");
+        demo.setDateOfBirth("02");
+        demo.setSex("F");
+        demo.setPatientStatus("AC");
+        demo.setProviderNo("999998");
+        demographics.save(demo);
+        return demo.getDemographicNo();
+    }
+
+    /** Merges the patient's chart into another one, which alone holds the health number. */
+    private void mergeTheChart() {
+        tx.executeWithoutResult(status -> {
+            remainingChart = chart("9999999997");
+            var link = new DemographicMerged();
+            link.setDemographicNo(patient);
+            link.setMergedTo(remainingChart);
+            link.setLastUpdateUser("999998");
+            link.setLastUpdateDate(new Date());
+            merges.persist(link);
         });
     }
 
@@ -194,7 +216,8 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                     em.createQuery("delete from MeasurementsExt e where e.measurementId in ?1").setParameter(1, ids).executeUpdate();
                     em.createQuery("delete from Measurement m where m.id in ?1").setParameter(1, ids).executeUpdate();
                 }
-                em.createQuery("delete from MeasurementsDeleted d where d.demographicNo=?1").setParameter(1, patient).executeUpdate();
+                em.createQuery("delete from MeasurementsDeleted d where d.demographicNo in ?1")
+                        .setParameter(1, List.of(patient, remainingChart)).executeUpdate();
                 if (!reports.isEmpty()) {
                     em.createQuery("delete from ProviderLabRoutingModel p where p.labType='HL7' and p.labNo in ?1")
                             .setParameter(1, reports).executeUpdate();
@@ -207,7 +230,9 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
                             .setParameter(1, reports).executeUpdate();
                     em.createQuery("delete from Hl7TextMessage h where h.id in ?1").setParameter(1, reports).executeUpdate();
                 }
-                em.createQuery("delete from Demographic d where d.demographicNo=?1").setParameter(1, patient).executeUpdate();
+                em.createQuery("delete from DemographicMerged m where m.demographicNo=?1").setParameter(1, patient).executeUpdate();
+                em.createQuery("delete from Demographic d where d.demographicNo in ?1")
+                        .setParameter(1, List.of(patient, remainingChart)).executeUpdate();
             });
         } finally {
             if (oldFilter == null) CarlosProperties.getInstance().remove("HL7_LAB_MEASUREMENT_FILTER");
@@ -254,7 +279,11 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     }
 
     private List<String> onChart() {
-        return tx.execute(status -> measurements.findByDemographicNo(patient).stream()
+        return onChart(patient);
+    }
+
+    private List<String> onChart(int chart) {
+        return tx.execute(status -> measurements.findByDemographicNo(chart).stream()
                 .map(Measurement::getDataField).sorted().toList());
     }
 
@@ -619,6 +648,38 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
 
         assertThat(importCopy(patient, corrected).measurementsFiled()).isZero();
         assertThat(onChart()).containsExactly("5.4");
+    }
+
+    /** The search page names the chart; a poll finds the remaining one by the health number. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecogniseTheReport_whenItsChartWasMergedIntoAnother(boolean polled) {
+        String first = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "5.4", "final")))
+                .replace("1980-01-03", "1980-01-02");
+        String corrected = forPatient(copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "7.7", "corrected")))
+                .replace("1980-01-03", "1980-01-02");
+        int stored = importCopy(patient, first).labNumber();
+        mergeTheChart();
+        Integer chart = polled ? null : (Integer) remainingChart;
+
+        var again = importCopy(chart, first);
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(stored);
+        assertThat(onChart()).containsExactly("5.4");
+        assertThat(onChart(remainingChart)).isEmpty();
+
+        var correction = ingestion.ingestFhirBundle(corrected, false, chart, "999996", false, "999996").getFirst();
+        reports.add(correction.labNumber());
+
+        assertThat(correction.priorVersionLabNumbers()).containsExactly(stored);
+        assertThat(charts(correction.labNumber())).containsExactly(remainingChart);
+        // Whoever had the first copy learns of the correction, and the wrong value stays in neither chart.
+        List<String> inbox = tx.execute(status -> providers.findAllLabRoutingByIdandType(correction.labNumber(), "HL7").stream()
+                .map(entry -> entry.getProviderNo() + ":" + entry.getStatus()).sorted().toList());
+        assertThat(inbox).containsExactly("999996:N", "999998:N");
+        assertThat(onChart()).isEmpty();
+        assertThat(onChart(remainingChart)).containsExactly("7.7");
     }
 
     @Test

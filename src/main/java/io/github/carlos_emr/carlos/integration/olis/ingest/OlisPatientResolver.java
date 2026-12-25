@@ -71,6 +71,16 @@ public class OlisPatientResolver {
     }
 
     /**
+     * Finds the charts that are one patient. A report that was filed before a merge stays linked to its old chart.
+     *
+     * @param chart int one chart of the patient
+     * @return Set&lt;Integer&gt; that chart and all that are merged with it
+     */
+    public Set<Integer> chartsOfPatient(int chart) {
+        return merges.chartsOf(chart);
+    }
+
+    /**
      * Tells why a report was not filed in the chart that holds its health number.
      *
      * @param patient PatientSnapshot the patient as the report states it (nullable)

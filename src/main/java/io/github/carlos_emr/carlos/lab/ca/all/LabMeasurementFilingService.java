@@ -19,6 +19,7 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -436,6 +437,9 @@ public class LabMeasurementFilingService {
             return Result.PATIENT_CHANGED;
         }
 
+        // OLIS reports are followed through a merge of charts: a correction replaces what the old chart holds.
+        Set<Integer> charts = dto.olis() == null || dto.patient() == null
+                ? Collections.singleton(dto.patient()) : Hl7textResultsData.chartsOfPatient(dto.patient());
         // Reused accessions can span patients. Select this chart's reports before ranking revisions.
         String[] patientChain = matchingLabs.apply(labNo, version -> {
             if (!lockedReports.containsKey(version)) {
@@ -443,7 +447,7 @@ public class LabMeasurementFilingService {
             }
             // A laboratory's own feed can carry the same number; its readings are not copies of the OLIS report.
             return version == report || (dto.olis() == null || Hl7textResultsData.isOlisReport(version))
-                    && belongsToPatientChart(version, dto.patient());
+                    && charts.stream().anyMatch(chart -> belongsToPatientChart(version, chart));
         }).split(",");
         if (!Arrays.asList(patientChain).contains(labNo)) {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");
@@ -476,7 +480,7 @@ public class LabMeasurementFilingService {
         // A GDML projection can contain prior messages. Recheck its source and routed chart under
         // the same locks that protect the archive, since a prior message may have been rematched.
         var currentFiling = dto.gdml() && dto.patient() != null ? rebuildLockedFiling(labNo, dto.patient(), own) : dto;
-        archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)), dto.olis());
+        archive(labNo, charts, new LinkedHashSet<>(Arrays.asList(patientChain)), dto.olis());
         store(currentFiling.measurements());
         return Result.FILED;
     }
@@ -601,11 +605,14 @@ public class LabMeasurementFilingService {
      * accession can put another patient's report in it.
      */
     private List<Measurement> archive(String labNo, Integer patient, Set<String> versions) {
-        return archive(labNo, patient, versions, null);
+        return archive(labNo, Collections.singleton(patient), versions, null);
     }
 
-    /** As above; a copy from which OLIS withheld results leaves another copy's values for those results. */
-    private List<Measurement> archive(String labNo, Integer patient, Set<String> versions, LabMeasurementFilingDto.OlisCopy olis) {
+    /**
+     * As above, for all charts of the patient; {@code null} stands for no patient. A copy from which OLIS withheld
+     * results leaves another copy's values for those results.
+     */
+    private List<Measurement> archive(String labNo, Set<Integer> charts, Set<String> versions, LabMeasurementFilingDto.OlisCopy olis) {
         List<MeasurementsDeleted> deleted = new ArrayList<>();
         List<Measurement> removed = new ArrayList<>();
         for (String version : versions) {
@@ -614,7 +621,7 @@ public class LabMeasurementFilingService {
                 Integer owner = m.getDemographicId();
                 // With no patient to compare against, replace only this report's own rows.
                 // Otherwise never touch another patient's rows, nor unowned rows of another version.
-                boolean replace = patient == null ? own : (owner != null ? patient.equals(owner) : own);
+                boolean replace = owner == null || charts.contains(null) ? own : charts.contains(owner);
                 if (replace && (own || olis == null || olis.replaces(reportedResult(m)))) {
                     deleted.add(new MeasurementsDeleted(m));
                     removed.add(m);

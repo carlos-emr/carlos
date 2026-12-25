@@ -769,7 +769,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         boolean hasIncomingDemo = incomingDemo != null && incomingDemo > 0;
         boolean hasExistingDemo = existingDemo != null && existingDemo > 0;
         if (hasIncomingDemo && hasExistingDemo) {
-            return incomingDemo.equals(existingDemo);
+            return incomingDemo.equals(existingDemo)
+                    || patientResolver.chartsOfPatient(incomingDemo).contains(existingDemo);
         }
         String normalizedExistingHin = normalizeHin(existingHin);
         if (!normalizedIncomingHin.isEmpty() && !normalizedExistingHin.isEmpty()) {
