@@ -26,8 +26,8 @@ import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Short-lived, auto-closeable decrypted credential bundle for outbound OLIS HL7 v2.5.1
- * SOAP/WS-Security/mTLS transport execution. Zeroes sensitive key bytes and passwords on
+ * Short-lived, auto-closeable decrypted credential bundle for outbound OLIS HL7 queries:
+ * mTLS connection and PKCS#7 message signature. Zeroes sensitive key bytes and passwords on
  * {@link #close()} and redacts all secrets in {@link #toString()}.
  *
  * @since 2026-12-20
@@ -49,7 +49,7 @@ public final class OlisDecryptedSoapCredentials implements AutoCloseable {
     private final String truststorePem;
 
     /**
-     * Creates a defensive copy of the decrypted SOAP/mTLS/WS-Security credential bundle.
+     * Creates a defensive copy of the decrypted mTLS and message signing credential bundle.
      *
      * @param soapEndpointUrl       String validated HTTPS HIAL SOAP endpoint URL
      * @param sendingApplication    String HL7 MSH-3 sending application
@@ -61,8 +61,8 @@ public final class OlisDecryptedSoapCredentials implements AutoCloseable {
      * @param maxResponseBytes      int maximum SOAP response bytes
      * @param mtlsKeystoreBytes     byte[] decoded PKCS#12/JKS mTLS keystore bytes
      * @param mtlsPassword          char[] mTLS keystore password
-     * @param wssKeystoreBytes      byte[] decoded PKCS#12/JKS WS-Security signing keystore bytes
-     * @param wssPassword           char[] WS-Security keystore password
+     * @param wssKeystoreBytes      byte[] decoded PKCS#12/JKS message signing keystore bytes
+     * @param wssPassword           char[] message signing keystore password
      * @param truststorePem         String PEM-encoded pinned CA certificates
      */
     public OlisDecryptedSoapCredentials(
@@ -147,18 +147,18 @@ public final class OlisDecryptedSoapCredentials implements AutoCloseable {
     }
 
     /**
-     * Returns a defensive copy of the WS-Security signing keystore bytes.
+     * Returns a defensive copy of the message signing keystore bytes.
      *
-     * @return byte[] WS-Security keystore bytes
+     * @return byte[] message signing keystore bytes
      */
     public byte[] getWssKeystoreBytes() {
         return Arrays.copyOf(wssKeystoreBytes, wssKeystoreBytes.length);
     }
 
     /**
-     * Returns a defensive copy of the WS-Security signing keystore password.
+     * Returns a defensive copy of the message signing keystore password.
      *
-     * @return char[] WS-Security keystore password
+     * @return char[] message signing keystore password
      */
     public char[] getWssPassword() {
         return Arrays.copyOf(wssPassword, wssPassword.length);

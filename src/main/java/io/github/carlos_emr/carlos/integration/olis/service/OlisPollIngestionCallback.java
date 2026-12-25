@@ -25,7 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.service;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 
 /**
- * Ingestion callback seam invoked by {@link OlisPollingOrchestrator} for each HL7 v2.5.1 response
+ * Ingestion callback seam invoked by {@link OlisPollingOrchestrator} for each HL7 response
  * payload fetched during a {@code Z04} (practitioner) or {@code Z06} (facility) polling cycle.
  *
  * <p>Batch 10b binds the full OLIS HL7 ingestion and OSCAR 19 inbox routing service to this
@@ -37,7 +37,7 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 public interface OlisPollIngestionCallback {
 
     /**
-     * Summary returned after ingesting a single polled HL7 v2.5.1 response page.
+     * Summary returned after ingesting a single polled HL7 response page.
      *
      * @param reportsReceived     int total reports contained in the response page
      * @param reportsIngested     int new reports ingested into the lab inbox
@@ -55,9 +55,9 @@ public interface OlisPollIngestionCallback {
     }
 
     /**
-     * Ingests an HL7 v2.5.1 ER7 response payload inside the caller's transaction boundary.
+     * Ingests an HL7 ER7 response payload inside the caller's transaction boundary.
      *
-     * @param hl7ResponsePayload String raw HL7 v2.5.1 response payload
+     * @param hl7ResponsePayload String raw HL7 response payload
      * @param target             OlisProviderPollState polling target metadata
      * @param actor              String operator or {@code SYSTEM}
      * @return IngestionPageSummary counts and optional {@code DSC} continuation pointer

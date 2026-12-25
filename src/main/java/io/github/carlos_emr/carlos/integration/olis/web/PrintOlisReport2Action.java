@@ -94,7 +94,7 @@ public class PrintOlisReport2Action extends ActionSupport {
      * @param hl7TextMessageDao    Hl7TextMessageDao stored HL7 lab message DAO
      * @param patientLabRoutingDao PatientLabRoutingDao patient-to-lab ownership lookup DAO
      * @param fhirBundleParser     OlisFhirBundleParser FHIR R4 bundle parser
-     * @param hl7Parser            OlisHl7v251ResponseParser HL7 v2.5.1 parser
+     * @param hl7Parser            OlisHl7v251ResponseParser HL7 parser
      * @param pdfComposer          OlisLabPdfComposer OpenPDF 3.0.5 report composer
      * @param consentCoordinator   OlisConsentOverrideCoordinator server-side override verifier
      * @param clock                Clock UTC clock

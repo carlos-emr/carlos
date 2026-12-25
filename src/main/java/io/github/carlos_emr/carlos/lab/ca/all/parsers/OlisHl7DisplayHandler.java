@@ -52,7 +52,7 @@ import org.springframework.beans.factory.BeanFactory;
  * Clean-room CARLOS {@link MessageHandler} for OntarioMD OLIS laboratory reports stored under
  * {@code hl7TextMessage.type = "OLIS_HL7"}.
  *
- * <p>Parses both newly ingested OLIS HL7 v2.5.1 {@code R01.32} / FHIR-converted reports and
+ * <p>Parses both newly ingested OLIS reports, from HL7 or converted from FHIR, and
  * historical OSCAR 19 migrated {@code OLIS_HL7} messages, honors blocked-result confidentiality
  * markers ({@code ZPD}/{@code ZBR}), recognizes OLIS abnormal and critical flags, and degrades
  * gracefully when optional Spring nomenclature lookup services are unavailable.</p>

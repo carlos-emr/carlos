@@ -36,7 +36,7 @@ import java.util.Objects;
 /**
  * Immutable canonical normalized OLIS laboratory report model produced uniformly from either
  * Transport A (Ontario Health OLIS FHIR R4 {@code Bundle}) or Transport B (Ontario Health OLIS
- * HL7 v2.5.1 {@code R01.32} {@code RSP^K11}/{@code ORU^R01}).
+ * HL7 v2.3.1 {@code ERP^Znn}, or the {@code ORU^R01} copy that CARLOS stores).
  *
  * @param placerGroupNumber     String Placer Group Number ({@code ORC-4} / {@code DiagnosticReport.identifier})
  * @param fillerOrderNumber     String Filler Order Number ({@code OBR-3})
@@ -103,11 +103,11 @@ public record OlisNormalizedReport(
     public enum SourceTransport {
         /** Transport A: Ontario Health OLIS FHIR R4 Provider Query. */
         FHIR_R4,
-        /** Transport B: Ontario Health OLIS HL7 v2.5.1 SOAP / WS-Security. */
+        /** Transport B: Ontario Health OLIS HL7 v2.3.1 over SOAP, signed with PKCS#7. */
         HL7_SOAP
     }
 
-    /** Canonical laboratory report lifecycle status across FHIR R4 and HL7 v2.5.1. */
+    /** Canonical laboratory report lifecycle status across FHIR R4 and HL7 v2. */
     public enum ReportStatus {
         /** Registered / order received without results. */
         REGISTERED("I", false, false),
@@ -135,7 +135,7 @@ public record OlisNormalizedReport(
         }
 
         /**
-         * Returns the HL7 v2.5.1 single-letter status code ({@code F}, {@code P}, {@code C}, {@code X}, {@code I}).
+         * Returns the HL7 v2 single-letter status code ({@code F}, {@code P}, {@code C}, {@code X}, {@code I}).
          *
          * @return String HL7 status code
          */
@@ -185,7 +185,7 @@ public record OlisNormalizedReport(
         }
 
         /**
-         * Maps an HL7 v2.5.1 {@code OBR-25} or {@code OBX-11} status code to {@link ReportStatus}.
+         * Maps an HL7 v2 {@code OBR-25} or {@code OBX-11} status code to {@link ReportStatus}.
          *
          * @param code String HL7 status code (nullable)
          * @return ReportStatus canonical status

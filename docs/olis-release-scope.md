@@ -21,10 +21,16 @@ OLIS does not send the discipline of a test. The result list takes it from the t
 - The HL7/SOAP connection.
 - Automatic and manual polling, which runs on that connection only.
 
-The code builds HL7 v2.5.1 `QBP^Znn^QBP_Q11` messages in a WS-Security envelope of its own. The Ontario Health *OLIS
-Interface Specification* (`R01.33`) defines neither. It asks for HL7 v2.3.1 `SPQ^Znn^SPQ_Q08` queries, signed with
-PKCS#7 and carried as `SignedRequest`/`SignedData` in a `HIALRequest`. A reply in the published signed form
-(`ERP^Z99` in `SignedResponse`/`SignedData`) cannot be opened, so no result can arrive this way.
+The code follows the Ontario Health *OLIS Interface Specification* (`R01.33`): HL7 v2.3.1 `SPQ^Znn^SPQ_Q08` queries,
+signed with PKCS#7 and carried as `SignedRequest`/`SignedData` in a `HIALRequest`, and `ERP^Z99` or `TBR^Z98` answers
+in `SignedResponse`/`SignedData`. It was tried against the printed examples, the printed schemas and a stand-in for OLIS
+on the test computer. It was never tried against a system of Ontario Health, which is why it stays closed.
+
+Before an answer is read, its signature and the certificate of its signer are checked against the trusted certificates
+of the OLIS settings, and it has to belong to the query. An answer that fails is refused with a category in the
+transaction log: `REPLY_NOT_SIGNED`, `REPLY_ALTERED`, `REPLY_SIGNER_UNKNOWN`, `REPLY_SIGNER_EXPIRED` or
+`REPLY_TRANSACTION_MISMATCH`. CARLOS does not look up whether a certificate was revoked, which the specification
+recommends. The rows of a `TBR^Z98` answer (candidates for a patient's identity) are not shown anywhere yet.
 
 ## How it is closed
 
@@ -40,17 +46,17 @@ PKCS#7 and carried as `SignedRequest`/`SignedData` in a `HIALRequest`. A reply i
 | `olis/query` | Refuses every transport but FHIR before anything is sent or logged. |
 | `OlisCredentialVaultService` | Does not hand out the SOAP credentials. |
 
-The HL7, SOAP and polling classes, their tests, the tables and the stored values stay for the project that builds the
-published format against the provincial test system.
+The HL7, SOAP and polling classes, their tests, the tables and the stored values stay for the project that tries the
+connection against the provincial test system.
 
 ## Rows of the matrix that read differently
 
 | Row | In release 2026.08 |
 | --- | --- |
-| Governing standards | The interface specification is `R01.33` with the format above, not `R01.32` with HL7 v2.5.1 and WS-Security. It is not met. |
-| OLIS01 | mTLS and WS-Security for HL7 are closed. ONE ID and the gateway for FHIR R4 are in use. |
+| Governing standards | The interface specification is `R01.33` with the format above, not `R01.32` with HL7 v2.5.1 and WS-Security. The code follows it, without a trial by Ontario Health. |
+| OLIS01 | HL7 uses mTLS and a PKCS#7 message signature, not WS-Security, and is closed. ONE ID and the gateway for FHIR R4 are in use. |
 | OLIS02 | Search over FHIR R4 only. The `Z01` to `Z50` query builders are closed. |
 | OLIS03 | Not offered. |
 | OLIS04 | Consent override over FHIR only. The HL7 inline override is closed. |
-| OLIS05 | `RSP^K11` replies cannot arrive. Results from FHIR and stored HL7 results are read as described. |
-| Conformance fixtures | The `RSP^K11` and SOAP fixtures are synthetic and do not follow the published format. A passing test of a closed class is not evidence of conformance. |
+| OLIS05 | HL7 answers have the form `ERP^Z99`, not `RSP^K11`, and cannot arrive while the connection is closed. Results from FHIR and stored HL7 results are read as described. |
+| Conformance fixtures | The `RSP^K11` fixtures are synthetic and do not follow the published format. The files in `src/test/resources/olis/published` do. A passing test of a closed class is not evidence of conformance. |

@@ -56,7 +56,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 /**
- * {@code POST olis/import}: imports selected OLIS FHIR R4 or HL7 v2.5.1 result(s) into the
+ * {@code POST olis/import}: imports selected OLIS FHIR R4 or HL7 result(s) into the
  * patient chart and clinician inbox via {@link OlisInboxIngestionService} ({@code _lab w}).
  *
  * <p>Never trusts client-supplied {@code overrideApplied=true} or forged HL7
@@ -84,7 +84,7 @@ public class ImportOlisResult2Action extends ActionSupport {
      * @param featureAvailability OlisFeatureAvailability Ontario-region guard
      * @param configDao           OlisConfigDao singleton OLIS config DAO
      * @param ingestionService    OlisInboxIngestionService OSCAR 19 inbox ingestion service
-     * @param hl7Parser           OlisHl7v251ResponseParser HL7 v2.5.1 parser
+     * @param hl7Parser           OlisHl7v251ResponseParser HL7 parser
      * @param consentCoordinator  OlisConsentOverrideCoordinator server-side consent override verifier
      * @param demographicDao      DemographicDao patient chart DAO
      */

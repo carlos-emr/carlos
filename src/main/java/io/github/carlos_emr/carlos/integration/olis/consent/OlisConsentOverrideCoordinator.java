@@ -59,7 +59,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
  *       {@code patientOpen}, {@code consentTargetChange}, {@code patientClose}) and the shared
  *       PCOI seam ({@link PcoiFramePolicyResolver}, {@link PcoiViewletLaunchResolver},
  *       {@link PcoiViewletMessageParser}).</li>
- *   <li><strong>HL7 v2.5.1 SOAP ({@code Z01}/{@code Z02}):</strong> validates and audits inline
+ *   <li><strong>HL7 SOAP ({@code Z01}/{@code Z02}):</strong> validates and audits inline
  *       consent overrides in {@code olis_consent_override_log}.</li>
  * </ul>
  *
@@ -336,7 +336,7 @@ public class OlisConsentOverrideCoordinator {
     }
 
     /**
-     * Records an HL7 v2.5.1 ({@code Z01}/{@code Z02}) inline consent override in
+     * Records an HL7 ({@code Z01}/{@code Z02}) inline consent override in
      * {@code olis_consent_override_log}.
      *
      * @param providerNo       String overriding clinician provider number

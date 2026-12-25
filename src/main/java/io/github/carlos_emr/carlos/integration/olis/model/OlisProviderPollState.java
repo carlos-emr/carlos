@@ -32,7 +32,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 /**
- * Per-practitioner ({@code PROVIDER_Z04}) or per-facility ({@code FACILITY_Z06}) OLIS HL7 v2.5.1
+ * Per-practitioner ({@code PROVIDER_Z04}) or per-facility ({@code FACILITY_Z06}) OLIS HL7
  * polling watermark and continuation state mapped to {@code olis_provider_poll_state}.
  *
  * @since 2026-12-20

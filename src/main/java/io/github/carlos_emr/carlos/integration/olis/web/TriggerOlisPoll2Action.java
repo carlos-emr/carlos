@@ -35,7 +35,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 /**
- * {@code POST admin/olis/pollNow}: triggers an administrator-initiated OLIS HL7 v2.5.1 polling
+ * {@code POST admin/olis/pollNow}: triggers an administrator-initiated OLIS HL7 polling
  * cycle via {@link OlisPollingOrchestrator#runManualPoll} and redirects via PRG ({@code 303}) to
  * {@code /admin/olis/settings?outcome=POLLED}. While
  * {@link OlisFeatureAvailability#isHl7TransportOffered()} says that polling is not offered, nothing

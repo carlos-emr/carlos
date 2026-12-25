@@ -78,7 +78,7 @@ import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Bundle;
 
 /**
- * {@code POST olis/query}: dispatches a clinician OLIS FHIR R4 or HL7 v2.5.1 query via
+ * {@code POST olis/query}: dispatches a clinician OLIS FHIR R4 or HL7 query via
  * {@link OlisQueryGateway}, normalizes results into redacted response DTOs (never exposing
  * {@code rawHl7Message}), binds an opaque server-side {@code resultHandle} in the session for
  * import/PDF, surfaces {@code 320}/{@code 920} consent warnings, and enforces chart HIN binding.
@@ -111,7 +111,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
      * @param demographicDao      DemographicDao patient chart DAO
      * @param queryGateway        OlisQueryGateway dual-transport OLIS query gateway
      * @param fhirBundleParser    OlisFhirBundleParser FHIR R4 bundle parser
-     * @param hl7ResponseParser   OlisHl7v251ResponseParser HL7 v2.5.1 response parser
+     * @param hl7ResponseParser   OlisHl7v251ResponseParser HL7 response parser
      * @param consentCoordinator  OlisConsentOverrideCoordinator PCOI/CMS consent coordinator
      * @param nomenclatureService OlisNomenclatureLoaderService the clinic's copy of the provincial code lists
      */
@@ -137,7 +137,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
     }
 
     /**
-     * Executes a POST-only OLIS FHIR R4 or HL7 v2.5.1 query and writes a redacted JSON response.
+     * Executes a POST-only OLIS FHIR R4 or HL7 query and writes a redacted JSON response.
      *
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails

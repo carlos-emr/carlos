@@ -82,12 +82,11 @@ public class OlisFeatureAvailability {
     /**
      * Returns whether this release offers the OLIS HL7/SOAP transport and the polling that runs on it.
      *
-     * <p>Both are closed: the message and envelope that the code builds are not the ones Ontario
-     * Health publishes in its OLIS Interface Specification (HL7 2.3.1 {@code SPQ^Znn^SPQ_Q08}
-     * inside PKCS#7 {@code SignedRequest/SignedData}), so no result could arrive over them. This is
-     * a constant and not a property, because no setting of a site can make the transport work. The
-     * code behind it stays, unreachable, for the project that builds the published format. Every
-     * entry point asks this method; clinicians search by hand over FHIR.</p>
+     * <p>Both are closed: the code follows the OLIS Interface Specification R01.33 that Ontario Health publishes
+     * (HL7 2.3.1 queries and replies inside PKCS#7 signatures), but it was tried only against the printed examples
+     * and a stand-in, never against a system of Ontario Health. This is a constant and not a property, because a
+     * site cannot make up for that with a setting. Every entry point asks this method; clinicians search by hand
+     * over FHIR.</p>
      *
      * @return boolean {@code true} only when the HL7/SOAP transport and polling may be used
      */

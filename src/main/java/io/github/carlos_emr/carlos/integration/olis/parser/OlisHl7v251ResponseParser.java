@@ -61,8 +61,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Clean-room Ontario Health OLIS HL7 v2.5.1 {@code R01.32} parser supporting both
- * {@code RSP^K11} query/polling responses and {@code ORU^R01} reports.
+ * Clean-room parser for the HL7 v2.3.1 {@code ERP^Znn} answers that the Ontario Health OLIS Interface
+ * Specification R01.33 publishes, and for the HL7 v2.5.1 {@code ORU^R01} copies that CARLOS stores.
+ * {@link OlisHl7Layout} tells them apart.
  *
  * <p>Uses HAPI HL7 v2.5.1 ({@code ca.uhn.hapi:hapi-structures-v251:2.6.0}) with
  * {@link NoValidation} and safe {@link DefaultModelClassFactory} so custom OLIS Z-segments
@@ -99,7 +100,7 @@ public class OlisHl7v251ResponseParser {
     private final OlisNomenclatureLoaderService nomenclatureService;
 
     /**
-     * Aggregated result of parsing an OLIS HL7 v2.5.1 {@code RSP^K11} or {@code ORU^R01} payload.
+     * Aggregated result of parsing an OLIS {@code ERP^Znn} or {@code ORU^R01} payload.
      *
      * @param acknowledgementCode String {@code MSA-1} acknowledgement code (e.g. {@code AA}, {@code AE})
      * @param queryResponseStatus String {@code QAK-2} status (e.g. {@code OK}, {@code NF}, {@code AE})
@@ -130,14 +131,14 @@ public class OlisHl7v251ResponseParser {
     }
 
     /**
-     * Constructs a standalone OLIS HL7 v2.5.1 parser without nomenclature DB lookups.
+     * Constructs a standalone OLIS HL7 parser without nomenclature DB lookups.
      */
     public OlisHl7v251ResponseParser() {
         this(null);
     }
 
     /**
-     * Constructs an OLIS HL7 v2.5.1 parser with optional runtime nomenclature enrichment.
+     * Constructs an OLIS HL7 parser with optional runtime nomenclature enrichment.
      *
      * @param nomenclatureService OlisNomenclatureLoaderService optional TR/LOINC lookup (nullable)
      */
@@ -146,10 +147,10 @@ public class OlisHl7v251ResponseParser {
     }
 
     /**
-     * Parses an OLIS HL7 v2.5.1 {@code RSP^K11} or {@code ORU^R01} ER7 payload into normalized
+     * Parses an OLIS {@code ERP^Znn} or {@code ORU^R01} ER7 payload into normalized
      * reports, acknowledgement/error metadata, consent warnings, and {@code DSC} continuation pointer.
      *
-     * @param hl7Payload String raw HL7 v2.5.1 ER7 message
+     * @param hl7Payload String raw HL7 ER7 message
      * @return OlisHl7ParseResult parsed response structure
      * @throws OlisParseException if payload is empty, oversized, or lacks a valid {@code MSH} segment
      */
@@ -193,7 +194,7 @@ public class OlisHl7v251ResponseParser {
         List<ConsentWarning> envelopeWarnings = new ArrayList<>();
         OlisHl7Layout layout = OlisHl7Layout.PUBLISHED;
 
-        // Accumulate per-patient report builders so multi-patient RSP^K11 polling responses split cleanly
+        // Accumulate per-patient report builders so multi-patient polling responses split cleanly
         List<PatientBuilder> patients = new ArrayList<>();
         PatientBuilder currentPatient = null;
         OrderBuilder currentOrder = null;
@@ -394,7 +395,7 @@ public class OlisHl7v251ResponseParser {
     }
 
     /**
-     * Convenience helper parsing a single HL7 v2.5.1 {@code ORU^R01} report.
+     * Convenience helper parsing a single {@code ORU^R01} report.
      *
      * @param er7 String raw HL7 ER7 report text
      * @return OlisNormalizedReport first normalized report
@@ -417,7 +418,7 @@ public class OlisHl7v251ResponseParser {
             // Do not expose raw HL7 message text in exception or log
             throw new OlisParseException(
                     "OLIS_HL7_SYNTAX_ERROR",
-                    "HL7 v2.5.1 message failed structural parsing");
+                    "HL7 message failed structural parsing");
         }
     }
 

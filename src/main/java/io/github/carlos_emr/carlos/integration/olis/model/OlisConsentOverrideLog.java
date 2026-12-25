@@ -33,7 +33,7 @@ import java.time.Instant;
 
 /**
  * PHIPA audit record for every clinician consent-block override decision across OLIS FHIR R4
- * (PCOI/CMS) and HL7 v2.5.1 inline override workflows, mapped to
+ * (PCOI/CMS) and HL7 inline override workflows, mapped to
  * {@code olis_consent_override_log}.
  *
  * @since 2026-12-20

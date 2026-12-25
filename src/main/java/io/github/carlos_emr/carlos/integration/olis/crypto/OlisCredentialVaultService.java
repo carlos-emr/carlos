@@ -57,7 +57,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Encrypted credential vault service for OntarioMD OLIS configuration and cryptographic materials.
  *
  * <p>Enforces {@code _admin.olis} ({@code r} for status reads, {@code w} for saves), encrypts
- * mTLS client keystores, WS-Security signing keystores, keystore passwords, and optional custom
+ * mTLS client keystores, message signing keystores, keystore passwords, and optional custom
  * client secrets at rest using {@link EncryptionUtils#encrypt(String)} (AES-GCM), validates all
  * keystores and truststore PEM certificates strictly in memory, and validates fail-closed before
  * allowing {@code enabled = true}.</p>
@@ -272,7 +272,7 @@ public class OlisCredentialVaultService {
                 request.getWssPassword(),
                 config.getEncryptedWssKeystore(),
                 config.getEncryptedWssPassword(),
-                "WS-Security keystore",
+                "message signing keystore",
                 config::setEncryptedWssKeystore,
                 config::setEncryptedWssPassword);
     }
@@ -300,12 +300,12 @@ public class OlisCredentialVaultService {
 
         String mtlsBase64 = decryptRequiredEncryptedSecret(config.getEncryptedMtlsKeystore(), "mTLS keystore");
         String mtlsPass = decryptRequiredEncryptedSecret(config.getEncryptedMtlsPassword(), "mTLS keystore password");
-        String wssBase64 = decryptRequiredEncryptedSecret(config.getEncryptedWssKeystore(), "WS-Security keystore");
+        String wssBase64 = decryptRequiredEncryptedSecret(config.getEncryptedWssKeystore(), "message signing keystore");
         String wssPass = decryptRequiredEncryptedSecret(
-                config.getEncryptedWssPassword(), "WS-Security keystore password");
+                config.getEncryptedWssPassword(), "message signing keystore password");
 
         byte[] mtlsBytes = decodeBase64Strict(mtlsBase64, "mTLS keystore");
-        byte[] wssBytes = decodeBase64Strict(wssBase64, "WS-Security keystore");
+        byte[] wssBytes = decodeBase64Strict(wssBase64, "message signing keystore");
         char[] mtlsChars = mtlsPass.toCharArray();
         char[] wssChars = wssPass.toCharArray();
         try {
@@ -561,14 +561,14 @@ public class OlisCredentialVaultService {
         }
         if (!hasText(config.getEncryptedWssKeystore()) || !hasText(config.getEncryptedWssPassword())) {
             throw new OlisCredentialVaultException(
-                    "Encrypted WS-Security signing keystore and password are required before enabling HL7 SOAP mode");
+                    "Encrypted message signing keystore and password are required before enabling HL7 SOAP mode");
         }
         validateTruststorePem(config.getTruststorePem());
 
         validateStoredKeystorePair(
                 config.getEncryptedMtlsKeystore(), config.getEncryptedMtlsPassword(), "mTLS keystore");
         validateStoredKeystorePair(
-                config.getEncryptedWssKeystore(), config.getEncryptedWssPassword(), "WS-Security keystore");
+                config.getEncryptedWssKeystore(), config.getEncryptedWssPassword(), "message signing keystore");
     }
 
     private void updateKeystorePair(
