@@ -343,7 +343,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008.jsp
 140	0	src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg1.jsp
 92	0	src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg2.jsp
-93	0	src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg3.jsp
+92	0	src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg3.jsp
 86	0	src/main/webapp/WEB-INF/jsp/form/formCESD.jsp
 7	0	src/main/webapp/WEB-INF/jsp/form/formConsultant.jsp
 3	0	src/main/webapp/WEB-INF/jsp/form/formCounseling.jsp
@@ -383,7 +383,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/form/formbcar.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formbcar2007.jsp
 198	0	src/main/webapp/WEB-INF/jsp/form/formbcar2007pg1.jsp
-135	0	src/main/webapp/WEB-INF/jsp/form/formbcar2007pg2.jsp
+133	0	src/main/webapp/WEB-INF/jsp/form/formbcar2007pg2.jsp
 123	0	src/main/webapp/WEB-INF/jsp/form/formbcar2007pg3.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formbcar2012.jsp
 190	0	src/main/webapp/WEB-INF/jsp/form/formbcar2012pg1.jsp
@@ -394,16 +394,16 @@
 112	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg2.jsp
 112	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg3.jsp
 131	0	src/main/webapp/WEB-INF/jsp/form/formbcbirthsummo.jsp
-137	0	src/main/webapp/WEB-INF/jsp/form/formbcbirthsummo2008.jsp
+136	0	src/main/webapp/WEB-INF/jsp/form/formbcbirthsummo2008.jsp
 160	0	src/main/webapp/WEB-INF/jsp/form/formbcclientchartchecklist.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formbchp.jsp
 32	0	src/main/webapp/WEB-INF/jsp/form/formbchppg1.jsp
 15	0	src/main/webapp/WEB-INF/jsp/form/formbchppg2.jsp
 29	0	src/main/webapp/WEB-INF/jsp/form/formbcinr.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formbcnewborn.jsp
-148	0	src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg1.jsp
-73	0	src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg2.jsp
-73	0	src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg3.jsp
+147	0	src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg1.jsp
+72	0	src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg2.jsp
+72	0	src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg3.jsp
 47	0	src/main/webapp/WEB-INF/jsp/form/formcaregiver.jsp
 117	0	src/main/webapp/WEB-INF/jsp/form/formchf.jsp
 32	0	src/main/webapp/WEB-INF/jsp/form/formcostquestionnaire.jsp
@@ -562,7 +562,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/provider/er_clerk.jsp
 10	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint.jsp
 26	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint1.jsp
-32	0	src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp
+31	0	src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp
 1	0	src/main/webapp/WEB-INF/jsp/provider/providerColourPicker.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providerPrinter.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/provideraddstatus.jsp
