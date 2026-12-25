@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/Cursor.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.88135593220339,
+    "branches": 95.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      97
+    ],
+    "executableLines": 23,
+    "sourceBlob": "b8ddb75cf62fc75edab21e2dcd7238395d8e5b71"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

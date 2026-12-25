@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/BehaviourCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.1941309255079,
+    "instructions": 96.03236752806056,
+    "branches": 92.9245283018868,
+    "missedLines": [
+      168,
+      224,
+      308,
+      309,
+      310,
+      311,
+      312,
+      427
+    ],
+    "missedBranchLines": [
+      119,
+      198,
+      223,
+      282,
+      283,
+      287,
+      307,
+      311,
+      349,
+      420,
+      436,
+      553,
+      573,
+      574,
+      580,
+      603,
+      621,
+      622,
+      651,
+      678,
+      679,
+      680,
+      699
+    ],
+    "executableLines": 443,
+    "sourceBlob": "e9224ff4d13e92146a5ba0dda7636ecae601093a"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

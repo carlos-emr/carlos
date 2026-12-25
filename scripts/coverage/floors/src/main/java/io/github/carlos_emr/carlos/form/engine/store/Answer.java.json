@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/Answer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.73684210526316,
+    "instructions": 87.21804511278195,
+    "branches": 73.07692307692308,
+    "missedLines": [
+      63
+    ],
+    "missedBranchLines": [
+      42,
+      43,
+      44,
+      45,
+      47
+    ],
+    "executableLines": 19,
+    "sourceBlob": "a7177ff631087a1a238f2b1535c5ca1b1771b0ce"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

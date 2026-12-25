@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/InvocationService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 84.05797101449275,
+    "instructions": 86.70520231213872,
+    "branches": 78.26086956521739,
+    "missedLines": [
+      87,
+      88,
+      99,
+      100,
+      130,
+      131,
+      154,
+      171,
+      173,
+      181,
+      182
+    ],
+    "missedBranchLines": [
+      79,
+      116,
+      121,
+      122,
+      147,
+      153,
+      156,
+      178
+    ],
+    "executableLines": 69,
+    "sourceBlob": "20b22122cee7db9a3dd8bf4edbb996d832bcd85a"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

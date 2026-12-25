@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/Links.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.75490196078431,
+    "branches": 94.44444444444444,
+    "missedLines": [],
+    "missedBranchLines": [
+      76
+    ],
+    "executableLines": 52,
+    "sourceBlob": "f5ad6db403939a1b684113252151a5cfa10174f9"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

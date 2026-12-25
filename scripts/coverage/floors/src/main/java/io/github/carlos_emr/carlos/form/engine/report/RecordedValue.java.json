@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/RecordedValue.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.52941176470588,
+    "instructions": 95.59286463798531,
+    "branches": 87.23404255319149,
+    "missedLines": [
+      191
+    ],
+    "missedBranchLines": [
+      59,
+      91,
+      130,
+      141,
+      143,
+      148,
+      162,
+      189,
+      202,
+      214
+    ],
+    "executableLines": 68,
+    "sourceBlob": "fd5c368d85500077e7fcda7829a69caa10edfdb6"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

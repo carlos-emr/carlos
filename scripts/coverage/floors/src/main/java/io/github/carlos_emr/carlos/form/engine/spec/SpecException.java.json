@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/spec/SpecException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 87.5,
+    "missedLines": [],
+    "missedBranchLines": [
+      65
+    ],
+    "executableLines": 18,
+    "sourceBlob": "b6d2daf8cd83711ebeaff4b3263fd835ff68149c"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

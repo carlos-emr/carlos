@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/RequisitionLinkOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.83333333333333,
+    "instructions": 98.48484848484848,
+    "branches": 87.5,
+    "missedLines": [
+      52
+    ],
+    "missedBranchLines": [
+      66,
+      67
+    ],
+    "executableLines": 24,
+    "sourceBlob": "95ef4f75c7a5b682a80e75a143cb9e391699f497"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

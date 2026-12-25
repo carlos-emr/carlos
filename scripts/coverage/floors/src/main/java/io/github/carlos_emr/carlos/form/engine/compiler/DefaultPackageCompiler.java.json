@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/DefaultPackageCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.48453608247422,
+    "branches": 95.94594594594595,
+    "missedLines": [],
+    "missedBranchLines": [
+      192,
+      307,
+      326
+    ],
+    "executableLines": 206,
+    "sourceBlob": "92d003260fa278b547f8475a673f91a327d31950"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

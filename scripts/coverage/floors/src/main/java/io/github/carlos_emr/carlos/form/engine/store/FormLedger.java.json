@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/FormLedger.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 86.84210526315789,
+    "branches": 100.0,
+    "missedLines": [
+      55
+    ],
+    "missedBranchLines": [],
+    "executableLines": 2,
+    "sourceBlob": "27cfce5cc0e7d4280e61af34ce467b3e6de41599"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

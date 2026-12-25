@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/WorkFlowDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 0,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "05abc55f9f3d12d919e3a62953f3e49890ba7947"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "2ce2a041ec644cfdfccd93fac52b29503d349ef4"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

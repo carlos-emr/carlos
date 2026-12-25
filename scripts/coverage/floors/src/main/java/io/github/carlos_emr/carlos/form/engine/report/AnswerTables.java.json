@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/AnswerTables.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.0,
+    "instructions": 93.78733572281959,
+    "branches": 82.3529411764706,
+    "missedLines": [
+      148,
+      149,
+      150,
+      151,
+      152,
+      153
+    ],
+    "missedBranchLines": [
+      83,
+      90,
+      102,
+      126,
+      139,
+      147,
+      148,
+      176,
+      222
+    ],
+    "executableLines": 120,
+    "sourceBlob": "cc1a9efad4423e188b41d595fc3f2fd0e53050f2"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

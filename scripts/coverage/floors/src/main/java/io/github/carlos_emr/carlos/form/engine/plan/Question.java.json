@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/Question.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.29629629629629,
+    "missedLines": [],
+    "missedBranchLines": [
+      61
+    ],
+    "executableLines": 18,
+    "sourceBlob": "5df5dce8e2e1336d811c74fc4ce1190c28e68d15"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/VisibleText.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.0,
+    "instructions": 93.15589353612167,
+    "branches": 72.22222222222223,
+    "missedLines": [
+      156,
+      157,
+      163
+    ],
+    "missedBranchLines": [
+      81,
+      113,
+      119,
+      130,
+      137
+    ],
+    "executableLines": 60,
+    "sourceBlob": "7cbd6ec019ac1fa7efa73dbecc7c6516e7001b65"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

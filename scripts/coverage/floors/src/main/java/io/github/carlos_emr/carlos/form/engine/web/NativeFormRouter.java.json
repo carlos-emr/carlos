@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormRouter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 95.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      81,
+      113,
+      169,
+      175
+    ],
+    "executableLines": 73,
+    "sourceBlob": "c740326188e769c9a85adb83720ecd20d9c9b6ac"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

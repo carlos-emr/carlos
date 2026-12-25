@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/Snapshot.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.9381443298969,
+    "instructions": 93.13725490196079,
+    "branches": 82.85714285714286,
+    "missedLines": [
+      54,
+      183
+    ],
+    "missedBranchLines": [
+      110,
+      116,
+      131,
+      136,
+      145,
+      156,
+      158,
+      164,
+      168
+    ],
+    "executableLines": 97,
+    "sourceBlob": "526dfa1ad86c3aee3432b6fefa68729f3ad21176"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

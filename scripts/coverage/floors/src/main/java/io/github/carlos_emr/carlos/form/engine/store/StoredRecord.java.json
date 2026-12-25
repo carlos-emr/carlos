@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/StoredRecord.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 86.95652173913044,
+    "instructions": 90.09433962264151,
+    "branches": 25.0,
+    "missedLines": [
+      97,
+      114,
+      120
+    ],
+    "missedBranchLines": [
+      82,
+      97
+    ],
+    "executableLines": 23,
+    "sourceBlob": "1f56cfc86f7e1f34b623d1e0d0cafe228d5689f8"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

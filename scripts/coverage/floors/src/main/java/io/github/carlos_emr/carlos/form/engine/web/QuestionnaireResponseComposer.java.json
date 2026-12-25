@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/QuestionnaireResponseComposer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.81378026070763,
+    "branches": 92.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      89,
+      90,
+      128,
+      141,
+      170
+    ],
+    "executableLines": 68,
+    "sourceBlob": "b34ae69cd7a64844f1d753bc14256dd9c7a1aed7"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

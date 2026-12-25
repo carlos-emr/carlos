@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/expression/CivilDates.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.49122807017544,
+    "missedLines": [],
+    "missedBranchLines": [
+      69
+    ],
+    "executableLines": 79,
+    "sourceBlob": "f61f395d0bde7024ce743b04f1ea7083e75b6450"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

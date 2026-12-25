@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ReadingDetails.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.9090909090909,
+    "instructions": 91.17647058823529,
+    "branches": 91.66666666666667,
+    "missedLines": [
+      78
+    ],
+    "missedBranchLines": [
+      47
+    ],
+    "executableLines": 11,
+    "sourceBlob": "ad8bb30163029ffbe8193ffeda82be8cf5e01107"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

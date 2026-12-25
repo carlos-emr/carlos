@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/LiveTableLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 16.129032258064516,
+    "instructions": 6.437768240343348,
+    "branches": 0.0,
+    "missedLines": [
+      48,
+      49,
+      52,
+      53,
+      58,
+      59,
+      60,
+      63,
+      64,
+      65,
+      69,
+      70,
+      71,
+      72,
+      73,
+      83,
+      85,
+      86,
+      88,
+      89,
+      90,
+      96,
+      97,
+      98,
+      99,
+      100
+    ],
+    "missedBranchLines": [
+      53,
+      63,
+      64,
+      71,
+      88
+    ],
+    "executableLines": 31,
+    "sourceBlob": "36e57d4d8f3dc1503b5cc2ee1901d14895935523"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

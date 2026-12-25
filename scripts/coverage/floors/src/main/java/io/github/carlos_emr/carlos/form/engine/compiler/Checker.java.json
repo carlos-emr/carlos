@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/Checker.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.98795180722891,
+    "instructions": 96.69211195928753,
+    "branches": 88.8157894736842,
+    "missedLines": [
+      350,
+      353,
+      361,
+      362,
+      363
+    ],
+    "missedBranchLines": [
+      147,
+      153,
+      154,
+      164,
+      214,
+      238,
+      260,
+      267,
+      298,
+      346,
+      349,
+      361,
+      379
+    ],
+    "executableLines": 166,
+    "sourceBlob": "5de5e1ddc6c9d8fbd3a5a83c0c02807c4a6a0cd8"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

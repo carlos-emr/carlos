@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/expression/DecimalArithmetic.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.44444444444444,
+    "missedLines": [],
+    "missedBranchLines": [
+      52,
+      58
+    ],
+    "executableLines": 63,
+    "sourceBlob": "fba631543ffe5e0eac165263233a89dea4b86677"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

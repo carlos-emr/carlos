@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/QuestionnaireReader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.93899204244032,
+    "branches": 89.84962406015038,
+    "missedLines": [],
+    "missedBranchLines": [
+      138,
+      145,
+      150,
+      151,
+      169,
+      183,
+      194,
+      247,
+      268,
+      282,
+      306,
+      316,
+      319,
+      320,
+      341,
+      344,
+      362,
+      366,
+      373,
+      382,
+      387
+    ],
+    "executableLines": 233,
+    "sourceBlob": "9b2ba24e692b0b6b005a5b5ef54b8cea8df0dee1"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

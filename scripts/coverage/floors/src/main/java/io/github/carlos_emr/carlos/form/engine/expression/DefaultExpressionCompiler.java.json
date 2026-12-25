@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/expression/DefaultExpressionCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.58592132505176,
+    "instructions": 99.23279789019419,
+    "branches": 94.86692015209125,
+    "missedLines": [
+      500,
+      860
+    ],
+    "missedBranchLines": [
+      217,
+      243,
+      279,
+      312,
+      314,
+      334,
+      352,
+      356,
+      362,
+      409,
+      439,
+      466,
+      477,
+      498,
+      565,
+      591,
+      632,
+      687,
+      700,
+      705,
+      708,
+      771,
+      808,
+      815,
+      858,
+      867
+    ],
+    "executableLines": 483,
+    "sourceBlob": "59e05f6269ae4e2d6e2af5bc7f3d96739e1a8e3a"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

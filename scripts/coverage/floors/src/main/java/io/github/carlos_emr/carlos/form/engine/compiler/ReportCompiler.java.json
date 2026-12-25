@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/ReportCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.13526570048309,
+    "instructions": 94.17786308381318,
+    "branches": 87.71929824561404,
+    "missedLines": [
+      82,
+      83,
+      84,
+      87,
+      88,
+      89,
+      264,
+      323
+    ],
+    "missedBranchLines": [
+      81,
+      86,
+      87,
+      106,
+      114,
+      183,
+      192,
+      195,
+      209,
+      244,
+      251,
+      256,
+      257,
+      269,
+      286,
+      307,
+      309,
+      320,
+      331
+    ],
+    "executableLines": 207,
+    "sourceBlob": "d5c56529e21e6b3b393ded3207430a340c6851a9"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

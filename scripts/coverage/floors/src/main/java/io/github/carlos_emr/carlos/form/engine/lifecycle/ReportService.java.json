@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/ReportService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.34513274336283,
+    "instructions": 93.10344827586206,
+    "branches": 87.06896551724138,
+    "missedLines": [
+      180,
+      181,
+      182
+    ],
+    "missedBranchLines": [
+      83,
+      92,
+      103,
+      106,
+      134,
+      136,
+      160,
+      166,
+      167,
+      217,
+      218,
+      226,
+      227
+    ],
+    "executableLines": 113,
+    "sourceBlob": "b5bfaaf5406075b18b58b02f66436538abe405ff"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

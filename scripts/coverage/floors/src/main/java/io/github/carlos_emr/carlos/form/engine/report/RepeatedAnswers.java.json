@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/RepeatedAnswers.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.58064516129032,
+    "instructions": 89.1891891891892,
+    "branches": 74.4047619047619,
+    "missedLines": [
+      94,
+      164,
+      165
+    ],
+    "missedBranchLines": [
+      65,
+      86,
+      93,
+      94,
+      97,
+      110,
+      140,
+      145,
+      156,
+      158,
+      163,
+      168,
+      173,
+      176,
+      178,
+      179,
+      180,
+      189,
+      197,
+      200,
+      206,
+      217,
+      218,
+      225,
+      241,
+      250,
+      251,
+      255
+    ],
+    "executableLines": 124,
+    "sourceBlob": "4d36fe51d8df189115ad0d854020b29ba92d3c9b"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

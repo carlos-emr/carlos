@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/availability/AvailabilityReportLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.87234042553192,
+    "instructions": 96.42521166509877,
+    "branches": 91.66666666666667,
+    "missedLines": [
+      152,
+      153,
+      154
+    ],
+    "missedBranchLines": [
+      160,
+      198,
+      203,
+      208,
+      229,
+      230,
+      231,
+      239,
+      244,
+      245
+    ],
+    "executableLines": 141,
+    "sourceBlob": "fbcd8de6205578f7a4ddc623a42a6cded875ce64"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

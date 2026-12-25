@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/availability/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation file (package-info.java) has no executable Java bytecode; package behavior is exercised by the form engine test suite.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/availability/AvailabilityReportLoaderUnitTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/availability/FormAccessUnitTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/availability/FormAvailabilityUnitTest.java"
+    ]
+  },
+  "sourceBlob": "8fb6e5b6150fa85a2adff9c40eb3c397c41c1ac0",
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

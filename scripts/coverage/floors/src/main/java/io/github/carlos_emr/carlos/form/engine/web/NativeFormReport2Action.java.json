@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.57627118644068,
+    "branches": 90.625,
+    "missedLines": [],
+    "missedBranchLines": [
+      72,
+      87
+    ],
+    "executableLines": 31,
+    "sourceBlob": "216d965971e579c87576f9d92a68cef21cd299ab"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

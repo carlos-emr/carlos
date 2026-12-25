@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/UnsavedValues.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.85714285714286,
+    "instructions": 97.46192893401015,
+    "branches": 76.47058823529412,
+    "missedLines": [
+      56
+    ],
+    "missedBranchLines": [
+      40,
+      41,
+      47,
+      52,
+      55
+    ],
+    "executableLines": 14,
+    "sourceBlob": "1eaf8b390a6ab22b56e7dda09c2534aa02be0b2f"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

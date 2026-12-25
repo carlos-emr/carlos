@@ -3,11 +3,30 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/impl/DefaultNoteService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 360,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3a97cef9beb0c1cf389872be38e3c16c370ae8e5"
+    "missedLines": [
+      462,
+      489,
+      493,
+      509
+    ],
+    "missedBranchLines": [
+      156,
+      461,
+      471,
+      477,
+      483,
+      488,
+      492,
+      502,
+      508,
+      512,
+      513
+    ],
+    "executableLines": 83,
+    "sourceBlob": "505483b6f3185af67a3064ee720092ebddeec7aa"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
 }

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/util/JasperContinuedText.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.8051948051948,
+    "instructions": 94.63220675944333,
+    "branches": 80.76923076923077,
+    "missedLines": [
+      105,
+      106,
+      211,
+      212
+    ],
+    "missedBranchLines": [
+      123,
+      159,
+      161,
+      175,
+      209
+    ],
+    "executableLines": 77,
+    "sourceBlob": "b6d87ea40e073ba0b6e195fba44bc3d6ebbc60a3"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

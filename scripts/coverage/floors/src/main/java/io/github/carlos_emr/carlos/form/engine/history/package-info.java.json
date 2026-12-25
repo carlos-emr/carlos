@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/history/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation file (package-info.java) has no executable Java bytecode; package behavior is exercised by the form engine test suite.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/history/ChartFormsUnitTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/history/ChartHistoryUnitTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/history/HistoryMarkResolverUnitTest.java"
+    ]
+  },
+  "sourceBlob": "7c4597f0c6ff14a02b796500ba0da2705683f574",
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

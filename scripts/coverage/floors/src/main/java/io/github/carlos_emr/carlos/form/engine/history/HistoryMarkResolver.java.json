@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/history/HistoryMarkResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 70.0,
+    "instructions": 89.56521739130434,
+    "branches": 100.0,
+    "missedLines": [
+      97,
+      112,
+      117,
+      122,
+      127,
+      132,
+      137,
+      142,
+      147,
+      152,
+      157,
+      162
+    ],
+    "missedBranchLines": [],
+    "executableLines": 40,
+    "sourceBlob": "8f426b2b8428310db5d09ebe5fc7e3e44fb4b589"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ChartNoteReader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.08256880733946,
+    "branches": 83.33333333333333,
+    "missedLines": [],
+    "missedBranchLines": [
+      53,
+      66,
+      76
+    ],
+    "executableLines": 26,
+    "sourceBlob": "028f844a771e4ddd7588d636d462fa6e1fc2f7bd"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

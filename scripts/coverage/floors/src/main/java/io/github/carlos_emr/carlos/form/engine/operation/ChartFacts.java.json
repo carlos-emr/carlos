@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ChartFacts.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.32402234636872,
+    "instructions": 95.36903039073806,
+    "branches": 86.17021276595744,
+    "missedLines": [
+      137,
+      340,
+      341
+    ],
+    "missedBranchLines": [
+      206,
+      260,
+      261,
+      262,
+      271,
+      283,
+      296,
+      311,
+      341,
+      365,
+      370,
+      373
+    ],
+    "executableLines": 179,
+    "sourceBlob": "8db3f8e929cafa8b103caeb5373db4424cb30c77"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}
