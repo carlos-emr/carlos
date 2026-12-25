@@ -176,6 +176,15 @@ class HrmSftpPollingOrchestratorUnitTest {
     }
 
     @Test
+    void shouldPollEveryThirtyMinutes_whenAShorterIntervalIsStored() {
+        config.setPollIntervalMinutes(1);
+        assertThat(newOrchestrator("ON").getActivePollIntervalMinutes()).isEqualTo(30);
+
+        config.setPollIntervalMinutes(45);
+        assertThat(newOrchestrator("ON").getActivePollIntervalMinutes()).isEqualTo(45);
+    }
+
+    @Test
     void shouldRecordSkippedLocked_whenAnotherNodeHoldsDistributedLease() {
         when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(false);
         HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");

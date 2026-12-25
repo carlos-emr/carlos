@@ -264,7 +264,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label" for="hrm-poll-interval"><fmt:message key="hrm.admin.config.label.pollInterval"/></label>
-                                <input id="hrm-poll-interval" name="pollIntervalMinutes" type="number" min="1" max="1440"
+                                <input id="hrm-poll-interval" name="pollIntervalMinutes" type="number" min="30" max="1440"
                                        class="form-control form-control-sm" value="${carlos:forHtmlAttribute(vault.pollIntervalMinutes())}"/>
                             </div>
                             <div class="col-md-4">

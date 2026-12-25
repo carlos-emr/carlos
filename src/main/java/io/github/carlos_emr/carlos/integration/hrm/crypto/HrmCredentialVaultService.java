@@ -62,7 +62,6 @@ public class HrmCredentialVaultService {
     private static final String ENCRYPTED_PREFIX = "{ENC}";
     private static final int MIN_PORT = 1;
     private static final int MAX_PORT = 65535;
-    private static final int MIN_POLL_INTERVAL_MINUTES = 1;
     private static final int MAX_POLL_INTERVAL_MINUTES = 1440;
     private static final int MIN_OUTAGE_THRESHOLD = 1;
     private static final int MAX_OUTAGE_THRESHOLD = 100;
@@ -299,9 +298,9 @@ public class HrmCredentialVaultService {
         if (request.getSftpPort() < MIN_PORT || request.getSftpPort() > MAX_PORT) {
             throw new HrmCredentialVaultException("SFTP port must be between 1 and 65535");
         }
-        if (request.getPollIntervalMinutes() < MIN_POLL_INTERVAL_MINUTES
+        if (request.getPollIntervalMinutes() < HrmSftpConfig.MIN_POLL_INTERVAL_MINUTES
                 || request.getPollIntervalMinutes() > MAX_POLL_INTERVAL_MINUTES) {
-            throw new HrmCredentialVaultException("Poll interval must be between 1 and 1440 minutes");
+            throw new HrmCredentialVaultException("Poll interval must be between 30 and 1440 minutes");
         }
         if (request.getMaxFileSizeBytes() < HrmPayloadDecryptor.MIN_MAX_PAYLOAD_BYTES
                 || request.getMaxFileSizeBytes() > HrmPayloadDecryptor.MAX_MAX_PAYLOAD_BYTES) {

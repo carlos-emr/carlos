@@ -53,6 +53,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 /**
@@ -218,6 +220,26 @@ class HrmCredentialVaultServiceUnitTest {
             assertThat(saved.enabled()).isTrue();
             logAction.verify(() -> LogAction.addLogSynchronous(eq(adminUser), eq("hrm.config.save"), any()));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 29})
+    @DisplayName("OntarioMD asks for at least 30 minutes between two polls")
+    void shouldRefuseAPollInterval_belowThirtyMinutes(int minutes) {
+        HrmConfigUpdateRequest request = validEnableRequest();
+        request.setPollIntervalMinutes(minutes);
+
+        assertThatThrownBy(() -> service.saveConfigInternal(request, "999998"))
+                .isInstanceOf(HrmCredentialVaultException.class)
+                .hasMessageContaining("between 30 and 1440 minutes");
+    }
+
+    @Test
+    void shouldShowThirtyMinutes_forAShorterStoredPollInterval() {
+        service.saveConfigInternal(validEnableRequest(), "999998");
+        storedConfig.get().setPollIntervalMinutes(5);
+
+        assertThat(service.getStatus().pollIntervalMinutes()).isEqualTo(30);
     }
 
     @Test

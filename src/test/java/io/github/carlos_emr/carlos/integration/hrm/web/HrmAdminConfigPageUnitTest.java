@@ -34,6 +34,11 @@ class HrmAdminConfigPageUnitTest {
                 "AES Decryption Key: " + UNREADABLE);
     }
 
+    @Test
+    void shouldOfferNoPollInterval_belowThirtyMinutes() throws Exception {
+        assertThat(render(status(false, false, false)).getElementById("hrm-poll-interval").attr("min")).isEqualTo("30");
+    }
+
     private static List<String> badges(Document page) {
         return page.select("section[aria-labelledby=hrmVaultStatusHeading] .badge").eachText();
     }
