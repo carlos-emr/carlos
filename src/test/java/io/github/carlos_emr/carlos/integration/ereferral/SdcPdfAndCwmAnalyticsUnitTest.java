@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,8 +39,10 @@ import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireSer
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.io.ByteArrayOutputStream;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -57,6 +60,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openpdf.text.Document;
 import org.openpdf.text.Paragraph;
@@ -125,6 +129,54 @@ class SdcPdfAndCwmAnalyticsUnitTest {
         assertThatThrownBy(() -> sdcService.renderSafeNarrative(poisoned, null, Locale.CANADA))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .hasMessageContaining("Unsafe HTML");
+    }
+
+    /**
+     * A partner message may hold 10 MB. Each text needs milliseconds when the time grows with its length and
+     * minutes when it grows with the square; the limit lies far from both, for a slow machine.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            "<"  | "<"
+            "<"  | " "
+            "<a" | "<a "
+            "<a" | "\u0301"
+            "a"  | "\u0301"
+            """)
+    void shouldRenderNarrativeWithoutDelay_forLongHostileAnswer(String start, String repeated) {
+        String answer = start + repeated.repeat(60_000 / repeated.length()) + " FAKE end";
+
+        String html = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> sdcService.renderSafeNarrative(responseWith(answer), null, Locale.CANADA));
+
+        assertThat(html).contains(SafeEncode.forHtmlContent(answer));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "<script>", "< / SCRIPT>", "<\n\t/\n iframe src=x>", "<svg/onload=x>", "< style>", "<<math>",
+        "JavaScript :x", "vbscript:", "data : text/html,x",
+        "<img src=x\nonerror = 1>", "<a <b title=\"x\" onwheel=1", "< on time onset =", "x onclick =1"})
+    void shouldRejectAnswer_withActiveMarkup(String answer) {
+        assertThatThrownBy(() -> sdcService.renderSafeNarrative(responseWith(answer), null, Locale.CANADA))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .hasMessageContaining("Unsafe HTML");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "BP < 140 / 90, HbA1c <7", "< 5 / / form", "<scripts>", "the form of a script", "data: text",
+        "a < b > onset= 3 days", "<condonation=", "on = 3", "onset = 3 days", "< on"})
+    void shouldRenderAnswer_withoutActiveMarkup(String answer) {
+        assertThat(sdcService.renderSafeNarrative(responseWith(answer), null, Locale.CANADA))
+                .contains(SafeEncode.forHtmlContent(answer));
+    }
+
+    private static QuestionnaireResponse responseWith(String answer) {
+        QuestionnaireResponse response = new QuestionnaireResponse();
+        response.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        response.addItem().setLinkId("note").setText("Note").addAnswer().setValue(new StringType(answer));
+        return response;
     }
 
     @Test

@@ -82,11 +82,16 @@ public class SdcQuestionnaireService {
     /** UCUM writes "no unit" as 1; a remark in braces, such as {score}, has no meaning as a unit. */
     private static final Pattern UCUM_NO_UNIT = Pattern.compile("1?(?:\\{[^{}]*\\})?");
     private static final Pattern ISO_DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
+    /**
+     * Partners send this text, up to many megabytes in one answer, so the search must take time in proportion to its
+     * length. Hence the spaces after {@code <} are never given back, a tag is read only from its last {@code <}, and
+     * {@code (?=on)} stands before each {@code \b}: to answer {@code \b}, Java walks back over all combining marks.
+     */
     private static final Pattern UNSAFE_CONTENT_PATTERN = Pattern.compile(
-            "(?i)<\\s*/?\\s*(?:script|iframe|object|embed|svg|math|form|style)\\b"
+            "(?i)<\\s*+(?:/\\s*+)?(?:script|iframe|object|embed|svg|math|form|style)\\b"
                     + "|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text/html"
-                    + "|<[^>]*\\bon[a-z]{2,24}\\s*="
-                    + "|\\bon(?:error|load|click|mouseover|mouseout|mouseenter|mouseleave|focus|blur"
+                    + "|<[^<>]*(?=on)\\bon[a-z]{2,24}\\s*="
+                    + "|(?=on)\\bon(?:error|load|click|mouseover|mouseout|mouseenter|mouseleave|focus|blur"
                     + "|input|change|submit|keydown|keyup|keypress|animationstart|toggle|pointerenter)\\s*=");
 
     /**
