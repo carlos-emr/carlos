@@ -64,6 +64,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote" %>
@@ -578,7 +579,7 @@
                 <input type="hidden" name="demo_name" value="<carlos:encode value='<%= DemoName %>' context="htmlAttribute"/>">
             </td>
             <td width="46%" class="bCellData">Health# :
-                <% if (HCTYPE != null && HCTYPE.equals("BC")) { %>
+                <% if (!TeleplanClaimFields.namesOtherInsurer(HCTYPE, billRegion)) { %>
                 <carlos:encode value='<%= allFields.getProperty("phn", "") %>' context="html"/>
                 <%} else {%>
                 <carlos:encode value='<%= allFields.getProperty("oinRegistrationNo", "") %>' context="html"/>

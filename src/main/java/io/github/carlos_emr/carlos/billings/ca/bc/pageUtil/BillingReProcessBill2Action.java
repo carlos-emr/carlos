@@ -268,7 +268,8 @@ public class BillingReProcessBill2Action extends ActionSupport {
     private static void applyPatient(Demographic patient, String insurer, Billingmaster claim) {
         String dob = DemographicData.getDob(patient);
         claim.setBirthDate(dob);
-        boolean local = patient.getHcType().equals(CarlosProperties.getInstance().getProperty("billregion"));
+        boolean local = !TeleplanClaimFields.namesOtherInsurer(
+                patient.getHcType(), CarlosProperties.getInstance().getProperty("billregion"));
         if (local) {
             String hin = patient.getHin();
             claim.setPhn(hin == null ? "" : hin.trim() + Objects.toString(patient.getVer(), "").trim());

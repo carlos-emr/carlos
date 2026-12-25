@@ -68,6 +68,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -523,6 +524,25 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getOinBirthdate()).isEqualTo("20000101");
         assertThat(claim.getOriginalClaim()).isEqualTo("12345000012320261105");
         assertThat(claim.getWcbId()).isEqualTo(72);
+    }
+
+    /** A claim that names no insurer is a BC claim, which needs the patient's own number (Teleplan P14, P100). */
+    @ParameterizedTest(name = "card type [{0}]")
+    @NullSource
+    @ValueSource(strings = {"", " ", "BC"})
+    void shouldKeepTheHealthNumber_whenTheChartNamesNoOtherInsurer(String cardType) throws Exception {
+        var action = edit("O");
+        patient.setHcType(cardType);
+        patient.setHin("9411800006");
+        action.setInsurerCode("");
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getPhn()).isEqualTo("9411800006");
+        assertThat(claim.getNameVerify()).isEqualTo("F TE");
+        assertThat(claim.getOinInsurerCode()).isEmpty();
+        assertThat(claim.getOinRegistrationNo()).isEmpty();
+        verify(transactions).commit(any());
     }
 
     @ParameterizedTest
