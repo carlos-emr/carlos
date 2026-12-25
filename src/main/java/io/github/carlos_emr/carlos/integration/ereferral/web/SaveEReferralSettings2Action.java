@@ -34,6 +34,8 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -43,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -238,7 +241,7 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             return showAgain(request, response, refused);
         }
 
-        persistSettingsAtomically(actor, normalizedAllowedOrigins, sealedCredential, firstSigningKey);
+        persistSettingsAtomically(loggedInInfo, normalizedAllowedOrigins, sealedCredential, firstSigningKey);
 
         if (auditService != null) {
             if (sealedCredential != null) {
@@ -281,8 +284,31 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
     }
 
-    private void persistSettingsAtomically(
-            String actor, String normalizedAllowedOrigins, String sealedCredential, SmartSigningKey firstSigningKey) {
+    /** Every setting of the page but the credential, by its name. */
+    private static Map<String, Object> settingsOf(SmartPlatformConfig config) {
+        Map<String, Object> settings = new LinkedHashMap<>();
+        settings.put("enabled", config.isEnabled());
+        settings.put("smartEnabled", config.isSmartEnabled());
+        settings.put("directMessagingEnabled", config.isDirectMessagingEnabled());
+        settings.put("contextualLaunchEnabled", config.isContextualLaunchEnabled());
+        settings.put("cwmAnalyticsEnabled", config.isCwmAnalyticsEnabled());
+        settings.put("fhirBaseUrl", config.getFhirBaseUrl());
+        settings.put("pccgEndpointUrl", config.getPccgEndpointUrl());
+        settings.put("otnhubLaunchUrl", config.getOtnhubLaunchUrl());
+        settings.put("allowedPartnerOrigins", config.getAllowedPartnerOrigins());
+        settings.put("maxRetryAttempts", config.getMaxRetryAttempts());
+        return settings;
+    }
+
+    /** The row is overwritten, so the log is what keeps the old value. A change that cannot be recorded is not made. */
+    private static void recordChange(LoggedInInfo administrator, String setting, String change) {
+        LogAction.addLogStrict(
+                administrator, LogConst.UPDATE, LogConst.CON_EREFERRAL_SETTINGS, setting, null, change);
+    }
+
+    private void persistSettingsAtomically(LoggedInInfo administrator, String normalizedAllowedOrigins,
+            String sealedCredential, SmartSigningKey firstSigningKey) {
+        String actor = administrator.getLoggedInProviderNo();
         Runnable saveWork = () -> {
             Optional<SmartPlatformConfig> existing = configDao.findSingletonForUpdate();
             if (existing.isEmpty()) {
@@ -293,12 +319,20 @@ public class SaveEReferralSettings2Action extends ActionSupport {
                 created.setId(SmartPlatformConfig.SINGLETON_ID);
                 return created;
             });
+            Map<String, Object> before = settingsOf(config);
             copyEntriesTo(config);
             config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
             config.setLastUpdateUser(actor);
             config.setLastUpdateDate(clock.instant());
             configDao.merge(config);
+            settingsOf(config).forEach((setting, value) -> {
+                if (!Objects.equals(before.get(setting), value)) {
+                    recordChange(administrator, setting, before.get(setting) + " -> " + value);
+                }
+            });
             if (sealedCredential != null) {
+                recordChange(administrator, "partnerCredential", credentialService.isStored()
+                        ? "replaced, the values are not recorded" : "entered, the value is not recorded");
                 credentialService.store(sealedCredential, actor);
             }
             if (firstSigningKey != null) {

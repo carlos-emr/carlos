@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
@@ -39,6 +40,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdDiscoveryClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdStrictJsonReader;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -55,9 +57,13 @@ import java.security.KeyStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -113,6 +119,16 @@ public class OneIdProfileConfigService {
 
     /** Message key: the saved passphrases and gateway credential cannot be decrypted. */
     static final String ERROR_SAVED_SECRETS = "oneid.admin.settings.error.savedSecrets";
+
+    /** The secrets of a profile, by the name of their field on the settings page. */
+    private static final Map<String, Function<OneIdProfileRuntimeLoader.ProfileSecrets, String>> SECRET_FIELDS = Map.of(
+            "signingKeystorePassword", OneIdProfileRuntimeLoader.ProfileSecrets::signingKeystorePassword,
+            "signingKeyPassword", OneIdProfileRuntimeLoader.ProfileSecrets::signingKeyPassword,
+            "decryptionKeystorePassword", OneIdProfileRuntimeLoader.ProfileSecrets::decryptionKeystorePassword,
+            "decryptionKeyPassword", OneIdProfileRuntimeLoader.ProfileSecrets::decryptionKeyPassword,
+            "oidcMtlsKeystorePassword", OneIdProfileRuntimeLoader.ProfileSecrets::oidcMtlsKeystorePassword,
+            "gatewayMtlsKeystorePassword", OneIdProfileRuntimeLoader.ProfileSecrets::gatewayMtlsKeystorePassword,
+            "gatewayClientSecret", OneIdProfileRuntimeLoader.ProfileSecrets::gatewayClientSecret);
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -228,7 +244,8 @@ public class OneIdProfileConfigService {
 
     /**
      * Saves a draft registration profile atomically with optimistic {@code configVersion} locking
-     * and masked secret preservation.
+     * and masked secret preservation. The same transaction audits the old and the new value of every
+     * changed field; a change that cannot be audited is not made.
      *
      * @param expectedVersion long expected {@code config_version} from the admin form
      * @param draftProfile    OneIdRegistrationProfile submitted draft fields
@@ -281,6 +298,11 @@ public class OneIdProfileConfigService {
         }
         OneIdProfileRuntimeLoader.ProfileSecrets mergedDraftSecrets = mergeMaskedSecrets(currentDraftSecrets, secretUpdates);
 
+        // Without a saved draft the page starts from the defaults.
+        String previousDraftJson = cfg.getDraftProfileJson() != null && !cfg.getDraftProfileJson().isBlank()
+                ? cfg.getDraftProfileJson()
+                : OneIdProfileRuntimeLoader.serializeProfileJson(
+                        OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST));
         draftProfile.setDeploymentId(deploymentId);
         cfg.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draftProfile));
         if (OneIdProfileStatus.ACTIVE.name().equals(cfg.getProfileStatus())) {
@@ -302,6 +324,14 @@ public class OneIdProfileConfigService {
             configDao.merge(cfg);
         }
 
+        draftChanges(previousDraftJson, cfg.getDraftProfileJson(), currentDraftSecrets, mergedDraftSecrets).forEach(
+                (field, change) -> strictAuditWriter.writeStrict(
+                        actorProviderNo != null ? actorProviderNo : "",
+                        "ONEID_CONFIG_DRAFT_CHANGED",
+                        "oneid_profile_config",
+                        field,
+                        remoteIp,
+                        change));
         String ref = auditService.record(
                 deploymentId, "ONEID_CONFIG_DRAFT_SAVED", "SUCCESS", "DRAFT_SAVED",
                 actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
@@ -744,6 +774,45 @@ public class OneIdProfileConfigService {
         } catch (UnsupportedOperationException nonPosix) {
             return Files.createTempFile(allowedDir, ".oneid-ks-", ".tmp");
         }
+    }
+
+    /**
+     * The old and the new value of every field a save changes, by the name of the field. The draft is overwritten, so
+     * the audit log is what keeps the old value. Of a secret it says only that it was changed.
+     */
+    private static Map<String, String> draftChanges(
+            String oldJson,
+            String newJson,
+            OneIdProfileRuntimeLoader.ProfileSecrets oldSecrets,
+            OneIdProfileRuntimeLoader.ProfileSecrets newSecrets) {
+        JsonNode oldDraft = OneIdStrictJsonReader.parseStrictObject(oldJson);
+        JsonNode newDraft = OneIdStrictJsonReader.parseStrictObject(newJson);
+        Set<String> fields = new LinkedHashSet<>();
+        newDraft.fieldNames().forEachRemaining(fields::add);
+        oldDraft.fieldNames().forEachRemaining(fields::add);
+        Map<String, String> changes = new LinkedHashMap<>();
+        for (String field : fields) {
+            String oldValue = valueText(oldDraft.get(field));
+            String newValue = valueText(newDraft.get(field));
+            if (!oldValue.equals(newValue)) {
+                changes.put(field, oldValue + " -> " + newValue);
+            }
+        }
+        SECRET_FIELDS.forEach((field, secret) -> {
+            String oldSecret = secret.apply(oldSecrets);
+            if (!Objects.equals(oldSecret, secret.apply(newSecrets))) {
+                changes.put(field, oldSecret != null
+                        ? "replaced, the values are not recorded" : "entered, the value is not recorded");
+            }
+        });
+        return changes;
+    }
+
+    private static String valueText(JsonNode value) {
+        if (value == null) {
+            return "null";
+        }
+        return value.isValueNode() ? value.asText() : value.toString();
     }
 
     private static OneIdProfileRuntimeLoader.ProfileSecrets mergeMaskedSecrets(

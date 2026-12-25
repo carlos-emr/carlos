@@ -97,6 +97,8 @@ Must be confirmed against the clinic's Ontario Health onboarding packet and clea
 
 If the saved passphrases can no longer be decrypted, because the ONE ID keyring or `encryption.util.secret.key` was replaced, saving, validating, activating and switching the Gateway on say so and change nothing; put the earlier key back. A sign-in that ends for one of these causes leaves `KEY_FILE_UNUSABLE` (with the keystore concerned) or `KEY_PASSPHRASES_UNREADABLE` in the ONE ID audit and one line in the server log.
 
+**What the log keeps.** Saving a draft writes one entry to the CARLOS log (table `log`, action `ONEID_CONFIG_DRAFT_CHANGED`) for each changed field, with the name of the field and its old and new value, in the same transaction as the save. Of a passphrase or the gateway credential it says only that it was entered or replaced.
+
 ### 3.3 Clinic-Specific Ontario Health Onboarding Confirmations (Provider Gateway Activation)
 
 Must be confirmed and cleared from `provisionalFields` before setting `gatewayEnabled=true`:

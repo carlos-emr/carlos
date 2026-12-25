@@ -24,6 +24,10 @@ referral, printed a PDF or wrote a message, with the patient and the referral id
 refused, because of a missing right or because the referral was revoked, is recorded as well. The
 workqueue gives one entry for each page shown, which names the referrals on it.
 
+A save of the settings page leaves one entry for each changed setting, with its name and its old and
+new value (table `log`, content `ereferral settings`). Of the partner credential it says only that it
+was entered or replaced. If an entry cannot be written, nothing is saved.
+
 ## Where referrals are created
 
 CARLOS has no form of its own that creates a referral in this workqueue. An entry appears when a

@@ -5,11 +5,13 @@
 package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -42,6 +44,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
@@ -61,6 +64,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -68,8 +72,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * The Ontario eReferral settings page: the partner credential and the reasons a save is refused.
@@ -90,6 +96,10 @@ class EReferralSettingsUnitTest {
     private final SmartKeyEnvelopeService envelope =
             new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES"));
 
+    /** Each audit entry of a changed setting: its name and what the entry says. */
+    private final List<String> settingChanges = new ArrayList<>();
+
+    private MockedStatic<LogAction> logAction;
     private SecurityInfoManager security;
     private SmartFeatureAvailability availability;
     private SmartPlatformConfigDao configDao;
@@ -100,8 +110,17 @@ class EReferralSettingsUnitTest {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
+    @AfterEach
+    void closeLog() {
+        logAction.close();
+    }
+
     @BeforeEach
     void setUp() {
+        logAction = mockStatic(LogAction.class);
+        logAction.when(() -> LogAction.addLogStrict(
+                        any(LoggedInInfo.class), eq("update"), eq("ereferral settings"), any(), isNull(), any()))
+                .thenAnswer(call -> settingChanges.add(call.getArgument(3) + ": " + call.getArgument(5)));
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin.ereferral"), any(), isNull())).thenReturn(true);
         availability = mock(SmartFeatureAvailability.class);
@@ -339,6 +358,65 @@ class EReferralSettingsUnitTest {
         due.setServiceRequestRef("fake-sr");
         var delivery = new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao);
         assertThat(delivery.attemptRedelivery(due).delivered()).as("delivery agrees").isEqualTo(queued == 1);
+    }
+
+    @Test
+    void shouldRecordOldAndNewValue_ofEachChangedSetting() throws Exception {
+        SmartPlatformConfig config = new SmartPlatformConfig();
+        config.setEnabled(true);
+        config.setContextualLaunchEnabled(true);
+        config.setPccgEndpointUrl("https://partner.example.test/fhir");
+        config.setOtnhubLaunchUrl("https://launch.example.test/");
+        config.setAllowedPartnerOrigins("https://launch.example.test");
+        saved.set(config);
+
+        save(action -> {
+            action.setEnabled(true);
+            action.setDirectMessagingEnabled(true);
+            action.setFhirBaseUrl(" https://clinic.example.test/fhir ");
+            action.setPccgEndpointUrl("https://another.example.test/fhir");
+            action.setOtnhubLaunchUrl("https://launch.example.test/");
+            action.setAllowedPartnerOrigins("https://launch.example.test");
+            action.setMaxRetryAttempts(7);
+            action.setPartnerCredential(CREDENTIAL);
+        });
+
+        assertThat(settingChanges).containsExactlyInAnyOrder(
+                "directMessagingEnabled: false -> true",
+                "contextualLaunchEnabled: true -> false",
+                "fhirBaseUrl: null -> https://clinic.example.test/fhir",
+                "pccgEndpointUrl: https://partner.example.test/fhir -> https://another.example.test/fhir",
+                "maxRetryAttempts: 5 -> 7",
+                "partnerCredential: entered, the value is not recorded");
+
+        settingChanges.clear();
+        save(action -> {
+            action.setEnabled(true);
+            action.setDirectMessagingEnabled(true);
+            action.setFhirBaseUrl("https://clinic.example.test/fhir");
+            action.setPccgEndpointUrl("https://another.example.test/fhir");
+            action.setOtnhubLaunchUrl("https://launch.example.test/");
+            action.setAllowedPartnerOrigins("https://launch.example.test");
+            action.setMaxRetryAttempts(7);
+            action.setPartnerCredential("FAKE-another-credential");
+        });
+        assertThat(settingChanges).as("nothing else was changed")
+                .containsExactly("partnerCredential: replaced, the values are not recorded");
+    }
+
+    @Test
+    void shouldNotSaveSettings_whenTheChangeCannotBeRecorded() {
+        logAction.when(() -> LogAction.addLogStrict(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("FAKE no audit"));
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+
+        assertThatThrownBy(() -> save(action -> {
+            action.setTransactionManager(transactions);
+            action.setEnabled(true);
+        })).hasMessage("FAKE no audit");
+
+        verify(transactions).rollback(any());
+        verify(transactions, never()).commit(any());
     }
 
     @Test
