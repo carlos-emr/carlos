@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeAge.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 18,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 18,
-    "sourceBlob": "9f66a199e96d2efa550511a73246a109e5fcf55e"
+    "sourceBlob": "04f600ca518693a64426032bd082d3f8e2dfb3b4"
   },
-  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+  "evidenceSha256": "65272e9bada513aaab89744ac366aa68976896b0b40791fa553773ad467c449e"
 }
