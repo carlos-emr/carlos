@@ -48,6 +48,8 @@ public final class TeleplanClaimFields {
     private static final Pattern NULL_VERSION = Pattern.compile(
             "^((?:[A-Za-z]\\d{7}|\\d{1,8})(?=null$)|\\d{9}(?=nul$)|\\d{10}(?=nu$)|\\d{11}(?=n$)).+");
 
+    private static final Pattern CANADIAN_POSTAL_CODE = Pattern.compile("(?:[A-Z][0-9]){3}");
+
     private TeleplanClaimFields() {
     }
 
@@ -184,7 +186,16 @@ public final class TeleplanClaimFields {
                 + textField(bm.getOinAddress2(), 25)                //p116 25
                 + textField(bm.getOinAddress3(), 25)                //p118 25
                 + textField(bm.getOinAddress4(), 25)                //p120 25
-                + Misc.backwardSpace(bm.getOinPostalcode(), 6);     //p122  6
+                + postalCode(bm.getOinPostalcode());                //p122  6
+    }
+
+    /**
+     * §2.4.1 P122 has the format ANANAN: the space or hyphen a chart keeps would push out the last character.
+     * The field stays blank when the code is not known or the address is not Canadian.
+     */
+    private static String postalCode(String stored) {
+        String code = StringUtils.toRootUpperCase(stored.replaceAll("[^A-Za-z0-9]", ""));
+        return CANADIAN_POSTAL_CODE.matcher(code).matches() ? code : " ".repeat(6);
     }
 
     /**

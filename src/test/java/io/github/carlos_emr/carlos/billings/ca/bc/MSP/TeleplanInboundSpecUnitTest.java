@@ -185,6 +185,22 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         field(line, "P122", 419, "T2T2T2");
     }
 
+    /** P122 has six characters in the format ANANAN and stays blank for an address outside Canada. */
+    @ParameterizedTest(name = "[{0}] is sent as [{1}]")
+    @CsvSource({"S4P 3Y2,S4P3Y2", "s4p 3y2,S4P3Y2", "S4P-3Y2,S4P3Y2", "' S4P3Y2 ',S4P3Y2", "S4P3Y2,S4P3Y2",
+            "90210-1234,'      '", "90210,'      '", "S4P 3Y,'      '", "'','      '", ",'      '"})
+    void shouldSendTheWholePostalCodeWithoutItsSpace_forReciprocalClaims(String stored, String sent) {
+        Billingmaster bill = claim();
+        bill.setOinInsurerCode("SK");
+        bill.setOinRegistrationNo("123456789");
+        bill.setOinPostalcode(stored);
+
+        String line = format(bill);
+
+        assertThat(line).hasSize(424);
+        field(line, "P122", 419, sent);
+    }
+
     @Test
     void shouldKeepThePostalCodeAtByte419_whenAReciprocalNameHasAccents(@TempDir Path directory) throws Exception {
         var row = claim();
