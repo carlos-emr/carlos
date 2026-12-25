@@ -182,8 +182,7 @@ public class EctDisplayRx2Action extends EctDisplayAction {
     }
 
     static String stripQtyRepeats(String text) {
-        if (text == null) return "";
-        return text.replaceFirst("(?:Qty|Repeats):.*", "").trim();
+        return io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.stripSummaryFooter(text);
     }
 
     String getClassColour(Prescription drug, long referenceTime, long durationToSoon) {

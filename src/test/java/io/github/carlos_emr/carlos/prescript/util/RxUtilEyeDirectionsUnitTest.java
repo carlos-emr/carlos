@@ -382,11 +382,12 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
     // Milliequivalents are no count of a product, and a tablet does not go into an eye, so those stay open.
     @ParameterizedTest(name = "{0} [{1}] keeps the dose {3}, the route {4} and the frequency {5}")
     @CsvSource(delimiter = '|', value = {
-            "Inhale 1 every 6 hours in the left eye. Increase to 2 tabs if needed | SOLUTION | 100.0unit/ml | 1.0 | OS | Q6H",
-            "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed | TABLET | 1000.0iu | 0.0 | '' | TID"
+            "Inhale 1 every 6 hours in the left eye. Increase to 2 tabs if needed | SOLUTION | 100.0unit/ml | 1.0 | OS | Q6H | MAY_CHANGE",
+            "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed | TABLET | 1000.0iu | 0.0 | '' | TID | SITES_UNCLEAR"
     })
     void shouldKeepWhatWasWritten_whenADoseChangeWithholdsAnEyeQuantity(
-            String sig, String form, String dosage, float dose, String route, String frequency) {
+            String sig, String form, String dosage, float dose, String route, String frequency,
+            NoQuantityReason expectedReason) {
         Prescription rx = prescription(sig, form, dosage);
         RxUtil.instrucParser(rx);
 
@@ -395,7 +396,7 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getRoute()).isEqualTo(route);
         assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
         assertThat(rx.getQuantity()).isEqualTo("0");
-        assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
+        assertThat(rx.getNoQuantityReason()).isEqualTo(expectedReason);
         assertThat(rx.getPolicyViolations()).isEmpty();
     }
 

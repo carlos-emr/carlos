@@ -171,7 +171,7 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
         String outline = drug.getFullOutLine() == null ? "" : drug.getFullOutLine().replace(';', ' ').trim();
         if (drug.getCdsCurrentness() == null) {
             // As the legacy box: the refill quantity and repeats are not part of the summary line.
-            outline = outline.replaceFirst("(?:Qty|Repeats):.*", "").trim();
+            outline = io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.stripSummaryFooter(outline);
         }
         boolean longTerm = drug.isLongTerm();
         boolean current = drug.isCurrent();

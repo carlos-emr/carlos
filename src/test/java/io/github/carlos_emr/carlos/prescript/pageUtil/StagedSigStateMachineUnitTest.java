@@ -1244,5 +1244,87 @@ class StagedSigStateMachineUnitTest {
                         "Tabs", "", stagedTab.getQuantity(), 1, false, false, true),
                 request);
         assertThat(userSelectedChangedNotice.quantityNotice()).isEmpty();
+
+        // Additional LegacySigPreviewService edge lines: measured overflow, unchanged unavailable,
+        // null prescription strength matching, concentration dosage token, and blank/concentration catalog unit.
+        var measuredOverflow = LegacySigPreviewService.previewLegacyQuantity(suspension,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "9007199254740992", "9007199254740992", false, false, "OD", "1", "1", "1", "D",
+                        "mL", "", "", 1, false, false, false),
+                request);
+        assertThat(measuredOverflow.available()).isFalse();
+        assertThat(measuredOverflow.quantityNotice()).contains("unusually large");
+
+        Prescription unchangedMissingLen = newTabletCard("METFORMIN", "500 mg", null);
+        unchangedMissingLen.setUnit("tab");
+        unchangedMissingLen.setSpecial("Take 1 tab BID");
+        StagedSigCalculator.applyStagedInstructions(unchangedMissingLen, unchangedMissingLen.getSpecial());
+        var unchangedUnavailable = LegacySigPreviewService.previewLegacyQuantity(unchangedMissingLen,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        unchangedMissingLen.getTakeMinString(), unchangedMissingLen.getTakeMaxString(), false, false,
+                        unchangedMissingLen.getFrequencyCode(), "2", "2", "", unchangedMissingLen.getDurationUnit(),
+                        "Tabs", "", unchangedMissingLen.getQuantity(), 1, false, false, false),
+                request);
+        assertThat(unchangedUnavailable.available()).isFalse();
+        assertThat(unchangedUnavailable.quantityNotice()).isEqualTo(StagedSigNoticeFormatter.notice(unchangedMissingLen, request));
+
+        var nullRxStrength = LegacySigPreviewService.previewLegacyQuantity(null,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "10", "D", "mg", "", "", 1, false, false, false),
+                request);
+        assertThat(nullRxStrength.available()).isTrue();
+
+        Prescription insulinConc = new Prescription(0, "999998", 1001);
+        insulinConc.setDrugForm("SOLUTION");
+        insulinConc.setDosage("100 units/mL");
+        var insulinUnitPreview = LegacySigPreviewService.previewLegacyQuantity(insulinConc,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "10", "10", false, false, "OD", "1", "1", "10", "D", "Units", "", "", 1, false, false, false),
+                request);
+        assertThat(insulinUnitPreview.available()).isTrue();
+
+        Prescription blankCatalogUnit = new Prescription(0, "999998", 1001);
+        blankCatalogUnit.setDrugForm("TABLET");
+        blankCatalogUnit.setUnit("mg/mL");
+        var concCatalogUnitPreview = LegacySigPreviewService.previewLegacyQuantity(blankCatalogUnit,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "10", "D", "mg", "", "", 1, false, false, false),
+                request);
+        assertThat(concCatalogUnitPreview.available()).isTrue();
+
+        // Additional StagedSigCalculator edge lines: null-literal route clearing, null monograph guards, multi-route/non-string
+        // monograph route vectors, and heading-only carried directions.
+        Prescription literalNullRoute = newTabletCard("METFORMIN", "500 mg", null);
+        literalNullRoute.setRoute("null");
+        StagedSigCalculator.applyStagedInstructions(literalNullRoute, "");
+        assertThat(literalNullRoute.getRoute()).isEmpty();
+
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData drugData =
+                new io.github.carlos_emr.carlos.prescript.data.RxDrugData();
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph multiRouteMono =
+                drugData.new DrugMonograph();
+        multiRouteMono.drugForm = "OPHTHALMIC SOLUTION";
+        multiRouteMono.route = new java.util.Vector<>(List.of("OPHTHALMIC", "OTIC"));
+        StagedSigCalculator.applyMonographFormAndRoute(null, multiRouteMono);
+        StagedSigCalculator.applyMonographFormAndRoute(literalNullRoute, null);
+        Prescription multiRouteCard = new Prescription(0, "999998", 1001);
+        StagedSigCalculator.applyMonographFormAndRoute(multiRouteCard, multiRouteMono);
+        assertThat(multiRouteCard.getCatalogRoute()).isEqualTo("ophthalmic otic");
+
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph nonStringRouteMono =
+                drugData.new DrugMonograph();
+        nonStringRouteMono.drugForm = "EYE DROPS";
+        nonStringRouteMono.route = new java.util.Vector<>(List.of(42));
+        Prescription nonStringRouteCard = new Prescription(0, "999998", 1001);
+        StagedSigCalculator.applyMonographFormAndRoute(nonStringRouteCard, nonStringRouteMono);
+        assertThat(nonStringRouteCard.getCatalogRoute()).isEqualTo("ophthalmic");
+
+        Prescription headingOnlyCarried = newTabletCard("METFORMIN", "500 mg", null);
+        headingOnlyCarried.setSpecial("METFORMIN\nQty:30 Repeats:0");
+        headingOnlyCarried.setQuantity("30");
+        headingOnlyCarried.markIssuedRenewal();
+        Prescription headingOnlyTarget = newTabletCard("METFORMIN", "500 mg", null);
+        StagedSigCalculator.applyDirectionsEdit(headingOnlyCarried, headingOnlyTarget, "Take 1 tab BID x 10 days", false);
+        assertThat(headingOnlyTarget.getQuantity()).isEqualTo("30");
     }
 }

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The ways a number is written in directions, each read as one token.
@@ -47,6 +48,11 @@ final class WrittenNumbers {
 
     private static final Map<String, String> ORDINALS = Map.of("1st", "first", "2nd", "second", "3rd", "third",
             "4th", "fourth");
+
+    private static final Set<String> RANGE_HEADERS = Set.of("day", "days", "week", "weeks",
+            "month", "months", "step", "phase", "cycle", "stage", "hour", "hours", "hr", "hrs");
+
+    private static final Set<String> RANGE_SEPARATORS = Set.of("-", "to", "through", "thru", ",");
 
     private static Map<String, Integer> buildWords() {
         Map<String, Integer> map = new HashMap<>();
@@ -92,11 +98,11 @@ final class WrittenNumbers {
      * @return SigTokens the tokens with each number as one token
      */
     static SigTokens read(SigTokens tokens) {
-        return tokens.join(WrittenNumbers::digits)
+        SigTokens joined = tokens.join(WrittenNumbers::digits)
                 .join(WrittenNumbers::word)
                 .join(WrittenNumbers::part)
-                .join(WrittenNumbers::saidTwice)
-                .join(WrittenNumbers::wholeAndPart)
+                .join(WrittenNumbers::saidTwice);
+        return joinWholeAndParts(joined)
                 .join(WrittenNumbers::saidTwice)
                 .join(WrittenNumbers::countInBrackets);
     }
@@ -369,13 +375,23 @@ final class WrittenNumbers {
                 : null;
     }
 
-    /** {@code 1 1/2}, {@code 1-1/2}, {@code one and a half}, {@code 2 + 1/2}, {@code one-and-one-half}. */
-    private static SigTokens.Joined wholeAndPart(SigTokens tokens, int i) {
-        SigToken whole = tokens.at(i);
-        if (!whole.isNumber() || whole.wholeValue() < 1 || whole.text().indexOf('/') >= 0) {
-            return null;
+    /**
+     * Joins mixed fractions while precomputing header/range positions in one linear pass so long
+     * comma- or hyphen-separated number sequences stay strictly O(N).
+     */
+    private static SigTokens joinWholeAndParts(SigTokens tokens) {
+        boolean[] afterHeader = new boolean[tokens.size()];
+        for (int i = 1; i < afterHeader.length; i++) {
+            afterHeader[i] = tokens.in(i - 1, RANGE_HEADERS)
+                    || i >= 2 && tokens.in(i - 1, RANGE_SEPARATORS) && tokens.isNumber(i - 2) && afterHeader[i - 2];
         }
-        if (isAfterHeaderOrRange(tokens, i)) {
+        return tokens.join((current, i) -> wholeAndPart(current, i, afterHeader[i]));
+    }
+
+    /** {@code 1 1/2}, {@code 1-1/2}, {@code one and a half}, {@code 2 + 1/2}, {@code one-and-one-half}. */
+    private static SigTokens.Joined wholeAndPart(SigTokens tokens, int i, boolean afterHeader) {
+        SigToken whole = tokens.at(i);
+        if (afterHeader || !whole.isNumber() || whole.wholeValue() < 1 || whole.text().indexOf('/') >= 0) {
             return null;                                                           // "day 1 1/2 tab", "days 1-3 1/2 tab"
         }
         int at = i + 1;
@@ -398,16 +414,6 @@ final class WrittenNumbers {
         boolean written = part.text().indexOf('/', 1) >= 0 || part.text().length() == 1;
         return proper && (and || written)
                 ? number(tokens, i, at, whole.value().plus(part.value())) : null;
-    }
-
-    /** Whether a whole number ends a step header or numbered day/week range rather than starting a mixed fraction. */
-    private static boolean isAfterHeaderOrRange(SigTokens tokens, int i) {
-        int at = i - 1;
-        while (at >= 1 && tokens.is(at, "-", "to", "through", "thru", ",") && tokens.isNumber(at - 1)) {
-            at -= 2;
-        }
-        return tokens.is(at, "day", "days", "week", "weeks", "month", "months",
-                "step", "phase", "cycle", "stage", "hour", "hours", "hr", "hrs");
     }
 
     /**

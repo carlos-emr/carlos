@@ -1092,7 +1092,7 @@ public class RxPrescriptionData {
             stagedSig = stagedSig.withClearedLegacyFeedback();
         }
 
-        /** Whether this card's current directions have been parsed by {@code SigParser}. */
+        /** Whether this card's current directions have been parsed by the direction parser. */
         public boolean isDirectionsParsed() { return stagedSig.directionsParsed(); }
 
         /** Whether the last parse of this card's directions failed unexpectedly ({@code ParsedSig.UNREADABLE}). */

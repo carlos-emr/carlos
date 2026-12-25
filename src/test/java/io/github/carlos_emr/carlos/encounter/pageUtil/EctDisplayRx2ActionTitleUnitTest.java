@@ -103,11 +103,24 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should strip Qty and bare Repeats footers from the summary line")
+    @DisplayName("should strip Qty, Refill, localized, and bare Repeats footers from the summary line")
     void shouldStripQtyAndBareRepeats_fromSummaryLine() {
+        assertThat(EctDisplayRx2Action.stripQtyRepeats(null)).isEmpty();
         assertThat(EctDisplayRx2Action.stripQtyRepeats("FAKE CREAM Apply BID Qty:30 Repeats:0"))
                 .isEqualTo("FAKE CREAM Apply BID");
         assertThat(EctDisplayRx2Action.stripQtyRepeats("FAKE CREAM Apply BID Repeats:0"))
                 .isEqualTo("FAKE CREAM Apply BID");
+        assertThat(EctDisplayRx2Action.stripQtyRepeats("FAKE AMOXICILLIN 1 TID Refill: Qty:2 Duration:30 Days"))
+                .isEqualTo("FAKE AMOXICILLIN 1 TID");
+        assertThat(EctDisplayRx2Action.stripQtyRepeats("FAKE CREME Appliquer Qt\u00e9/Mitte : 30 R\u00e9p\u00e9titions:0"))
+                .isEqualTo("FAKE CREME Appliquer");
+        assertThat(EctDisplayRx2Action.stripQtyRepeats("FAKE MED Take 1 daily\nIlo\u015b\u0107/Mitte:30 ponownie:1"))
+                .isEqualTo("FAKE MED Take 1 daily");
+        assertThat(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.isDispensingLine(null))
+                .isFalse();
+        assertThat(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.isDispensingLine("Refill: Qty:2"))
+                .isTrue();
+        assertThat(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.isDispensingLine("Take 1 daily"))
+                .isFalse();
     }
 }

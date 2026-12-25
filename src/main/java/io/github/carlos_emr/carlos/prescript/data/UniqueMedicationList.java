@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.commons.lang3.StringUtils;
 
@@ -33,7 +34,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -62,10 +62,6 @@ import java.util.stream.Collectors;
  * @since 2026-10-08
  */
 public final class UniqueMedicationList {
-
-    /** The quantity/repeats line that {@code RxWriteScript2Action} appends to written instructions. */
-    private static final Pattern DISPENSE_LINE = Pattern.compile("^(?:qty|mitte|repeats)\\s*:.*$",
-            Pattern.CASE_INSENSITIVE);
 
     private UniqueMedicationList() {
     }
@@ -224,7 +220,7 @@ public final class UniqueMedicationList {
             // structured columns that were empty before; collapse when none contradict each other.
             return writtenDirections != null
                     && writtenDirections.equals(other.writtenDirections)
-                    && prn == other.prn
+                    && compatiblePrn(other)
                     && compatibleDose(takeMin, other.takeMin)
                     && compatibleDose(takeMax, other.takeMax)
                     && compatibleText(freqCode, other.freqCode)
@@ -232,8 +228,27 @@ public final class UniqueMedicationList {
                     && compatibleText(method, other.method);
         }
 
+        private boolean compatiblePrn(Entry other) {
+            if (prn == other.prn) {
+                return true;
+            }
+            return prn ? backfilledFrom(other) : other.backfilledFrom(this);
+        }
+
+        private boolean backfilledFrom(Entry earlier) {
+            return (isUnspecifiedDose(earlier.takeMin) && !isUnspecifiedDose(takeMin))
+                    || (isUnspecifiedDose(earlier.takeMax) && !isUnspecifiedDose(takeMax))
+                    || (earlier.freqCode == null && freqCode != null)
+                    || (earlier.route == null && route != null)
+                    || (earlier.method == null && method != null);
+        }
+
+        private static boolean isUnspecifiedDose(float value) {
+            return Float.isFinite(value) && value <= 0f;
+        }
+
         private static boolean compatibleDose(float first, float second) {
-            return Float.compare(first, second) == 0 || first == 0f || second == 0f;
+            return Float.compare(first, second) == 0 || isUnspecifiedDose(first) || isUnspecifiedDose(second);
         }
 
         private static boolean compatibleText(String first, String second) {
@@ -247,7 +262,7 @@ public final class UniqueMedicationList {
             String special = StringUtils.defaultString(drug.getSpecial());
             String instructions = Arrays.stream(special.split("\\R"))
                     .map(String::trim)
-                    .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
+                    .filter(line -> !line.isEmpty() && !PrescriptionDispensingFooter.isDispensingLine(line))
                     .collect(Collectors.joining("\n"));
             return instructions.isEmpty() ? null : instructions;
         }

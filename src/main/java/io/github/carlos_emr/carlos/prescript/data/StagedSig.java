@@ -56,7 +56,7 @@ import java.util.Objects;
  * @param storedProvenance           StoredProvenance historical/favorite dispense, dosage, and course provenance
  * @param policyViolations           List of policy/clarification violation strings from the last parse
  * @param catalogRoute               String immutable DrugRef/catalog route hint (e.g. {@code ophthalmic}, {@code otic})
- * @param directionsParsed           boolean whether the card's current directions have been parsed by {@code SigParser}
+ * @param directionsParsed           boolean whether the card's current directions have been parsed by the direction parser
  * @param parseUnreadable            boolean whether the last parse failed unexpectedly ({@code ParsedSig.UNREADABLE})
  * @since 2026-12-24
  */

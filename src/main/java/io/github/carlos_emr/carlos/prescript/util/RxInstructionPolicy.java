@@ -30,11 +30,12 @@
 
 package io.github.carlos_emr.carlos.prescript.util;
 
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Validates prescription instruction text for prohibited abbreviations
@@ -107,8 +108,8 @@ public class RxInstructionPolicy {
             "\\b\\d++(?i)C\\.C\\.(?=[\\s/,;:]|$)"
     );
 
-    /** µg (microgram symbol) — misread as mg, causing 1000× overdose. */
-    private static final Pattern[] PATTERNS_UG = compile("µg");
+    /** µg / μg (microgram symbol, U+00B5 micro sign or U+03BC Greek mu) — misread as mg, causing 1000× overdose. */
+    private static final Pattern[] PATTERNS_UG = compile("[\\u00B5\\u03BC][gG]");
 
     /** Greater-than symbol — misread as a digit on handwritten prescriptions. */
     private static final Pattern[] PATTERNS_GT = compile(">");
@@ -147,9 +148,9 @@ public class RxInstructionPolicy {
             "(?:^|\\s)(?i)O\\.?S\\.?(?=\\s|$)"
     );
 
-    /** O.D. (oculus dexter, right eye) — easily confused with O.S./O.U. */
-    private static final Pattern[] PATTERNS_OD_EYE = compile(
-            "(?:^|\\s)(?i)O\\.?D\\.?(?=\\s|$)"
+    /** O.D. / o.d. (right eye or once daily) — ambiguous between route and frequency. */
+    private static final Pattern[] PATTERNS_OD = compile(
+            "(?:^|\\s)[Oo]\\.?[Dd]\\.?(?=\\s|$)"
     );
 
     /** O.U. (oculus uterque, both eyes) — easily confused with O.S./O.D. */
@@ -165,11 +166,6 @@ public class RxInstructionPolicy {
     /** q.d. (daily) — should spell out 'daily'. */
     private static final Pattern[] PATTERNS_QD = compile(
             "(?:^|\\s)(?i)q\\.?d\\.?(?=\\s|$)"
-    );
-
-    /** o.d. (once daily) — should spell out 'daily'. */
-    private static final Pattern[] PATTERNS_OD_DAILY = compile(
-            "(?:^|\\s)(?i)o\\.?d\\.?(?=\\s|$)"
     );
 
     /**
@@ -196,10 +192,8 @@ public class RxInstructionPolicy {
      * @param instr the prescription instruction text to validate
      * @return a list of policy violation messages (empty if no violations)
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static List<String> checkInstructions(String instr) {
-        return checkInstructions(instr, (java.util.Locale) null);
+        return checkInstructions(instr, (Locale) null);
     }
 
     /**
@@ -210,10 +204,8 @@ public class RxInstructionPolicy {
      * @param request optional servlet request providing the user's locale; {@code null} uses English
      * @return a list of policy violation messages (empty if no violations)
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static List<String> checkInstructions(String instr, jakarta.servlet.ServletRequest request) {
-        java.util.Locale locale = request == null
+        Locale locale = request == null
                 ? null : io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request);
         return checkInstructions(instr, locale);
     }
@@ -226,17 +218,19 @@ public class RxInstructionPolicy {
      * @param locale optional negotiated bundle locale; {@code null} uses English default wording
      * @return a list of policy violation messages (empty if no violations)
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static List<String> checkInstructions(String instr, java.util.Locale locale) {
+    public static List<String> checkInstructions(String instr, Locale locale) {
         List<String> errors = new ArrayList<>();
+        if (instr == null || instr.isEmpty()) {
+            return errors;
+        }
 
         String policies = RxSettings.get("policy");
         if (policies != null) {
             String[] policiesArray = policies.split(",");
             for (String policy : policiesArray) {
-                if (policy.equalsIgnoreCase("stjoes")) {
+                if (AsciiStrings.equalsIgnoreCase(policy.trim(), "stjoes")) {
                     applyStJoesPolicy(instr, errors, locale);
+                    break;
                 }
             }
         }
@@ -255,7 +249,7 @@ public class RxInstructionPolicy {
      * @param errors list to which policy violation messages are added
      */
     public static void applyStJoesPolicy(String instr, List<String> errors) {
-        applyStJoesPolicy(instr, errors, (java.util.Locale) null);
+        applyStJoesPolicy(instr, errors, (Locale) null);
     }
 
     /**
@@ -266,7 +260,7 @@ public class RxInstructionPolicy {
      * @param request optional servlet request providing the user's locale; {@code null} uses English
      */
     public static void applyStJoesPolicy(String instr, List<String> errors, jakarta.servlet.ServletRequest request) {
-        java.util.Locale locale = request == null
+        Locale locale = request == null
                 ? null : io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request);
         applyStJoesPolicy(instr, errors, locale);
     }
@@ -278,78 +272,103 @@ public class RxInstructionPolicy {
      * @param errors list to which policy violation messages are added
      * @param locale optional negotiated bundle locale; {@code null} uses English default wording
      */
-    public static void applyStJoesPolicy(String instr, List<String> errors, java.util.Locale locale) {
+    public static void applyStJoesPolicy(String instr, List<String> errors, Locale locale) {
+        if (instr == null || instr.isEmpty() || errors == null) {
+            return;
+        }
         // Unit abbreviations
-        addPolicy(PATTERNS_U, instr, errors, "U", "Unit", locale);
-        addPolicy(PATTERNS_IU, instr, errors, "I.U.", "Unit", locale);
+        addPolicy(PATTERNS_U, instr, errors, "U", "WriteScript.policy.replace.unit", "Unit", locale);
+        addPolicy(PATTERNS_IU, instr, errors, "I.U.", "WriteScript.policy.replace.unit", "Unit", locale);
 
         // Subcutaneous
-        addPolicy(PATTERNS_SC_DOT, instr, errors, "S.C.", "Subcutaneous or subcut", locale);
-        addPolicy(PATTERNS_SC, instr, errors, "SC", "Subcutaneous or subcut", locale);
+        addPolicy(PATTERNS_SC_DOT, instr, errors, "S.C.", "WriteScript.policy.replace.subcutaneous",
+                "Subcutaneous or subcut", locale);
+        addPolicy(PATTERNS_SC, instr, errors, "SC", "WriteScript.policy.replace.subcutaneous",
+                "Subcutaneous or subcut", locale);
 
         // Cubic centimeters
-        addPolicy(PATTERNS_CC, instr, errors, "CC", "ml or mL", locale);
-        addPolicy(PATTERNS_CC_DOT, instr, errors, "C.C.", "ml or mL", locale);
+        addPolicy(PATTERNS_CC, instr, errors, "CC", "WriteScript.policy.replace.ml", "ml or mL", locale);
+        addPolicy(PATTERNS_CC_DOT, instr, errors, "C.C.", "WriteScript.policy.replace.ml", "ml or mL", locale);
 
         // Microgram symbol
-        addPolicy(PATTERNS_UG, instr, errors, "µg", "microgram or mcg", locale);
+        addPolicy(PATTERNS_UG, instr, errors, "\u00B5g", "WriteScript.policy.replace.microgram",
+                "microgram or mcg", locale);
 
         // Symbols that can be misread
-        addPolicy(PATTERNS_GT, instr, errors, ">", "greater than", locale);
-        addPolicy(PATTERNS_LT, instr, errors, "<", "less than", locale);
-        addPolicy(PATTERNS_AT, instr, errors, "@", "at", locale);
+        addPolicy(PATTERNS_GT, instr, errors, ">", "WriteScript.policy.replace.greaterThan", "greater than", locale);
+        addPolicy(PATTERNS_LT, instr, errors, "<", "WriteScript.policy.replace.lessThan", "less than", locale);
+        addPolicy(PATTERNS_AT, instr, errors, "@", "WriteScript.policy.replace.at", "at", locale);
 
         // Ear abbreviations (ISMP "Do Not Use")
-        addPolicy(PATTERNS_AS, instr, errors, "A.S.", "left ear", locale);
-        addPolicy(PATTERNS_AD, instr, errors, "A.D.", "right ear", locale);
-        addPolicy(PATTERNS_AU, instr, errors, "A.U.", "both ears", locale);
+        addPolicy(PATTERNS_AS, instr, errors, "A.S.", "WriteScript.policy.replace.leftEar", "left ear", locale);
+        addPolicy(PATTERNS_AD, instr, errors, "A.D.", "WriteScript.policy.replace.rightEar", "right ear", locale);
+        addPolicy(PATTERNS_AU, instr, errors, "A.U.", "WriteScript.policy.replace.bothEars", "both ears", locale);
 
         // Trailing zero / leading decimal
-        addPolicy(PATTERNS_TRAILING_ZERO, instr, errors, "10.0", "10", locale);
-        addPolicy(PATTERNS_LEADING_DECIMAL, instr, errors, ".1", "0.1", locale);
+        addPolicy(PATTERNS_TRAILING_ZERO, instr, errors, "10.0", null, "10", locale);
+        addPolicy(PATTERNS_LEADING_DECIMAL, instr, errors, ".1", null, "0.1", locale);
 
-        // Eye abbreviations (ISMP "Do Not Use")
-        addPolicy(PATTERNS_OS, instr, errors, "O.S.", "left eye", locale);
-        addPolicy(PATTERNS_OD_EYE, instr, errors, "O.D.", "right eye", locale);
-        addPolicy(PATTERNS_OU, instr, errors, "O.U.", "both eyes", locale);
+        // Eye abbreviations (ISMP "Do Not Use") and ambiguous OD
+        addPolicy(PATTERNS_OS, instr, errors, "O.S.", "WriteScript.policy.replace.leftEye", "left eye", locale);
+        addPolicy(PATTERNS_OD, instr, errors, "O.D. / o.d.", "WriteScript.policy.replace.rightEyeOrDaily",
+                "right eye or daily", locale);
+        addPolicy(PATTERNS_OU, instr, errors, "O.U.", "WriteScript.policy.replace.bothEyes", "both eyes", locale);
 
         // Frequency abbreviations
-        addPolicy(PATTERNS_QOD, instr, errors, "q.o.d", "every other day", locale);
-        addPolicy(PATTERNS_QD, instr, errors, "q.d", "daily", locale);
-        addPolicy(PATTERNS_OD_DAILY, instr, errors, "o.d.", "daily", locale);
+        addPolicy(PATTERNS_QOD, instr, errors, "q.o.d", "WriteScript.policy.replace.everyOtherDay",
+                "every other day", locale);
+        addPolicy(PATTERNS_QD, instr, errors, "q.d", "WriteScript.policy.replace.daily", "daily", locale);
     }
 
     /**
      * Tests pre-compiled patterns against instruction text and adds a violation
      * message if any pattern matches. Returns after the first match to avoid
      * duplicate violations for the same abbreviation rule.
-     *
-     * @param patterns     pre-compiled patterns to test
-     * @param instructions the instruction text to check
-     * @param errors       list to which violation messages are added
-     * @param violation    the abbreviation that was found (for the error message)
-     * @param replacement  the preferred alternative text; may be {@code null}
-     * @param locale       optional negotiated bundle locale
      */
     private static void addPolicy(Pattern[] patterns, String instructions, List<String> errors, String violation,
-            String replacement, java.util.Locale locale) {
+            String replacementKey, String englishReplacement, Locale locale) {
         for (Pattern p : patterns) {
             if (p.matcher(instructions).find()) {
+                String replacement = locale != null && replacementKey != null
+                        ? io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(locale, replacementKey)
+                        : englishReplacement;
                 errors.add(formatPolicyMessage(violation, replacement, locale));
                 return;
             }
         }
     }
 
-    private static String formatPolicyMessage(String violation, String replacement, java.util.Locale locale) {
+    static String formatPolicyMessage(String violation, String replacement, Locale locale) {
         if (locale != null) {
             String key = replacement != null ? "WriteScript.policy.doNotUse" : "WriteScript.policy.violation";
-            String localized = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(locale, key)
-                    .replace("{0}", violation);
-            return replacement != null ? localized.replace("{1}", replacement) : localized;
+            String template = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(locale, key);
+            return substitutePlaceholders(template, violation, replacement);
         }
         String message = "Policy Violation: '" + violation + "'";
         return replacement != null ? message + "\nPlease use: " + replacement : message;
+    }
+
+    static String substitutePlaceholders(String template, String arg0, String arg1) {
+        StringBuilder out = new StringBuilder(template.length() + arg0.length() + (arg1 == null ? 0 : arg1.length()));
+        int i = 0;
+        int len = template.length();
+        while (i < len) {
+            if (i + 2 < len && template.charAt(i) == '{' && template.charAt(i + 2) == '}') {
+                char slot = template.charAt(i + 1);
+                if (slot == '0') {
+                    out.append(arg0);
+                    i += 3;
+                    continue;
+                }
+                if (slot == '1' && arg1 != null) {
+                    out.append(arg1);
+                    i += 3;
+                    continue;
+                }
+            }
+            out.append(template.charAt(i++));
+        }
+        return out.toString();
     }
 
 }

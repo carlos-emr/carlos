@@ -281,7 +281,7 @@ class StagedSigCalculatorNoticeUnitTest {
         read("Take 1 tab BID x 7 days. Check BP twice weekly");
 
         assertThat(card.getQuantity()).isEqualTo("14");
-        assertThat(notice()).isEqualTo("Not counted: \"Check BP twice weekly\".");
+        assertThat(notice()).isEqualTo("Not counted: \u201cCheck BP twice weekly\u201d.");
     }
 
     @Test

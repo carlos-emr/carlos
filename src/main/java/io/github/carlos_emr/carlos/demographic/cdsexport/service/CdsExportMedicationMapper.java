@@ -753,33 +753,20 @@ public final class CdsExportMedicationMapper {
         }
     }
 
+    private static final java.util.regex.Pattern STANDALONE_OD_TOKEN = java.util.regex.Pattern.compile(
+            "(?<![\\p{L}\\p{Nd}.])(?:[Oo]\\.[Dd]\\.?|[Oo][Dd])(?!\\.?[\\p{L}\\p{Nd}])");
+
     /**
      * Rewrites every standalone {@code OD} token in a CARLOS frequency string to CT-024 {@code QD}
-     * (for example {@code OD}, {@code OD alternate weeks}, {@code OD-BID}) without altering words
-     * that merely contain {@code OD} such as {@code QOD}.
+     * (for example {@code OD}, {@code od}, {@code O.D.}, {@code OD alternate weeks}, {@code od-bid},
+     * {@code Q24H/OD}) without altering tokens such as {@code QOD}, {@code Q.O.D.}, {@code POD},
+     * {@code O.D.S.}, or digit-adjacent forms like {@code Q1OD}/{@code OD2}.
      */
     static String replaceOdFrequencyWithQd(String frequency) {
-        int index = frequency.indexOf("OD");
-        if (index < 0) {
-            return frequency;
+        if (frequency == null) {
+            return null;
         }
-        StringBuilder out = new StringBuilder(frequency.length());
-        int pos = 0;
-        while (index >= 0) {
-            boolean leftBoundary = index == 0 || !Character.isLetter(frequency.charAt(index - 1));
-            int end = index + 2;
-            boolean rightBoundary = end == frequency.length() || !Character.isLetter(frequency.charAt(end));
-            if (leftBoundary && rightBoundary) {
-                out.append(frequency, pos, index).append("QD");
-                pos = end;
-            }
-            index = frequency.indexOf("OD", end);
-        }
-        if (pos == 0) {
-            return frequency;
-        }
-        out.append(frequency, pos, frequency.length());
-        return out.toString();
+        return STANDALONE_OD_TOKEN.matcher(frequency).replaceAll("QD");
     }
 
     private static void scope() throws IOException {

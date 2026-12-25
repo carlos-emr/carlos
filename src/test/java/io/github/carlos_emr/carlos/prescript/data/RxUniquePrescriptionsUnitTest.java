@@ -454,4 +454,93 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
         assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(3, 1);
     }
+
+    @Test
+    void shouldCollapseLocalizedDispensingFootersAndNegativeSentinelDoses_whileRejectingNonFiniteDoses() {
+        Drug fr = freeText(1, "Synthetic X\nAppliquer BID\nQt\u00e9/Mitte:30 R\u00e9p\u00e9titions:1");
+        Drug es = freeText(2, "Synthetic X\nAppliquer BID\nCant/Mitte:60 Repite:2");
+        assertThat(uniqueIds(fr, es)).containsExactly(2);
+
+        // Negative sentinel (-1f) is treated as unspecified like 0f during backfill; NaN/-Infinity never collapse.
+        Drug negSentinel = drug(1, "Synthetic X");
+        negSentinel.setTakeMin(-1f);
+        negSentinel.setTakeMax(-1f);
+        negSentinel.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        Drug positive = drug(2, "Synthetic X");
+        positive.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        assertThat(uniqueIds(negSentinel, positive)).containsExactly(2);
+        assertThat(uniqueIds(positive, negSentinel)).containsExactly(2);
+
+        Drug nanDose = drug(3, "Synthetic X");
+        nanDose.setTakeMin(Float.NaN);
+        nanDose.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        Drug negInfDose = drug(4, "Synthetic X");
+        negInfDose.setTakeMin(Float.NEGATIVE_INFINITY);
+        negInfDose.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        assertThat(uniqueIds(positive, nanDose)).containsExactly(3, 2);
+        assertThat(uniqueIds(positive, negInfDose)).containsExactly(4, 2);
+    }
+
+    @Test
+    void shouldCollapseDirectionalPrnBackfill_withoutCollapsingExplicitPrnFreeTextWithScheduled() {
+        // Post-upgrade PRN row backfilling each structured column collapses with pre-upgrade non-PRN row (both orders).
+        for (int field = 0; field < 5; field++) {
+            Drug earlier = drug(1, "Synthetic X");
+            earlier.setSpecial("Synthetic X\nTake 1 tab q4h prn\nQty:30 Repeats:0");
+            earlier.setPrn(false);
+            if (field == 0) earlier.setTakeMin(0f);
+            if (field == 1) earlier.setTakeMax(0f);
+            if (field == 2) earlier.setFreqCode(null);
+            if (field == 3) earlier.setRoute(null);
+            if (field == 4) earlier.setMethod(null);
+
+            Drug later = drug(2, "Synthetic X");
+            later.setSpecial("Synthetic X\nTake 1 tab q4h prn\nQty:60 Repeats:1");
+            later.setPrn(true);
+
+            assertThat(uniqueIds(earlier, later)).as("forward backfill field " + field).containsExactly(2);
+
+            // Reverse ID order exercises (!prn && other.prn && other.backfilledFrom(this)).
+            earlier.setId(4);
+            later.setId(3);
+            assertThat(uniqueIds(earlier, later)).as("reverse backfill field " + field).containsExactly(4);
+        }
+
+        // Explicit PRN free-text must NEVER collapse with a scheduled non-PRN row sharing identical written text.
+        Drug scheduled = drug(1, "Synthetic X");
+        scheduled.setSpecial("Synthetic X\nTake 1 tab q4h\nQty:30 Repeats:0");
+        scheduled.setPrn(false);
+        Drug prnFreeText = freeText(2, "Synthetic X\nTake 1 tab q4h\nQty:30 Repeats:0");
+        prnFreeText.setPrn(true);
+        assertThat(uniqueIds(scheduled, prnFreeText)).containsExactly(2, 1);
+
+        // Reverse order (scheduled newer than PRN free-text) also stays separate.
+        scheduled.setId(4);
+        prnFreeText.setId(3);
+        assertThat(uniqueIds(scheduled, prnFreeText)).containsExactly(4, 3);
+
+        // Two free-text rows differing only in PRN stay separate.
+        Drug freeNonPrn = freeText(5, "Synthetic X\nApply as directed\nQty:1 Repeats:0");
+        freeNonPrn.setPrn(false);
+        Drug freePrn = freeText(6, "Synthetic X\nApply as directed\nQty:1 Repeats:0");
+        freePrn.setPrn(true);
+        assertThat(uniqueIds(freeNonPrn, freePrn)).containsExactly(6, 5);
+
+        // Blank writtenDirections never falls back to backfill matching; equal zero takeMax is not a backfill.
+        Drug blankSpecialA = drug(7, "Synthetic X");
+        blankSpecialA.setSpecial("   ");
+        blankSpecialA.setFreqCode("OD");
+        Drug blankSpecialB = drug(8, "Synthetic X");
+        blankSpecialB.setSpecial("");
+        blankSpecialB.setFreqCode("BID");
+        assertThat(uniqueIds(blankSpecialA, blankSpecialB)).containsExactly(8, 7);
+
+        Drug bothZeroMaxA = drug(9, "Synthetic X");
+        bothZeroMaxA.setTakeMax(0f);
+        bothZeroMaxA.setPrn(false);
+        Drug bothZeroMaxB = drug(10, "Synthetic X");
+        bothZeroMaxB.setTakeMax(0f);
+        bothZeroMaxB.setPrn(true);
+        assertThat(uniqueIds(bothZeroMaxA, bothZeroMaxB)).containsExactly(10, 9);
+    }
 }

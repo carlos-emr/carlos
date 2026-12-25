@@ -4333,14 +4333,25 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
-        // Valid lowercase durationUnit normalizes to uppercase ("w" -> "W") and emits policyViolations.
-        request.setParameter("elementId", "durationUnit_1");
-        request.setParameter("propertyValue", "w");
+        // Valid lowercase durationUnit normalizes to uppercase ("w" -> "W") on both duration_ and durationUnit_.
+        request.setParameter("elementId", "duration_1");
+        request.setParameter("propertyValue", "2");
+        request.setParameter("durationUnit", "w");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getDuration()).isEqualTo("2");
         assertThat(card.getDurationUnit()).isEqualTo("W");
+
+        request.setParameter("elementId", "durationUnit_1");
+        request.setParameter("propertyValue", "m");
+        request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getDurationUnit()).isEqualTo("M");
         var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(payload.path("policyViolations")).isNotEmpty();
 
@@ -4383,8 +4394,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(409);
 
         // Tier B #10: saveCustomNameLocked refuses duplicate custom name already in stash with 409.
+        card.setBrandName(null);
+        card.setGCN_SEQNO("0");
+        card.setCustomName("Initial Compound");
         RxPrescriptionData.Prescription existingCustom = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
         existingCustom.setRandomId(2);
+        existingCustom.setBrandName(null);
+        existingCustom.setGCN_SEQNO("0");
         existingCustom.setCustomName("Duplicate Compound");
         bean.getStashList().add(existingCustom);
         request.setParameter("randomId", "1");
@@ -4395,13 +4411,14 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         assertThat(new RxWriteScript2Action(mockSignatureStampService).saveCustomName()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(card.getCustomName()).isNotEqualTo("Duplicate Compound");
+        assertThat(card.getCustomName()).isEqualTo("Initial Compound");
 
         // Tier B #8: normalDrugSetCustomLocked refuses stashIndex < 0 with 409 without mutating normalRx.
+        card.setBrandName("SYNTHETIC DRUG");
+        card.setCustomName(null);
         RxSessionBean spyBean = spy(bean);
         doReturn(-1).when(spyBean).getIndexFromRx(1);
         RxSessionBeanResolver.register(request.getSession(), spyBean);
-        String originalBrand = card.getBrandName();
         request.setParameter("randomId", "1");
         request.setParameter("draftRevision", card.getDraftRevision());
         request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
@@ -4410,7 +4427,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         assertThat(new RxWriteScript2Action(mockSignatureStampService).normalDrugSetCustom()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(card.getBrandName()).isEqualTo(originalBrand);
+        assertThat(card.getBrandName()).isEqualTo("SYNTHETIC DRUG");
 
         // Tier B #9: no mutable static userPropertyDAO field remains on RxWriteScript2Action.
         assertThat(java.util.Arrays.stream(RxWriteScript2Action.class.getDeclaredFields())
@@ -4432,6 +4449,48 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.path("message").asText()).contains("\u0153il droit");
+
+        // previewLegacyQuantity fails closed with available=false on unexpected RuntimeException.
+        request.setParameter("parameterValue", "previewLegacyQuantity");
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (var previewMock = org.mockito.Mockito.mockStatic(LegacySigPreviewService.class)) {
+            previewMock.when(() -> LegacySigPreviewService.previewLegacyQuantity(any(), any(), any(jakarta.servlet.ServletRequest.class)))
+                    .thenThrow(new IllegalStateException("simulated"));
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString())
+                    .path("available").asBoolean()).isFalse();
+        }
+
+        // updateSaveAllDrugs catches InvalidDoseRangeException and returns 400.
+        card.setSpecial("1 tab BID x 7 days");
+        card.setTakeMin(2f);
+        card.setTakeMax(1f);
+        request.setParameter("parameterValue", "updateSaveAllDrugs");
+        request.setParameter("drugName_1", "TIMOLOL");
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        // Shared OBJECT_MAPPER endpoints (getInstructionsAutocomplete & checkNoStashItem) emit valid JSON.
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        when(mockRxManager.getStoredInstructionsMatching("take")).thenReturn(java.util.Set.of("Take 1 tab daily"));
+        request.setParameter("query", "take");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).getInstructionsAutocomplete()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getContentAsString()).contains("\"results\":");
+
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).checkNoStashItem()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getContentAsString()).contains("\"NoStashItem\":1");
 
         // Tier C #14: createNewRx does not pre-set application/json content type.
         request.setParameter("demographicNo", "9999");

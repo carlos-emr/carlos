@@ -1791,7 +1791,7 @@ public class RxUtil {
         if (rx.isCustomNote()) {
             rx.setQuantity("0");
         } else {
-            applyDefaultQuantity(rx, defaultQuantity);
+            rx.suggestDefaultQuantity(defaultQuantity);
         }
         rx.setRepeat(0);
 
