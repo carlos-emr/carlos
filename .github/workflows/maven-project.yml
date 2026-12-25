@@ -26,7 +26,7 @@
 # Key Jobs:
 # - build:
 #   - Pulls or builds the dev container
-#   - Runs `make install` to verify the project builds successfully
+#   - Packages the WAR and compiles the Edit Appointment JSP from its exploded contents
 #   - The only job that SAVES the Maven dependency cache (the others restore)
 #
 # - tests-h2 (parallel, does not wait for build or report-fonts):
@@ -113,15 +113,14 @@ jobs:
           maven-cache: save
 
       - name: Build project (no tests)
-        # make looks Maven up on PATH: put the Central rate-limit wrapper first on the
-        # container's PATH (single quotes, so $PATH is expanded in the container).
+        # This job has no demo database. The developer installer also converts demo
+        # phone numbers and starts Tomcat, neither of which is needed to check the WAR.
         run: |
-          docker exec carlos-tomcat-dev bash -c '
-            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
-            echo "========================================="
-            echo "Building project without tests"
-            echo "========================================="
-            make install
+          docker exec carlos-tomcat-dev bash -euc '
+            if [ -f src/test/resources/over_ride_config.properties.template ] && [ ! -f src/test/resources/over_ride_config.properties ]; then
+              cp src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties
+            fi
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -T 1C -DskipTests clean package war:exploded
           '
 
       - name: Verify native XML objects and unchanged published clients
@@ -146,9 +145,12 @@ jobs:
 
       - name: Compile packaged Edit Appointment servlet
         run: |
-          docker exec carlos-tomcat-dev bash -c '
+          docker exec carlos-tomcat-dev bash -ec '
             export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
-            bash scripts/compile-edit-appointment-jsp.sh /usr/local/tomcat/webapps/carlos
+            shopt -s nullglob
+            wars=(target/*.war)
+            test "${#wars[@]}" -eq 1
+            bash scripts/compile-edit-appointment-jsp.sh "${wars[0]%.war}"
           '
 
       - name: Fix workspace ownership for cache save

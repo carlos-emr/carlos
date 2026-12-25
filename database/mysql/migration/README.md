@@ -149,6 +149,7 @@ migration/
            V1.0.106__reviewed_chart_update_receipts.sql  # AI chart update receipts
            V1.0.107__reading_aid_approval.sql  # AI reading aid approvals
            V1.0.108__portal_payment_request.sql  # portal payment requests (#6430), was V1.0.105
+           V1.0.109__mycarlos_portal_device_removal.sql  # myCARLOS device removed in the portal, was V1.0.102
            V1.0.110__mycarlos_send_upload_requests.sql  # myCarlos send: the clinic's upload requests, was V1.0.99
            V1.0.111__mycarlos_send_any_time_and_states.sql  # myCarlos send: switches, send states, collected answers, was V1.0.100
            V1.0.112__mycarlos_upload_request_closed_cursor.sql  # myCarlos send: closed-request cursor, was V1.0.102
@@ -182,7 +183,8 @@ migration/
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
 `V1.0.3` onward is a forward delta. The highest version on `develop` is `common/V1.0.112`
 (the myCarlos closed-request cursor), following the myCarlos send migrations in `V1.0.110` and `V1.0.111`
-(numbered `V1.0.102`, `V1.0.99` and `V1.0.100` until they merged) and portal payment requests in `V1.0.108`.
+(numbered `V1.0.102`, `V1.0.99` and `V1.0.100` until they merged), myCARLOS portal device removal in
+`V1.0.109` (`V1.0.102` until it merged) and portal payment requests in `V1.0.108`.
 Use `V1.0.113` or higher for new migrations in any location. Versions `V1.0.89`–`V1.0.91`,
 `V1.0.93`–`V1.0.100`, `V1.0.102`–`V1.0.103` and `V1.0.105` were left for open pull requests.
 Renumber pending migrations below the current maximum, including those in #4136 and #4487,

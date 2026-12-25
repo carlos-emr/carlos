@@ -144,6 +144,15 @@ class PortalMyCarlosDeviceApprovalPersistenceUnitTest {
         assertThrows(IllegalArgumentException.class, () -> Jdbc.uuid(new byte[16]));
         assertThrows(IllegalArgumentException.class, () -> Jdbc.ascii(new byte[] {(byte) 0xc0}));
     }
+    @Test void shouldKeepPortalEventIdsSeparateFromStaffCommandIds() throws Exception {
+        var f = new Fixture();
+        var device = f.acceptFirst(f.install(f.first, false)).device();
+        UUID event = PortalMyCarlosAcceptedDevice.portalRemovalId("clinic-a", 1L);
+        assertEquals(3, event.version());
+        assertThrows(IllegalArgumentException.class, () -> device.removed(event, "123", f.clock.value));
+        assertThrows(IllegalArgumentException.class, () -> device.removed(UUID.randomUUID(), null, f.clock.value));
+        assertThrows(IllegalArgumentException.class, () -> Jdbc.uuid(Jdbc.uuid(event)));
+    }
     @Test void removalCasCountZeroFailsClosedAndDoesNotCommitItsUnitOwner() throws Exception {
         var f = new Fixture();
         var root = f.install(f.first, false);

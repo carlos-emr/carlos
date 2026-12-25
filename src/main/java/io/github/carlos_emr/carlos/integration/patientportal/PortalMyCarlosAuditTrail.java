@@ -14,7 +14,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * <p>Entries carry identifiers only: the acting provider, the patient, the delivery UUID or the numeric device row id
  * and a fixed outcome word. They never carry a device key, a fingerprint, a document title or any clinical text.
- * Writing is best effort and never throws: the delivery's own durable outbox, not this log, is what makes a retry safe.
+ * Device decisions require a successful audit write. Delivery logging is best effort because the durable outbox
+ * records the delivery for retry.
  */
 final class PortalMyCarlosAuditTrail {
     static final String DEVICE_APPROVED = "mycarlosDeviceApproved";
@@ -45,7 +46,13 @@ final class PortalMyCarlosAuditTrail {
                 Integer.toString(demographicNo), null);
     }
 
-    /** A committed approval or removal, from the approval service's after-commit audit consumer. */
+    /**
+     * An approval or removal, written inside the transaction that makes it (the approval service's audit consumer, and the
+     * delivery sync for a removal the portal reports), so the entry commits with the decision or not at all. Strict: a
+     * failed write is thrown, which rolls the decision back to be made again, rather than logged and lost. A staff
+     * removal's data is how staff checked the request came from the patient ({@code identity=in_person} or
+     * {@code identity=chart_phone_callback}), a fixed word.
+     */
     static void deviceDecision(PortalMyCarlosDeviceApprovalService.Audit event) {
         boolean removed = "removed".equals(event.operation());
         String content = switch (event.operation()) {
@@ -53,9 +60,9 @@ final class PortalMyCarlosAuditTrail {
             case "reenrolled" -> DEVICE_REENROLLED;
             default -> DEVICE_APPROVED;
         };
-        LogAction.addLog(event.provider() == null ? SYSTEM_PROVIDER : event.provider(),
+        LogAction.addLogStrict(event.provider() == null ? SYSTEM_PROVIDER : event.provider(),
                 removed ? LogConst.DELETE : LogConst.ADD, content,
-                Long.toString(event.deviceId()), null, Integer.toString(event.demographicNo()), null);
+                Long.toString(event.deviceId()), null, Integer.toString(event.demographicNo()), event.detail());
     }
 
     /**

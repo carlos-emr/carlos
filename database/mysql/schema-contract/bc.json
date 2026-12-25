@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "c555a7ee8761a02eb72c78c6d3b44e3f7aa7837a561087cabf98a0b159eab4da",
+ "migration_sha256": "8eeb096f922c04270df2fe6ec4d8f00ce4c4f0bcb7219fdcc7f54674d70c18e7",
  "province": "bc",
  "schema": {
   "checks": [
@@ -42,7 +42,7 @@
    [
     "mycarlos_accepted_device",
     "chk_mycarlos_accepted_removal",
-    "`removed_at` is null and `removal_id` is null and `removal_reason` is null and `removed_by_provider_no` is null or `removed_at` is not null and `removal_id` is not null and `removal_reason` is not null and `removal_reason` = 'staff' and `removed_by_provider_no` is not null and `removed_at` >= `accepted_at` and `version` > 0"
+    "`removed_at` is null and `removal_id` is null and `removal_reason` is null and `removed_by_provider_no` is null or `removed_at` is not null and `removal_id` is not null and `removed_at` >= `accepted_at` and `version` > 0 and (`removal_reason` = 'staff' and `removed_by_provider_no` is not null or `removal_reason` = 'portal' and `removed_by_provider_no` is null)"
    ],
    [
     "mycarlos_accepted_device",

@@ -181,6 +181,7 @@ common/V1.0.104__mycarlos_sending_stopped_events.sql
 common/V1.0.106__reviewed_chart_update_receipts.sql
 common/V1.0.107__reading_aid_approval.sql
 common/V1.0.108__portal_payment_request.sql
+common/V1.0.109__mycarlos_portal_device_removal.sql
 common/V1.0.110__mycarlos_send_upload_requests.sql
 common/V1.0.111__mycarlos_send_any_time_and_states.sql
 common/V1.0.112__mycarlos_upload_request_closed_cursor.sql

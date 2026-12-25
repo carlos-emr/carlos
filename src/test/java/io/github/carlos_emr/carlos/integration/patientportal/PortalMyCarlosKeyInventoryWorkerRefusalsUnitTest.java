@@ -139,7 +139,7 @@ class PortalMyCarlosKeyInventoryWorkerRefusalsUnitTest extends CarlosUnitTestBas
         assertThatThrownBy(() -> service.provisionPrepared(CLINIC, 1, old -> {
             preparations.incrementAndGet();
             return List.of(FIRST);
-        }, (old, next) -> {})).isInstanceOf(IllegalStateException.class).hasMessage(CHANGED);
+        }, (old, next) -> {})).isInstanceOf(PortalMyCarlosKeyGenerationChangedException.class).hasMessage(CHANGED);
 
         assertThat(preparations).hasValue(0);
         assertThat(persisted.get()).isNull();

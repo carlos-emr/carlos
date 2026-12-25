@@ -133,6 +133,17 @@ class PortalStaffContextResolverUnitTest {
     }
 
     @Test
+    @DisplayName("should grant myCarlos device management only behind its own object")
+    void shouldGrantDeviceManagement_whenProviderHoldsTheDeviceApprovalObject() {
+        grant(PortalStaffContextResolver.OBJECT_MYCARLOS_DEVICE, PortalStaffContextResolver.OBJECT_ACCOUNT);
+
+        PatientPortalStaffContext staff = resolver.resolve(loggedInInfo,
+                Set.of(PortalStaffContextResolver.OBJECT_MYCARLOS_DEVICE));
+
+        assertThat(staff.sortedPermissions()).containsExactly("portal.mycarlos.device.manage");
+    }
+
+    @Test
     @DisplayName("should treat unlock as separate from general account management")
     void shouldWithholdUnlock_whenProviderHoldsOnlyAccountManagement() {
         grant(PortalStaffContextResolver.OBJECT_ACCOUNT);
