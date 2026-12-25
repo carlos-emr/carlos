@@ -198,6 +198,8 @@
 			<column id="dob" name="DATE_FORMAT( CONCAT(d.year_of_birth,'-',d.month_of_birth,'-',d.date_of_birth), '%m-%d-%Y' )" title="Date of Birth (mm-dd-yy)" primary="false" />
 			<column id="age" name="FLOOR( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,'-',d.month_of_birth,'-',d.date_of_birth) ), NOW() ) ) / 365.25 )" title="Age" primary="false" />
 			<column id="prevention" name="CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN RECENT.prevention
 					WHEN COLO.id IS NOT NULL
 					THEN 'Colonoscopy'
 					WHEN FOBT.id IS NOT NULL OR FOBTM.id IS NOT NULL
@@ -205,6 +207,8 @@
 					ELSE 'None'
 				END" title="Prevention" primary="false" />
 			<column id="preventiondate" name="CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN IFNULL( DATE_FORMAT(RECENT.prevention_date, '%m-%d-%Y' ), 0)
 					WHEN COLO.id IS NOT NULL
 					THEN IFNULL( DATE_FORMAT(COLO.prevention_date, '%m-%d-%Y' ), 0)
 					WHEN FOBT.id IS NOT NULL 
@@ -214,6 +218,8 @@
 					ELSE 0
 				END" title="Prevention Date" primary="false" />
 			<column id="march31" name="CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN COLO.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBT.id IS NOT NULL 
@@ -223,6 +229,8 @@
 					ELSE 0
 				END" title="March 31" primary="false" />
 			<column id="sept30" name="CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN COLO.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBT.id IS NOT NULL 
@@ -232,6 +240,8 @@
 					ELSE 0
 				END" title="Sept 30" primary="false" />
 			<column id="current" name="CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN COLO.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBT.id IS NOT NULL 
@@ -245,16 +255,14 @@
 						OR dxr.dxresearch_code IS NOT NULL
 						OR IFNULL(TRACK.service_code, '') LIKE ${exclusionCode}
 					THEN 'Ineligible'
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN 'Done'
 					WHEN COLO.refused IS NULL AND FOBT.refused IS NULL AND FOBTM.id IS NULL
 					THEN 'No Test'		
 					WHEN ( IFNULL(COLO.refused, -1) IN (0, 3) AND DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 						OR ( IFNULL(FOBT.refused, -1) IN (0, 3) AND DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 					THEN 'Eligible'		
-					WHEN ( IFNULL(COLO.refused, -1) IN (0, 3) AND DATE(COLO.prevention_date) > ${upperLimit.date} )
-						OR ( IFNULL(FOBT.refused, -1) IN (0, 3) AND DATE(FOBT.prevention_date) > ${upperLimit.date} )
-						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) > ${upperLimit.date} )
-					THEN 'Done'		
 					WHEN IFNULL( COLO.refused, -1) = 1 OR IFNULL(FOBT.refused, -1) = 1
 					THEN 'Refused'		
 
@@ -276,6 +284,8 @@
 				FLOOR( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,"-",d.month_of_birth,"-",d.date_of_birth) ), NOW() ) ) / 365.25 ) AS 'Age',
 		
 				CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN RECENT.prevention
 					WHEN COLO.id IS NOT NULL
 					THEN "Colonoscopy"
 					WHEN FOBT.id IS NOT NULL OR FOBTM.id IS NOT NULL
@@ -284,6 +294,8 @@
 				END AS 'Prevention',
 		
 				CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN IFNULL( DATE_FORMAT(RECENT.prevention_date, '%m-%d-%Y' ), 0)
 					WHEN COLO.id IS NOT NULL
 					THEN IFNULL( DATE_FORMAT(COLO.prevention_date, '%m-%d-%Y' ), 0)
 					WHEN FOBT.id IS NOT NULL 
@@ -294,6 +306,8 @@
 				END AS 'Prevention Date',
 		
 				CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN COLO.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBT.id IS NOT NULL 
@@ -304,6 +318,8 @@
 				END AS 'March 31',
 		
 				CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN COLO.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBT.id IS NOT NULL 
@@ -314,6 +330,8 @@
 				END AS 'Sept 30',
 		
 				CASE 
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN COLO.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBT.id IS NOT NULL 
@@ -328,6 +346,8 @@
 						OR dxr.dxresearch_code IS NOT NULL
 						OR IFNULL(TRACK.service_code, '') LIKE ${exclusionCode}
 					THEN 'Ineligible'
+					WHEN RECENT.prevention_date IS NOT NULL
+					THEN 'Done'
 					WHEN COLO.refused IS NULL AND FOBT.refused IS NULL AND FOBTM.id IS NULL
 					THEN 'No Test'
 		
@@ -335,11 +355,6 @@
 						OR ( IFNULL(FOBT.refused, -1) IN (0, 3) AND DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 					THEN 'Eligible'
-		
-					WHEN ( IFNULL(COLO.refused, -1) IN (0, 3) AND DATE(COLO.prevention_date) > ${upperLimit.date} )
-						OR ( IFNULL(FOBT.refused, -1) IN (0, 3) AND DATE(FOBT.prevention_date) > ${upperLimit.date} )
-						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) > ${upperLimit.date} )
-					THEN 'Done'
 		
 					WHEN IFNULL( COLO.refused, -1) = 1 OR IFNULL(FOBT.refused, -1) = 1
 					THEN 'Refused'
@@ -419,6 +434,43 @@
 			) FOBTM
 			ON (d.demographic_no = FOBTM.demographicNo
 				AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), DATE(FOBTM.dateObserved) ) / 365.25 ) ) >= ${lowerLimit.age} )
+
+			-- LOOK FOR A SCREENING DONE SINCE MARCH 31, shown with the status Done.
+			-- The summary counts what was recorded up to March 31, so this is for patients without a result
+			-- or exclusion up to then: the latest colonoscopy or FOBT.
+			LEFT JOIN (
+				SELECT l.demographic_no, l.prevention, l.prevention_date
+				FROM (
+					SELECT s.demographic_no, s.prevention, s.prevention_date,
+						ROW_NUMBER() OVER ( PARTITION BY s.demographic_no ORDER BY s.prevention_date DESC, s.prevention, s.id DESC ) AS recency
+					FROM (
+						SELECT demographic_no, id, prevention_date,
+							CASE WHEN prevention_type = ${colonoscopy} THEN 'Colonoscopy' ELSE 'FOBT' END AS prevention
+						FROM preventions
+						WHERE ( prevention_type = ${colonoscopy} OR prevention_type = ${preventionfobt} )
+						AND demographic_no > 0
+						AND deleted = 0
+						AND refused IN (0, 3)
+						AND DATE(prevention_date) > ${upperLimit.date}
+						UNION ALL
+						SELECT m.demographicNo, m.id, m.dateObserved, 'FOBT'
+						FROM measurements m
+							JOIN (
+								SELECT MAX(`name`) AS 'name' 
+								FROM measurementMap
+								WHERE loinc_code IN ${loincfobt}
+								GROUP BY `name`
+							) mm
+						ON (mm.`name` = m.type)
+						WHERE DATE(m.dateObserved) > ${upperLimit.date}
+						AND m.demographicNo > 0 
+					) s
+				) l
+				WHERE l.recency = 1
+			) RECENT
+			ON (d.demographic_no = RECENT.demographic_no
+				AND FOBTM.id IS NULL AND IFNULL(COLO.refused, 1) = 1 AND IFNULL(FOBT.refused, 1) = 1
+				AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), RECENT.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age} )
 		
 		
 			-- TRACKING/EXCLUSION CODE USED. A deleted claim or claim item (status D) does not count.

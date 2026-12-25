@@ -221,19 +221,27 @@
 				FROM (
 					-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 					-- A declined repeat does not supersede an earlier result or exclusion.
-					SELECT demographic_no, id, prevention_date, refused,
-						ROW_NUMBER() OVER ( PARTITION BY demographic_no
-							ORDER BY CASE WHEN refused = 1 THEN 1 ELSE 0 END, prevention_date DESC, id DESC ) AS recency
-					FROM preventions
-					WHERE prevention_type = ${prevention}
-					AND demographic_no > 0
-					AND deleted = 0
-					AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
+					-- The summary counts what was recorded up to March 31, so that goes first. Only without it
+					-- is a screening since then taken, which the status shows as Done.
+					SELECT s.demographic_no, s.id, s.prevention_date, s.refused,
+						ROW_NUMBER() OVER ( PARTITION BY s.demographic_no
+							ORDER BY CASE WHEN s.refused = 1 THEN 1 ELSE 0 END,
+								CASE WHEN DATE(s.prevention_date) > ${upperLimit.date} THEN 1 ELSE 0 END,
+								s.prevention_date DESC, s.id DESC ) AS recency
+					FROM preventions s
+					INNER JOIN demographic sd
+					ON ( sd.demographic_no = s.demographic_no )
+					WHERE s.prevention_type = ${prevention}
+					AND s.demographic_no > 0
+					AND s.deleted = 0
+					AND ( DATE(s.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
+						OR ( DATE(s.prevention_date) > ${upperLimit.date} AND s.refused IN (0, 3) ) )
+					-- only attach a screening if the patient had reached the lower age limit at exam time.
+					AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(sd.year_of_birth,",",sd.month_of_birth,",",sd.date_of_birth), '%Y,%m,%d' ), s.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age}
 				) p
 				WHERE p.recency = 1
 			) MAM
-			ON ( d.demographic_no = MAM.demographic_no 
-			AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), MAM.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age} )
+			ON ( d.demographic_no = MAM.demographic_no )
 			
 			-- TRACKING/EXCLUSION CODE USED. A deleted claim or claim item (status D) does not count.
 			-- Only a screening done after an exclusion sets the exclusion aside; a refusal does not.

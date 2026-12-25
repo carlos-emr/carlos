@@ -276,6 +276,96 @@ class ShippedBonusIndicatorCohortIntegrationTest {
                 .isEqualTo(Map.of("FAKE-lab-results", "01-20-2026"));
     }
 
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, MAM, Last MAM Date",
+            "cervical_cancer_bonus.xml, PAP, Last Date",
+            "colorectal_cancer_bonus.xml, FOBT, Prevention Date",
+            "colorectal_cancer_bonus.xml, COLONOSCOPY, Prevention Date"
+    })
+    @DisplayName("should list a patient screened after March 31 as done, without changing the closed year")
+    void shouldListScreeningAsDone_whenItIsAfterMarch31(String template, String type, String dateColumn)
+            throws Exception {
+        prevention(patient("FAKE-october"), type, "2026-10-05", COMPLETED);
+        int counted = patient("FAKE-counted-and-october");
+        prevention(counted, type, "2024-10-05", COMPLETED);
+        prevention(counted, type, "2026-10-05", COMPLETED);
+        int declined = patient("FAKE-declined-then-october");
+        prevention(declined, type, "2025-06-01", DECLINED);
+        prevention(declined, type, "2026-10-05", COMPLETED_EXTERNALLY);
+        prevention(patient("FAKE-october-declined"), type, "2026-10-05", DECLINED);
+        int excluded = patient("FAKE-excluded-and-october");
+        prevention(excluded, type, "2025-06-01", INELIGIBLE);
+        prevention(excluded, type, "2026-10-05", COMPLETED);
+        patient("FAKE-unscreened");
+
+        Summary counts = summary(template);
+        Map<String, String> statuses = column(template, "Status");
+        Map<String, String> dates = column(template, dateColumn);
+        SoftAssertions.assertSoftly(softly -> {
+            // The bonus is claimed for the year that closed on March 31.
+            softly.assertThat(counts).isEqualTo(new Summary(1, 4));
+            softly.assertThat(statuses).isEqualTo(Map.of(
+                    "FAKE-october", "Done", "FAKE-counted-and-october", "Eligible",
+                    "FAKE-declined-then-october", "Done", "FAKE-october-declined", "No Test",
+                    "FAKE-excluded-and-october", "Ineligible", "FAKE-unscreened", "No Test"));
+            softly.assertThat(dates).isEqualTo(Map.of(
+                    "FAKE-october", "10-05-2026", "FAKE-counted-and-october", "10-05-2024",
+                    "FAKE-declined-then-october", "10-05-2026", "FAKE-october-declined", "0",
+                    "FAKE-excluded-and-october", "06-01-2025", "FAKE-unscreened", "0"));
+        });
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, MAM, 1976-05-02",
+            "cervical_cancer_bonus.xml, PAP, 2005-05-02",
+            "colorectal_cancer_bonus.xml, FOBT, 1976-05-02"
+    })
+    @DisplayName("should list a screening after March 31 when the earlier one was below the age limit")
+    void shouldListScreeningAsDone_whenEarlierOneWasTooYoung(String template, String type, String born)
+            throws Exception {
+        int patient = patient("FAKE-reached-the-age", born);
+        prevention(patient, type, "2025-01-15", COMPLETED);
+        prevention(patient, type, "2026-10-05", COMPLETED);
+
+        assertThat(summary(template)).isEqualTo(new Summary(0, 1));
+        assertThat(column(template, "Status")).isEqualTo(Map.of("FAKE-reached-the-age", "Done"));
+    }
+
+    @Test
+    @DisplayName("should judge colonoscopy and stool tests together when one of them is after March 31")
+    void shouldListOneScreeningPerPatient_whenTestsDiffer() throws Exception {
+        int counted = patient("FAKE-stool-then-colonoscopy");
+        prevention(counted, "FOBT", "2025-06-01", COMPLETED);
+        prevention(counted, "COLONOSCOPY", "2026-10-05", COMPLETED);
+        int lab = patient("FAKE-lab-then-stool");
+        measurement(lab, "FOBTLAB", "2025-06-01");
+        prevention(lab, "FOBT", "2026-10-05", COMPLETED);
+        int declined = patient("FAKE-declined-then-stool");
+        prevention(declined, "COLONOSCOPY", "2025-06-01", DECLINED);
+        prevention(declined, "FOBT", "2026-10-05", COMPLETED);
+        measurement(patient("FAKE-lab-october"), "FOBTLAB", "2026-10-05");
+        int both = patient("FAKE-both-after");
+        prevention(both, "COLONOSCOPY", "2026-06-10", COMPLETED);
+        measurement(both, "FOBTLAB", "2026-10-05");
+
+        String template = "colorectal_cancer_bonus.xml";
+        assertThat(summary(template)).isEqualTo(new Summary(2, 3));
+        assertThat(column(template, "Status")).isEqualTo(Map.of(
+                "FAKE-stool-then-colonoscopy", "Eligible", "FAKE-lab-then-stool", "Eligible",
+                "FAKE-declined-then-stool", "Done", "FAKE-lab-october", "Done", "FAKE-both-after", "Done"));
+        assertThat(column(template, "Prevention")).isEqualTo(Map.of(
+                "FAKE-stool-then-colonoscopy", "FOBT", "FAKE-lab-then-stool", "FOBT",
+                "FAKE-declined-then-stool", "FOBT", "FAKE-lab-october", "FOBT", "FAKE-both-after", "FOBT"));
+        assertThat(column(template, "Prevention Date")).isEqualTo(Map.of(
+                "FAKE-stool-then-colonoscopy", "06-01-2025", "FAKE-lab-then-stool", "06-01-2025",
+                "FAKE-declined-then-stool", "10-05-2026", "FAKE-lab-october", "10-05-2026",
+                "FAKE-both-after", "10-05-2026"));
+        assertThat(column(template, "Current")).containsEntry("FAKE-lab-october", "2.6")
+                .containsEntry("FAKE-both-after", "2.6");
+    }
+
     private static final String COMPLETED = "0";
     private static final String DECLINED = "1";
     private static final String INELIGIBLE = "2";

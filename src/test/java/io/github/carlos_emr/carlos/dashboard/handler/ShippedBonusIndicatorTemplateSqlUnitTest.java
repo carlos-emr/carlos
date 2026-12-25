@@ -180,7 +180,8 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
                     + " CROSS JOIN (SELECT CAST(NULL AS VARCHAR) AS service_code, CAST(NULL AS DATE) AS exclusion_date) TRACK";
             if (colorectal) {
                 joins += " CROSS JOIN (SELECT CAST(NULL AS INT) AS refused, CAST(NULL AS DATE) AS prevention_date) FOBT"
-                        + " CROSS JOIN (SELECT CAST(NULL AS INT) AS id, CAST(NULL AS DATE) AS dateObserved) FOBTM";
+                        + " CROSS JOIN (SELECT CAST(NULL AS INT) AS id, CAST(NULL AS DATE) AS dateObserved) FOBTM"
+                        + " CROSS JOIN (SELECT CAST(NULL AS DATE) AS prevention_date) RECENT";
             }
             try (var rows = statement.executeQuery("SELECT " + status + joins)) {
                 assertThat(rows.next()).isTrue();
@@ -213,6 +214,8 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
              var statement = connection.createStatement()) {
             statement.execute("CREATE TABLE preventions (id INT PRIMARY KEY, demographic_no INT, refused INT,"
                     + " prevention_date DATE, deleted INT DEFAULT 0, prevention_type VARCHAR DEFAULT 'SCREEN')");
+            statement.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
+            statement.execute("INSERT INTO demographic VALUES (101), (102), (103), (104), (105)");
             statement.execute("""
                     INSERT INTO preventions (id, demographic_no, refused, prevention_date) VALUES
                     (1, 101, 0, '2025-02-01'), (2, 101, 1, '2026-02-01'),
@@ -229,6 +232,7 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
                 int start = normalized.lastIndexOf(join, typeFilter) + join.length();
                 int end = normalized.indexOf(") " + alias + " ", typeFilter);
                 String sql = normalized.substring(start, end).replace(placeholder, "'SCREEN'")
+                        .replaceAll("FLOOR\\( ABS\\( DATEDIFF\\(.+? >= \\$\\{lowerLimit\\.age}", "1 = 1")
                         .replace("DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH )", "DATE '2023-10-01'")
                         .replace("${upperLimit.date}", "DATE '2026-03-31'");
                 try (var rows = statement.executeQuery("SELECT id FROM (" + sql + ") ORDER BY demographic_no")) {
