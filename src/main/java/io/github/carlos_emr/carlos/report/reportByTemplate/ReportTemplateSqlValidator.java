@@ -45,6 +45,8 @@ import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
  */
 public final class ReportTemplateSqlValidator {
 
+    private static final String TAGS_REFUSAL = "It contains tags, so part of the statement would be lost";
+
     private ReportTemplateSqlValidator() {
     }
 
@@ -63,7 +65,11 @@ public final class ReportTemplateSqlValidator {
         if (report == null) {
             return null;
         }
-        String query = report.getChildText("query");
+        XmlElement queryElement = report.getChild("query");
+        if (holdsElements(queryElement)) {
+            return "Error: The <query> was refused: " + TAGS_REFUSAL;
+        }
+        String query = queryElement == null ? null : queryElement.getText();
         if ((query == null || query.isBlank()) && runsAsSql(report)) {
             // SQLReporter refuses a missing or blank statement at run time; refuse it here too
             // rather than store a SQL template that can never run. (ReportManager's own check
@@ -84,11 +90,11 @@ public final class ReportTemplateSqlValidator {
             }
         }
         for (XmlElement param : report.getChildren("param")) {
-            String paramQuery = param.getChildText("param-query");
+            XmlElement paramQuery = param.getChild("param-query");
             if (paramQuery == null) {
                 continue;
             }
-            String refusal = refusalFor(paramQuery, properties);
+            String refusal = holdsElements(paramQuery) ? TAGS_REFUSAL : refusalFor(paramQuery.getText(), properties);
             if (refusal != null) {
                 String id = param.getAttributeValue("id");
                 return "Error: The <param-query> of parameter '" + (id == null ? "" : id)
@@ -96,6 +102,11 @@ public final class ReportTemplateSqlValidator {
             }
         }
         return null;
+    }
+
+    /** Only the text around an element is stored and run, so a statement that holds one is incomplete. */
+    private static boolean holdsElements(XmlElement sql) {
+        return sql != null && !sql.getChildren().isEmpty();
     }
 
     /** Returns the runtime JDBC statement shape, or null for an unclosed placeholder. */

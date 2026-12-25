@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.report.reportByTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.xml.XmlGoldens;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +27,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
@@ -154,6 +159,72 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
 
         XmlGoldens.assertMatches("report-operators-resaved.xml", second);
         assertThat(second).isEqualTo(first);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "select concat('<b>',last_name,'</b>') from demographic",
+            "select last_name from demographic where last_name <> '<b>' and patient_status = 'AC' and first_name <> '</b>'",
+            "select replace(last_name,'<b>x</b>','') from demographic",
+            "select '<param id=\"FAKE\">', '</param>' from demographic",
+            "select 'a]]>b', '<br>', '<br/>' from demographic where demographic_no < 3"})
+    void shouldStoreTheWholeQuery_whenItHoldsTags(String sql) throws Exception {
+        String xml = saveAndCapture(report(sql));
+
+        assertThat(stored.get().getTemplateSql()).isEqualTo(sql);
+        assertSavingUnchangedKeeps(sql, xml);
+    }
+
+    @Test
+    void shouldRunTheWholeParameterQuery_whenItHoldsAPairOfTags() throws Exception {
+        String sql = "select concat('<b>',last_name,'</b>') from demographic where patient_status = 'AC'";
+        saveAndCapture("<report title='FAKE tags' description='d'><type>SQL</type>"
+                + "<query>select '{pick}' from demographic</query><param id='pick' type='list' description='Pick'>"
+                + "<param-query>" + sql + "</param-query></param></report>");
+
+        assertThat(parameterQueryRun()).isEqualTo(sql);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"query", "param-query"})
+    void shouldRefuseTheTemplate_whenAStatementStillHoldsElements(String element) throws Exception {
+        var manager = new ReportManager();
+        var document = manager.readXml("<report title='FAKE elements' description='d'><type>SQL</type>"
+                + "<query>select '{pick}' from demographic</query><param id='pick' type='list' description='Pick'>"
+                + "<param-query>select last_name from demographic</param-query></param></report>");
+        document.getRootElement().getDescendants(element).getFirst()
+                .addContent(new io.github.carlos_emr.carlos.utility.xml.tree.XmlElement("b").setText("FAKE"));
+
+        assertThat(manager.addUpdateTemplate(null, null, document, info))
+                .startsWith("Error: The <" + element + ">").contains("tags");
+        assertThat(stored.get()).isNull();
+    }
+
+    private static String report(String sql) {
+        return "<report title='FAKE statement' description='d' active='1'><type>SQL</type><query>" + sql + "</query></report>";
+    }
+
+    /** Presses Save twice on the text the editor shows; neither the statement nor that text may change. */
+    private void assertSavingUnchangedKeeps(String sql, String xml) {
+        String id = String.valueOf(stored.get().getId());
+        for (int save = 0; save < 2; save++) {
+            assertThat(new ReportManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
+                    .isEqualTo("Saved Successfully");
+            assertThat(stored.get().getTemplateSql()).isEqualTo(sql);
+            assertThat(stored.get().getTemplateXml()).isEqualTo(xml);
+        }
+    }
+
+    /** Opens the stored template to run it and returns the SQL its parameter list was read with. */
+    private String parameterQueryRun() throws Exception {
+        var queries = mock(ReportTemplateQueryService.class);
+        var run = mock(ReportTemplateQueryService.Run.class);
+        when(queries.open(anyInt())).thenReturn(run);
+        var sql = ArgumentCaptor.forClass(String.class);
+        when(run.query(sql.capture(), any(), anyInt(), anyLong())).thenThrow(new SQLException("FAKE stop"));
+        new ReportManager(queries, () -> new ReportResultBudget.Limits(2, 30, 1024 * 1024, 10, 1024 * 1024, 1024))
+                .getReportTemplate(String.valueOf(stored.get().getId()));
+        return sql.getValue();
     }
 
     @Test

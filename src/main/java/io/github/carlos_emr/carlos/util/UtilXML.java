@@ -301,7 +301,11 @@ public class UtilXML {
    */
 
     public static String escapeXML(String xml) {
-        xml = xml.replaceAll("&", "&amp;");
+        return escapeUnmatchedTags(xml.replaceAll("&", "&amp;"));
+    }
+
+    /** Escapes every {@code <} that begins no tag with a closing tag in the text; {@code &} is left alone. */
+    public static String escapeUnmatchedTags(String xml) {
         int pointer1 = 0;
         int pointer2 = 0;
         while ((pointer1 = xml.indexOf("<", pointer1)) != -1) {

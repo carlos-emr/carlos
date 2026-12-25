@@ -315,9 +315,39 @@ public class ReportManager {
                 "<param(?=[\\s/])(?:[^<>\"'/]++|/(?!\\s*>)|\"[^<\"]*+\"|'[^<']*+')*+/\\s*+>");
     }
 
+    /** The opening tag of an element that holds SQL. A self-closing tag holds none. */
+    private static final java.util.regex.Pattern SQL_ELEMENT =
+            java.util.regex.Pattern.compile("<(query|param-query)(?=[\\s>])[^<>]*+(?<!/)>");
+
+    /**
+     * Escapes template text for the XML parser, which would otherwise refuse the raw {@code <} and {@code &}
+     * that authors write.
+     *
+     * <p>SQL is text up to its closing tag. A report may print markup, as in
+     * {@code concat('<b>', last_name, '</b>')}; read as elements, those tags and every filter between them
+     * would be missing from the statement that runs.</p>
+     */
+    private static String escapeTemplateXml(String xml) {
+        StringBuilder escaped = new StringBuilder(xml.length() + 64);
+        int copied = 0;
+        var opening = SQL_ELEMENT.matcher(xml);
+        while (opening.find()) {
+            int sqlEnd = xml.indexOf("</" + opening.group(1) + ">", opening.end());
+            if (opening.start() < copied || sqlEnd < 0) {
+                continue;
+            }
+            escaped.append(xml.substring(copied, opening.end()).replace("&", "&amp;"))
+                    .append(xml.substring(opening.end(), sqlEnd)
+                            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
+            copied = sqlEnd;
+        }
+        escaped.append(xml.substring(copied).replace("&", "&amp;"));
+        return UtilXML.escapeUnmatchedTags(escaped.toString());
+    }
+
     /** Restores empty parameter metadata while retaining the established legacy SQL escaping policy. */
     private static XmlDocument parseTemplateXml(String xml) throws SAXException, IOException {
-        XmlDocument doc = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(UtilXML.escapeXML(xml)));
+        XmlDocument doc = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(escapeTemplateXml(xml)));
         XmlElement root = doc.getRootElement();
         List<XmlElement> reports = "report".equals(root.getName()) ? List.of(root)
                 : root.getChildren().stream().filter(element -> "report".equals(element.getName())).toList();
