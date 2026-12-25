@@ -137,6 +137,7 @@
         <form method="post" action="<c:url value='/admin/smart/saveClient'/>" class="card card-body mb-4">
             <h2 class="h5"><fmt:message key="smart.admin.register.title"/></h2>
             <p id="smartChangeNotice" class="form-text"><fmt:message key="smart.admin.register.changeNotice"/></p>
+            <p id="smartLaunchNote" class="form-text"><fmt:message key="smart.admin.register.launchNote"/></p>
             <div class="mb-2">
                 <label for="clientId" class="form-label"><fmt:message key="smart.admin.col.clientId"/></label>
                 <input type="text" class="form-control${empty smartClientErrors.clientId ? '' : ' is-invalid'}" id="clientId" name="clientId" value="${carlos:forHtmlAttribute(smartClientEntries.clientId)}" required aria-invalid="${not empty smartClientErrors.clientId}" aria-describedby="clientIdError">

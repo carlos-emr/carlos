@@ -211,6 +211,22 @@ class SmartAdminPageJspIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should say beside the registration which application a chart can open")
+    void shouldNameTheOnlyLaunchableApp_forNewClient(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        Document html = page(locale, request -> { });
+
+        // The note names the setting by the words of its label, which ends with "(HTTPS)".
+        String setting = text(locale, "ereferral.admin.label.otnhubLaunchUrl").replace(" (HTTPS)", "");
+        assertThat(html.select("form[action$=/admin/smart/saveClient] #smartLaunchNote").text())
+                .isEqualTo(text(locale, "smart.admin.register.launchNote"))
+                .contains(setting, text(locale, "ereferral.admin.settings.title"));
+        assertThat(html.text()).doesNotContain("???");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
     @DisplayName("should ask before all grants are revoked")
     void shouldAskFirst_forRevokingAllGrants(String language) throws Exception {
         Locale locale = Locale.forLanguageTag(language);
