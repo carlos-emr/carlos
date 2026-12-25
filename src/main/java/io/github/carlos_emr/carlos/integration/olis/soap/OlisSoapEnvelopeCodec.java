@@ -28,6 +28,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Objects;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
@@ -46,8 +47,8 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 /**
- * Hardened SOAP 1.1 {@code HIALRequest} / {@code HIALResponse} XML codec for Ontario Health
- * OLIS HL7 v2.5.1 ({@code R01.32}).
+ * Hardened SOAP 1.1 {@code HIALRequest} / {@code HIALResponse} XML codec for the HL7 interface of
+ * Ontario Health's OLIS (Interface Specification R01.33, 11.5 to 11.7).
  *
  * <p>All DOM parsers disable DOCTYPE declarations ({@code disallow-doctype-decl=true}), external
  * general/parameter entities, external DTD loading, XInclude, and entity expansion, and enforce
@@ -60,7 +61,10 @@ public final class OlisSoapEnvelopeCodec {
     /** SOAP 1.1 envelope XML namespace. */
     public static final String SOAP_11_NS = "http://schemas.xmlsoap.org/soap/envelope/";
 
-    /** Ontario Health HIAL SOAP XML namespace. */
+    /** Namespace of the OLIS web service operation; it differs from {@link #HIAL_NS} by the closing slash. */
+    static final String SERVICE_NS = "http://www.ssha.ca/2005/HIAL/";
+
+    /** Namespace of the messages inside the operation. */
     public static final String HIAL_NS = "http://www.ssha.ca/2005/HIAL";
 
     /** Required SOAP 1.1 {@code SOAPAction} header for OLIS requests. */
@@ -76,17 +80,31 @@ public final class OlisSoapEnvelopeCodec {
     }
 
     /**
-     * Builds an unsigned SOAP 1.1 DOM {@link Document} containing the {@code HIALRequest} body
-     * ready for WSS4J X.509 signing.
+     * Writes the {@code Request} message that is signed (specification R01.33, 11.7.2). The specification requires
+     * the CDATA section.
      *
-     * @param request OlisSoapRequest outbound metadata and HL7 v2.5.1 ER7 payload
+     * @param hl7 String HL7 query
+     * @return byte[] XML in UTF-8
+     */
+    static byte[] requestMessage(String hl7) {
+        String text = stripIllegalXml10Chars(hl7).replace("]]>", "]]]]><![CDATA[>");
+        return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Request xmlns=\"" + HIAL_NS + "\"><Content><![CDATA["
+                + text + "]]></Content></Request>").getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Builds the SOAP 1.1 request of the web service description (specification R01.33, 11.7.1): the elements
+     * inside {@code HIALRequest} are in no namespace.
+     *
+     * @param clientTransactionId String transaction ID, equal to MSH-10 of the query
+     * @param signedRequest       byte[] PKCS#7 signed data around the {@code Request} message
      * @return Document SOAP 1.1 DOM document
      */
-    public static Document buildSoap11RequestDocument(OlisSoapRequest request) {
-        Objects.requireNonNull(request, "request");
+    static Document buildSoap11RequestDocument(String clientTransactionId, byte[] signedRequest) {
         Document doc = newHardenedDocumentBuilder().newDocument();
         Element envelope = doc.createElementNS(SOAP_11_NS, "soapenv:Envelope");
         envelope.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:soapenv", SOAP_11_NS);
+        envelope.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:olis", SERVICE_NS);
         envelope.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:hial", HIAL_NS);
         doc.appendChild(envelope);
 
@@ -96,15 +114,15 @@ public final class OlisSoapEnvelopeCodec {
         Element body = doc.createElementNS(SOAP_11_NS, "soapenv:Body");
         envelope.appendChild(body);
 
+        Element operation = doc.createElementNS(SERVICE_NS, "olis:OLISRequest");
+        body.appendChild(operation);
         Element hialRequest = doc.createElementNS(HIAL_NS, "hial:HIALRequest");
-        body.appendChild(hialRequest);
+        operation.appendChild(hialRequest);
 
-        appendChildText(doc, hialRequest, "hial:ClientTransactionID", request.clientTransactionId());
-        appendChildText(doc, hialRequest, "hial:SubmitterID", defaultEmpty(request.submitterId()));
-        appendChildText(doc, hialRequest, "hial:SubmitterFullName", defaultEmpty(request.submitterFullName()));
-        appendChildText(doc, hialRequest, "hial:SubmitterRole", defaultEmpty(request.submitterRole()));
-        appendChildText(doc, hialRequest, "hial:SubmitterOrganization", defaultEmpty(request.submitterOrganization()));
-        appendChildText(doc, hialRequest, "hial:Payload", request.hl7Payload());
+        Element signed = doc.createElementNS(null, "SignedRequest");
+        hialRequest.appendChild(signed);
+        appendChildText(doc, signed, "SignedData", Base64.getEncoder().encodeToString(signedRequest));
+        appendChildText(doc, hialRequest, "ClientTransactionID", clientTransactionId);
 
         return doc;
     }
@@ -245,8 +263,8 @@ public final class OlisSoapEnvelopeCodec {
         }
     }
 
-    private static void appendChildText(Document doc, Element parent, String qName, String text) {
-        Element el = doc.createElementNS(HIAL_NS, qName);
+    private static void appendChildText(Document doc, Element parent, String name, String text) {
+        Element el = doc.createElementNS(null, name);
         el.appendChild(doc.createTextNode(stripIllegalXml10Chars(text)));
         parent.appendChild(el);
     }
@@ -287,10 +305,6 @@ public final class OlisSoapEnvelopeCodec {
     private static String extractTextByLocalName(Element parent, String localName) {
         Element el = findFirstElementByLocalName(parent, localName);
         return el == null ? null : el.getTextContent();
-    }
-
-    private static String defaultEmpty(String value) {
-        return value == null ? "" : value;
     }
 
     static String sanitizeNonPhiToken(String raw, String fallback) {

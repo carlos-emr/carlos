@@ -189,8 +189,7 @@ public class OlisQueryGateway {
         requireClinicalLabPrivilege(loggedInInfo, request.getDemographicNo());
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        return dispatchHl7Soap(
-                request, providerNo, providerNo, loggedInInfo.getLoggedInProvider(), "PRACTITIONER");
+        return dispatchHl7Soap(request, providerNo, providerNo, loggedInInfo.getLoggedInProvider());
     }
 
     /**
@@ -210,7 +209,7 @@ public class OlisQueryGateway {
         String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : actor.trim();
         try {
             return dispatchHl7Soap(request, safeActor, request.getRequestingPractitioner(),
-                    providerDao.getProvider(safeActor), "SYSTEM");
+                    providerDao.getProvider(safeActor));
         } catch (OlisValidationException ex) {
             throw new OlisTransportException("QUERY_INCOMPLETE", "QUERY_NOT_SENT", ex.getMessage(), ex);
         }
@@ -273,29 +272,21 @@ public class OlisQueryGateway {
             OlisHl7QueryRequest request,
             String actor,
             String requestingPractitioner,
-            Provider operator,
-            String submitterRole) {
+            Provider operator) {
         if (request.isConsentOverrideActive() && request.getDemographicNo() == null) {
             throw new OlisValidationException(
                     "demographicNo is required when executing an OLIS HL7 query with inline consent override");
         }
         String clientTxId = UUID.randomUUID().toString();
         try (OlisDecryptedSoapCredentials creds = credentialVaultService.loadDecryptedSoapCredentials()) {
-            OlisHl7InitiatingPerson person = initiatingPerson(request, operator);
             String er7 = hl7QueryBuilder.buildQuery(
                     request,
                     creds.getSendingApplication(),
                     creds.getSendingFacility(),
                     clientTxId,
                     requestingHic(request, operator, creds),
-                    person);
-            OlisSoapRequest soapRequest = new OlisSoapRequest(
-                    clientTxId,
-                    creds.getHicId() != null ? creds.getHicId() : actor,
-                    person.fullName(),
-                    submitterRole,
-                    creds.getHicName() != null ? creds.getHicName() : creds.getSendingFacility(),
-                    er7);
+                    initiatingPerson(request, operator));
+            OlisSoapRequest soapRequest = new OlisSoapRequest(clientTxId, er7);
 
             OlisSoapResponse response = soapTransport.send(soapRequest, creds);
             OlisTransactionLog.Outcome outcome = response.success()

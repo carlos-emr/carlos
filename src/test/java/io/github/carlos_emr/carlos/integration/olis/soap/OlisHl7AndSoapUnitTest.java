@@ -62,17 +62,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.w3c.dom.Document;
 
 /**
- * Unit tests for the search period and the delimiter
- * escaping of HL7 queries, SOAP 1.1 XXE/size hardening, SSRF endpoint validation, and Apache CXF + WSS4J
- * X.509 signing and mTLS parameter construction.
+ * Unit tests for the search period and the delimiter escaping of HL7 queries, SOAP 1.1 XXE/size hardening,
+ * SSRF endpoint validation, and mTLS parameter construction.
  *
  * @since 2026-12-20
  */
 @Tag("unit")
-@DisplayName("OLIS HL7 query builder & CXF SOAP/WS-Security/mTLS Codec")
+@DisplayName("OLIS HL7 query builder & CXF SOAP/mTLS Codec")
 public class OlisHl7AndSoapUnitTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-20T15:30:00Z");
@@ -203,7 +201,7 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     @Test
-    void shouldSignSoapEnvelopeWithWss4jAndBuildHardenedCxfMtlsParameters_inMemory() throws Exception {
+    void shouldBuildHardenedCxfMtlsParameters_inMemory() throws Exception {
         TestKeyMaterial km = generateEphemeralTestMaterial();
         try (OlisDecryptedSoapCredentials creds = new OlisDecryptedSoapCredentials(
                 "https://olis.pst.ehealthontario.ca/HIAL/OLIS",
@@ -220,17 +218,7 @@ public class OlisHl7AndSoapUnitTest {
                 km.password().toCharArray(),
                 km.certPem())) {
 
-            CxfOlisSoapClient cxfClient = new CxfOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC), false);
-            OlisSoapRequest soapReq = new OlisSoapRequest(
-                    "FAKE-TX-1", "FAKE-HIC", "FAKE Clinician", "PRACTITIONER", "FAKE Clinic",
-                    "MSH|^~\\&|CARLOS|CLINIC|OLIS|OLIS|20261220153000||QBP^Z01^QBP_Q11|1|P|2.5.1\r");
-            Document unsignedDoc = OlisSoapEnvelopeCodec.buildSoap11RequestDocument(soapReq);
-            Document signedDoc = cxfClient.signSoapDocument(unsignedDoc, creds);
-            String signedXml = new String(OlisSoapEnvelopeCodec.serializeDocument(signedDoc), StandardCharsets.UTF_8);
-
-            assertThat(signedXml).contains("Security").contains("Timestamp").contains("Signature")
-                    .contains("BinarySecurityToken").contains("HIALRequest");
-
+            CxfOlisSoapClient cxfClient = new CxfOlisSoapClient(Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
             TLSClientParameters tls = cxfClient.buildTlsClientParameters(creds);
             assertThat(tls.getSecureSocketProtocol()).isEqualTo("TLSv1.2");
             assertThat(tls.isDisableCNCheck()).isFalse();

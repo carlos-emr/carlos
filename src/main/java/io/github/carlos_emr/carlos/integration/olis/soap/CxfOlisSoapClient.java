@@ -43,6 +43,7 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketAddress;
 import java.net.URI;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
@@ -56,6 +57,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SNIHostName;
@@ -75,37 +77,26 @@ import org.apache.cxf.phase.Phase;
 import org.apache.cxf.transport.http.HTTPConduit;
 import org.apache.cxf.transports.http.configuration.HTTPClientPolicy;
 import org.apache.logging.log4j.Logger;
-import org.apache.wss4j.common.WSEncryptionPart;
-import org.apache.wss4j.common.WSS4JConstants;
-import org.apache.wss4j.common.crypto.Merlin;
-import org.apache.wss4j.dom.WSConstants;
-import org.apache.wss4j.dom.message.WSSecHeader;
-import org.apache.wss4j.dom.message.WSSecSignature;
-import org.apache.wss4j.dom.message.WSSecTimestamp;
-import org.w3c.dom.Document;
 
 /**
- * Apache CXF 4.1.9 + Apache WSS4J SOAP 1.1 transport client for Ontario Health OLIS HL7 v2.5.1
- * ({@code R01.32}).
+ * Apache CXF SOAP 1.1 transport client for the HL7 interface of Ontario Health's OLIS.
  *
  * <p>Implements document/literal SOAP 1.1 dispatch strictly through Apache CXF
  * ({@link DispatchImpl}, {@link HTTPConduit}, {@link TLSClientParameters}, {@link HTTPClientPolicy})
- * and WSS4J ({@link WSSecHeader}, {@link WSSecTimestamp}, {@link WSSecSignature}, in-memory
- * {@link Merlin}) with TLS 1.2/1.3 mutual TLS authentication, pinned CA truststore verification
- * ({@code disableCNCheck = false}), pre-SAAJ inbound byte-cap enforcement, and zero Axis2 or raw
- * JDK {@code HttpClient} dependencies.</p>
+ * with TLS 1.2/1.3 mutual TLS authentication, pinned CA truststore verification
+ * ({@code disableCNCheck = false}) and pre-SAAJ inbound byte-cap enforcement. The query travels in a
+ * PKCS#7 signature ({@link OlisSignedMessage}); the interface has no WS-Security header.</p>
  *
  * @since 2026-12-20
  */
 public class CxfOlisSoapClient implements OlisSoapTransport {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
-    private static final QName SERVICE_QNAME = new QName(OlisSoapEnvelopeCodec.HIAL_NS, "OLISService");
-    private static final QName PORT_QNAME = new QName(OlisSoapEnvelopeCodec.HIAL_NS, "OLISPort");
-    private static final int TIMESTAMP_TTL_SECONDS = 300;
+    private static final QName SERVICE_QNAME = new QName(OlisSoapEnvelopeCodec.SERVICE_NS, "OLIS");
+    private static final QName PORT_QNAME = new QName(OlisSoapEnvelopeCodec.SERVICE_NS, "OLISSoap");
 
     private final Clock clock;
-    private final boolean enforcePublicDns;
+    private final Function<String, InetAddress[]> hostResolver;
 
     /**
      * Constructs the production Apache CXF OLIS SOAP 1.1 client enforcing HTTPS and public IP DNS.
@@ -113,19 +104,18 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
      * @param clock Clock UTC clock
      */
     public CxfOlisSoapClient(Clock clock) {
-        this(clock, true);
+        this(clock, CxfOlisSoapClient::resolvePublicAddresses);
     }
 
     /**
-     * Package-private constructor allowing local unit tests to exercise TLS/WSS configuration
-     * without public DNS enforcement.
+     * Package-private constructor for tests, whose stand-in for OLIS answers on this computer.
      *
-     * @param clock            Clock UTC clock
-     * @param enforcePublicDns boolean whether to validate DNS-resolved IPs against private ranges
+     * @param clock        Clock UTC clock
+     * @param hostResolver Function giving the addresses to connect to for a host name
      */
-    CxfOlisSoapClient(Clock clock, boolean enforcePublicDns) {
+    CxfOlisSoapClient(Clock clock, Function<String, InetAddress[]> hostResolver) {
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.enforcePublicDns = enforcePublicDns;
+        this.hostResolver = Objects.requireNonNull(hostResolver, "hostResolver");
     }
 
     @Override
@@ -135,19 +125,17 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
 
         Instant startedAt = clock.instant();
         URI endpointUri = OlisSoapEndpointValidator.validateEndpointUrl(credentials.getSoapEndpointUrl());
-        InetAddress[] pinnedAddrs = null;
-        if (enforcePublicDns) {
-            pinnedAddrs = validateDnsAddresses(endpointUri.getHost());
-        }
+        InetAddress[] pinnedAddrs = hostResolver.apply(endpointUri.getHost());
 
         int effectiveCap = effectiveResponseCap(credentials.getMaxResponseBytes());
         try {
-            Document unsignedDoc = OlisSoapEnvelopeCodec.buildSoap11RequestDocument(request);
-            Document signedDoc = signSoapDocument(unsignedDoc, credentials);
-            byte[] signedXml = OlisSoapEnvelopeCodec.serializeDocument(signedDoc);
+            byte[] signedRequest = OlisSignedMessage.sign(
+                    OlisSoapEnvelopeCodec.requestMessage(request.hl7Payload()), credentials);
+            byte[] requestXml = OlisSoapEnvelopeCodec.serializeDocument(
+                    OlisSoapEnvelopeCodec.buildSoap11RequestDocument(request.clientTransactionId(), signedRequest));
 
             MessageFactory messageFactory = MessageFactory.newInstance(SOAPConstants.SOAP_1_1_PROTOCOL);
-            SOAPMessage soapRequest = messageFactory.createMessage(null, new ByteArrayInputStream(signedXml));
+            SOAPMessage soapRequest = messageFactory.createMessage(null, new ByteArrayInputStream(requestXml));
 
             Service service = Service.create(SERVICE_QNAME);
             service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpointUri.toString());
@@ -175,61 +163,6 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             }
             LOGGER.warn("OLIS CXF SOAP transport invocation failed: {}", ex.getClass().getSimpleName());
             throw classifyTransportException(ex);
-        }
-    }
-
-    /**
-     * Signs a SOAP 1.1 DOM {@link Document} in memory using Apache WSS4J X.509 WS-Security
-     * ({@code Timestamp} + XML-DSig {@code Signature} over both {@code Timestamp} and {@code Body})
-     * backed strictly by in-memory {@link Merlin} crypto.
-     *
-     * @param soapDoc     Document unsigned SOAP 1.1 DOM document
-     * @param credentials OlisDecryptedSoapCredentials decrypted WS-Security keystore credentials
-     * @return Document signed SOAP 1.1 DOM document
-     */
-    public Document signSoapDocument(Document soapDoc, OlisDecryptedSoapCredentials credentials) {
-        Objects.requireNonNull(soapDoc, "soapDoc");
-        Objects.requireNonNull(credentials, "credentials");
-
-        byte[] wssBytes = credentials.getWssKeystoreBytes();
-        char[] wssPass = credentials.getWssPassword();
-        try {
-            KeyStore wssKeyStore = OlisCredentialVaultService.loadKeyStoreInMemory(
-                    wssBytes, wssPass, "WS-Security keystore");
-            OlisCredentialVaultService.KeyStoreMetadata meta =
-                    OlisCredentialVaultService.loadAndValidateKeyStore(wssBytes, wssPass, "WS-Security keystore");
-
-            Merlin merlin = new Merlin();
-            merlin.setKeyStore(wssKeyStore);
-
-            WSSecHeader secHeader = new WSSecHeader(soapDoc);
-            secHeader.insertSecurityHeader();
-
-            WSSecTimestamp timestamp = new WSSecTimestamp(secHeader);
-            timestamp.setTimeToLive(TIMESTAMP_TTL_SECONDS);
-            timestamp.build();
-
-            WSSecSignature signature = new WSSecSignature(secHeader);
-            signature.setUserInfo(meta.alias(), new String(wssPass));
-            signature.setKeyIdentifierType(WSConstants.BST_DIRECT_REFERENCE);
-            signature.setSignatureAlgorithm(WSS4JConstants.RSA_SHA256);
-            signature.setDigestAlgo(WSS4JConstants.SHA256);
-            signature.getParts().addAll(List.of(
-                    new WSEncryptionPart("Timestamp", WSS4JConstants.WSU_NS, ""),
-                    new WSEncryptionPart("Body", OlisSoapEnvelopeCodec.SOAP_11_NS, "")));
-
-            return signature.build(merlin);
-        } catch (OlisTransportException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new OlisTransportException(
-                    "TLS_OR_SIGNATURE_ERROR",
-                    "WSS_SIGNING_FAILED",
-                    "Failed to apply WS-Security X.509 signature to OLIS SOAP envelope",
-                    ex);
-        } finally {
-            Arrays.fill(wssBytes, (byte) 0);
-            Arrays.fill(wssPass, '\0');
         }
     }
 
@@ -296,14 +229,6 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
         }
     }
 
-    void configureBindingAndConduit(
-            Dispatch<SOAPMessage> dispatch,
-            String endpointUrl,
-            OlisDecryptedSoapCredentials credentials,
-            int effectiveCap) {
-        configureBindingAndConduit(dispatch, URI.create(endpointUrl), null, credentials, effectiveCap);
-    }
-
     private void configureBindingAndConduit(
             Dispatch<SOAPMessage> dispatch,
             URI endpointUri,
@@ -360,7 +285,7 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
         return "SOAP_FAULT";
     }
 
-    private InetAddress[] validateDnsAddresses(String host) {
+    private static InetAddress[] resolvePublicAddresses(String host) {
         try {
             InetAddress[] resolved = InetAddress.getAllByName(host);
             OlisSoapEndpointValidator.validateResolvedAddresses(host, resolved);
@@ -403,6 +328,24 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
         @Override
         public String[] getSupportedCipherSuites() {
             return delegate.getSupportedCipherSuites();
+        }
+
+        /**
+         * The JDK's HTTPS client connects such a socket by the host name and wraps it in TLS afterwards. The host
+         * must not be looked up again there, because the second answer has not been checked.
+         */
+        @Override
+        public Socket createSocket() throws IOException {
+            if (pinnedAddrs == null || pinnedAddrs.length == 0) {
+                return super.createSocket();
+            }
+            return new Socket() {
+                @Override
+                public void connect(SocketAddress endpoint, int timeout) throws IOException {
+                    super.connect(new InetSocketAddress(
+                            pinnedAddrs[0], ((InetSocketAddress) endpoint).getPort()), timeout);
+                }
+            };
         }
 
         @Override
