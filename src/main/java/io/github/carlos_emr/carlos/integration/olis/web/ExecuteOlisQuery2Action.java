@@ -211,7 +211,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             throw new OlisValidationException("demographicNo is required for OLIS FHIR query");
         }
         Demographic patient = demographicDao.getDemographicById(demographicNo);
-        String hin = resolveVerifiedHin(patient, request.getParameter("hin"));
+        String hin = resolveVerifiedHin(request, patient);
         LocalDate dob = parseDate(firstNonBlank(request.getParameter("birthDate"), formatDemoDob(patient)));
         boolean requestedOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
 
@@ -327,7 +327,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             Integer demographicNo) throws IOException {
         OlisHl7QueryProfile profile = parseProfile(request.getParameter("profile"));
         Demographic patient = demographicNo != null ? demographicDao.getDemographicById(demographicNo) : null;
-        String hin = resolveVerifiedHin(patient, request.getParameter("hin"));
+        String hin = resolveVerifiedHin(request, patient);
 
         OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile);
         if (demographicNo != null) {
@@ -624,18 +624,23 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         return out;
     }
 
-    private static String resolveVerifiedHin(Demographic patient, String submittedHin) {
-        if (patient != null && patient.getHin() != null && !patient.getHin().isBlank()) {
-            String chartHin = normalizeHin(patient.getHin());
-            if (submittedHin != null && !submittedHin.isBlank()) {
-                String reqHin = normalizeHin(submittedHin);
-                if (!chartHin.equals(reqHin)) {
-                    throw new OlisValidationException("Submitted health card number does not match the selected patient chart");
-                }
-            }
-            return chartHin;
+    /**
+     * OLIS is only asked for the health number of the chart: the transaction log names the chart and not the number,
+     * so it would not show that somebody else was looked up. A typed number can only confirm the one of the chart.
+     */
+    private static String resolveVerifiedHin(HttpServletRequest request, Demographic patient) {
+        if (patient == null) {
+            throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.noChart"));
         }
-        return submittedHin == null ? "" : submittedHin.trim();
+        if (StringUtils.isBlank(patient.getHin())) {
+            throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.noHealthNumber"));
+        }
+        String chartHin = normalizeHin(patient.getHin());
+        String submittedHin = request.getParameter("hin");
+        if (StringUtils.isNotBlank(submittedHin) && !chartHin.equals(normalizeHin(submittedHin))) {
+            throw new OlisValidationException("Submitted health card number does not match the selected patient chart");
+        }
+        return chartHin;
     }
 
     private static String normalizeHin(String raw) {

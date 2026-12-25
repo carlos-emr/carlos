@@ -935,11 +935,10 @@ class OlisWebActionsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"no health number", "other sex", "no sex", "other birth date", "no birth date", "other last name"})
+    @ValueSource(strings = {"other sex", "no sex", "other birth date", "no birth date", "other last name"})
     void shouldCallThePatientUnmatched_whenOneIdentifierDiffersFromTheChart(String difference) throws Exception {
         Demographic chart = fakePatient();
         switch (difference) {
-            case "no health number" -> chart.setHin(null);
             case "other sex" -> chart.setSex("M");
             case "no sex" -> chart.setSex(null);
             case "other birth date" -> chart.setDateOfBirth("15");
@@ -1469,6 +1468,38 @@ class OlisWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("VALIDATION_ERROR");
         verifyNoInteractions(gateway);
+    }
+
+    /** The transaction log names the chart only, so OLIS may only be asked about the person of that chart. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "no such chart, null,       olis.search.noChart",
+            "chart,         null,       olis.search.noHealthNumber",
+            "chart,         '  ',       olis.search.noHealthNumber"})
+    void shouldNotAskOlisForATypedHealthNumber_whenTheChartHasNone(String chart, String hin, String message)
+            throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        if ("chart".equals(chart)) {
+            Demographic patient = fakePatient();
+            patient.setHin(hin);
+            when(demographicDao.getDemographicById(1001)).thenReturn(patient);
+        }
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(emptyAnswer());
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("hin", "8888888888");
+        request.setParameter("birthDate", "1970-01-02");
+        request.setParameter("startDate", "2026-01-01");
+
+        assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
+
+        verifyNoInteractions(gateway);
+        assertThat(response.getStatus()).isEqualTo(400);
+        JsonNode reply = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(reply.path("ok").asBoolean(true)).isFalse();
+        assertThat(reply.path("message").asText()).isEqualTo(LocaleUtils.getMessage(request, message))
+                .contains("OLIS").doesNotContain("8888888888");
     }
 
     @Test
