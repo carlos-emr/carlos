@@ -248,7 +248,7 @@
             </div>
             <div id="olisPcoiFrameContainer" class="olis-pcoi-frame-wrap d-none">
                 <iframe id="olisPcoiFrame" title="Ontario Health PCOI Viewlet" class="olis-pcoi-frame"
-                        sandbox="allow-scripts allow-forms allow-same-origin" referrerpolicy="no-referrer"></iframe>
+                        sandbox="allow-forms allow-scripts allow-same-origin allow-modals" referrerpolicy="no-referrer"></iframe>
             </div>
         </div>
     </section>

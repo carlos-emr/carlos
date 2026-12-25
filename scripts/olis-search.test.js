@@ -268,6 +268,13 @@ async function answer(page, data, event = {}) {
     await page.settled();
 }
 
+test('the consent window may do all that the developer guide asks for, printing included', () => {
+    const allowed = /<iframe id="olisPcoiFrame"[^>]*\ssandbox="([^"]*)"/.exec(PAGE)?.[1].split(' ').sort();
+
+    // Without allow-modals the browser ignores print(), and the guide has the patient sign a printed form.
+    assert.deepEqual(allowed, ['allow-forms', 'allow-modals', 'allow-same-origin', 'allow-scripts']);
+});
+
 const codes = (page, name) => page.sentTo('viewletOutcome')[0].params.getAll(name);
 const banner = (page) => page.elements.olisStatusBanner;
 
