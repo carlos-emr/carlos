@@ -135,6 +135,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.TicklerManager" %>
 <%@ page import="io.github.carlos_emr.carlos.mds.data.*" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
@@ -792,9 +793,8 @@
                                 <td colspan="2">
                                     <fmt:message key="inboxmanager.document.LinkedProvidersMsg"/>
                                     <%
-                                        // Filled by the schedule. Without it the list shows provider numbers.
-                                        Object providerNames = session.getAttribute("providerBean");
-                                        Properties p = providerNames instanceof Properties ? (Properties) providerNames : new Properties();
+                                        // Not the session's list of names: only the schedule fills it.
+                                        ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
                                         List<ProviderInboxItem> routeList = Collections.emptyList();
                                         if (docId != null) {
                                             routeList = providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", Integer.parseInt(docId));
@@ -803,7 +803,7 @@
                                     <ul>
                                         <%
                                             for (ProviderInboxItem pItem : routeList) {
-                                                String s = p.getProperty(pItem.getProviderNo(), pItem.getProviderNo());
+                                                String s = providerNames.label(pItem.getProviderNo());
 
                                                 if (!s.equals("0") && !s.equals("null") && !pItem.getStatus().equals("X")) {
                                         %>

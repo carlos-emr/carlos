@@ -67,6 +67,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.AcknowledgementData" %>
 <%@ page import="io.github.carlos_emr.carlos.mds.data.ReportStatus" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
@@ -666,15 +667,14 @@
                                 <td colspan="2">
                                     Linked Providers:
                                     <%
-                                        // Filled by the schedule. Without it the list shows provider numbers.
-                                        Object providerNames = session.getAttribute("providerBean");
-                                        Properties p = providerNames instanceof Properties ? (Properties) providerNames : new Properties();
+                                        // Not the session's list of names: only the schedule fills it.
+                                        ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
                                         List<ProviderInboxItem> routeList = providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", Integer.parseInt(docId));
                                     %>
                                     <ul>
                                         <%
                                             for (ProviderInboxItem pItem : routeList) {
-                                                String s = p.getProperty(pItem.getProviderNo(), pItem.getProviderNo());
+                                                String s = providerNames.label(pItem.getProviderNo());
                                                 if (!s.equals("0")) {
                                         %>
                                         <li><carlos:encode value='<%= s %>' context="html"/>
