@@ -138,7 +138,8 @@ also while a move is still being stored. The address your browser shows
 when you point at a link leaves the reason out too, and never has the health number of a quick link; the
 link opens with both. The template colours, the scheduled hours, the
 holidays and the appointment counts in the provider headers are also the legacy ones, except that
-in a clinic with several sites a header counts only the appointments the schedule draws.
+in a clinic with several sites a header counts only the appointments the schedule draws, and names the
+site the provider is set up to work at that day, when it is one you may see.
 
 The providers you can see follow the legacy month page's rules in every view: a provider or group
 you are restricted from, a provider outside your team when you see your team's schedule only, and
@@ -201,7 +202,8 @@ free, and it is not shown at all.
   midnight. The template's rules apply to every slot the appointment would cover, not only the
   first. You can move only an appointment whose patient you may change, at a site the schedule
   shows, in a column you may see; in a clinic with several sites, the provider you move it to must
-  work at the appointment's site.
+  work at the appointment's site. If that provider is set up for another site on the new day, the page asks
+  first, because the appointment stays booked at its own site.
 - A visit that runs past midnight (an import can hold one) is drawn on both days, here and on the
   legacy schedule. It cannot be dragged; open it to change its time.
 - Click an empty slot to book an appointment there. To book a second appointment at a time that has

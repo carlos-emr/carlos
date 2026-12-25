@@ -115,7 +115,7 @@ each action returns `NONE` after writing it.
 | 404 | the appointment is gone | reloads the range |
 | 409 | stale: the version, status or provider changed | reloads the range |
 | 422 | refused by a rule (`crossesMidnight`, `siteMismatch`, `templateSameDay`, `templateSameWeek`, `invalidTransition`) | names the rule |
-| 428 | needs confirmation: `confirm` lists the codes (`overlap`, `confirmBooking`, `confirmOnCall`) | asks about the codes not yet confirmed, then sends again with `acknowledged` set to every code confirmed so far |
+| 428 | needs confirmation: `confirm` lists the codes (`overlap`, `otherSite`, `confirmBooking`, `confirmOnCall`) | asks about the codes not yet confirmed, then sends again with `acknowledged` set to every code confirmed so far |
 
 ## The read path
 
@@ -302,14 +302,17 @@ its dates as `contentId` and `schedule=...; providers=...; demographicIds=...` a
 8. the template rules of every slot the appointment would cover, not only the first, as when a
    booking is drawn by dragging: `Day` and `Wk` codes refuse a date outside their window (422),
    and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
-9. an overlap with another active appointment of that provider, including the morning part of
+9. in a multisite clinic, a move to another day or provider whose schedule names another active site for
+   that day (`scheduledate.reason`) needs confirmation (428): the appointment keeps its own site, and the
+   patient would come where the provider is not. A day that names no site is not asked about;
+10. an overlap with another active appointment of that provider, including the morning part of
    an overnight appointment from the day before, needs confirmation (428). An appointment stored
    without a start or an end counts as its whole day, as when booking. A deleted (`D`),
    cancelled or no-show appointment is not active: no schedule draws the first, and the legacy
    booking check skips the others.
 
 A 428 answer names each warning that applies in `confirm` (`confirmBooking`, `confirmOnCall`,
-`overlap`). The page asks about the codes it has not confirmed yet and sends the move again with
+`otherSite`, `overlap`). The page asks about the codes it has not confirmed yet and sends the move again with
 `acknowledged` set to the comma list of every code the user confirmed. A confirmation covers the
 kind of warning it names, not one appointment: a warning of another kind that appears between the
 two requests is asked about, while a second overlapping appointment is covered by an `overlap`
@@ -344,11 +347,11 @@ database ends the move's transaction for a conflict, which stores nothing, the a
 move once more, with every check made again. A status change is stored once more in the same way.
 The persister then reads the slots' template rules again, after the locking reads so the snapshot
 rule below holds, answering 422 when a rule now refuses the date and 428 when it now needs a
-confirmation the user did not give, and answers 428 too when an overlap the user did not confirm has
-appeared since the check. A template edited between the two requests is therefore never applied from
-the earlier reading. It then calls `ScheduleManager.updateAppointment` in the same transaction,
-which locks the row, checks the version again, archives the old row and checks the caller's write
-access to the patient.
+confirmation the user did not give, and answers 428 too when an overlap or another site of the
+provider's day, which the user did not confirm, has appeared since the check. A template edited between
+the two requests is therefore never applied from the earlier reading. It then calls
+`ScheduleManager.updateAppointment` in the same transaction, which locks the row, checks the version
+again, archives the old row and checks the caller's write access to the patient.
 
 The rule's code definition (a letter's `Yes`, `Day`, `Wk` or `Onc`) is shared by every provider
 and saved from the template code screen without the provider lock, so this second reading takes it

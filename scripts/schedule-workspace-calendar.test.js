@@ -2126,6 +2126,16 @@ test('a move\'s question names the visit and its new time, and waits for the dra
   assert.equal(page.posts[1].fields.acknowledged, 'overlap');
 });
 
+test('a move to a day at another site is asked about in words, and sent again once confirmed', async () => {
+  const page = await shown({config: {labels: {otherSite: 'FAKE other site?'}}, confirm: [true]});
+  drop(page, appointment(), '2026-12-21T10:15:00');
+  page.posts[0].reject({kind: 'confirm', status: 428, confirm: ['otherSite']});
+  await page.settle();
+  page.soon();
+  assert.match(page.questions[0], /\n\nFAKE other site\?$/);
+  assert.equal(page.posts[1].fields.acknowledged, 'otherSite');
+});
+
 test('a move is asked about by name before it is sent, too', async () => {
   const page = await shown({config: {confirmRiskyDrag: true, labels: {confirmMoveBilled: 'FAKE billed?'}}, confirm: [false]});
   assert.deepEqual(drop(page, appointment({billed: true}), '2026-12-21T10:15:00'), ['a-1']);
@@ -3299,6 +3309,31 @@ test('a heading takes the focus back only while its provider is shown', async ()
   }));
   assert.equal(page.doc.activeElement, page.doc.body, 'a provider no longer shown does not');
 });
+
+// Which site a provider is at that day, in each kind of heading.
+for (const [mode, content] of [['day', 'resourceDayHeaderContent'], ['timeline', 'resourceCellContent'],
+  ['week', 'dayHeaderContent']]) {
+  test(`a ${mode} heading names the site of the provider's day`, async () => {
+    const page = startCalendar({config: {mode, date: '2026-12-21', weekProvider: '999998'}});
+    const doctor = rangeAnswer().resources[0];
+    const heading = async (day) => {
+      const resource = Object.assign({}, doctor, {days: [Object.assign({}, doctor.days[0], day)]});
+      page.controller.refresh();
+      await page.answer(rangeAnswer({mode, start: '2026-12-21', end: mode === 'week' ? '2026-12-28' : '2026-12-22',
+        resources: [resource]}));
+      const drawn = page.calendar.options[content]({resource: {id: resource.id, extendedProps: {sw: resource}},
+        date: headingDay(), text: 'Mon 21'});
+      return all({childNodes: drawn.domNodes}, (node) => node.className === 'sw-day-site')
+        .map((node) => [node.textContent, node.title, node.style.backgroundColor]);
+    };
+    await page.answer(rangeAnswer({mode}));
+    assert.deepEqual(await heading({site: 'FAKE North', siteShort: 'N', siteColour: '#ffcccc'}),
+      [['N', 'FAKE North', '#ffcccc']]);
+    assert.deepEqual(await heading({site: 'FAKE South', siteShort: '', siteColour: 'url(x)'}),
+      [['FAKE South', 'FAKE South', undefined]], 'a site without a short name has its whole one, and no unsafe colour');
+    assert.deepEqual(await heading({}), [], 'a clinic with one site has none');
+  });
+}
 
 // The day sheet's headings, the timeline's and those of the week's days: each kind tells its own unmounting.
 for (const [kind, mode, content, unmount, buttonClass] of [

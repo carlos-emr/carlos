@@ -221,9 +221,13 @@ public class ScheduleRangeComposer {
             List<ColumnDayDto> days = new ArrayList<>();
             for (LocalDate date : dates) {
                 Column column = new Column(resource.providerNo(), date);
-                days.add(new ColumnDayDto(date.toString(), ScheduleShiftLoader.available(scheduled.get(column)),
+                boolean works = ScheduleShiftLoader.available(scheduled.get(column));
+                String site = works ? sites.daySite(scheduled.get(column).getReason()) : null;
+                days.add(new ColumnDayDto(date.toString(), works,
                         counts.getOrDefault(column, 0),
-                        templateComposer.columnSlotMinutes(settings, timecodes.get(column))));
+                        templateComposer.columnSlotMinutes(settings, timecodes.get(column)), site,
+                        site == null ? null : sites.shortNames().getOrDefault(site, ""),
+                        site == null ? null : sites.colours().get(site)));
             }
             resourceDtos.add(new ResourceDto(resource.providerNo(), resource.name(), resource.order(), resource.self(),
                     days, headerLinks(resource, request, settings, view.contextPath())));

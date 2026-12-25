@@ -104,6 +104,9 @@ public class ScheduleWorkspaceViewModelAssembler {
                     "That provider does not work at this appointment's site."},
             {"overlap", "schedule.workspace.overlap",
                     "This time overlaps another appointment on this schedule. Move it anyway?"},
+            {"otherSite", "schedule.workspace.otherSite",
+                    "That provider works at another site that day. The appointment would stay booked at its present "
+                            + "site. Move it anyway?"},
             {"confirmMoveBilled", "schedule.workspace.confirmMoveBilled",
                     "This appointment has been billed. Move it anyway?"},
             {"confirmMoveProvider", "schedule.workspace.confirmMoveProvider",

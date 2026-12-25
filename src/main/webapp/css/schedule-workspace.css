@@ -454,6 +454,13 @@ body.sw-page {
     font-size: 11px;
 }
 
+/* The site of the provider's day, on the site's colour. */
+.sw-day-site {
+    padding: 0 3px;
+    color: #00283c;
+    font-size: 11px;
+}
+
 /* How many visits the hours shown leave out: a line of its own under the name or the day. */
 .sw-outside-hours {
     flex-basis: 100%;

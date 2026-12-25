@@ -2897,13 +2897,14 @@
       return {domNodes: nodes};
     }
 
-    /** The heading of one day of a week: its name, how many visits it has, and whether it is worked. */
+    /** The heading of one day of a week: its name, how many visits it has, and whether and at which site it is worked. */
     function weekHeading(date, name) {
       var holder = render.el(doc, 'div', 'sw-week-day');
       holder.appendChild(name);
       var day = dayOf(resourceById(state.weekProvider), date);
       if (day) {
         holder.appendChild(render.el(doc, 'span', 'sw-week-count', '(' + day.count + ')'));
+        render.addDaySite(doc, holder, day);
         if (!day.scheduled) {
           holder.appendChild(render.el(doc, 'span', 'sw-not-scheduled', '[' + label('notOnSchedule', 'not on Schedule') + ']'));
         }

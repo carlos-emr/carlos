@@ -604,8 +604,8 @@ class ScheduleRangeComposerUnitTest {
         private void multisite(String selected) {
             when(settingsLoader.load(SELF)).thenReturn(settings().multisites().build());
             when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(new ScheduleSiteScope(true,
-                    List.of("FAKE Clinic"), selected, Map.of("FAKE Clinic", "#00ff00"), Map.of(), List.of(),
-                    List.of()));
+                    List.of("FAKE Clinic"), selected, Map.of("FAKE Clinic", "#00ff00"), Map.of("FAKE Clinic", "FC"),
+                    List.of(), List.of()));
             book(1, OTHER, READABLE, "t").setLocation("FAKE Clinic");
             book(2, OTHER, READABLE, "t").setLocation("FAKE Annex");
         }
@@ -633,6 +633,33 @@ class ScheduleRangeComposerUnitTest {
             assertThat(range.appointments()).extracting(AppointmentEventDto::id).containsExactly("1");
             // A count of bookings the caller cannot see would tell them another site's patients are there.
             assertThat(header(range, OTHER).count()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("a column's day names the site it is worked at, with the site's short name and colour")
+        void shouldNameTheSite_ofAWorkingDay() {
+            multisite(null);
+            scheduled.get(new Column(OTHER, TODAY)).setReason("FAKE Clinic");
+
+            ColumnDayDto day = header(composer.compose(day(true), VIEW), OTHER);
+
+            assertThat(day.site()).isEqualTo("FAKE Clinic");
+            assertThat(day.siteShort()).isEqualTo("FC");
+            assertThat(day.siteColour()).isEqualTo("#00ff00");
+        }
+
+        @Test
+        @DisplayName("a day not worked, at no site or at one the caller is not offered names none")
+        void shouldNameNoSite_forOtherDays() {
+            multisite(null);
+            scheduled.get(new Column(OTHER, TODAY)).setReason("FAKE Annex");
+            scheduled.get(new Column(THIRD, TODAY)).setReason("FAKE Clinic");
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(List.of(OTHER, THIRD, SELF)).allSatisfy(providerNo ->
+                    assertThat(header(range, providerNo)).extracting(ColumnDayDto::site, ColumnDayDto::siteShort,
+                            ColumnDayDto::siteColour).containsOnlyNulls());
         }
     }
 
