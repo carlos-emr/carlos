@@ -134,7 +134,7 @@ final class DayTimeParser {
         int joint = first == null ? i : tokens.skip(first.next(), "and", "&", "+");
         PhraseMatch<Schedule> second = first == null || joint == first.next() ? null : timesOfDay(joint);
         return first != null && (first.phrase().times() > 1
-                || second != null && !first.phrase().namesTimesOf(second.phrase()));
+                || second != null && !ScheduleCombiner.namesTimesOf(first.phrase(), second.phrase()));
     }
 
     /**

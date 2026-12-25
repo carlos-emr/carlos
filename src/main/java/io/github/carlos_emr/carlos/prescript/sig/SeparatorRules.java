@@ -187,7 +187,7 @@ final class SeparatorRules {
         boolean afterRemark = scan.isInBracket() && scan.last() instanceof SigPhrase.Joint joint
                 && joint.link() == Link.BRACKET && !scan.tokens.is(i - 1, "(")
                 && scan.schedules.dayTimes.timesOfDay(i + 1) != null;
-        int drink = scan.has(Dose.class) ? scan.notes.measureOfDrink(i + 1) : NOT_MINE;
+        int drink = scan.has(Dose.class) ? scan.asides.measureOfDrink(i + 1) : NOT_MINE;
         if (drink > 0) {
             return drink;                                                          // "with food and a glass of water"
         }
@@ -398,7 +398,7 @@ final class SeparatorRules {
                 || token.is("=") && token.kind() == SigToken.Kind.COMPARISON;
         boolean opensRate = token.is("/") && scan.mode() != Mode.NOTE
                 && (scan.schedules.schedule(i) != null || scan.sites.site(i) != null);
-        boolean total = token.is("=") && scan.has(Schedule.class) && scan.notes.aside(i) > 0;
+        boolean total = token.is("=") && scan.has(Schedule.class) && scan.asides.aside(i) > 0;
         return symbol && !opensRate && !total ? i + 1 : NOT_MINE;                  // "= 150 mg/day"
     }
 }

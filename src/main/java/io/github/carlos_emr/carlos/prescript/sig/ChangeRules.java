@@ -60,7 +60,7 @@ final class ChangeRules {
         Schedule usual = scan.last(Schedule.class);
         Dose known = scan.last(Dose.class);
         int at = usual == null || usual.isOnce() || known == null || scan.isAfterThen()
-                ? NOT_MINE : scan.notes.leadToFirstDose(i);
+                ? NOT_MINE : scan.asides.leadToFirstDose(i);
         PhraseMatch<Schedule> time = at < 0 ? null : scan.schedules.schedule(at);
         if (at < 0 || time != null && (time.phrase().isMoments() || time.phrase().isOnce())) {
             return NOT_MINE;                                                       // "starting with lunch", "at 8 am"

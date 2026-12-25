@@ -54,7 +54,7 @@ final class ScheduleMerger {
         boolean named = known != null && (known.isMoments() || known.isOnceADayAtANamedTime());
         boolean ofNext = named && (link == Link.AND || link == Link.COMMA) && stated.sameRate(Schedule.rate(1, 1))
                 && stated.moments().isEmpty() && cursor.next() instanceof Schedule time
-                && time.isMoments() && time.times() == 1 && !known.namesTimesOf(time);
+                && time.isMoments() && time.times() == 1 && !ScheduleCombiner.namesTimesOf(known, time);
         if (ofNext) {
             state.current.schedule = known.atItsTime();
         }
@@ -66,7 +66,7 @@ final class ScheduleMerger {
             state.doubt(stated.doubt());
         }
         if (areDaysOfAllDoses(stated)) {
-            state.step.doses.forEach(dose -> dose.schedule = dose.schedule.with(stated));
+            state.step.doses.forEach(dose -> dose.schedule = ScheduleCombiner.with(dose.schedule, stated));
             return;
         }
         Schedule known = state.current.schedule;
@@ -96,7 +96,7 @@ final class ScheduleMerger {
             return;
         }
         boolean several = known != null && known.isMoments() && known.times() > 1;  // "am, noon or hs"
-        if (known != null && link == Link.OR && (several || known.with(stated) == null)) {
+        if (known != null && link == Link.OR && (several || ScheduleCombiner.with(known, stated) == null)) {
             state.doubt(SigDoubt.ALTERNATIVE_SCHEDULE);
             return;
         }
@@ -135,7 +135,7 @@ final class ScheduleMerger {
     private boolean isTimeWithoutDose(Schedule known, Schedule stated) {
         return cursor.link() == Link.COMMA && cursor.before() instanceof Dose
                 && known.isMoments() && stated.isMoments()
-                && !(known.times() == 1 && known.namesTimesOf(stated));
+                && !(known.times() == 1 && ScheduleCombiner.namesTimesOf(known, stated));
     }
 
     /**
@@ -169,7 +169,7 @@ final class ScheduleMerger {
 
     /** {@code TID x 7 days, at 8 am, 2 pm and 8 pm}, {@code QPM x 7 days, at night}: nothing new is said. */
     private boolean saysTimesOf(Schedule known, Schedule stated) {
-        return stated.isMoments() && (known.isMoments() ? known.namesTimesOf(stated)
+        return stated.isMoments() && (known.isMoments() ? ScheduleCombiner.namesTimesOf(known, stated)
                 : known.isDailyRate() && known.times() > 1 && listsTimesOf(known, stated));
     }
 
@@ -181,7 +181,7 @@ final class ScheduleMerger {
         Set<DayMoment> listed = stated.moments();
         for (SigPhrase phrase : cursor.following()) {
             if (phrase instanceof Schedule more && more.isMoments()) {
-                listed = Schedule.union(listed, more.moments());
+                listed = ScheduleCombiner.union(listed, more.moments());
             } else if (!(phrase instanceof SigPhrase.Joint)) {
                 break;
             }
@@ -189,11 +189,11 @@ final class ScheduleMerger {
                 return false;
             }
         }
-        Set<DayMoment> all = Schedule.union(known.moments(), listed);
+        Set<DayMoment> all = ScheduleCombiner.union(known.moments(), listed);
         boolean complete = known.moments().size() == known.times();
         if (complete && known.times() == 1 && listed.size() == 1) {
             // "nightly x 7 days, with supper x 7 days"
-            return known.namesTimesOf(stated);
+            return ScheduleCombiner.namesTimesOf(known, stated);
         }
         return all != null && all.size() == known.times() && (!complete || listed.size() == known.times());
     }
@@ -212,7 +212,8 @@ final class ScheduleMerger {
         }
         int on = state.step.course.days().wholeValue();
         Schedule days = link == Link.NONE && on > 0 ? Schedule.daysOf(on, stated.days()) : null;
-        Schedule both = days == null || state.current.schedule == null ? days : state.current.schedule.with(days);
+        Schedule both = days == null || state.current.schedule == null ? days
+                : ScheduleCombiner.with(state.current.schedule, days);
         if (both == null) {
             state.doubt(SigDoubt.DAYS_OF_A_PERIOD);
             return true;
@@ -225,7 +226,7 @@ final class ScheduleMerger {
 
     /** Two schedules for one dose: they say the same, complete each other, open a new step, or differ. */
     private void combine(Schedule known, Schedule stated) {
-        Schedule both = known.with(stated);
+        Schedule both = ScheduleCombiner.with(known, stated);
         Link link = cursor.link();
         boolean ended = state.step.isComplete() && state.current.dose != null;
         if (link == Link.THEN && (state.current.dose != null || state.step.course != null)
@@ -251,8 +252,8 @@ final class ScheduleMerger {
         } else if ((link == Link.NONE || link == Link.COMMA) && !ended && known.isOnSomeDays(stated)) {
             state.current.schedule = stated;
         } else if (!ended && (link == Link.AND || link == Link.COMMA && stated.times() > 1)
-                && known.isMoments() && stated.isMoments() && known.and(stated) != null) {
-            state.current.schedule = known.and(stated);                            // "in the morning and 2 pm"
+                && known.isMoments() && stated.isMoments() && ScheduleCombiner.and(known, stated) != null) {
+            state.current.schedule = ScheduleCombiner.and(known, stated);          // "in the morning and 2 pm"
         } else if (link == Link.STOP && ended) {
             state.doubt(SigDoubt.SCHEDULE_WITHOUT_DOSE);
         } else if (ended && !state.underHeader
@@ -270,12 +271,12 @@ final class ScheduleMerger {
      */
     private boolean isDecidedByTimes(Schedule known, Schedule stated) {
         Link link = cursor.link();
-        Schedule both = link == Link.AND ? known.with(stated) : null;
+        Schedule both = link == Link.AND ? ScheduleCombiner.with(known, stated) : null;
         if (both != null && both.times() == known.times()) {
             state.doubt(SigDoubt.TIMES_UNCLEAR);                                   // "at bedtime and at bedtime"
             return true;
         }
-        if (known.namesTimesOf(stated)) {
+        if (ScheduleCombiner.namesTimesOf(known, stated)) {
             return link != Link.AND && link != Link.OR && link != Link.THEN;
         }
         // "at 8 am. 2 pm. 8 pm" can only be a list
@@ -285,7 +286,7 @@ final class ScheduleMerger {
                         && known.times() == 1 && stated.times() == 1
                 || link == Link.COMMA && state.step.course != null && known.times() == 1 && stated.times() == 1
                         && !(cursor.next() instanceof Schedule);
-        Schedule all = saidAgain ? known.with(stated) : null;
+        Schedule all = saidAgain ? ScheduleCombiner.with(known, stated) : null;
         boolean adds = all != null && all.moments().size() > known.moments().size();
         if (adds) {
             state.doubt(SigDoubt.TIMES_UNCLEAR);                                   // "in the morning; at bedtime"
@@ -362,7 +363,7 @@ final class ScheduleMerger {
                 taken.addAll(other.schedule.weekdays());
             }
         }
-        Schedule rest = stated.remainingDays(taken);
+        Schedule rest = ScheduleCombiner.remainingDays(stated, taken);
         if (rest.doubt() != null) {
             state.doubt(rest.doubt());
         }

@@ -177,6 +177,6 @@ final class ComposerState {
     Schedule withDaysOff() {
         int on = step.course == null ? 0 : step.course.days().wholeValue();
         boolean cycle = on > 0 && daysOff > 0 && step.onlyDose() != null && step.onlyDose().schedule != null;
-        return cycle ? step.onlyDose().schedule.with(Schedule.cycle(on, on + daysOff)) : null;
+        return cycle ? ScheduleCombiner.with(step.onlyDose().schedule, Schedule.cycle(on, on + daysOff)) : null;
     }
 }

@@ -29,12 +29,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for saved-code dispensing calculations in {@link SigParser} and {@link DispenseCountParser}: what the
+ * Unit tests for saved-code dispensing calculations in {@link SigDispense} and {@link DispenseCountParser}: what the
  * prescription card and the printed footer work out from a saved prescription.
  *
  * @since 2026-12-22
@@ -50,14 +54,14 @@ class SigDispenseDurationUnitTest {
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource(value = {"D, 1", "w, 7", "' M ', 30", "Y, 0", "'', 0", ", 0"})
     void shouldKnowTheDays_inASavedUnitOfLength(String unit, double days) {
-        assertThat(SigParser.daysInDurationUnit(unit)).isEqualTo(days);
+        assertThat(SigDispense.daysInDurationUnit(unit)).isEqualTo(days);
     }
 
     @ParameterizedTest(name = "{0} -> {1}")
-    @CsvSource(value = {"OD, 1", "bid, 2", "TID, 3", "Q4H, 6", "Q4-6H, 6", "Q1Week, 0.14285714285714285", "QHS, 1",
-        "every 2 days, 0.5", "BID 3 days weekly, 0.8571428571428571", "stat, 0", "nonsense, 0", "'', 0", ", 0"})
+    @CsvSource(value = {"OD, 1", "bid, 2", "TID, 3", "QID, 4", "Q4H, 6", "Q4-6H, 6", "Q1Week, 0.14285714285714285",
+        "QHS, 1", "every 2 days, 0.5", "BID 3 days weekly, 0.8571428571428571", "stat, 0", "nonsense, 0", "'', 0", ", 0"})
     void shouldKnowTheDosesADay_forASavedCode(String code, double doses) {
-        assertThat(SigParser.dosesPerDay(code)).isEqualTo(doses);
+        assertThat(SigDispense.dosesPerDay(code)).isEqualTo(doses);
     }
 
     @Test
@@ -87,15 +91,15 @@ class SigDispenseDurationUnitTest {
     void shouldRequireCompletePeriodsForAWeekdayPattern_evenWithAFractionalDose() {
         String frequency = "BID 2 days weekly";
         ExactAmount dose = ExactAmount.parse("1/3");
-        assertThat(SigParser.wholeWeeksCoveredBy(new BigDecimal("4.0"), dose, frequency)).isEqualTo("3");
-        assertThat(SigParser.wholeWeeksCoveredBy(new BigDecimal("3.9"), dose, frequency)).isNull();
-        assertThat(SigParser.wholeWeeksCoveredBy(BigDecimal.ZERO, dose, frequency)).isNull();
-        assertThat(SigParser.wholeWeeksCoveredBy(BigDecimal.ONE, dose, "BID")).isNull();
+        assertThat(SigDispense.wholeWeeksCoveredBy(new BigDecimal("4.0"), dose, frequency)).isEqualTo("3");
+        assertThat(SigDispense.wholeWeeksCoveredBy(new BigDecimal("3.9"), dose, frequency)).isNull();
+        assertThat(SigDispense.wholeWeeksCoveredBy(BigDecimal.ZERO, dose, frequency)).isNull();
+        assertThat(SigDispense.wholeWeeksCoveredBy(BigDecimal.ONE, dose, "BID")).isNull();
     }
 
     /**
      * Every code that is saved for a direction means the same when it is read back, and it can be converted exactly
-     * when the direction offers places to multiply by: the card asks {@link SigParser} for a length only then.
+     * when the direction offers places to multiply by: the card asks {@link SigDispense} for a length only then.
      */
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"daily", "once a day", "BID", "TID", "QID", "5 times daily", "every hour", "every 4 hours",
@@ -118,11 +122,48 @@ class SigDispenseDurationUnitTest {
                 .isEqualTo(written.suggestedQuantity());
         assertThat(saved.frequencyCode()).isEqualTo(written.frequencyCode());
 
-        String covered = SigParser.durationCoveredBy(Integer.toString(written.suggestedQuantity()),
+        String covered = SigDispense.durationCoveredBy(Integer.toString(written.suggestedQuantity()),
                 ExactAmount.ONE, written.frequencyCode(), "D");
         assertThat(covered == null).as("no conversion").isEqualTo(written.suggestionSites() == 0);
         if (covered != null) {
             assertThat(Integer.parseInt(covered)).isBetween(COURSE_DAYS, COURSE_DAYS + 90);
+        }
+    }
+
+    /**
+     * Direct standalone decoding in {@link SigDispense#scheduleOf(String)} must agree with full phrase-grammar parsing
+     * of {@code "1 tab " + code} across every distinct saved frequency code in the answer key.
+     */
+    @Test
+    void shouldDecodeEverySavedFrequencyCodeDirectly_acrossEntireAnswerKey() throws IOException {
+        Set<String> codes = new LinkedHashSet<>();
+        for (Path file : SigAnswerTable.files("answer-key")) {
+            for (SigAnswerTable.Row row : SigAnswerTable.rows(file)) {
+                String code = row.get("frequency");
+                if (code != null && !code.isBlank() && !SigAnswerTable.NONE.equals(code)) {
+                    codes.add(code);
+                }
+            }
+        }
+        assertThat(codes).hasSizeGreaterThanOrEqualTo(100);
+        for (String code : codes) {
+            Schedule direct = SigDispense.scheduleOf(code);
+            SigTokens tokens = SigParser.tokenize("1 tab " + code, ProductContext.ofForm("TABLET"),
+                    ProductStrength.NONE);
+            SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, ProductForm.of("TABLET")));
+            Schedule viaFullParse = reading.steps().size() == 1 ? reading.steps().getFirst().schedule() : null;
+            Schedule expected = viaFullParse != null && viaFullParse.isConvertible() ? viaFullParse : null;
+            if (expected == null) {
+                assertThat(direct).as("non-convertible code '%s'", code).isNull();
+            } else {
+                assertThat(direct).as("convertible code '%s'", code).isNotNull();
+                assertThat(direct.times()).as("times for '%s'", code).isEqualTo(expected.times());
+                assertThat(direct.days()).as("days for '%s'", code).isEqualTo(expected.days());
+                assertThat(direct.isHourly()).as("hourly for '%s'", code).isEqualTo(expected.isHourly());
+                assertThat(direct.calendarDependent()).as("calendarDependent for '%s'", code)
+                        .isEqualTo(expected.calendarDependent());
+                assertThat(direct.code()).as("canonical code for '%s'", code).isEqualTo(expected.code());
+            }
         }
     }
 
@@ -131,9 +172,9 @@ class SigDispenseDurationUnitTest {
         "13, 1, Q1Week, 91, D", "5, 1, every 2 days, 10, D", "60, 1, OD, 2, M", "7, 0.5, OD, 14, D"})
     void shouldRoundALengthDown_whenAQuantityIsConverted(String quantity, String dose, String code, String length,
             String unit) {
-        assertThat(SigParser.durationCoveredBy(quantity, ExactAmount.parse(dose), code, unit))
+        assertThat(SigDispense.durationCoveredBy(quantity, ExactAmount.parse(dose), code, unit))
                 .isEqualTo(length);
-        assertThat(SigParser.durationCoveredBy(new BigDecimal(quantity), new BigDecimal(dose), code, unit))
+        assertThat(SigDispense.durationCoveredBy(new BigDecimal(quantity), new BigDecimal(dose), code, unit))
                 .isEqualTo(length);
     }
 
@@ -142,38 +183,38 @@ class SigDispenseDurationUnitTest {
     @CsvSource({"10, 0.33333334, OD, 30", "100, 0.33333334, TID, 100", "10, 0.6666667, OD, 15", "20, 0.7, OD, 28",
         "9.99, 0.33333334, OD, 29"})
     void shouldCoverTheWholeCourse_whenAStoredDoseIsRounded(String quantity, String dose, String code, String days) {
-        assertThat(SigParser.durationCoveredBy(new BigDecimal(quantity), new BigDecimal(dose), code, "D"))
+        assertThat(SigDispense.durationCoveredBy(new BigDecimal(quantity), new BigDecimal(dose), code, "D"))
                 .isEqualTo(days);
     }
 
     @Test
     void shouldAnswerNothing_whenALengthCannotBeWorkedOut() {
-        assertThat(SigParser.durationCoveredBy("30", ExactAmount.ONE, "stat", "D")).isNull();
-        assertThat(SigParser.durationCoveredBy("30", ExactAmount.ZERO, "OD", "D")).isNull();
-        assertThat(SigParser.durationCoveredBy("30", ExactAmount.ONE, "OD", "")).isNull();
-        assertThat(SigParser.durationCoveredBy(null, ExactAmount.ONE, "OD", "D")).isNull();
-        assertThat(SigParser.durationCoveredBy((BigDecimal) null, BigDecimal.ONE, "OD", "D")).isNull();
-        assertThat(SigParser.durationCoveredBy(BigDecimal.TEN, BigDecimal.ZERO, "OD", "D")).isNull();
-        assertThat(SigParser.durationCoveredBy("30 tabs", ExactAmount.ONE, "OD", "D")).isNull();
-        assertThat(SigParser.durationCoveredBy("-30", ExactAmount.ONE, "OD", "D")).isNull();
-        assertThat(SigParser.durationCoveredBy(new BigDecimal("-10"), BigDecimal.ONE, "OD", "D")).isNull();
-        assertThat(SigParser.durationCoveredBy("0", ExactAmount.ONE, "OD", "D")).isEqualTo("0");
+        assertThat(SigDispense.durationCoveredBy("30", ExactAmount.ONE, "stat", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy("30", ExactAmount.ZERO, "OD", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy("30", ExactAmount.ONE, "OD", "")).isNull();
+        assertThat(SigDispense.durationCoveredBy(null, ExactAmount.ONE, "OD", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy((BigDecimal) null, BigDecimal.ONE, "OD", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy(BigDecimal.TEN, BigDecimal.ZERO, "OD", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy("30 tabs", ExactAmount.ONE, "OD", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy("-30", ExactAmount.ONE, "OD", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy(new BigDecimal("-10"), BigDecimal.ONE, "OD", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy("0", ExactAmount.ONE, "OD", "D")).isEqualTo("0");
     }
 
     @Test
     void shouldRejectOversizedFrequencyCodes_inConstantTime() {
         String oversized = "x ".repeat(1_000);
-        assertThat(SigParser.dosesPerDay(oversized)).isZero();
-        assertThat(SigParser.durationCoveredBy("30", ExactAmount.ONE, oversized, "D")).isNull();
-        assertThat(SigParser.wholeWeeksCoveredBy(BigDecimal.TEN, ExactAmount.ONE, oversized)).isNull();
+        assertThat(SigDispense.dosesPerDay(oversized)).isZero();
+        assertThat(SigDispense.durationCoveredBy("30", ExactAmount.ONE, oversized, "D")).isNull();
+        assertThat(SigDispense.wholeWeeksCoveredBy(BigDecimal.TEN, ExactAmount.ONE, oversized)).isNull();
     }
 
     @Test
     void shouldKnowUnits_thatAStrengthCanBePer() {
-        assertThat(SigParser.isCountedForm("Tablet")).isTrue();
-        assertThat(SigParser.isCountedForm("puffs")).isTrue();
-        assertThat(SigParser.isCountedForm("mL")).isFalse();
-        assertThat(SigParser.isCountedForm(null)).isFalse();
+        assertThat(SigDispense.isCountedForm("Tablet")).isTrue();
+        assertThat(SigDispense.isCountedForm("puffs")).isTrue();
+        assertThat(SigDispense.isCountedForm("mL")).isFalse();
+        assertThat(SigDispense.isCountedForm(null)).isFalse();
     }
 
     // ---- a count written for the pharmacy

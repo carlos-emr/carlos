@@ -142,7 +142,7 @@ class ScheduleUnitTest {
         "every 2 weeks    | on Monday                  | Q2Week"
     })
     void shouldKeepOneSchedule_whenItIsSaidTwice(String first, String second, String code) {
-        assertThat(read(first).with(read(second)).code()).isEqualTo(code);
+        assertThat(ScheduleCombiner.with(read(first), read(second)).code()).isEqualTo(code);
     }
 
     @ParameterizedTest(name = "{0}, {1} -> {2}, {3} in 28 days")
@@ -156,11 +156,11 @@ class ScheduleUnitTest {
         "weekly | 3 weeks on, 1 week off | Q1Week 21 days of 28 | 3"
     })
     void shouldMultiplyTheTimesADay_byTheDaysTheyApplyTo(String often, String days, String code, String inFourWeeks) {
-        Schedule both = read(often).with(read(days));
+        Schedule both = ScheduleCombiner.with(read(often), read(days));
 
         assertThat(both.code()).isEqualTo(code);
         assertThat(both.administrations(ExactAmount.of(28))).hasToString(inFourWeeks);
-        assertThat(read(days).with(read(often))).as("in the other order").isEqualTo(both);
+        assertThat(ScheduleCombiner.with(read(days), read(often))).as("in the other order").isEqualTo(both);
     }
 
     @ParameterizedTest(name = "{0}, {1}")
@@ -176,20 +176,21 @@ class ScheduleUnitTest {
         "every 5 minutes | BID"
     })
     void shouldFindAContradiction_whenTwoStatementsDiffer(String first, String second) {
-        assertThat(read(first).with(read(second))).isNull();
-        assertThat(read(second).with(read(first))).as("in the other order").isNull();
+        assertThat(ScheduleCombiner.with(read(first), read(second))).isNull();
+        assertThat(ScheduleCombiner.with(read(second), read(first))).as("in the other order").isNull();
     }
 
     /** What is said after days and times a day is compared with the part it speaks about. */
     @Test
     void shouldCompareEachPart_whenAScheduleInTwoPartsIsRepeated() {
-        Schedule both = read("BID").with(read("on Mon, Wed and Fri"));
+        Schedule both = ScheduleCombiner.with(read("BID"), read("on Mon, Wed and Fri"));
 
-        assertThat(both.with(read("at 8 am and 8 pm")).administrations(ExactAmount.of(7))).hasToString("6");
-        assertThat(both.with(read("BID"))).isEqualTo(both);
-        assertThat(both.with(read("on Mon, Wed and Fri"))).isEqualTo(both);
-        assertThat(both.with(read("TID"))).isNull();
-        assertThat(both.with(read("on Tue and Thu"))).isNull();
+        assertThat(ScheduleCombiner.with(both, read("at 8 am and 8 pm")).administrations(ExactAmount.of(7)))
+                .hasToString("6");
+        assertThat(ScheduleCombiner.with(both, read("BID"))).isEqualTo(both);
+        assertThat(ScheduleCombiner.with(both, read("on Mon, Wed and Fri"))).isEqualTo(both);
+        assertThat(ScheduleCombiner.with(both, read("TID"))).isNull();
+        assertThat(ScheduleCombiner.with(both, read("on Tue and Thu"))).isNull();
     }
 
     /** Intervals count each dose that falls within the course. */
@@ -231,10 +232,10 @@ class ScheduleUnitTest {
 
     @Test
     void shouldAddTheTimesOfTwoDoses_onlyWhenNoneIsNamedTwice() {
-        assertThat(read("at 8 am").and(read("at 8 pm")).code()).isEqualTo("BID");
-        assertThat(read("on Monday").and(read("on Thursday")).code()).isEqualTo("2 days weekly");
-        assertThat(read("at bedtime").and(read("at bedtime"))).isNull();
-        assertThat(read("BID").and(read("at bedtime"))).isNull();
+        assertThat(ScheduleCombiner.and(read("at 8 am"), read("at 8 pm")).code()).isEqualTo("BID");
+        assertThat(ScheduleCombiner.and(read("on Monday"), read("on Thursday")).code()).isEqualTo("2 days weekly");
+        assertThat(ScheduleCombiner.and(read("at bedtime"), read("at bedtime"))).isNull();
+        assertThat(ScheduleCombiner.and(read("BID"), read("at bedtime"))).isNull();
     }
 
     @Test
@@ -244,8 +245,32 @@ class ScheduleUnitTest {
         assertThat(read("every 3 days").sameRate(read("twice weekly"))).isFalse();
     }
 
+    @Test
+    void shouldDefensivelyCopyNumberedBitSet_onConstructionAndAccess() {
+        java.util.BitSet source = new java.util.BitSet();
+        source.set(0);
+        source.set(7);
+        source.set(14);
+        Schedule schedule = Schedule.cycle(3, 28).onDays(source);
+        int originalHash = schedule.hashCode();
+
+        // Mutating the caller's input BitSet must not affect the Schedule record.
+        source.set(20);
+        assertThat(schedule.numbered().get(20)).isFalse();
+        assertThat(schedule.numbered().cardinality()).isEqualTo(3);
+        assertThat(schedule.hashCode()).isEqualTo(originalHash);
+
+        // Mutating the returned BitSet must likewise leave the Schedule record unchanged.
+        java.util.BitSet exposed = schedule.numbered();
+        exposed.clear(0);
+        assertThat(schedule.numbered().get(0)).isTrue();
+        assertThat(schedule.hashCode()).isEqualTo(originalHash);
+        assertThat(Schedule.rate(1, 1).numbered()).isNull();
+    }
+
     private static Schedule read(String words) {
         return SigPhraseParser.parse(SigLexer.tokenize("1 tab " + words), ProductForm.of("TABLET")).stream()
-                .filter(Schedule.class::isInstance).map(Schedule.class::cast).reduce(Schedule::with).orElseThrow();
+                .filter(Schedule.class::isInstance).map(Schedule.class::cast)
+                .reduce(ScheduleCombiner::with).orElseThrow();
     }
 }

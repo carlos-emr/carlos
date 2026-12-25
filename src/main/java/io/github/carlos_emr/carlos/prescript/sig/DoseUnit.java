@@ -287,6 +287,8 @@ enum DoseUnit {
             Map.entry("ampoules", "ampoule"),
             Map.entry("ampules", "ampule"),
             Map.entry("amps", "amp"),
+            Map.entry("nebules", "nebule"),
+            Map.entry("nebs", "neb"),
             Map.entry("syringes", "syringe"),
             Map.entry("pens", "pen"),
             Map.entry("packs", "pack"),
@@ -472,7 +474,6 @@ enum DoseUnit {
         if (text == null || text.isBlank()) {
             return "";
         }
-        String nfc = java.text.Normalizer.normalize(text.strip(), java.text.Normalizer.Form.NFC);
-        return SigText.lowerLetters(nfc);
+        return SigText.lowerLetters(SigText.composeLatinAccents(text.strip()));
     }
 }

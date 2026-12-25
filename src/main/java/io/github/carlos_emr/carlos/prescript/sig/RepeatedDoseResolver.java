@@ -363,7 +363,7 @@ final class RepeatedDoseResolver {
     }
 
     private static boolean isSameSchedule(Schedule first, Schedule second) {
-        Schedule both = second == null ? first : first.with(second);
+        Schedule both = second == null ? first : ScheduleCombiner.with(first, second);
         return both != null && both.sameRate(first) && (second == null || both.sameRate(second));
     }
 
@@ -484,7 +484,7 @@ final class RepeatedDoseResolver {
         }
         if (first.isMoments() && second.isMoments()) {
             boolean twice = !Collections.disjoint(first.moments(), second.moments())
-                    || sameDose && link != Link.AND && first.namesTimesOf(second);
+                    || sameDose && link != Link.AND && ScheduleCombiner.namesTimesOf(first, second);
             return twice ? SigDoubt.SAME_TIME_TWICE : null;
         }
         if (first.isDayPattern() && second.isDayPattern()) {

@@ -129,7 +129,7 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
         private Schedule together(Schedule known, Schedule next) {
             boolean same = known.code().equals(next.code()) && known.moments().equals(next.moments())
                     && known.weekdays().equals(next.weekdays());
-            return same ? known : hasOneAmount() ? known.and(next) : null;
+            return same ? known : hasOneAmount() ? ScheduleCombiner.and(known, next) : null;
         }
     }
 

@@ -155,6 +155,8 @@ var RxSigCard = (function () {
                 + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId
                 + '&quantityTyped=' + Boolean(card._rxQuantityTyped);
 
+            // parseInstructions and finishBeforeSave stay synchronous by contract so staged session state
+            // settles before Save/Print or calculateRxData's subsequent updateQty reads it.
             host.CarlosAjax.request(host.ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
                 method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
                 requestHeaders: {Accept: 'application/json'},

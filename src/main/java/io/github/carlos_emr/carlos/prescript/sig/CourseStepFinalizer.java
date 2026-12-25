@@ -87,7 +87,7 @@ final class CourseStepFinalizer {
             return false;
         }
         return cursor.beforeNextDose(Schedule.class) instanceof Schedule schedule
-                ? known != null || state.current.schedule.with(schedule) == null : link == Link.THEN;
+                ? known != null || ScheduleCombiner.with(state.current.schedule, schedule) == null : link == Link.THEN;
     }
 
     void addCourse(Course stated) {

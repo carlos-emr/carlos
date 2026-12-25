@@ -131,4 +131,13 @@ class SigTextUnitTest {
                 ProductContext.ofForm("TABLET"));
         assertThat(parsed.suggestedQuantity()).isEqualTo(14);
     }
+
+    @Test
+    void shouldComposeLatinAccents_withoutFoldingKelvinOrMicroSigns() {
+        assertThat(SigText.composeLatinAccents("comprime\u0301s")).isEqualTo("comprim\u00E9s");
+        assertThat(SigText.composeLatinAccents("E\u0301cole")).isEqualTo("\u00C9cole");
+        assertThat(SigText.composeLatinAccents("plain")).isSameAs("plain");
+        assertThat(SigText.composeLatinAccents("\u212Ag")).isEqualTo("\u212Ag");
+        assertThat(SigText.composeLatinAccents("\u00B5g \u03BCg")).isEqualTo("\u00B5g \u03BCg");
+    }
 }

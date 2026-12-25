@@ -43,6 +43,8 @@ final class SigReaders {
     final DoseSumParser sums;
     final AlternatingDoseParser alternatingDoses;
     final SupplyParser supplies;
+    final AsideAmountParser asides;
+    final NoteTimingParser timings;
     final NoteParser notes;
     final ConditionParser conditions;
 
@@ -64,6 +66,8 @@ final class SigReaders {
         doses = new DoseParser(tokens, product, amounts, sums, schedules, sites, courses);
         alternatingDoses = new AlternatingDoseParser(tokens, amounts, schedules, sites, doses);
         supplies = new SupplyParser(tokens, amounts, schedules);
+        asides = new AsideAmountParser(tokens, amounts, schedules, doses);
+        timings = new NoteTimingParser(tokens, amounts, schedules);
         notes = new NoteParser(tokens, amounts, schedules, doses);
         conditions = new ConditionParser(tokens, amounts, schedules, doses);
     }

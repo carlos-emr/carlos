@@ -1249,26 +1249,26 @@ class SigParserUnitTest {
         assertThat(tablets("Take 1 tab daily x 3 days starting Monday then 1 tab daily x 3 days starting Monday")
                 .noQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
 
-        // SigParser.dispenseAmount boundary, ranged-daily, hourly/multi-day override, and stored-direction edge cases.
-        assertThat(SigParser.dispenseAmount(ExactAmount.ZERO, 1, "OD", null, ExactAmount.of(7), "D", null, null))
+        // SigDispense.dispenseAmount boundary, ranged-daily, hourly/multi-day override, and stored-direction edge cases.
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ZERO, 1, "OD", null, ExactAmount.of(7), "D", null, null))
                 .isNull();
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "X", null, null))
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "X", null, null))
                 .isNull();
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(50000), "D", null, null))
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(50000), "D", null, null))
                 .isNull();
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "on Mon and Wed", null, ExactAmount.of(7), "D", null, null))
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "on Mon and Wed", null, ExactAmount.of(7), "D", null, null))
                 .isNull();
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "BID-TID", ExactAmount.of(2), ExactAmount.of(7), "D",
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "BID-TID", ExactAmount.of(2), ExactAmount.of(7), "D",
                 null, null)).isEqualTo(ExactAmount.of(14));
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "Q4H", ExactAmount.of(6), ExactAmount.of(2), "D",
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "Q4H", ExactAmount.of(6), ExactAmount.of(2), "D",
                 null, null)).isEqualTo(ExactAmount.of(12));
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "Q2D", ExactAmount.fraction(1, 2), ExactAmount.of(6), "D",
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "Q2D", ExactAmount.fraction(1, 2), ExactAmount.of(6), "D",
                 null, null)).isEqualTo(ExactAmount.of(3));
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, null, ExactAmount.of(1), ExactAmount.of(7), "D",
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, null, ExactAmount.of(1), ExactAmount.of(7), "D",
                 "", null)).isEqualTo(ExactAmount.of(7));
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
                 "a".repeat(9000), null)).isEqualTo(ExactAmount.of(7));
-        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
+        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
                 "Take 2 tabs daily x 3 days then 1 tab daily x 4 days", ProductContext.ofForm("TABLET")))
                 .isEqualTo(ExactAmount.of(7));
     }
@@ -1438,7 +1438,7 @@ class SigParserUnitTest {
         assertThat(tablets("Take 1 tab every 1000000000 weeks x 7 days").suggestedQuantity()).isZero();
         assertThat(tablets("Take 1 tab every 620000000 weeks x 7 days").suggestedQuantity()).isZero();
         assertThat(tablets("Take 1 tab every 500000000 months x 30 days").suggestedQuantity()).isZero();
-        assertThat(SigParser.durationCoveredBy("1e100000000", ExactAmount.ONE, "OD", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy("1e100000000", ExactAmount.ONE, "OD", "D")).isNull();
     }
 
     private static ParsedSig tablets(String directions) {

@@ -890,4 +890,76 @@ class StagedSigStateMachineUnitTest {
         io.github.carlos_emr.carlos.prescript.util.RxUtil.findDuration(withDefault);
         assertThat(withDefault.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);
     }
+
+    @Test
+    void shouldRoundTripJavaSerialization_forPopulatedStagedSigAndDraftVersion() throws Exception {
+        StagedSig populated = StagedSig.EMPTY
+                .withDefaultQuantity("30")
+                .withNoQuantityReason(NoQuantityReason.UNREAD_TEXT, "foo")
+                .withCalculationDetails("mL", true, "skipped")
+                .withClarifications(List.of(SigClarification.OD))
+                .withDirectionsCountedQuantity("14")
+                .withPreviousCarriedQuantity("28")
+                .withProductChange(true)
+                .withStructuredDirectionsEdited()
+                .withDosingFieldEdited()
+                .withCardOrigin(StagedSig.CardOrigin.RENEWAL_FROM_ISSUED)
+                .withCarriedDirections(true)
+                .withDurationProvenance(StagedSig.DurationProvenance.USER_SPECIFIED)
+                .withExactDoseBounds(new StagedSig.ExactDoseBounds(
+                        io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(1, 3),
+                        io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(2, 3)))
+                .withStoredProvenance(StagedSig.StoredProvenance.EMPTY
+                        .withStoredMedicationText("30", "tabs", "500 mg")
+                        .withCarriedPackageUnit("bottles")
+                        .withUnconfirmedDispenseUnit("packs")
+                        .withFavoriteCourse(true)
+                        .withAuthoredFavoriteEndDate(new java.util.Date(1_700_000_000_000L)))
+                .withPolicyViolations(List.of("Policy violation"))
+                .withCatalogRoute("OPHTHALMIC");
+        StagedSig.DraftVersion version = StagedSig.DraftVersion.fresh().withWindowCalculation(3, 1, "win-1");
+
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.io.ObjectOutputStream oos = new java.io.ObjectOutputStream(out)) {
+            oos.writeObject(populated);
+            oos.writeObject(version);
+        }
+        StagedSig restoredSig;
+        StagedSig.DraftVersion restoredVersion;
+        try (java.io.ObjectInputStream ois = new java.io.ObjectInputStream(
+                new java.io.ByteArrayInputStream(out.toByteArray()))) {
+            restoredSig = (StagedSig) ois.readObject();
+            restoredVersion = (StagedSig.DraftVersion) ois.readObject();
+        }
+
+        assertThat(restoredSig).isEqualTo(populated);
+        assertThat(restoredSig.exactDoseBounds().min())
+                .isEqualTo(io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(1, 3));
+        assertThat(restoredSig.exactDoseBounds().max())
+                .isEqualTo(io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(2, 3));
+        assertThat(restoredVersion).isEqualTo(version);
+    }
+
+    @Test
+    void shouldRecordPreviousCarriedQuantity_whenRenewalWithoutDurationGainsDuration() {
+        Prescription renewal = newTabletCard("METFORMIN", "500 mg", "30");
+        renewal.setSpecial("METFORMIN\nTake 1 tablet daily\nQty:30 Repeats:0");
+        renewal.setQuantity("30");
+        renewal.markIssuedRenewal();
+        Prescription updated = newTabletCard("METFORMIN", "500 mg", "30");
+
+        StagedSigCalculator.applyDirectionsEdit(renewal, updated, "Take 1 tablet daily x 14 days", false);
+
+        assertThat(updated.getQuantity()).isEqualTo("14");
+        assertThat(updated.getPreviousCarriedQuantity()).isEqualTo("30");
+
+        // Brand-new cards with no prior SIG still replace without recording a carried-renewal notice.
+        Prescription brandNew = newTabletCard("METFORMIN", "500 mg", "30");
+        brandNew.setQuantity("45");
+        Prescription brandNewUpdated = newTabletCard("METFORMIN", "500 mg", "30");
+        StagedSigCalculator.applyDirectionsEdit(brandNew, brandNewUpdated, "Take 1 tablet daily x 14 days", false);
+
+        assertThat(brandNewUpdated.getQuantity()).isEqualTo("14");
+        assertThat(brandNewUpdated.getPreviousCarriedQuantity()).isEmpty();
+    }
 }

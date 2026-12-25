@@ -44,25 +44,29 @@
  *       {@code CombinedStrengths} makes one strength of {@code 875 mg/125 mg}, and {@code MisspeltWords} reads dosing
  *       words that are one slip away from the right spelling.</li>
  *   <li><b>Phrases.</b> {@code SigPhraseParser} goes through the tokens once, from left to right. At each position
- *       {@code PhraseRuleTable} dispatches the first rule that knows the text into a {@code SigPhrase}: a dose, a
- *       schedule, a place, a length, a limit, a count for the pharmacy, a remark, or a doubt. The order of the rules in
- *       its two tables is part of the grammar. Rules are grouped by subject in the {@code *Rules} classes and share
- *       the readers ({@code SigReaders}), phrase ledger ({@code PhraseBuffer}), and scanner state ({@code ScanState})
- *       through the {@code SigPhraseScan} facade.</li>
+ *       {@code PhraseRuleTable} dispatches via precomputed {@code (Kind, word)} buckets to the first rule that knows
+ *       the text into a {@code SigPhrase}: a dose, a schedule, a place, a length, a limit, a count for the pharmacy, a
+ *       remark, or a doubt. The order of the rules in its two tables is part of the grammar. Rules are grouped by
+ *       subject in the {@code *Rules} classes and share the readers ({@code SigReaders}, including
+ *       {@code AsideAmountParser}, {@code NoteTimingParser}, and {@code NoteParser}), phrase ledger
+ *       ({@code PhraseBuffer}), and scanner state ({@code ScanState}) through the {@code SigPhraseScan} facade.</li>
  *   <li><b>Steps.</b> {@code SigStepComposer} coordinates putting phrases together as a {@code SigReading} through
  *       {@code ComposerCursor}, {@code ComposerState}, {@code DoseMerger}, {@code ScheduleMerger}, and
  *       {@code CourseStepFinalizer}: the steps of a taper, what a later step takes over from an earlier one
- *       ({@code ImpliedPartResolver}), and which doses are one dose said twice ({@code RepeatedDoseResolver}). The
- *       product plays no part up to here, except that its form decides the meaning of a few words, such as {@code OD}
- *       and {@code os}.</li>
+ *       ({@code ImpliedPartResolver}), and which doses are one dose said twice ({@code RepeatedDoseResolver}).
+ *       Schedule code formatting ({@code ScheduleCodes}) and schedule combination ({@code ScheduleCombiner}) keep
+ *       {@code Schedule} focused on immutable value semantics. The product plays no part up to here, except that its
+ *       form decides the meaning of a few words, such as {@code OD} and {@code os}.</li>
  *   <li><b>Answer.</b> {@code SigAnswerComposer} makes the {@code ParsedSig}: {@code ProductDoseResolver} turns an
  *       amount of drug into units of the product ({@code CombinationDoseResolver} for a product with several
  *       ingredients), {@code CourseCalculator} adds up the course in exact fractions,
  *       {@code MaximumDoseValidator} compares it with the written limits, {@code RouteResolver} and
  *       {@code QuestionResolver} choose the saved route and the question.</li>
  * </ol>
- * {@code SigParser} (also converting quantity to length from a saved frequency code) and {@code DispenseCountParser}
- * (a count of tablets in the text against a quantity) are used by the prescription card on their own.
+ * {@code SigDispense} (converting quantity to length from a saved frequency code directly via {@code ScheduleParser}
+ * and {@code ScheduleCombiner}, single-step legacy quantity previews, and product/dispensing-unit helpers) and
+ * {@code DispenseCountParser} (checking a written pharmacy count against a quantity) are called through {@code RxUtil}
+ * alongside {@code SigParser}.
  *
  * <h2>Rules, each held by a test</h2>
  * <ol>

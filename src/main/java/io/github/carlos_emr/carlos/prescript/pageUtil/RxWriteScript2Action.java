@@ -1473,7 +1473,6 @@ public final class RxWriteScript2Action extends ActionSupport {
      * @throws IOException when writing the JSON response fails
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal clinical unit and frequency codes, not a security decision")
     public String previewLegacyQuantity() throws IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
         if (refuseUnlessPost()) {
@@ -1490,7 +1489,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             RxPrescriptionData.Prescription current = stagedCard(bean, request.getParameter("randomId"));
             String revision = request.getParameter("draftRevision");
             if (current == null || current.getPendingSubmission() != null
-                    || (revision != null && !Objects.equals(current.getDraftRevision(), revision))) {
+                    || revision == null || revision.isBlank()
+                    || !Objects.equals(current.getDraftRevision(), revision)) {
                 refuseStaleStash();
                 return NONE;
             }

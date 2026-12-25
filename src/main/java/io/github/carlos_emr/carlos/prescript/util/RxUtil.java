@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.prescript.sig.ExactAmount;
 import io.github.carlos_emr.carlos.prescript.sig.ParsedSig;
 import io.github.carlos_emr.carlos.prescript.sig.ProductContext;
 import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
+import io.github.carlos_emr.carlos.prescript.sig.SigDispense;
 import io.github.carlos_emr.carlos.prescript.sig.SigParser;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -292,11 +293,11 @@ public class RxUtil {
     }
 
     public static double findNDays(String durationUnit) {
-        return SigParser.daysInDurationUnit(durationUnit);
+        return SigDispense.daysInDurationUnit(durationUnit);
     }
 
     public static Double findNPerDay(String frequency) {
-        return SigParser.dosesPerDay(frequency);
+        return SigDispense.dosesPerDay(frequency);
     }
 
     /**
@@ -554,7 +555,7 @@ public class RxUtil {
     }
 
     private static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
-        return SigParser.durationCoveredBy(quantity, dose, frequency, durationUnit);
+        return SigDispense.durationCoveredBy(quantity, dose, frequency, durationUnit);
     }
 
     /** True when the unit name is non-blank and not the legacy placeholder string {@code "null"}. */
@@ -790,7 +791,7 @@ public class RxUtil {
     public static String wholeDurationUnits(double quantity, double dosePerAdministration, String frequency,
             String durationUnit) {
         return Double.isFinite(quantity) && quantity >= 0 && Double.isFinite(dosePerAdministration) && dosePerAdministration > 0d
-                ? SigParser.durationCoveredBy(BigDecimal.valueOf(quantity), BigDecimal.valueOf(dosePerAdministration),
+                ? SigDispense.durationCoveredBy(BigDecimal.valueOf(quantity), BigDecimal.valueOf(dosePerAdministration),
                         frequency, durationUnit)
                 : null;
     }
@@ -800,7 +801,7 @@ public class RxUtil {
             String durationUnit) {
         DispenseQuantity parsed = parseDispenseQuantity(quantity);
         return parsed.unit() == null && parsed.amount() != null && Float.isFinite(dosePerAdministration) && dosePerAdministration > 0f
-                ? SigParser.durationCoveredBy(parsed.amount(), new BigDecimal(Float.toString(dosePerAdministration)),
+                ? SigDispense.durationCoveredBy(parsed.amount(), new BigDecimal(Float.toString(dosePerAdministration)),
                         frequency, durationUnit)
                 : null;
     }
@@ -841,7 +842,7 @@ public class RxUtil {
             probe.setTakeMax(directions.maxDose().numerator(), directions.maxDose().denominator());
             if (probe.getTakeMin() == rx.getTakeMin() && probe.getTakeMax() == rx.getTakeMax()) {
                 if (directions.calendarDependent()) {
-                    return SigParser.wholeWeeksCoveredBy(parsedQuantity.amount(),
+                    return SigDispense.wholeWeeksCoveredBy(parsedQuantity.amount(),
                             directions.maxDose().times(sites), directions.frequencyCode());
                 }
                 return durationCoveredBy(parsedQuantity.text(), directions.maxDose().times(sites),
@@ -1065,7 +1066,7 @@ public class RxUtil {
      * @return String canonical administration unit label, or empty string when none is safe
      */
     public static String administrationUnit(RxPrescriptionData.Prescription rx) {
-        return rx == null ? "" : SigParser.administrationUnit(productContextOf(rx));
+        return rx == null ? "" : SigDispense.administrationUnit(productContextOf(rx));
     }
 
     /**
@@ -1075,7 +1076,7 @@ public class RxUtil {
      * @return String canonical administration unit label, or empty string when none is safe
      */
     public static String administrationUnit(String drugForm) {
-        return StringUtils.isBlank(drugForm) ? "" : SigParser.administrationUnit(ProductContext.ofForm(drugForm));
+        return StringUtils.isBlank(drugForm) ? "" : SigDispense.administrationUnit(ProductContext.ofForm(drugForm));
     }
 
     /**
@@ -1085,7 +1086,7 @@ public class RxUtil {
      * @return boolean {@code true} for strength or concentration units
      */
     public static boolean isStrengthUnit(String unit) {
-        return SigParser.isStrengthUnit(unit);
+        return SigDispense.isStrengthUnit(unit);
     }
 
     /**
@@ -1095,7 +1096,7 @@ public class RxUtil {
      * @return String canonical comparable unit token
      */
     public static String comparableDispensingUnit(String unit) {
-        return SigParser.comparableDispensingUnit(unit);
+        return SigDispense.comparableDispensingUnit(unit);
     }
 
     /**
@@ -1106,7 +1107,7 @@ public class RxUtil {
      * @return boolean {@code true} when both normalize to the same canonical unit
      */
     public static boolean isSameDispensingUnit(String first, String second) {
-        return SigParser.isSameDispensingUnit(first, second);
+        return SigDispense.isSameDispensingUnit(first, second);
     }
 
     /**
@@ -1127,7 +1128,7 @@ public class RxUtil {
                                                     String durationUnit, RxPrescriptionData.Prescription rx) {
         String storedDirections = rx == null ? null : trimSpecial(rx);
         ProductContext ctx = rx == null ? ProductContext.ofForm("") : productContextOf(rx);
-        return SigParser.dispenseAmount(dose, sites, frequency, dailyRateOverride, duration, durationUnit,
+        return SigDispense.dispenseAmount(dose, sites, frequency, dailyRateOverride, duration, durationUnit,
                 storedDirections, ctx);
     }
 
@@ -1211,7 +1212,7 @@ public class RxUtil {
 
     /** True for a dosage-form word that is counted out one by one ("tabs", "capsule", "puffs"). */
     static boolean isCountedForm(String word) {
-        return SigParser.isCountedForm(word);
+        return SigDispense.isCountedForm(word);
     }
 
     private static String lowerCase(String word) {

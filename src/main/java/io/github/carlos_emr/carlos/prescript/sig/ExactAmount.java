@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
@@ -39,7 +41,10 @@ import java.util.Objects;
  * @param denominator BigDecimal strictly positive denominator of the amount
  * @since 2026-12-15
  */
-public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
+public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /** Exact zero amount ({@code 0 / 1}). */
     public static final ExactAmount ZERO = new ExactAmount(BigDecimal.ZERO, BigDecimal.ONE);

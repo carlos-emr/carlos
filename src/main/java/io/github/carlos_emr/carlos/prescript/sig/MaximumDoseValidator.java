@@ -80,7 +80,7 @@ final class MaximumDoseValidator {
             }
             ExactAmount times = prefix != null
                     ? ExactAmount.of(prefix.mostBetween(ovStart - start, ovEnd - start))
-                    : schedule.mostInWindow(ExactAmount.of(ovEnd - ovStart), ovStart - start, stepFirst);
+                    : schedule.mostInWindow(ExactAmount.of((long) ovEnd - ovStart), ovStart - start, stepFirst);
             if (doseCount > 0) {
                 ExactAmount cap = ExactAmount.of(doseCount);
                 return times.isAbove(cap) ? cap : times;
@@ -515,7 +515,7 @@ final class MaximumDoseValidator {
             int localFrom = overlapStart.minus(span.start()).ceilingUnits();
             int localTo = overlapEnd.minus(span.start()).ceilingUnits();
             times = localTo <= localFrom ? ExactAmount.ZERO
-                    : schedule.mostInWindow(ExactAmount.of(localTo - localFrom), localFrom, stepFirst);
+                    : schedule.mostInWindow(ExactAmount.of((long) localTo - localFrom), localFrom, stepFirst);
         }
         ExactAmount doses = ExactAmount.of(span.step().doseCount());
         return span.step().doseCount() > 0 && times.isAbove(doses) ? doses : times;

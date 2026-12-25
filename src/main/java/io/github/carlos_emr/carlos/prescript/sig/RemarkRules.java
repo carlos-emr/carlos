@@ -193,7 +193,7 @@ final class RemarkRules {
         Dose known = scan.last(Dose.class);
         Schedule knownOften = scan.last(Schedule.class);
         boolean same = (dose == null || known.sameAmount(dose.phrase()))
-                && (often == null || knownOften != null && knownOften.with(often.phrase()) != null);
+                && (often == null || knownOften != null && ScheduleCombiner.with(knownOften, often.phrase()) != null);
         if (!same) {
             scan.doubtChange(i);
         }
@@ -346,7 +346,7 @@ final class RemarkRules {
         boolean unknown = !SigVocabulary.hasMeaning(word) && word.length() > 1 && !SigVocabulary.isNearlyDosing(word)
                 && !FrenchWords.isDosing(word);
         return (remark || unknown) && !DOSING_WORDS_IN_BRACKETS.contains(word)
-                && !word.equals("awake") && !word.equals("waking") && scan.notes.wakingHours(i, true) < 0
+                && !word.equals("awake") && !word.equals("waking") && scan.timings.wakingHours(i, true) < 0
                 && scan.schedules.schedule(i) == null
                 && scan.sites.route(i) == null && scan.sites.site(i) == null && scan.amounts.unit(i) == null;
     }

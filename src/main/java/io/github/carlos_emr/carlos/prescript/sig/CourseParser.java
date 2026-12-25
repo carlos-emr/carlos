@@ -486,7 +486,7 @@ final class CourseParser {
             at = tokens.is(at, "x") ? at + 2 : at + 1;
         }
         if (tokens.is(at, "on") && tokens.is(at + 1, "day") && tokens.at(at + 2).wholeValue() > 1) {
-            return new PhraseMatch<>(new SigPhrase.Again(ExactAmount.of(tokens.at(at + 2).wholeValue() - 1)), at + 3);
+            return new PhraseMatch<>(new SigPhrase.Again(ExactAmount.of(tokens.at(at + 2).wholeValue() - 1L)), at + 3);
         }
         if (!tokens.is(at, "in", "after")) {
             return once && !tokens.isNumber(at - 1) ? new PhraseMatch<>(new SigPhrase.Again(), at) : null;

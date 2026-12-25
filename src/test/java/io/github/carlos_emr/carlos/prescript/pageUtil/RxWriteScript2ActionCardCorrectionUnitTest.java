@@ -4038,6 +4038,37 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(409);
     }
 
+    @Test
+    void shouldRefuseMissingOrBlankDraftRevision_whenPreviewingLegacyQuantity() throws Exception {
+        card.setDrugForm("TABLET");
+        card.setSpecial("Take 1 tab PO OD x 7 days");
+        RxUtil.instrucParser(card);
+
+        request.setMethod("POST");
+        request.setParameter("parameterValue", "previewLegacyQuantity");
+        request.setParameter("randomId", "1");
+        request.setParameter("takeMin", "1");
+        request.setParameter("takeMax", "1");
+        request.setParameter("frequencyCode", "OD");
+        request.setParameter("duration", "7");
+        request.setParameter("durationUnit", "D");
+        request.setParameter("doseUnit", "Tabs");
+
+        // Omitted draftRevision must fail closed with HTTP 409.
+        request.removeParameter("draftRevision");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+
+        // Whitespace-only draftRevision must likewise fail closed with HTTP 409.
+        request.setParameter("draftRevision", "   ");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+    }
+
     /** Exercises Spring synchronization/rollback callbacks without database writes in the unit fixture. */
     private static class NoDatabaseTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
         @Override protected Object doGetTransaction() { return new Object(); }

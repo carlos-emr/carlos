@@ -471,7 +471,7 @@ The guide [Checking prescription quantities](rx/prescribing-quantities.md) shows
 | What | Where |
 | --- | --- |
 | The parser | `src/main/java/io/github/carlos_emr/carlos/prescript/sig/`, described in its `package-info.java` |
-| The way in for the rest of CARLOS | `prescript/util/RxUtil.java`; a test makes sure that nothing else calls `SigParser` |
+| The way in for the rest of CARLOS | `prescript/util/RxUtil.java`; a test makes sure that nothing else calls `SigParser`, `SigDispense`, or `DispenseCountParser` |
 | What the card and editor do with an answer | `prescript/data/StagedSig.java`, and `prescript/pageUtil/StagedSigCalculator.java`, `StagedSigNoticeFormatter.java`, `LegacySigPreviewService.java`, and `RxWriteScript2Action.java` |
 | Browser card and full-page editor scripts | `src/main/webapp/share/javascript/rx-sig-card.js` and `rx-legacy-sig.js` |
 | The messages on the card | `src/main/resources/oscarResources_*.properties`, keys `WriteScript.noQuantity.*` and `WriteScript.quantityNotice.*` |
@@ -555,7 +555,7 @@ The saved dose, frequency and length for a few directions:
 
 ### How the rest of CARLOS uses it
 
-`RxUtil` is the only class that calls `SigParser`. Its methods are what the other classes use:
+`RxUtil` is the only class that calls `SigParser`, `SigDispense`, and `DispenseCountParser`. Its methods are what the other classes use:
 
 | Method | Used for |
 | --- | --- |
@@ -569,7 +569,7 @@ The saved dose, frequency and length for a few directions:
 | `RxUtil.hasKnownProductStrength(rx)` | whether the staged product supplies a known numeric strength for conversion and `requireKnownStrength` tracking |
 | `RxUtil.isStrengthUnit(…)`, `isBareQuantity(…)`, `comparableDispensingUnit(…)`, `isSameDispensingUnit(…)` | single source of truth for strength-unit and dispensing-unit compatibility |
 
-`SigParser` reads a saved frequency code back with the same grammar and converts between quantity and length through `Timetable`. `DispenseCountParser` finds a count of tablets written for the pharmacy.
+`SigDispense` decodes standalone saved frequency codes directly via `ScheduleParser` and `ScheduleCombiner` and converts between quantity and length through `Timetable`, alongside product/dispensing-unit and legacy preview arithmetic. `DispenseCountParser` finds a count of tablets written for the pharmacy.
 
 ### From text to answer
 
@@ -772,7 +772,7 @@ A question (`saveBlocker`) stops the save only for eye directions, for a reverse
 
 **Routes.** The saved route is a written code. If there are several, it is the first of `PO`, `SL`, `IM`, `SC`, `PATCH`, `TOP.`, `INH`, `SUPP`, then the eye, and not the first written.
 
-**Saved frequencies.** A typed abbreviation keeps its letters (`bid`, `q6h`). A schedule without a common abbreviation gets a readable code of its own, which `SigParser` reads back through `Timetable`.
+**Saved frequencies.** A typed abbreviation keeps its letters (`bid`, `q6h`). A schedule without a common abbreviation gets a readable code of its own, which `SigDispense` decodes directly through `ScheduleParser` and `ScheduleCombiner` and converts through `Timetable`.
 
 | Directions | Frequency | Quantity |
 | --- | --- | ---: |
@@ -849,13 +849,13 @@ A class uses the classes of its own layer and of the layers above it in this tab
 
 | Layer | Classes |
 | --- | --- |
-| Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Timetable`, `Course`, `Site`, `Dose`, `Schedule`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
+| Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Timetable`, `Course`, `Site`, `Dose`, `ScheduleCodes`, `Schedule`, `ScheduleCombiner`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
 | Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths`, `WrittenStrengths` |
-| Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `HoldClauseDetector`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
+| Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `HoldClauseDetector`, `ConditionParser`, `AsideAmountParser`, `NoteTimingParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
 | Rules | `SigReaders`, `PhraseBuffer`, `ScanState`, `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DoseRules`, `ScheduleRules`, `CourseRules`, `PlaceRules`, `EventRules`, `RepeatRules`, `ChangeRules`, `OccasionRules`, `NoteRules`, `BesideDoseRules`, `MixtureRules`, `LeftoverRules`, `PassedText`, `PhraseBorders`, `PhraseRuleTable`, `SigPhraseParser` |
 | Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `ComposerCursor`, `ComposerState`, `DoseMerger`, `ScheduleMerger`, `CourseStepFinalizer`, `SigStepComposer` |
-| Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCountParser`, `SigParser` |
+| Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCountParser`, `SigDispense`, `SigParser` |
 
 ### Speed
 

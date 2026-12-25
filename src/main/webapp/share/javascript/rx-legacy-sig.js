@@ -15,18 +15,57 @@ var RxLegacySig = (function () {
         return /^(?:\d+(?:\.\d+)?|\.\d+|\d+\/0*[1-9]\d*)$/.test(String(amount || '').trim());
     }
 
+    // Kept in 1:1 parity with DoseUnit.comparableDispensingUnit / SINGULAR_CONTAINERS in prescript.sig.
+    const CANONICAL_DISPENSING_UNITS = (function () {
+        const table = new Map();
+        const groups = [
+            ['tablet', 'tab tabs tablet tablets tabl table tables pill pills caplet caplets cp cpr cprs'],
+            ['capsule', 'cap caps capsule capsules'],
+            ['patch', 'patch patches'],
+            ['suppository', 'supp supps suppository suppositories'],
+            ['puff', 'puff puffs inhalation inhalations'],
+            ['spray', 'spray sprays spr sprs squirt squirts'],
+            ['drop', 'drop drops gtt gtts gtte gttes'],
+            ['lozenge', 'lozenge lozenges troche troches pastille pastilles'],
+            ['sachet', 'sachet sachets packet packets'],
+            ['applicator', 'applicator applicators applicatorful'],
+            ['application', 'application applications'],
+            ['pump', 'pump pumps'],
+            ['scoop', 'scoop scoops scoopful scoopfuls capful capfuls'],
+            ['ml', 'ml mls cc milliliter milliliters millilitre millilitres'],
+            ['mg', 'mg mgs milligram milligrams'],
+            ['mcg', 'mcg mcgs \u00b5g \u03bcg ug microgram micrograms'],
+            ['g', 'g gm gms gram grams'],
+            ['unit', 'iu unit units'],
+            ['inhaler', 'inhalers'],
+            ['bottle', 'bottles'],
+            ['tube', 'tubes'],
+            ['vial', 'vials'],
+            ['ampoule', 'ampoules'],
+            ['ampule', 'ampules'],
+            ['amp', 'amps'],
+            ['nebule', 'nebules'],
+            ['neb', 'nebs'],
+            ['syringe', 'syringes'],
+            ['pen', 'pens'],
+            ['pack', 'packs'],
+            ['box', 'boxes'],
+            ['day', 'days'],
+            ['week', 'weeks'],
+            ['month', 'months']
+        ];
+        for (const [canonical, words] of groups) {
+            for (const word of words.split(' ')) {
+                table.set(word, canonical);
+            }
+        }
+        return table;
+    }());
+
     function comparableDispensingUnit(value) {
-        return String(value || '').trim().normalize('NFC').toLowerCase().replace(/[ \t]+/g, ' ')
-            .replace(/\b(?:tabs?|tablets?|caplets?|pills?)\b/g, 'tablet')
-            .replace(/\b(?:caps?|capsules?)\b/g, 'capsule')
-            .replace(/\b(?:squirts?|sprays?|sprs?)\b/g, 'spray')
-            .replace(/\b(?:puffs?|inhalations?)\b/g, 'puff')
-            .replace(/\b(?:drops?|gtts?|gttes?)\b/g, 'drop')
-            .replace(/\b(?:supps?|suppositor(?:y|ies))\b/g, 'suppository')
-            .replace(/\b(?:gms?|grams?)\b/g, 'g')
-            .replace(/\b(?:mls?|millilit(?:er|re)s?)\b/g, 'ml')
-            .replace(/\b(inhaler|bottle|tube|vial|ampoule|ampule|amp|syringe|pen|pack|sachet|unit|day|week|month)s\b/g, '$1')
-            .replace(/\b(patch|box)es\b/g, '$1');
+        const normalized = String(value || '').trim().normalize('NFC').toLowerCase();
+        if (!normalized) return '';
+        return normalized.split(/[ \t]+/).map(token => CANONICAL_DISPENSING_UNITS.get(token) || token).join(' ');
     }
 
     function normalizeStrengthUnitToken(unit) {

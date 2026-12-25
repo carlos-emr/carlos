@@ -88,7 +88,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-ZWTHrRkbTjqcRN7foEZy/5pRm9ZN5GfjBVYiqrLUXs+TsDuUmhuGICvaHVNWHD2r"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-oFpbWkf1qAAZ2VpDF7zEw5TPlJ9P1y7pFO0P5cF8D1Dzeixb67+08IB0KU9xsDDM"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -1733,7 +1733,7 @@
 
                                 <tr>
                                     <td colspan=2><label for="legacyQuantity"><fmt:message key="WriteScript.quantity"/></label>: <label>auto<input type="checkbox"
-                                                                                                         name="autoQty" <%= initialAutoQty ? "checked" : "" %>/></label>
+                                                                                                         name="autoQty" <% if (initialAutoQty) { %>checked<% } %>/></label>
                                     </td>
                                     <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
                                                                        size="8"
@@ -1751,8 +1751,8 @@
                                         )&nbsp;<label class="rx-visually-hidden" for="legacyDispensingUnit"><fmt:message key="WriteScript.dispensingUnit"/></label>
                                         <input type="text" name="unitName" id="legacyDispensingUnit" size="5" oninput="refreshSuggestedQuantity({debounceMs: 180});"
                                                           onchange="javascript:writeScriptDisplay();" value="<carlos:encode value='<%= thisForm.getUnitName() %>' context="htmlAttribute"/>"/> <input
-                                                type=hidden name="sugQtyMin" value="<%= initialPreview.available() ? String.valueOf(initialPreview.suggestedMin()) : "" %>"/> <input type=hidden
-                                                                                      name="sugQtyMax" value="<%= initialPreview.available() ? String.valueOf(initialPreview.suggestedMax()) : "" %>"/>
+                                                type=hidden name="sugQtyMin" value="<carlos:encode value='<%= initialPreview.available() ? String.valueOf(initialPreview.suggestedMin()) : "" %>' context="htmlAttribute"/>"/> <input type=hidden
+                                                                                      name="sugQtyMax" value="<carlos:encode value='<%= initialPreview.available() ? String.valueOf(initialPreview.suggestedMax()) : "" %>' context="htmlAttribute"/>"/>
                                         <span id="quantityError" role="alert" hidden><fmt:message key="WriteScript.msgQuantity"/></span>
                                         <span id="legacyQuantityNotice" role="status" data-preview-error="${carlos:forHtmlAttribute(rxMsgPreviewError)}"><carlos:encode value='<%= initialPreview.quantityNotice() %>'/></span>
                                         <script language="javascript">

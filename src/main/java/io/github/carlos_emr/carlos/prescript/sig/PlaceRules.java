@@ -235,7 +235,7 @@ final class PlaceRules {
     /** {@code 12 hours on, 12 hours off}: a patch that is worn for a part of every day. */
     static int wornEveryDay(SigPhraseScan scan, int i) {
         boolean open = scan.product.is(ProductForm.Trait.PATCH) && scan.hasStarted() && !scan.isScheduled();
-        return scan.dosing(Schedule.rate(1, 1), open ? scan.notes.partsOfADay(i) : NOT_MINE);
+        return scan.dosing(Schedule.rate(1, 1), open ? scan.asides.partsOfADay(i) : NOT_MINE);
     }
 
     /**

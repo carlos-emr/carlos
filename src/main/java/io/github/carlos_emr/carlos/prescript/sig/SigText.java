@@ -206,6 +206,65 @@ record SigText(String text) {
     /** Maximum schedule or cycle period in days accepted without treating the number as an overflow/mistake. */
     static final int MAX_PERIOD_DAYS = 36_500;
 
+    /** Common Latin base + combining diacritic pairs (French, Spanish, Portuguese, Polish) composed without Normalizer. */
+    private static final java.util.Map<Integer, Character> LATIN_COMPOSED = java.util.Map.ofEntries(
+            composed('a', '\u0300', '\u00E0'), composed('A', '\u0300', '\u00C0'),
+            composed('a', '\u0301', '\u00E1'), composed('A', '\u0301', '\u00C1'),
+            composed('a', '\u0302', '\u00E2'), composed('A', '\u0302', '\u00C2'),
+            composed('a', '\u0303', '\u00E3'), composed('A', '\u0303', '\u00C3'),
+            composed('c', '\u0301', '\u0107'), composed('C', '\u0301', '\u0106'),
+            composed('c', '\u0327', '\u00E7'), composed('C', '\u0327', '\u00C7'),
+            composed('e', '\u0300', '\u00E8'), composed('E', '\u0300', '\u00C8'),
+            composed('e', '\u0301', '\u00E9'), composed('E', '\u0301', '\u00C9'),
+            composed('e', '\u0302', '\u00EA'), composed('E', '\u0302', '\u00CA'),
+            composed('e', '\u0308', '\u00EB'), composed('E', '\u0308', '\u00CB'),
+            composed('i', '\u0301', '\u00ED'), composed('I', '\u0301', '\u00CD'),
+            composed('i', '\u0302', '\u00EE'), composed('I', '\u0302', '\u00CE'),
+            composed('i', '\u0308', '\u00EF'), composed('I', '\u0308', '\u00CF'),
+            composed('n', '\u0301', '\u0144'), composed('N', '\u0301', '\u0143'),
+            composed('n', '\u0303', '\u00F1'), composed('N', '\u0303', '\u00D1'),
+            composed('o', '\u0301', '\u00F3'), composed('O', '\u0301', '\u00D3'),
+            composed('o', '\u0302', '\u00F4'), composed('O', '\u0302', '\u00D4'),
+            composed('o', '\u0303', '\u00F5'), composed('O', '\u0303', '\u00D5'),
+            composed('s', '\u0301', '\u015B'), composed('S', '\u0301', '\u015A'),
+            composed('u', '\u0300', '\u00F9'), composed('U', '\u0300', '\u00D9'),
+            composed('u', '\u0301', '\u00FA'), composed('U', '\u0301', '\u00DA'),
+            composed('u', '\u0302', '\u00FB'), composed('U', '\u0302', '\u00DB'),
+            composed('u', '\u0308', '\u00FC'), composed('U', '\u0308', '\u00DC'),
+            composed('z', '\u0301', '\u017A'), composed('Z', '\u0301', '\u0179'));
+
+    private static java.util.Map.Entry<Integer, Character> composed(char base, char mark, char combined) {
+        return java.util.Map.entry((base << 16) | mark, combined);
+    }
+
+    /**
+     * Composes common decomposed Latin base+diacritic pairs (such as {@code e\u0301} to {@code \u00E9}) in a single
+     * linear pass without invoking Unicode {@code Normalizer} (preserving distinct symbols such as Kelvin
+     * {@code \u212A} and micro/mu {@code \u00B5}/{@code \u03BC}).
+     *
+     * @param value String text to compose
+     * @return String composed text
+     */
+    static String composeLatinAccents(String value) {
+        int length = value.length();
+        StringBuilder out = null;
+        for (int i = 0; i < length; i++) {
+            char c = value.charAt(i);
+            Character combined = i + 1 < length ? LATIN_COMPOSED.get((c << 16) | value.charAt(i + 1)) : null;
+            if (combined != null) {
+                if (out == null) {
+                    out = new StringBuilder(length);
+                    out.append(value, 0, i);
+                }
+                out.append(combined.charValue());
+                i++;
+            } else if (out != null) {
+                out.append(c);
+            }
+        }
+        return out == null ? value : out.toString();
+    }
+
     /**
      * Multiplies a positive count by a positive unit length in days, returning {@code -1} on non-positive input or
      * when the product exceeds {@link #MAX_PERIOD_DAYS}.

@@ -291,7 +291,7 @@ final class NoteRules {
         if (range == null) {
             return i + 1;
         }
-        int aside = scan.isInName() ? scan.notes.aside(i) : NOT_MINE;              // "Haldol 2 mg/mL 70 drops TID"
+        int aside = scan.isInName() ? scan.asides.aside(i) : NOT_MINE;             // "Haldol 2 mg/mL 70 drops TID"
         if (aside > 0) {
             return aside;
         }
@@ -432,7 +432,7 @@ final class NoteRules {
         boolean dosing = scan.doses.opensDose(i + 1) || scan.schedules.schedule(i + 1) != null
                 || scan.sites.route(i + 1) != null
                 || scan.sites.site(i + 1) != null || scan.courses.course(i + 1, false) != null
-                || scan.cycles.cycle(i + 1) != null || scan.notes.furtherDose(i + 1) != null
+                || scan.cycles.cycle(i + 1) != null || scan.timings.furtherDose(i + 1) != null
                 || tokens.is(i + 1, "up", "an", "a", "extra", "additional")
                 || tokens.is(i + 2, "extra", "additional", "more");
         if (dosing) {

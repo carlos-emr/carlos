@@ -66,16 +66,17 @@ class SigArchitectureUnitTest {
     /** The layers from the lowest to the highest. A class uses the classes of its own layer and of those before it. */
     private static final List<List<String>> LAYERS = Stream.of(
             // values
-            "ExactAmount Spelling SigToken SigTokens DoseUnit DayMoment Timetable Course Site Dose Schedule SigPhrase "
-                    + "PhraseMatch SigDoubt SigClarification NoQuantityReason ParsedSig SigText ProductContext",
+            "ExactAmount Spelling SigToken SigTokens DoseUnit DayMoment Timetable Course Site Dose ScheduleCodes "
+                    + "Schedule ScheduleCombiner SigPhrase PhraseMatch SigDoubt SigClarification NoQuantityReason "
+                    + "ParsedSig SigText ProductContext",
             // words
             "SigVocabulary ComplaintWords FrenchWords WrittenNumbers SigLexer MisspeltWords",
             // product
             "UnitCount ProductForm ProductStrength ProductNames CombinedStrengths WrittenStrengths",
             // readers
             "AmountParser DoseParser DoseSumParser DayTimeParser CourseParser EventLengthParser EventDoseParser "
-                    + "CycleParser ScheduleParser SiteParser SupplyParser HoldClauseDetector ConditionParser NoteParser "
-                    + "NumberedWeekParser AlternatingDoseParser",
+                    + "CycleParser ScheduleParser SiteParser SupplyParser HoldClauseDetector ConditionParser "
+                    + "AsideAmountParser NoteTimingParser NoteParser NumberedWeekParser AlternatingDoseParser",
             // rules
             "SigReaders PhraseBuffer ScanState SigPhraseScan SeparatorRules PharmacyRules RemarkRules DoseRules "
                     + "ScheduleRules CourseRules PlaceRules EventRules RepeatRules ChangeRules OccasionRules "
@@ -86,14 +87,14 @@ class SigArchitectureUnitTest {
                     + "DoseMerger ScheduleMerger CourseStepFinalizer SigStepComposer",
             // answer
             "CombinationDoseResolver ProductDoseResolver MaximumDoseValidator CourseCalculator QuestionResolver "
-                    + "RouteResolver SigAnswerComposer DispenseCountParser SigParser")
+                    + "RouteResolver SigAnswerComposer DispenseCountParser SigParser SigDispense")
             .map(names -> List.of(names.split(" "))).toList();
 
     /** The phrase and its kinds know each other: a sealed type names its records, and they implement it. */
     private static final Set<String> PHRASES = Set.of("SigPhrase", "Dose", "Schedule", "Course", "Site");
 
     /** What the rest of CARLOS may use. */
-    private static final Set<String> PUBLIC_TYPES = Set.of("SigParser", "ParsedSig", "ProductContext",
+    private static final Set<String> PUBLIC_TYPES = Set.of("SigParser", "SigDispense", "ParsedSig", "ProductContext",
             "NoQuantityReason", "SigClarification", "ExactAmount", "DispenseCountParser");
 
     /** The code of each class, without comments and texts. */
@@ -233,10 +234,10 @@ class SigArchitectureUnitTest {
         }
     }
 
-    /** One place parses, so that the card, the save and the services cannot read the same directions differently. */
+    /** One place parses and calculates dispensing, so the card, save and services cannot diverge. */
     @Test
     void shouldBeCalledByRxUtilOnly_forParsingDirections() throws IOException {
-        Pattern call = Pattern.compile("\\bSigParser\\b");
+        Pattern call = Pattern.compile("\\b(?:SigParser|SigDispense|DispenseCountParser)\\b");
         try (Stream<Path> files = Files.walk(MAIN)) {
             Set<String> callers = files.filter(path -> path.toString().matches(".*\\.(java|jspf?|tag)"))
                     .filter(path -> !path.startsWith(PACKAGE)).filter(path -> call.matcher(read(path)).find())

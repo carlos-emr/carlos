@@ -59,15 +59,15 @@ final class RepeatRules {
         PhraseMatch<Dose> dose = scan.isConditional() || scan.isNegated() ? null : unitInOrder(scan, i);
         dose = dose == null && !scan.isConditional() && !scan.isNegated() ? oneMoreOfASingleDose(scan, i) : dose;
         Schedule often = scan.last(Schedule.class);
-        if (dose != null && often != null && !often.isOnce() && scan.notes.isMinutesLater(dose.next())) {
+        if (dose != null && often != null && !often.isOnce() && scan.timings.isMinutesLater(dose.next())) {
             return null;                                                           // "daily, a second drop in 5 min"
         }
         PhraseMatch<Schedule> time = dose == null ? null : scan.schedules.schedule(dose.next());
         boolean timed = dose != null && (scan.events.moments(dose.next(), true) != null
-                || scan.notes.laterMoment(dose.next()) != null
+                || scan.timings.laterMoment(dose.next()) != null
                 || scan.tokens.is(dose.next(), "now", "stat", "today")
                 || time != null && (time.phrase().isMoments() || time.phrase().isOnce()));
-        return timed && !scan.notes.isOnlyIfNeeded(dose.next()) ? dose : null;
+        return timed && !scan.timings.isOnlyIfNeeded(dose.next()) ? dose : null;
     }
 
     /** {@code 1st sachet ...}, and {@code 2nd sachet} when one was read before it: each of them is one unit. */
@@ -92,7 +92,7 @@ final class RepeatRules {
 
     /** {@code another}, {@code one more} and {@code a second dose} after {@code 1 tab now} or {@code 1 tab at noon}. */
     private static PhraseMatch<Dose> oneMoreOfASingleDose(SigPhraseScan scan, int i) {
-        NoteParser.Further more = scan.notes.furtherDose(i);
+        NoteTimingParser.Further more = scan.timings.furtherDose(i);
         Schedule often = scan.last(Schedule.class);
         boolean single = more != null && scan.hasOneDose() && often != null && !scan.has(Course.class)
                 && (often.isOnce() || often.isMoments() && often.times() == 1);
@@ -118,7 +118,7 @@ final class RepeatRules {
         if (first != null && first.isMoments() && first.times() == 1) {
             return secondTime(scan, first, i);
         }
-        PhraseMatch<Schedule> later = first != null && first.isOnce() ? scan.notes.laterMoment(i) : null;
+        PhraseMatch<Schedule> later = first != null && first.isOnce() ? scan.timings.laterMoment(i) : null;
         if (later == null) {
             return first == null ? NOT_MINE : minutesLater(scan, i);
         }
@@ -155,7 +155,7 @@ final class RepeatRules {
     private static int minutesLater(SigPhraseScan scan, int i) {
         boolean joined = scan.last() instanceof SigPhrase.Joint joint && (scan.tokens.is(i, "again")
                 || joint.link() == SigPhrase.Link.AND || joint.link() == SigPhrase.Link.THEN);
-        int next = joined ? scan.notes.minutesLater(i) : -1;
+        int next = joined ? scan.timings.minutesLater(i) : -1;
         if (next < 0) {
             return NOT_MINE;
         }
@@ -168,7 +168,7 @@ final class RepeatRules {
         boolean joined = scan.last() instanceof SigPhrase.Joint joint && (scan.tokens.is(i, "repeat")
                 || joint.link() == SigPhrase.Link.AND || joint.link() == SigPhrase.Link.THEN);
         PhraseMatch<Schedule> second = joined || scan.last() instanceof Dose
-                ? scan.notes.hoursLater(i, first.moments().iterator().next()) : null;
+                ? scan.timings.hoursLater(i, first.moments().iterator().next()) : null;
         if (second == null) {
             return minutesLater(scan, i);
         }
@@ -190,8 +190,8 @@ final class RepeatRules {
     static int extraDose(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         int named = tokens.in(i, SigVocabulary.METHODS) ? i + 1 : i;
-        NoteParser.Further further = scan.hasStarted() && scan.mode() != Mode.REMARK
-                && !isAfterOrdinal(tokens, named) ? scan.notes.furtherDose(named) : null;
+        NoteTimingParser.Further further = scan.hasStarted() && scan.mode() != Mode.REMARK
+                && !isAfterOrdinal(tokens, named) ? scan.timings.furtherDose(named) : null;
         if (further != null && oneMoreAtItsTime(scan, named) == null) {
             boolean counted = isAlreadyCounted(scan, named, further.next());
             if (!counted) {
@@ -247,7 +247,7 @@ final class RepeatRules {
         Dose dose = scan.last(Dose.class);
         Schedule often = scan.last(Schedule.class);
         boolean ofTheDay = often != null && often.isDailyRate() && often.times() >= number
-                && !scan.notes.isMinutesLater(next) && !scan.conditions.isConditionalClause(i)
+                && !scan.timings.isMinutesLater(next) && !scan.conditions.isConditionalClause(i)
                 && !tokens.is(next, "as", "for", "prn");
         return number > 0 && (ofTheDay || dose != null && dose.max().wholeValue() >= number);
     }
@@ -361,7 +361,7 @@ final class RepeatRules {
                 && isRepeatOfDose(scan, i, scan.tokens.is(i - 1, "may", "can"));
         boolean further = open && !(scan.last() instanceof SigPhrase.Doubtful)
                 && (scan.tokens.in(i - 1, SigVocabulary.METHODS) || scan.tokens.is(i - 1, ",", "then"))
-                && (scan.notes.furtherDose(i) != null
+                && (scan.timings.furtherDose(i) != null
                         || scan.tokens.in(i - 1, SigVocabulary.METHODS) && scan.tokens.isNumber(i)
                         && scan.tokens.is(i + 1, "dose", "doses"));
         if (!repeat && !further) {
@@ -390,7 +390,7 @@ final class RepeatRules {
         SigPhrase before = scan.lastBeforeJoint();
         boolean refills = before instanceof Course || before instanceof SigPhrase.Dispensed
                 || !may && !(before instanceof SigPhrase.DaysOff) && (tokens.is(i + 1, "x") || tokens.isNumber(i + 1));
-        return !refills || scan.notes.isWithinHours(tokens.skip(i + 1, "x", "once", "1", "one", "the", "dose"))
+        return !refills || scan.timings.isWithinHours(tokens.skip(i + 1, "x", "once", "1", "one", "the", "dose"))
                 || isOneMoreDose(scan, i + 1, may);
     }
 
@@ -405,6 +405,6 @@ final class RepeatRules {
         boolean atBedtime = may && often != null && often.isMoments()
                 && often.moments().equals(Set.of(DayMoment.Part.BEDTIME));
         return tokens.is(tokens.skip(i, "the", "this", "same"), "dose", "once")
-                || one && (atBedtime || scan.notes.isOnlyIfNeeded(i + 2));
+                || one && (atBedtime || scan.timings.isOnlyIfNeeded(i + 2));
     }
 }

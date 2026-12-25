@@ -254,6 +254,21 @@ class SigPhraseParserUnitTest {
                     prevIdx = idx;
                 }
             }
+            // Verify word-indexed Kind.WORD buckets preserve exact precedence order and shrink wildcard probing.
+            assertThat(table.indexedWords()).isNotEmpty();
+            assertThat(table.wildcardWordEntries().length)
+                    .isLessThan(table.entriesFor(SigToken.Kind.WORD).length / 2);
+            for (String word : table.indexedWords()) {
+                PhraseRuleTable.Entry[] bucket = table.entriesForWord(word);
+                int prevIdx = -1;
+                for (PhraseRuleTable.Entry entry : bucket) {
+                    int idx = all.indexOf(entry);
+                    assertThat(idx).isGreaterThan(prevIdx);
+                    assertThat(entry.kinds()).contains(SigToken.Kind.WORD);
+                    assertThat(entry.words().isEmpty() || entry.words().contains(word)).isTrue();
+                    prevIdx = idx;
+                }
+            }
         }
     }
 
@@ -276,6 +291,28 @@ class SigPhraseParserUnitTest {
             SigPhraseParser.Result linear = SigPhraseParser.parseLinearForVerification(tokens, form);
             assertThat(indexed).as(sample).isEqualTo(linear);
         }
+    }
+
+    @Test
+    void shouldMatchLinearRuleDispatchBitForBit_acrossEntireAnswerKey() throws java.io.IOException {
+        int checked = 0;
+        for (java.nio.file.Path file : SigAnswerTable.files("answer-key")) {
+            for (SigAnswerTable.Row row : SigAnswerTable.rows(file)) {
+                SigText text = SigText.of(row.directions());
+                if (text.text().isBlank() || text.tooLong()) {
+                    continue;
+                }
+                ProductContext product = row.product();
+                ProductForm form = ProductForm.of(product);
+                ProductStrength strength = ProductStrength.of(product);
+                SigTokens tokens = SigParser.tokenize(text.text(), product, strength);
+                SigPhraseParser.Result indexed = SigPhraseParser.parseWithSkipped(tokens, form);
+                SigPhraseParser.Result linear = SigPhraseParser.parseLinearForVerification(tokens, form);
+                assertThat(indexed).as("%s \"%s\"", row.place(), row.directions()).isEqualTo(linear);
+                checked++;
+            }
+        }
+        assertThat(checked).isGreaterThan(8_000);
     }
 
     @Test

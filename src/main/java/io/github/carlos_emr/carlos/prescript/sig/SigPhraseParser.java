@@ -28,12 +28,17 @@ import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Rule;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
 import io.github.carlos_emr.carlos.prescript.sig.SigToken.Kind;
 
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.any;
 import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.on;
+import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.onWords;
+import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.onWordsAnd;
 
 /**
  * Turns the tokens of a direction into phrases.
@@ -41,8 +46,8 @@ import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.on;
  * <p>The reader goes through the tokens once, from left to right. At each position it dispatches
  * through two precomputed {@link PhraseRuleTable}s—one for text that prescribes and one for
  * notes—preserving the exact grammar precedence across named {@link Phase}s while skipping rules
- * whose token-kind guard cannot match the current token. The last rule of each fallback list
- * accepts anything, so every token ends in a phrase, in a remark that says nothing about the
+ * whose leading token kind or word cannot match the current token. The last rule of each fallback
+ * list accepts anything, so every token ends in a phrase, in a remark that says nothing about the
  * amount, or in a {@link SigPhrase.Doubtful}.
  *
  * <p>The order carries meaning. {@code (2 tabs total)} has to be seen as a total before a bracket
@@ -57,46 +62,88 @@ final class SigPhraseParser {
             Course.class, SigPhrase.StepDown.class, SigPhrase.Stop.class, SigPhrase.Doubtful.class,
             SigPhrase.Cycles.class, SigPhrase.Again.class, SigPhrase.DaysOff.class, SigPhrase.DoseCount.class);
 
+    private static final Set<Kind> PUNCTUATION_ONLY = Set.of(Kind.PUNCTUATION);
+    private static final Set<Kind> NUMBER_ONLY = Set.of(Kind.NUMBER);
+    private static final Set<Kind> NUMBER_AND_RATIO = Set.of(Kind.NUMBER, Kind.RATIO);
+    private static final Set<Kind> NUMBER_AND_MEASUREMENT = Set.of(Kind.NUMBER, Kind.MEASUREMENT);
+    private static final Set<Kind> MEASUREMENT_ONLY = Set.of(Kind.MEASUREMENT);
+    private static final Set<Kind> PUNCT_AND_COMPARISON = Set.of(Kind.PUNCTUATION, Kind.COMPARISON);
+    private static final Set<Kind> PUNCT_COMP_NUMBER = Set.of(Kind.PUNCTUATION, Kind.COMPARISON, Kind.NUMBER);
+
+    /** Words that can open {@link AmountParser#range(int)} as {@link Kind#WORD}. */
+    private static final Set<String> RANGE_WORDS = Set.of("between", "a", "an", "full");
+    private static final Set<String> CHANGED_WORDS = Set.of("increased", "decreased", "reduced", "changed", "switched",
+            "lowered", "raised", "titrated", "tapered", "doubled", "converted", "adjusted");
+    private static final Set<String> STARTS_WORDS = Set.of("start", "starting", "starts", "started", "begin",
+            "beginning", "commence", "commencing", "initiate", "initiating");
+    private static final Set<String> MAX_WORDS = Set.of("the", "max", "maximum", "total", "daily", "dose", "dosage",
+            "limit", "not", "never", "no", "do", "don't");
+    private static final Set<String> REGISTRATION_WORDS = Set.of("repeats", "refill", "refills", "rf", "rfs", "rpt",
+            "rpts", "r\u00e9p\u00e9titions", "repetitions", "repeat", "r", "lu", "din", "tel", "phone", "fax", "code");
+    private static final Set<String> LONGER_COURSE_WORDS = Set.of("may", "can", "continue", "extend", "prolong",
+            "carry", "keep", "longer", "as");
+    private static final Set<String> AMOUNT_END_WORDS = union(RANGE_WORDS, "x", "give", "provide", "prescribe");
+    private static final Set<String> AMOUNT_ONLY_WORDS = union(RANGE_WORDS, "only");
+    private static final Set<String> TOTAL_COUNT_WORDS = union(RANGE_WORDS, "for", "total");
+    private static final Set<String> MAXIMUM_WORDS = union(RANGE_WORDS, MAX_WORDS, "up");
+    private static final Set<String> CHANGED_DOSE_WORDS = union(CHANGED_WORDS, "switch", "change");
+
     /** Phase 1: sentence/list boundaries, non-dosing remarks, structural separators, and pharmacy dispense clauses. */
     private static final List<Entry> DIRECTION_BOUNDARIES_AND_REMARKS = List.of(
             on("SeparatorRules.sentenceEnd", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
                     SeparatorRules::sentenceEnd, Kind.PUNCTUATION, Kind.LINE_BREAK),
             on("SeparatorRules.listNumber", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
                     SeparatorRules::listNumber, Kind.NUMBER),
-            any("PharmacyRules.registrationNumber", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
-                    PharmacyRules::registrationNumber),
-            any("ChangeRules.onAndOff", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
-                    ChangeRules::onAndOff),
-            on("SeparatorRules.listInRemark", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
-                    SeparatorRules::listInRemark, Kind.WORD, Kind.PUNCTUATION),
-            any("BesideDoseRules.otherIntake", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
-                    BesideDoseRules::otherIntake),
-            any("BesideDoseRules.withAnotherProduct", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
-                    BesideDoseRules::withAnotherProduct),
-            any("RemarkRules.fact", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::fact),
-            any("RemarkRules.strengthLabel", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::strengthLabel),
-            any("RemarkRules.sickDayRules", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::sickDayRules),
-            any("RemarkRules.history", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::history),
-            any("RemarkRules.previousDose", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::previousDose),
-            any("RemarkRules.changedDose", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::changedDose),
-            any("RemarkRules.describedDose", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::describedDose),
-            any("RemarkRules.sameTime", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::sameTime),
-            any("RemarkRules.choiceByNeed", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::choiceByNeed),
-            any("RemarkRules.dayOfTreatment", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::dayOfTreatment),
+            onWords("PharmacyRules.registrationNumber", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    PharmacyRules::registrationNumber, REGISTRATION_WORDS),
+            onWords("ChangeRules.onAndOff", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    ChangeRules::onAndOff, "on"),
+            onWordsAnd("SeparatorRules.listInRemark", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    SeparatorRules::listInRemark, PUNCTUATION_ONLY, "and", "or"),
+            onWordsAnd("BesideDoseRules.otherIntake", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    BesideDoseRules::otherIntake, PUNCTUATION_ONLY,
+                    "and", "or", "any", "all", "the", "your", "other"),
+            onWordsAnd("BesideDoseRules.withAnotherProduct", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    BesideDoseRules::withAnotherProduct, PUNCTUATION_ONLY, "with", "alongside", "plus"),
+            onWordsAnd("RemarkRules.fact", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::fact, NUMBER_ONLY,
+                    union(RANGE_WORDS, "age", "aged", "wt", "weight", "ht", "height", "bmi", "bsa", "section", "sect",
+                            "pregnant")),
+            onWords("RemarkRules.strengthLabel", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    RemarkRules::strengthLabel, "strength"),
+            onWords("RemarkRules.sickDayRules", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    RemarkRules::sickDayRules, "sick"),
+            onWords("RemarkRules.history", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::history, "on"),
+            onWords("RemarkRules.previousDose", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::previousDose,
+                    union(CHANGED_WORDS, "instead", "in", "up", "down", "switch", "change", "was", "previously",
+                            "formerly", "replaces", "replacing")),
+            onWords("RemarkRules.changedDose", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    RemarkRules::changedDose, CHANGED_DOSE_WORDS),
+            onWords("RemarkRules.describedDose", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::describedDose,
+                    "new", "current", "present", "low", "lower", "high", "higher", "reduced", "increased", "decreased",
+                    "renal", "elderly", "pediatric", "paediatric", "adult", "dose", "dosage", "change"),
+            onWords("RemarkRules.sameTime", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::sameTime,
+                    "new", "at", "about", "around", "on", "the", "a", "same", "fixed", "set", "regular"),
+            onWords("RemarkRules.choiceByNeed", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, RemarkRules::choiceByNeed,
+                    "depending", "dependent", "according", "based"),
+            onWords("RemarkRules.dayOfTreatment", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    RemarkRules::dayOfTreatment, "day"),
             any("EventRules.seriesOfDoses", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, EventRules::seriesOfDoses),
-            on("SeparatorRules.then", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, SeparatorRules::then, Kind.WORD),
-            any("PharmacyRules.totalCount", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, PharmacyRules::totalCount),
+            onWords("SeparatorRules.then", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    SeparatorRules::then, "then", "thereafter", "afterwards"),
+            onWordsAnd("PharmacyRules.totalCount", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    PharmacyRules::totalCount, PUNCT_COMP_NUMBER, TOTAL_COUNT_WORDS),
             any("CourseRules.lengthOfAllSteps", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, CourseRules::lengthOfAllSteps),
             on("SeparatorRules.comma", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, SeparatorRules::comma, Kind.PUNCTUATION),
-            on("SeparatorRules.beside", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, SeparatorRules::beside, Kind.WORD),
-            on("SeparatorRules.and", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
-                    SeparatorRules::and, Kind.WORD, Kind.PUNCTUATION),
+            onWords("SeparatorRules.beside", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    SeparatorRules::beside, "with", "also"),
+            onWordsAnd("SeparatorRules.and", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    SeparatorRules::and, PUNCTUATION_ONLY, "and", "plus"),
             on("SeparatorRules.countAfterStrength", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
                     SeparatorRules::countAfterStrength, Kind.PUNCTUATION),
             on("SeparatorRules.dailyTotal", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
                     SeparatorRules::dailyTotal, Kind.PUNCTUATION, Kind.COMPARISON),
-            on("SeparatorRules.sumOfDose", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
-                    SeparatorRules::sumOfDose, Kind.PUNCTUATION, Kind.COMPARISON, Kind.WORD),
+            onWordsAnd("SeparatorRules.sumOfDose", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    SeparatorRules::sumOfDose, PUNCT_AND_COMPARISON, "total"),
             on("SeparatorRules.openingBracket", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
                     SeparatorRules::openingBracket, Kind.PUNCTUATION),
             on("SeparatorRules.closingBracket", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
@@ -106,132 +153,197 @@ final class SigPhraseParser {
             on("SeparatorRules.straySymbol", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
                     SeparatorRules::straySymbol, Kind.PUNCTUATION, Kind.COMPARISON),
             any("PharmacyRules.dispensed", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, PharmacyRules::dispensed),
-            any("PharmacyRules.containersAtTheEnd", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
-                    PharmacyRules::containersAtTheEnd),
-            any("PharmacyRules.amountAtTheEnd", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, PharmacyRules::amountAtTheEnd),
-            any("PharmacyRules.amountOnly", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, PharmacyRules::amountOnly),
-            any("PharmacyRules.packing", Phase.DIRECTION_BOUNDARIES_AND_REMARKS, PharmacyRules::packing));
+            onWordsAnd("PharmacyRules.containersAtTheEnd", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    PharmacyRules::containersAtTheEnd, NUMBER_ONLY, union(RANGE_WORDS, "x")),
+            onWordsAnd("PharmacyRules.amountAtTheEnd", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    PharmacyRules::amountAtTheEnd, NUMBER_ONLY, AMOUNT_END_WORDS),
+            onWordsAnd("PharmacyRules.amountOnly", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    PharmacyRules::amountOnly, NUMBER_ONLY, AMOUNT_ONLY_WORDS),
+            onWords("PharmacyRules.packing", Phase.DIRECTION_BOUNDARIES_AND_REMARKS,
+                    PharmacyRules::packing, SigVocabulary.PACKING_WORDS));
 
     /** Phase 2: phrases that would otherwise be misread as a dose, schedule, or course length. */
     private static final List<Entry> DIRECTION_DISAMBIGUATING_CLAUSES = List.of(
             any("CourseRules.cycles", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, CourseRules::cycles),
-            any("CourseRules.longerCourse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, CourseRules::longerCourse),
-            any("CourseRules.again", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, CourseRules::again),
+            onWords("CourseRules.longerCourse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES,
+                    CourseRules::longerCourse, LONGER_COURSE_WORDS),
+            onWords("CourseRules.again", Phase.DIRECTION_DISAMBIGUATING_CLAUSES,
+                    CourseRules::again, "repeat", "repeated"),
             any("CourseRules.daysOff", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, CourseRules::daysOff),
-            any("ScheduleRules.meals", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ScheduleRules::meals),
-            any("OccasionRules.withOrWithoutFood", Phase.DIRECTION_DISAMBIGUATING_CLAUSES,
-                    OccasionRules::withOrWithoutFood),
-            any("MixtureRules.diluent", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, MixtureRules::diluent),
+            onWords("ScheduleRules.meals", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ScheduleRules::meals,
+                    "ac", "pc", "cc", "with", "before", "after", "during", "at", "w", "the", "your", "each", "every",
+                    "all", "main", "meals"),
+            onWords("OccasionRules.withOrWithoutFood", Phase.DIRECTION_DISAMBIGUATING_CLAUSES,
+                    OccasionRules::withOrWithoutFood, "with", "without", "regardless", "irrespective"),
+            onWords("MixtureRules.diluent", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, MixtureRules::diluent,
+                    "dissolve", "dissolved", "mix", "mixed", "dilute", "diluted", "reconstitute", "reconstituted",
+                    "stir", "stirred", "in", "into", "with", "to"),
             any("PlaceRules.wornEveryDay", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, PlaceRules::wornEveryDay),
-            any("ChangeRules.startingDose", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::startingDose),
+            onWords("ChangeRules.startingDose", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::startingDose,
+                    union(STARTS_WORDS, "initially")),
             any("ChangeRules.firstDaysOfCourse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::firstDaysOfCourse),
             any("PlaceRules.betweenTwoTimes", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, PlaceRules::betweenTwoTimes),
-            any("OccasionRules.startingDay", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, OccasionRules::startingDay),
+            onWords("OccasionRules.startingDay", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, OccasionRules::startingDay,
+                    "starting", "start", "beginning", "begin", "commencing", "commence"),
             any("OccasionRules.aside", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, OccasionRules::aside),
             any("ChangeRules.conditionOnDose", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::conditionOnDose),
             any("ScheduleRules.wakingHours", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ScheduleRules::wakingHours),
             any("CourseRules.cycle", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, CourseRules::cycle),
-            any("ScheduleRules.limitedUse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ScheduleRules::limitedUse),
-            any("ScheduleRules.longestCourse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ScheduleRules::longestCourse),
-            any("CourseRules.dosesOf", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, CourseRules::dosesOf),
-            any("ChangeRules.goingUpTo", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::goingUpTo),
-            any("ScheduleRules.maximum", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ScheduleRules::maximum),
-            on("SeparatorRules.or", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, SeparatorRules::or, Kind.WORD),
-            any("ScheduleRules.wholeDose", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ScheduleRules::wholeDose));
+            onWords("ScheduleRules.limitedUse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES,
+                    ScheduleRules::limitedUse, "no", "not", "max", "maximum"),
+            onWords("ScheduleRules.longestCourse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES,
+                    ScheduleRules::longestCourse, MAX_WORDS),
+            on("CourseRules.dosesOf", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, CourseRules::dosesOf, Kind.NUMBER),
+            onWords("ChangeRules.goingUpTo", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::goingUpTo, "up"),
+            onWordsAnd("ScheduleRules.maximum", Phase.DIRECTION_DISAMBIGUATING_CLAUSES,
+                    ScheduleRules::maximum, NUMBER_ONLY, MAXIMUM_WORDS),
+            onWords("SeparatorRules.or", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, SeparatorRules::or, "or", "ou"),
+            onWords("ScheduleRules.wholeDose", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ScheduleRules::wholeDose,
+                    "split", "divided", "divide", "shared", "same", "in", "total", "combined", "altogether",
+                    "together"));
 
     /** Phase 3: clauses that hold, modify, condition, repeat, or advise around the dose. */
     private static final List<Entry> DIRECTION_MODIFIERS_AND_CONDITIONS = List.of(
-            any("PlaceRules.patchChanged", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, PlaceRules::patchChanged),
-            any("PlaceRules.onePatch", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, PlaceRules::onePatch),
-            any("CourseRules.stepDown", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, CourseRules::stepDown),
-            any("NoteRules.purpose", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::purpose),
-            any("NoteRules.restBetweenDoses", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::restBetweenDoses),
-            any("NoteRules.technique", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::technique),
-            any("RepeatRules.adviceOnExtraDoses", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS,
-                    RepeatRules::adviceOnExtraDoses),
+            onWords("PlaceRules.patchChanged", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, PlaceRules::patchChanged,
+                    "remove", "change", "changed", "replace", "replaced", "reapply"),
+            onWords("PlaceRules.onePatch", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, PlaceRules::onePatch,
+                    "change", "replace", "apply", "use", "wear", "place", "put", "patch"),
+            onWords("CourseRules.stepDown", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, CourseRules::stepDown,
+                    "go", "come", "step", "cut", "decrease", "reduce", "taper", "wean", "lower", "decreasing",
+                    "tapering", "reducing"),
+            onWords("NoteRules.purpose", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::purpose,
+                    "increase", "decrease", "reduce", "adjust"),
+            onWords("NoteRules.restBetweenDoses", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::restBetweenDoses,
+                    "rest", "wait", "skip", "pause", "allow", "leave"),
+            onWords("NoteRules.technique", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::technique,
+                    union(SigVocabulary.TECHNIQUES, "change", "replace")),
+            onWords("RepeatRules.adviceOnExtraDoses", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS,
+                    RepeatRules::adviceOnExtraDoses, "extra", "additional"),
             any("ChangeRules.skippedDays", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::skippedDays),
-            any("ChangeRules.nextDose", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::nextDose),
-            any("ChangeRules.hold", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::hold),
-            any("ChangeRules.moreOrLess", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::moreOrLess),
-            any("ChangeRules.change", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::change),
-            any("ScheduleRules.asNeeded", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ScheduleRules::asNeeded),
-            any("NoteRules.prohibition", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::prohibition),
-            any("NoteRules.conditionOpens", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::conditionOpens),
+            onWords("ChangeRules.nextDose", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::nextDose,
+                    "go", "return", "stay", "remain", "keep", "hold", "maintain", "come"),
+            onWords("ChangeRules.hold", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::hold,
+                    "hold", "withhold", "skip", "omit"),
+            onWords("ChangeRules.moreOrLess", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::moreOrLess,
+                    union(SigVocabulary.METHODS, "more", "up")),
+            onWords("ChangeRules.change", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ChangeRules::change,
+                    union(SigVocabulary.CHANGES, "drop", "lower", "down", "go", "step", "come", "tapering", "weaning")),
+            onWords("ScheduleRules.asNeeded", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, ScheduleRules::asNeeded,
+                    "prn", "as", "if", "when"),
+            onWords("NoteRules.prohibition", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::prohibition,
+                    "do", "don't", "dont", "never", "avoid", "no", "not", "cannot", "can't", "without"),
+            onWords("NoteRules.conditionOpens", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::conditionOpens,
+                    "once", "if", "unless", "when", "should", "while"),
             any("RepeatRules.extraDose", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, RepeatRules::extraDose),
-            any("NoteRules.otherInstruction", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::otherInstruction),
-            any("BesideDoseRules.withAnotherDrug", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS,
-                    BesideDoseRules::withAnotherDrug),
-            any("RepeatRules.moreAllowed", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, RepeatRules::moreAllowed),
-            any("NoteRules.evenThough", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::evenThough),
-            any("BesideDoseRules.givenWith", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, BesideDoseRules::givenWith),
-            any("OccasionRules.adverbOfTime", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, OccasionRules::adverbOfTime),
-            any("NoteRules.handling", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::handling));
+            onWords("NoteRules.otherInstruction", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS,
+                    NoteRules::otherInstruction, SigVocabulary.METHODS),
+            onWords("BesideDoseRules.withAnotherDrug", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS,
+                    BesideDoseRules::withAnotherDrug,
+                    union(SigVocabulary.METHODS, "on", "with", "alongside", "witnessed", "supervised", "observed",
+                            "dose", "ingestion")),
+            onWords("RepeatRules.moreAllowed", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS,
+                    RepeatRules::moreAllowed, "may", "can"),
+            onWords("NoteRules.evenThough", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS,
+                    NoteRules::evenThough, "even", "including"),
+            onWords("BesideDoseRules.givenWith", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, BesideDoseRules::givenWith,
+                    "in", "by", "via", "from", "using", "through", "with"),
+            onWords("OccasionRules.adverbOfTime", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, OccasionRules::adverbOfTime,
+                    "right", "just", "shortly", "immediately", "usually", "normally", "typically"),
+            onWords("NoteRules.handling", Phase.DIRECTION_MODIFIERS_AND_CONDITIONS, NoteRules::handling,
+                    "pump", "off", "wash", "drink", "swallow", "suck", "chew", "dissolve", "place", "put", "massage",
+                    "rub"));
 
     /** Phase 4: core dosing phrases (method, step markers, days, events, course length, site/route, schedule, dose). */
     private static final List<Entry> DIRECTION_CORE_DOSING = List.of(
-            any("PlaceRules.method", Phase.DIRECTION_CORE_DOSING, PlaceRules::method),
+            onWords("PlaceRules.method", Phase.DIRECTION_CORE_DOSING, PlaceRules::method, SigVocabulary.METHODS),
             any("RepeatRules.numberedUnit", Phase.DIRECTION_CORE_DOSING, RepeatRules::numberedUnit),
-            any("CourseRules.stepNumber", Phase.DIRECTION_CORE_DOSING, CourseRules::stepNumber),
-            any("CourseRules.stepName", Phase.DIRECTION_CORE_DOSING, CourseRules::stepName),
+            onWords("CourseRules.stepNumber", Phase.DIRECTION_CORE_DOSING, CourseRules::stepNumber, "step"),
+            onWords("CourseRules.stepName", Phase.DIRECTION_CORE_DOSING, CourseRules::stepName,
+                    "loading", "initial", "starting", "first", "maintenance"),
             any("CourseRules.daysOfMonth", Phase.DIRECTION_CORE_DOSING, CourseRules::daysOfMonth),
-            any("CourseRules.firstDay", Phase.DIRECTION_CORE_DOSING, CourseRules::firstDay),
+            onWords("CourseRules.firstDay", Phase.DIRECTION_CORE_DOSING, CourseRules::firstDay, "on", "the", "for"),
             any("CourseRules.listedDays", Phase.DIRECTION_CORE_DOSING, CourseRules::listedDays),
             any("CourseRules.uncountedDays", Phase.DIRECTION_CORE_DOSING, CourseRules::uncountedDays),
             any("CourseRules.numberedDays", Phase.DIRECTION_CORE_DOSING, CourseRules::numberedDays),
-            any("PlaceRules.preparation", Phase.DIRECTION_CORE_DOSING, PlaceRules::preparation),
-            any("BesideDoseRules.testing", Phase.DIRECTION_CORE_DOSING, BesideDoseRules::testing),
-            any("CourseRules.lengthToLast", Phase.DIRECTION_CORE_DOSING, CourseRules::lengthToLast),
-            any("CourseRules.lengthToComplete", Phase.DIRECTION_CORE_DOSING, CourseRules::lengthToComplete),
-            any("NoteRules.advice", Phase.DIRECTION_CORE_DOSING, NoteRules::advice),
-            any("PlaceRules.nextStepAfter", Phase.DIRECTION_CORE_DOSING, PlaceRules::nextStepAfter),
+            onWords("PlaceRules.preparation", Phase.DIRECTION_CORE_DOSING, PlaceRules::preparation,
+                    "crush", "measure", "drink", "wear", "remove", "dissolve", "wash", "mix", "dilute"),
+            onWords("BesideDoseRules.testing", Phase.DIRECTION_CORE_DOSING, BesideDoseRules::testing,
+                    "check", "test", "monitor", "measure"),
+            onWords("CourseRules.lengthToLast", Phase.DIRECTION_CORE_DOSING, CourseRules::lengthToLast,
+                    "to", "must", "should", "will", "needs", "has", "is", "meant", "lasts", "lasting"),
+            onWords("CourseRules.lengthToComplete", Phase.DIRECTION_CORE_DOSING, CourseRules::lengthToComplete,
+                    "to", "must", "please", "should", "complete", "completing", "finish", "finishing", "completes"),
+            onWords("NoteRules.advice", Phase.DIRECTION_CORE_DOSING, NoteRules::advice,
+                    union(SigVocabulary.ADVICE, "repeated")),
+            onWords("PlaceRules.nextStepAfter", Phase.DIRECTION_CORE_DOSING, PlaceRules::nextStepAfter, "after"),
             any("PlaceRules.takingTurns", Phase.DIRECTION_CORE_DOSING, PlaceRules::takingTurns),
-            any("PlaceRules.alternatingSites", Phase.DIRECTION_CORE_DOSING, PlaceRules::alternatingSites),
-            any("ScheduleRules.countsThroughTheDay", Phase.DIRECTION_CORE_DOSING, ScheduleRules::countsThroughTheDay),
-            any("DoseRules.countsAtTimes", Phase.DIRECTION_CORE_DOSING, DoseRules::countsAtTimes),
-            any("DoseRules.roughAmount", Phase.DIRECTION_CORE_DOSING, DoseRules::roughAmount),
-            any("ScheduleRules.hoursBetween", Phase.DIRECTION_CORE_DOSING, ScheduleRules::hoursBetween),
-            any("CourseRules.singleDose", Phase.DIRECTION_CORE_DOSING, CourseRules::singleDose),
-            any("OccasionRules.namedDose", Phase.DIRECTION_CORE_DOSING, OccasionRules::namedDose),
-            any("OccasionRules.startsNow", Phase.DIRECTION_CORE_DOSING, OccasionRules::startsNow),
+            onWords("PlaceRules.alternatingSites", Phase.DIRECTION_CORE_DOSING,
+                    PlaceRules::alternatingSites, "alternate", "alternating"),
+            on("ScheduleRules.countsThroughTheDay", Phase.DIRECTION_CORE_DOSING,
+                    ScheduleRules::countsThroughTheDay, Kind.NUMBER),
+            on("DoseRules.countsAtTimes", Phase.DIRECTION_CORE_DOSING, DoseRules::countsAtTimes, Kind.NUMBER),
+            onWordsAnd("DoseRules.roughAmount", Phase.DIRECTION_CORE_DOSING, DoseRules::roughAmount, NUMBER_ONLY,
+                    union(RANGE_WORDS, SigVocabulary.ROUGH_SIZES, "ftu", "ftus", "fingertip", "fingertips")),
+            on("ScheduleRules.hoursBetween", Phase.DIRECTION_CORE_DOSING, ScheduleRules::hoursBetween, Kind.NUMBER),
+            onWordsAnd("CourseRules.singleDose", Phase.DIRECTION_CORE_DOSING, CourseRules::singleDose, NUMBER_ONLY,
+                    "as", "in", "for", "a", "an", "the", "loading", "initial", "starting", "first", "single"),
+            onWords("OccasionRules.namedDose", Phase.DIRECTION_CORE_DOSING, OccasionRules::namedDose,
+                    "first", "last", "next", "missed", "loading", "initial", "starting", "maintenance", "treatment"),
+            onWords("OccasionRules.startsNow", Phase.DIRECTION_CORE_DOSING, OccasionRules::startsNow,
+                    "stat", "now", "immediately", "today", "tonight"),
             any("RepeatRules.laterDose", Phase.DIRECTION_CORE_DOSING, RepeatRules::laterDose),
             any("EventRules.dosesForAnEvent", Phase.DIRECTION_CORE_DOSING, EventRules::dosesForAnEvent),
             any("OccasionRules.timing", Phase.DIRECTION_CORE_DOSING, OccasionRules::timing),
-            any("EventRules.dayBesideAnEvent", Phase.DIRECTION_CORE_DOSING, EventRules::dayBesideAnEvent),
-            any("CourseRules.dividedThroughTheDay", Phase.DIRECTION_CORE_DOSING, CourseRules::dividedThroughTheDay),
-            any("CourseRules.dividedDoses", Phase.DIRECTION_CORE_DOSING, CourseRules::dividedDoses),
-            any("NoteRules.lengthOfState", Phase.DIRECTION_CORE_DOSING, NoteRules::lengthOfState),
-            any("CourseRules.timesOne", Phase.DIRECTION_CORE_DOSING, CourseRules::timesOne),
-            any("CourseRules.countOfDoses", Phase.DIRECTION_CORE_DOSING, CourseRules::countOfDoses),
+            onWords("EventRules.dayBesideAnEvent", Phase.DIRECTION_CORE_DOSING, EventRules::dayBesideAnEvent,
+                    "on", "the", "day", "days", "week", "night", "morning", "evening"),
+            onWords("CourseRules.dividedThroughTheDay", Phase.DIRECTION_CORE_DOSING,
+                    CourseRules::dividedThroughTheDay, "in", "divided", "split", "div"),
+            onWordsAnd("CourseRules.dividedDoses", Phase.DIRECTION_CORE_DOSING, CourseRules::dividedDoses, NUMBER_ONLY,
+                    "in", "as", "into", "equally", "equal", "evenly", "divided", "split"),
+            onWords("NoteRules.lengthOfState", Phase.DIRECTION_CORE_DOSING, NoteRules::lengthOfState, "for", "x"),
+            onWords("CourseRules.timesOne", Phase.DIRECTION_CORE_DOSING, CourseRules::timesOne, "x"),
+            on("CourseRules.countOfDoses", Phase.DIRECTION_CORE_DOSING, CourseRules::countOfDoses, Kind.NUMBER),
             any("CourseRules.doseCount", Phase.DIRECTION_CORE_DOSING, CourseRules::doseCount),
             any("CourseRules.lengthOfAllDoses", Phase.DIRECTION_CORE_DOSING, CourseRules::lengthOfAllDoses),
             any("CourseRules.course", Phase.DIRECTION_CORE_DOSING, CourseRules::course),
-            any("PlaceRules.rightEye", Phase.DIRECTION_CORE_DOSING, PlaceRules::rightEye),
+            onWords("PlaceRules.rightEye", Phase.DIRECTION_CORE_DOSING, PlaceRules::rightEye, "od"),
             any("BesideDoseRules.scheduledCheck", Phase.DIRECTION_CORE_DOSING, BesideDoseRules::scheduledCheck),
-            any("BesideDoseRules.checksBesideDose", Phase.DIRECTION_CORE_DOSING, BesideDoseRules::checksBesideDose),
-            any("ScheduleRules.mealInPartOfDay", Phase.DIRECTION_CORE_DOSING, ScheduleRules::mealInPartOfDay),
+            onWords("BesideDoseRules.checksBesideDose", Phase.DIRECTION_CORE_DOSING,
+                    BesideDoseRules::checksBesideDose, "with"),
+            onWords("ScheduleRules.mealInPartOfDay", Phase.DIRECTION_CORE_DOSING,
+                    ScheduleRules::mealInPartOfDay, "before", "after"),
             any("ScheduleRules.schedule", Phase.DIRECTION_CORE_DOSING, ScheduleRules::schedule),
             any("PlaceRules.placeOfComplaint", Phase.DIRECTION_CORE_DOSING, PlaceRules::placeOfComplaint),
             any("PlaceRules.site", Phase.DIRECTION_CORE_DOSING, PlaceRules::site),
-            any("PlaceRules.otherSide", Phase.DIRECTION_CORE_DOSING, PlaceRules::otherSide),
-            any("PlaceRules.bodyPart", Phase.DIRECTION_CORE_DOSING, PlaceRules::bodyPart),
+            onWords("PlaceRules.otherSide", Phase.DIRECTION_CORE_DOSING, PlaceRules::otherSide, "left", "right"),
+            onWords("PlaceRules.bodyPart", Phase.DIRECTION_CORE_DOSING,
+                    PlaceRules::bodyPart, "to", "on", "onto", "over"),
             any("PlaceRules.route", Phase.DIRECTION_CORE_DOSING, PlaceRules::route),
-            any("BesideDoseRules.testStripsBesideDrug", Phase.DIRECTION_CORE_DOSING,
-                    BesideDoseRules::testStripsBesideDrug),
-            any("DoseRules.doseAfterTime", Phase.DIRECTION_CORE_DOSING, DoseRules::doseAfterTime),
-            any("DoseRules.countBesideStrength", Phase.DIRECTION_CORE_DOSING, DoseRules::countBesideStrength),
+            onWordsAnd("BesideDoseRules.testStripsBesideDrug", Phase.DIRECTION_CORE_DOSING,
+                    BesideDoseRules::testStripsBesideDrug, NUMBER_AND_MEASUREMENT,
+                    union(RANGE_WORDS, "blood", "glucose", "test", "ketone", "urine", "strip", "strips", "lancet",
+                            "lancets")),
+            onWordsAnd("DoseRules.doseAfterTime", Phase.DIRECTION_CORE_DOSING,
+                    DoseRules::doseAfterTime, NUMBER_AND_RATIO, RANGE_WORDS),
+            onWordsAnd("DoseRules.countBesideStrength", Phase.DIRECTION_CORE_DOSING,
+                    DoseRules::countBesideStrength, NUMBER_AND_RATIO, RANGE_WORDS),
             any("DoseRules.dose", Phase.DIRECTION_CORE_DOSING, DoseRules::dose));
 
     /** Phase 5: trailing product names and leftover numbers, ratios, or scheduling words. */
     private static final List<Entry> DIRECTION_LEFTOVERS = List.of(
-            any("DoseRules.productName", Phase.DIRECTION_LEFTOVERS, DoseRules::productName),
+            onWords("DoseRules.productName", Phase.DIRECTION_LEFTOVERS,
+                    DoseRules::productName, "of", "vitamin", "vit"),
             on("LeftoverRules.leftoverNumber", Phase.DIRECTION_LEFTOVERS,
                     LeftoverRules::leftoverNumber, Kind.NUMBER, Kind.RATIO, Kind.UNREADABLE_NUMBER, Kind.CLOCK_TIME),
-            on("LeftoverRules.extraWithoutAmount", Phase.DIRECTION_LEFTOVERS,
-                    LeftoverRules::extraWithoutAmount, Kind.WORD),
-            any("BesideDoseRules.monitoring", Phase.DIRECTION_LEFTOVERS, BesideDoseRules::monitoring),
-            on("LeftoverRules.leftoverRatio", Phase.DIRECTION_LEFTOVERS, LeftoverRules::leftoverRatio, Kind.WORD),
-            on("LeftoverRules.leftoverSchedulingWord", Phase.DIRECTION_LEFTOVERS,
-                    LeftoverRules::leftoverSchedulingWord, Kind.WORD),
+            onWords("LeftoverRules.extraWithoutAmount", Phase.DIRECTION_LEFTOVERS,
+                    LeftoverRules::extraWithoutAmount, "extra", "additional", "double"),
+            onWordsAnd("BesideDoseRules.monitoring", Phase.DIRECTION_LEFTOVERS, BesideDoseRules::monitoring,
+                    MEASUREMENT_ONLY, "blood", "bloodwork", "lab", "labs", "lytes", "ecg", "ekg", "monitoring",
+                    "testing"),
+            onWords("LeftoverRules.leftoverRatio", Phase.DIRECTION_LEFTOVERS,
+                    LeftoverRules::leftoverRatio, "every", "each", "per"),
+            onWords("LeftoverRules.leftoverSchedulingWord", Phase.DIRECTION_LEFTOVERS,
+                    LeftoverRules::leftoverSchedulingWord, SigVocabulary.SCHEDULING_WORDS),
             on("LeftoverRules.unknownTime", Phase.DIRECTION_LEFTOVERS,
                     LeftoverRules::unknownTime, Kind.WORD, Kind.MEASUREMENT));
 
@@ -250,26 +362,33 @@ final class SigPhraseParser {
     private static final List<Entry> NOTE_BOUNDARIES_AND_EMBEDDED = List.of(
             on("SeparatorRules.sentenceEnd", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
                     SeparatorRules::sentenceEnd, Kind.PUNCTUATION, Kind.LINE_BREAK),
-            any("RemarkRules.strengthLabel", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, RemarkRules::strengthLabel),
-            any("CourseRules.stepNumber", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, CourseRules::stepNumber),
-            any("RemarkRules.previousDose", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, RemarkRules::previousDose),
-            any("NoteRules.doseAfterCondition", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, NoteRules::doseAfterCondition),
+            onWords("RemarkRules.strengthLabel", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    RemarkRules::strengthLabel, "strength"),
+            onWords("CourseRules.stepNumber", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, CourseRules::stepNumber, "step"),
+            onWords("RemarkRules.previousDose", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, RemarkRules::previousDose, "was"),
+            onWords("NoteRules.doseAfterCondition", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    NoteRules::doseAfterCondition, "then"),
             any("NoteRules.doseInsideNote", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, NoteRules::doseInsideNote),
             any("NoteRules.changeInsideNote", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, NoteRules::changeInsideNote),
             any("RepeatRules.repeatInsideNote", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, RepeatRules::repeatInsideNote),
-            any("RemarkRules.changedDose", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, RemarkRules::changedDose),
-            any("RemarkRules.dayOfTreatment", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, RemarkRules::dayOfTreatment),
+            onWords("RemarkRules.changedDose", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    RemarkRules::changedDose, CHANGED_DOSE_WORDS),
+            onWords("RemarkRules.dayOfTreatment", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    RemarkRules::dayOfTreatment, "day"),
             any("NoteRules.excludedSite", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, NoteRules::excludedSite),
             any("NoteRules.lateSite", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, NoteRules::lateSite),
-            any("ChangeRules.skippedDays", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, ChangeRules::skippedDays),
-            any("PharmacyRules.registrationNumber", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
-                    PharmacyRules::registrationNumber),
-            any("ChangeRules.onAndOff", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, ChangeRules::onAndOff),
-            on("SeparatorRules.then", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, SeparatorRules::then, Kind.WORD),
-            any("PharmacyRules.totalCount", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, PharmacyRules::totalCount),
+            onWords("ChangeRules.skippedDays", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    ChangeRules::skippedDays, "hold", "skip", "omit", "withhold"),
+            onWords("PharmacyRules.registrationNumber", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    PharmacyRules::registrationNumber, REGISTRATION_WORDS),
+            onWords("ChangeRules.onAndOff", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, ChangeRules::onAndOff, "on"),
+            onWords("SeparatorRules.then", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    SeparatorRules::then, "then", "thereafter", "afterwards"),
+            onWordsAnd("PharmacyRules.totalCount", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    PharmacyRules::totalCount, PUNCT_COMP_NUMBER, TOTAL_COUNT_WORDS),
             on("SeparatorRules.comma", Phase.NOTE_BOUNDARIES_AND_EMBEDDED, SeparatorRules::comma, Kind.PUNCTUATION),
-            on("SeparatorRules.and", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
-                    SeparatorRules::and, Kind.WORD, Kind.PUNCTUATION),
+            onWordsAnd("SeparatorRules.and", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
+                    SeparatorRules::and, PUNCTUATION_ONLY, "and", "plus"),
             on("SeparatorRules.countAfterStrength", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
                     SeparatorRules::countAfterStrength, Kind.PUNCTUATION),
             on("SeparatorRules.openingBracket", Phase.NOTE_BOUNDARIES_AND_EMBEDDED,
@@ -284,26 +403,35 @@ final class SigPhraseParser {
     /** Note phase 2: pharmacy counts, cycles, course limits, and maximum clauses inside notes. */
     private static final List<Entry> NOTE_PHARMACY_AND_LIMITS = List.of(
             any("PharmacyRules.dispensed", Phase.NOTE_PHARMACY_AND_LIMITS, PharmacyRules::dispensed),
-            any("PharmacyRules.amountAtTheEnd", Phase.NOTE_PHARMACY_AND_LIMITS, PharmacyRules::amountAtTheEnd),
-            any("PharmacyRules.amountOnly", Phase.NOTE_PHARMACY_AND_LIMITS, PharmacyRules::amountOnly),
-            any("PharmacyRules.packing", Phase.NOTE_PHARMACY_AND_LIMITS, PharmacyRules::packing),
+            onWordsAnd("PharmacyRules.amountAtTheEnd", Phase.NOTE_PHARMACY_AND_LIMITS,
+                    PharmacyRules::amountAtTheEnd, NUMBER_ONLY, AMOUNT_END_WORDS),
+            onWordsAnd("PharmacyRules.amountOnly", Phase.NOTE_PHARMACY_AND_LIMITS,
+                    PharmacyRules::amountOnly, NUMBER_ONLY, AMOUNT_ONLY_WORDS),
+            onWords("PharmacyRules.packing", Phase.NOTE_PHARMACY_AND_LIMITS,
+                    PharmacyRules::packing, SigVocabulary.PACKING_WORDS),
             any("CourseRules.cycles", Phase.NOTE_PHARMACY_AND_LIMITS, CourseRules::cycles),
-            any("CourseRules.longerCourse", Phase.NOTE_PHARMACY_AND_LIMITS, CourseRules::longerCourse),
-            any("CourseRules.again", Phase.NOTE_PHARMACY_AND_LIMITS, CourseRules::again),
+            onWords("CourseRules.longerCourse", Phase.NOTE_PHARMACY_AND_LIMITS,
+                    CourseRules::longerCourse, LONGER_COURSE_WORDS),
+            onWords("CourseRules.again", Phase.NOTE_PHARMACY_AND_LIMITS, CourseRules::again, "repeat", "repeated"),
             any("CourseRules.cycle", Phase.NOTE_PHARMACY_AND_LIMITS, CourseRules::cycle),
-            any("ScheduleRules.limitedUse", Phase.NOTE_PHARMACY_AND_LIMITS, ScheduleRules::limitedUse),
-            any("ScheduleRules.longestCourse", Phase.NOTE_PHARMACY_AND_LIMITS, ScheduleRules::longestCourse),
-            any("ChangeRules.goingUpTo", Phase.NOTE_PHARMACY_AND_LIMITS, ChangeRules::goingUpTo),
-            any("ScheduleRules.maximum", Phase.NOTE_PHARMACY_AND_LIMITS, ScheduleRules::maximum),
-            on("SeparatorRules.or", Phase.NOTE_PHARMACY_AND_LIMITS, SeparatorRules::or, Kind.WORD));
+            onWords("ScheduleRules.limitedUse", Phase.NOTE_PHARMACY_AND_LIMITS,
+                    ScheduleRules::limitedUse, "no", "not", "max", "maximum"),
+            onWords("ScheduleRules.longestCourse", Phase.NOTE_PHARMACY_AND_LIMITS,
+                    ScheduleRules::longestCourse, MAX_WORDS),
+            onWords("ChangeRules.goingUpTo", Phase.NOTE_PHARMACY_AND_LIMITS, ChangeRules::goingUpTo, "up"),
+            onWordsAnd("ScheduleRules.maximum", Phase.NOTE_PHARMACY_AND_LIMITS,
+                    ScheduleRules::maximum, NUMBER_ONLY, MAXIMUM_WORDS),
+            onWords("SeparatorRules.or", Phase.NOTE_PHARMACY_AND_LIMITS, SeparatorRules::or, "or", "ou"));
 
     /** Note phase 3: lengths and dosing phrases that resume after a note clause. */
     private static final List<Entry> NOTE_POST_RESUMPTION = List.of(
-            any("NoteRules.lengthOfState", Phase.NOTE_POST_RESUMPTION, NoteRules::lengthOfState),
-            any("NoteRules.lateLength", Phase.NOTE_POST_RESUMPTION, NoteRules::lateLength),
+            onWords("NoteRules.lengthOfState", Phase.NOTE_POST_RESUMPTION, NoteRules::lengthOfState, "for", "x"),
+            onWords("NoteRules.lateLength", Phase.NOTE_POST_RESUMPTION, NoteRules::lateLength, "x", "for"),
             any("NoteRules.lengthInCondition", Phase.NOTE_POST_RESUMPTION, NoteRules::lengthInCondition),
-            any("NoteRules.instructionAfterNote", Phase.NOTE_POST_RESUMPTION, NoteRules::instructionAfterNote),
-            any("NoteRules.doseAfterNote", Phase.NOTE_POST_RESUMPTION, NoteRules::doseAfterNote),
+            onWords("NoteRules.instructionAfterNote", Phase.NOTE_POST_RESUMPTION,
+                    NoteRules::instructionAfterNote, SigVocabulary.METHODS),
+            onWords("NoteRules.doseAfterNote", Phase.NOTE_POST_RESUMPTION, NoteRules::doseAfterNote,
+                    union(SigVocabulary.METHODS, "please", "and", "then")),
             any("RepeatRules.numberedUnit", Phase.NOTE_POST_RESUMPTION, RepeatRules::numberedUnit),
             any("NoteRules.firstDoseAfterNote", Phase.NOTE_POST_RESUMPTION, NoteRules::firstDoseAfterNote),
             any("NoteRules.scheduleAfterName", Phase.NOTE_POST_RESUMPTION, NoteRules::scheduleAfterName));
@@ -317,6 +445,19 @@ final class SigPhraseParser {
     @SafeVarargs
     private static List<Entry> concat(List<Entry>... phases) {
         return Stream.of(phases).flatMap(List::stream).toList();
+    }
+
+    private static Set<String> union(Collection<String> base, String... more) {
+        Set<String> merged = new HashSet<>(base);
+        merged.addAll(Arrays.asList(more));
+        return Set.copyOf(merged);
+    }
+
+    private static Set<String> union(Collection<String> first, Collection<String> second, String... more) {
+        Set<String> merged = new HashSet<>(first);
+        merged.addAll(second);
+        merged.addAll(Arrays.asList(more));
+        return Set.copyOf(merged);
     }
 
     /** Words after {@code then} that refer to a dose without stating it: {@code then as before}. */
@@ -416,7 +557,7 @@ final class SigPhraseParser {
         int read = scan.phrases().size();
         PhraseRuleTable table = note ? IN_A_NOTE : IN_A_DIRECTION;
         int matched = indexed
-                ? matchIndexed(table.entriesFor(scan.tokens.at(i).kind()), scan, i)
+                ? matchIndexed(table.entriesFor(scan.tokens.at(i)), scan, i)
                 : matchLinear(table.allEntries(), scan, i);
         if (matched != SigPhraseScan.NOT_MINE) {
             if (scheduled && scan.phrases().size() > read && scan.last() instanceof Schedule days

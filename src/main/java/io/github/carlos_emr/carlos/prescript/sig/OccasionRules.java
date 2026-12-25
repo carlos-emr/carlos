@@ -61,13 +61,13 @@ final class OccasionRules {
 
     /** {@code 250 mg/5 mL}, {@code with a glass of water}, {@code starting tomorrow}. */
     static int aside(SigPhraseScan scan, int i) {
-        int dateOrCount = scan.untimedDose() == null ? NOT_MINE : scan.notes.dateOrCount(i);
+        int dateOrCount = scan.untimedDose() == null ? NOT_MINE : scan.asides.dateOrCount(i);
         if (dateOrCount > 0) {
             scan.doubt(SigDoubt.UNREAD_NUMBER, i + 1);
             return dateOrCount;
         }
         int next = startingTime(scan, i);
-        next = next < 0 ? scan.notes.aside(i) : next;
+        next = next < 0 ? scan.asides.aside(i) : next;
         DoseUnit.Written measure = next > 0 && next == scan.doses.concentration(i)
                 ? DoseUnit.of(scan.tokens.at(next - 1).word()) : null;
         if (measure != null && measure.unit() == DoseUnit.MILLILITRE) {
@@ -132,7 +132,7 @@ final class OccasionRules {
 
     /** {@code 30 minutes before breakfast}: when, not how much. */
     static int timing(SigPhraseScan scan, int i) {
-        int next = scan.notes.timing(i);
+        int next = scan.timings.timing(i);
         // "1 tab 8 hours x 7 days" lacks a word that may be "every"; a patch is worn for so many hours.
         boolean bareHours = next > 0 && scan.mode() == Mode.DOSING && scan.tokens.isNumber(i)
                 && scan.tokens.in(next - 1, SigVocabulary.HOUR_WORDS)
@@ -141,10 +141,10 @@ final class OccasionRules {
         if (next < 0 || bareHours) {
             return NOT_MINE;
         }
-        if (scan.notes.isBeforeOneEvent(i) && (scan.last() instanceof Dose || scan.last() instanceof SigPhrase.Route)) {
+        if (scan.timings.isBeforeOneEvent(i) && (scan.last() instanceof Dose || scan.last() instanceof SigPhrase.Route)) {
             scan.add(Schedule.onceForAnEvent());
         } else if (scan.tokens.is(i - 1, "and", "&", "+", "plus") && scan.has(Schedule.class)
-                && scan.notes.isBesideAnEvent(i)) {
+                && scan.timings.isBesideAnEvent(i)) {
             scan.doubt(SigDoubt.MAY_REPEAT, i);                                    // "BID and 1 hour before exercise"
         } else if (scan.tokens.is(i, "in") && scan.last() instanceof Dose && !scan.isScheduled()
                 && scan.courses.course(next, false) != null) {
@@ -155,7 +155,7 @@ final class OccasionRules {
             scan.doubt(SigDoubt.LENGTH_OPEN, i);                                   // "during trip (14 days) and 7 days after"
         } else if (scan.isAfterComma() && scan.last(Schedule.class) instanceof Schedule known && known.isMoments()
                 && known.times() == 1 && scan.schedules.dayTimes.timesOfDay(next) instanceof PhraseMatch<Schedule> meal
-                && !known.namesTimesOf(meal.phrase())) {
+                && !ScheduleCombiner.namesTimesOf(known, meal.phrase())) {
             scan.doubt(SigDoubt.TIMES_UNCLEAR, i);                                 // "QHS, 30 minutes before breakfast"
         }
         int named = scan.tokens.skip(next, "the", "your", "dose", "of");

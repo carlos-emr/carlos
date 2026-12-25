@@ -449,7 +449,7 @@ final class CourseCalculator {
         }
         ExactAmount covered = Course.of(ExactAmount.of(low), 1).administrations(schedule);
         if (covered != null && ExactAmount.of(doses).isAbove(covered)) {
-            return ExactAmount.of(low + 1);
+            return ExactAmount.of(low + 1L);
         }
         return ExactAmount.of(low);
     }

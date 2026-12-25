@@ -67,7 +67,7 @@ final class DoseMerger {
             }
             if (state.current.schedule != null && link == Link.STOP
                     && cursor.beforeNextDose(Schedule.class) instanceof Schedule later
-                    && !state.current.schedule.namesTimesOf(later)) {
+                    && !ScheduleCombiner.namesTimesOf(state.current.schedule, later)) {
                 state.doubt(SigDoubt.TIMES_UNCLEAR);                               // "30 min before breakfast. 2 tabs QHS"
             }
             state.current.dose = stated;

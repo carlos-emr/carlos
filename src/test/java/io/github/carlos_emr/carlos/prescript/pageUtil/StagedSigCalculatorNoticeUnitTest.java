@@ -307,4 +307,20 @@ class StagedSigCalculatorNoticeUnitTest {
         assertThat(RxUtil.clarificationMessage(io.github.carlos_emr.carlos.prescript.sig.SigClarification.OD, request))
                 .contains("\u0153il droit");
     }
+
+    @Test
+    void shouldShowPreviousQuantityNotice_whenRenewalWithoutDurationGainsDuration() {
+        Prescription renewal = new Prescription(0, "999998", 1001);
+        renewal.setBrandName("METFORMIN 500MG TAB");
+        renewal.setDrugForm("TABLET");
+        renewal.setSpecial("METFORMIN 500MG TAB\nTake 1 tablet daily\nQty:30 Repeats:0");
+        renewal.setQuantity("30");
+        renewal.markIssuedRenewal();
+        card = renewal;
+
+        read("Take 1 tablet daily x 14 days");
+
+        assertThat(card.getDispenseQuantityText()).isEqualTo("14");
+        assertThat(notice()).isEqualTo("Quantity updated (was 30).");
+    }
 }

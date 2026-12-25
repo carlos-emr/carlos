@@ -25,8 +25,6 @@ package io.github.carlos_emr.carlos.prescript.sig;
 import java.time.DayOfWeek;
 import java.util.BitSet;
 import java.util.Collections;
-import java.util.EnumSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -34,9 +32,10 @@ import java.util.Set;
  * How often a dose is taken: {@code times} administrations in every {@code days} days.
  *
  * <p>Directions often state the schedule twice ({@code BID in the morning and evening}) or in two
- * parts ({@code BID on Mon, Wed and Fri}). {@link #with} combines two statements and answers
- * {@code null} when they contradict each other, so that nothing is ever counted twice. A schedule in
- * two parts remembers them: whatever is said later is compared with the part it speaks about.
+ * parts ({@code BID on Mon, Wed and Fri}). {@link ScheduleCombiner#with} combines two statements
+ * and answers {@code null} when they contradict each other, so that nothing is ever counted twice.
+ * A schedule in two parts remembers them: whatever is said later is compared with the part it
+ * speaks about.
  *
  * @param code      String frequency code saved with the prescription: {@code BID}, {@code Q1Week}
  * @param basis     Basis what the words say
@@ -52,6 +51,21 @@ import java.util.Set;
  */
 record Schedule(String code, Basis basis, int times, int days, int timesADay, Set<DayMoment> moments,
         Set<DayOfWeek> weekdays, Parts parts, BitSet numbered, SigDoubt doubt) implements SigPhrase {
+
+    /** Defensively copies the mutable {@link BitSet} component so {@code Schedule} remains deeply immutable. */
+    Schedule {
+        numbered = numbered == null ? null : (BitSet) numbered.clone();
+    }
+
+    /**
+     * Returns a defensive copy of the numbered cycle days, or {@code null} when none are named.
+     *
+     * @return BitSet defensive copy of the numbered cycle days, or {@code null}
+     */
+    @Override
+    public BitSet numbered() {
+        return numbered == null ? null : (BitSet) numbered.clone();
+    }
 
     /** What a schedule says. */
     enum Basis {
@@ -79,11 +93,11 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         ONCE
     }
 
-    private static final int WEEK = 7;
-    private static final int MONTH = 30;
-    private static final int FOUR_WEEKS = 28;
-    private static final int HOURS_A_DAY = 24;
-    private static final int MINUTES_A_DAY = 24 * 60;
+    private static final int WEEK = ScheduleCodes.WEEK;
+    private static final int MONTH = ScheduleCodes.MONTH;
+    private static final int FOUR_WEEKS = ScheduleCodes.FOUR_WEEKS;
+    private static final int HOURS_A_DAY = ScheduleCodes.HOURS_A_DAY;
+    private static final int MINUTES_A_DAY = ScheduleCodes.MINUTES_A_DAY;
     /** The code of a dose that is taken once for each event. It is never saved. */
     private static final String FOR_AN_EVENT = "once per event";
     /** Two times on the clock that are closer together than this are one dose, or one of them is a mistake. */
@@ -114,7 +128,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule with its saved code
      */
     static Schedule rate(int times, int days) {
-        return rate(rateCode(times, days), times, days);
+        return rate(ScheduleCodes.rateCode(times, days), times, days);
     }
 
     /**
@@ -140,7 +154,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         if (hours == 24) {
             return new Schedule("OD", Basis.HOURS, 1, 1, 1, Set.of(), Set.of(), null);
         }
-        int common = commonDivisor(24, hours);
+        int common = ScheduleCodes.commonDivisor(24, hours);
         int times = 24 / common;
         return new Schedule("Q" + hours + "H", Basis.HOURS, times, hours / common, times, Set.of(), Set.of(), null);
     }
@@ -155,7 +169,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         if (halves % 2 == 0) {
             return everyHours(halves / 2);
         }
-        int common = commonDivisor(2 * 24, halves);
+        int common = ScheduleCodes.commonDivisor(2 * 24, halves);
         int times = 2 * 24 / common;
         return new Schedule("Q" + halves / 2 + ".5H", Basis.HOURS, times, halves / common, times, Set.of(), Set.of(),
                 null);
@@ -171,7 +185,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      */
     static Schedule everyMinutes(int shortest, int longest) {
         String interval = longest > shortest ? shortest + "-" + longest : String.valueOf(shortest);
-        int common = commonDivisor(MINUTES_A_DAY, shortest);
+        int common = ScheduleCodes.commonDivisor(MINUTES_A_DAY, shortest);
         int times = MINUTES_A_DAY / common;
         return new Schedule("every " + interval + " minutes", Basis.MINUTES, times, shortest / common, times, Set.of(),
                 Set.of(), null);
@@ -184,8 +198,8 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule
      */
     static Schedule at(Set<DayMoment> moments) {
-        return new Schedule(momentsCode(moments), Basis.MOMENTS, moments.size(), 1, moments.size(),
-                ordered(moments), Set.of(), null);
+        return new Schedule(ScheduleCodes.momentsCode(moments), Basis.MOMENTS, moments.size(), 1, moments.size(),
+                ScheduleCodes.ordered(moments), Set.of(), null);
     }
 
     /**
@@ -197,7 +211,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     static Schedule everyDays(int days) {
         return switch (days) {
             case 1, WEEK, 2 * WEEK, 30, 90 -> rate(1, days);
-            default -> new Schedule(rateCode(1, days), Basis.DAYS, 1, days, 1, Set.of(), Set.of(), null);
+            default -> new Schedule(ScheduleCodes.rateCode(1, days), Basis.DAYS, 1, days, 1, Set.of(), Set.of(), null);
         };
     }
 
@@ -208,8 +222,8 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule
      */
     static Schedule on(Set<DayOfWeek> weekdays) {
-        return new Schedule(daysWeekly(weekdays.size()), Basis.DAYS, weekdays.size(), WEEK, 1, Set.of(),
-                ordered(weekdays), null);
+        return new Schedule(ScheduleCodes.daysWeekly(weekdays.size()), Basis.DAYS, weekdays.size(), WEEK, 1, Set.of(),
+                ScheduleCodes.ordered(weekdays), null);
     }
 
     /**
@@ -219,7 +233,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule; doubtful when a week has fewer days
      */
     static Schedule daysAWeek(int count) {
-        return new Schedule(daysWeekly(count), Basis.DAYS, count, WEEK, 1, Set.of(), Set.of(),
+        return new Schedule(ScheduleCodes.daysWeekly(count), Basis.DAYS, count, WEEK, 1, Set.of(), Set.of(),
                 count > WEEK ? SigDoubt.SCHEDULES_DIFFER : null);
     }
 
@@ -230,8 +244,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule
      */
     static Schedule daysAMonth(int count) {
-        String code = count == 1 ? "Q1Month" : count + " days monthly";
-        return new Schedule(code, Basis.CYCLE, count, MONTH, 1, Set.of(), Set.of(), null);
+        return new Schedule(ScheduleCodes.daysMonthly(count), Basis.CYCLE, count, MONTH, 1, Set.of(), Set.of(), null);
     }
 
     /**
@@ -242,8 +255,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule
      */
     static Schedule cycle(int on, int period) {
-        String code = on == 1 ? "every " + period + " days" : on + " days of " + period;
-        return new Schedule(code, Basis.CYCLE, on, period, 1, Set.of(), Set.of(), null);
+        return new Schedule(ScheduleCodes.cycleCode(on, period), Basis.CYCLE, on, period, 1, Set.of(), Set.of(), null);
     }
 
     /**
@@ -284,7 +296,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * All days that were not named for another dose.
      *
      * @param count int how many days the direction says are left, or 0 when it does not say
-     * @return Schedule the schedule, to be completed by {@link #remainingDays}
+     * @return Schedule the schedule, to be completed by {@link ScheduleCombiner#remainingDays}
      */
     static Schedule otherDays(int count) {
         return new Schedule("other days", Basis.OTHER_DAYS, count, WEEK, 1, Set.of(), Set.of(), null);
@@ -485,7 +497,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         boolean named = isMoments() && other.isMoments() || joined && (isMoments() || other.isMoments())
                 || !weekdays.isEmpty() && !other.weekdays.isEmpty();
         return named && !isOnce() && !other.isOnce() && Collections.disjoint(moments, other.moments)
-                && isApartFrom(other) && Collections.disjoint(weekdays, other.weekdays);
+                && ScheduleCodes.areApart(moments, other.moments) && Collections.disjoint(weekdays, other.weekdays);
     }
 
     /**
@@ -556,6 +568,15 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     }
 
     /**
+     * The day-pattern part of this schedule, or {@code null} when this schedule has no day pattern.
+     *
+     * @return Schedule the day pattern part, or {@code null}
+     */
+    Schedule daysOnly() {
+        return parts != null ? parts.days : isDayPattern() ? this : null;
+    }
+
+    /**
      * Whether times of day are named beside a number of times a day, and fewer of them: {@code BID at bedtime}. In
      * {@code every 12 hours at 8 am} the time on the clock says when the first dose is taken.
      *
@@ -597,8 +618,14 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         return days >= 3 * WEEK && days % WEEK == 0 && times > 1;
     }
 
-    private Schedule daysOnly() {
-        return parts != null ? parts.days : isDayPattern() ? this : null;
+    /**
+     * Whether this is one of the two meanings of {@code biweekly}: {@code every 2 weeks}, {@code twice a week},
+     * {@code on Mondays and Thursdays}.
+     *
+     * @return boolean {@code true} for a clear schedule that settles the word beside it
+     */
+    boolean saysWhatBiweeklyIs() {
+        return doubt == null && (times == 2 && days == WEEK || times == 1 && days == 2 * WEEK);
     }
 
     /**
@@ -732,283 +759,6 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         return isHourly() ? ExactAmount.of(taken.ceilingUnits()) : taken;
     }
 
-    // ---- the schedules of two doses
-
-    /**
-     * How often a dose is taken when two doses of one size are written with a schedule each:
-     * {@code 1 tab at 8 am and 1 tab at 8 pm} is twice a day.
-     *
-     * @param other Schedule schedule of the other dose
-     * @return Schedule the schedule of both, or {@code null} when it has no code of its own
-     */
-    Schedule and(Schedule other) {
-        if (isMoments() && other.isMoments() && union(moments, other.moments) == null && !isApartFrom(other)) {
-            return null;                                                           // "at 8 am and in the morning"
-        }
-        boolean times = isMoments() && other.isMoments();
-        boolean days = !weekdays.isEmpty() && !other.weekdays.isEmpty() && timesADay == 1 && other.timesADay == 1
-                && times() == weekdays.size() && other.times == other.weekdays.size();
-        if (times) {
-            Set<DayMoment> all = new LinkedHashSet<>(moments);
-            return all.addAll(other.moments) && all.size() == moments.size() + other.moments.size() ? at(all) : null;
-        }
-        Set<DayOfWeek> all = days ? EnumSet.copyOf(weekdays) : Set.of();
-        return days && all.addAll(other.weekdays) && all.size() == weekdays.size() + other.weekdays.size()
-                ? on(all) : null;
-    }
-
-    // ---- two statements about one dose
-
-    /**
-     * Whether a second statement names only times that this one already names. Evening and bedtime are
-     * one time when each is written once: {@code nightly with supper}.
-     *
-     * @param other Schedule the second statement; both name times of day
-     * @return boolean {@code true} when nothing is added
-     */
-    boolean namesTimesOf(Schedule other) {
-        return moments.containsAll(other.moments)
-                || moments.size() == 1 && other.moments.size() == 1
-                && other.moments.stream().anyMatch(Schedule::isLate)
-                && moments.stream().anyMatch(Schedule::isLate);
-    }
-
-    private static boolean isLate(DayMoment moment) {
-        return moment == DayMoment.Part.EVENING || moment == DayMoment.Part.BEDTIME;
-    }
-
-    /**
-     * Combines this schedule with a second statement about the same dose.
-     *
-     * @param other Schedule the second statement
-     * @return Schedule what both say together, or {@code null} when they contradict each other
-     */
-    Schedule with(Schedule other) {
-        if (isEveryFewMinutes() || other.isEveryFewMinutes()) {
-            return code.equals(other.code) ? this : null;
-        }
-        if ((parts != null || other.parts != null) && isDaysOrTimesADay() && other.isDaysOrTimesADay()) {
-            return withParts(other);
-        }
-        if (isMoments() && other.isMoments()) {
-            Set<DayMoment> all = union(moments, other.moments);
-            if (all == null) {
-                return null;
-            }
-            return all.size() == moments.size() ? this : at(all);
-        }
-        if (isDayPattern() && other.isDayPattern()) {
-            return withDays(other);
-        }
-        if (isDayPattern() || other.isDayPattern()) {
-            Schedule days = isDayPattern() ? this : other;
-            Schedule rate = isDayPattern() ? other : this;
-            if (days.basis == Basis.ALTERNATE_WEEKS && rate.isMoments() && rate.times == 1) {
-                // "every other week at bedtime" is one dose; "qhs every other week" may be every night of that week
-                Schedule once = new Schedule(days.code, days.basis, 1, days.days, 1, rate.moments,
-                        Set.of(), days.doubt);
-                return days == this ? once : once.doubted(SigDoubt.SCHEDULES_DIFFER);
-            }
-            return days.onDaysOf(rate);
-        }
-        if (isMoments() || other.isMoments()) {
-            return isMoments() ? other.atMoments(moments) : atMoments(other.moments);
-        }
-        if (isDailyRate() && other.isDailyRate() && isHourly() != other.isHourly()) {
-            Schedule hourly = isHourly() ? this : other;
-            Schedule counted = isHourly() ? other : this;
-            // "every 4 hours, 5 times a day", "every 2 hours (8 times daily)": the usual way to leave out the night
-            boolean byDay = hourly.hours() <= 4 && counted.times > 4 && counted.times < hourly.times;
-            return byDay ? counted : sameRate(other) ? this : null;
-        }
-        return sameRate(other) && isOnce() == other.isOnce() ? this : null;
-    }
-
-    /**
-     * Whether this is one of the two meanings of {@code biweekly}: {@code every 2 weeks}, {@code twice a week},
-     * {@code on Mondays and Thursdays}.
-     *
-     * @return boolean {@code true} for a clear schedule that settles the word beside it
-     */
-    boolean saysWhatBiweeklyIs() {
-        return doubt == null && (times == 2 && days == WEEK || times == 1 && days == 2 * WEEK);
-    }
-
-    private boolean isDaysOrTimesADay() {
-        return isDayPattern() || days == 1 && !isOnce();
-    }
-
-    /** {@code BID on weekdays, at 8 am and 8 pm}: days are compared with days, and times a day with times a day. */
-    private Schedule withParts(Schedule other) {
-        Schedule first = daysOnly();
-        Schedule second = other.daysOnly();
-        Schedule both = first == null ? second : second == null ? first : first.withDays(second);
-        Schedule all = often() == null ? other.often() : other.often() == null ? often() : often().with(other.often());
-        return both == null || all == null ? null : both.onDaysOf(all);
-    }
-
-    /** {@code BID at 8 am and 8 pm}: the times belong to the rate, unless there are more of them. */
-    private Schedule atMoments(Set<DayMoment> named) {
-        if (isOnce()) {
-            return this;
-        }
-        Set<DayMoment> all = union(moments, named);
-        return all == null || all.size() > times && (days == 1 || all.size() > 1) ? null
-                : new Schedule(code, basis, times, days, timesADay, ordered(all), weekdays, parts, numbered, doubt);
-    }
-
-    /** {@code BID on Mon and Thu}, {@code at bedtime every other day}: the rate applies on the days of this pattern. */
-    private Schedule onDaysOf(Schedule rate) {
-        if (rate.isOnce()) {
-            return null;
-        }
-        if (rate.days == 1) {
-            boolean interval = basis == Basis.DAYS && weekdays.isEmpty() && times == 1 && days != WEEK && rate.isRate();
-            boolean slip = rate.times > 1 && days * rate.times == HOURS_A_DAY;     // "BID (every 12 days)"
-            if (interval && (rate.times == 1 || rate.times == days && days > 2 || slip)) {
-                return null;                                                       // "daily every 3 days", "q3d TID"
-            }
-            boolean weeks = basis == Basis.ALTERNATE_WEEKS;
-            int on = weeks ? WEEK : times;
-            String together = weeks ? rate.code + " alternate weeks"
-                    : rate.times == 1 ? code : rate.code + " " + codeAfterRate();
-            return new Schedule(together, weeks ? Basis.CYCLE : basis, on * rate.times, days, rate.times,
-                    rate.moments, weekdays, new Parts(this, rate), null, doubt);
-        }
-        if (sameRate(rate)) {
-            // "3 times weekly on Mon, Wed, Fri", "every other day (every 48 hours)"
-            return this;
-        }
-        if (holds(rate)) {
-            return outside(rate);                                                  // "weekly for 3 weeks, 1 week off"
-        }
-        // "every 2 weeks on Monday", and "every 2 weeks (every 15 days)", as some languages count two weeks
-        boolean oneOfSeveralWeeks = rate.days % WEEK == 0 && rate.days > WEEK && rate.times == 1 && times == 1
-                && (days == WEEK || Math.abs(days - rate.days) == 1);
-        if (oneOfSeveralWeeks && !weekdays.isEmpty()) {
-            return new Schedule(rate.code, Basis.DAYS, 1, rate.days, 1, Set.of(), weekdays, rate.doubt);
-        }
-        return oneOfSeveralWeeks ? rate : null;
-    }
-
-    /** Whether another pattern fits into the days in a row with treatment: a week in {@code 3 weeks on, 1 week off}. */
-    private boolean holds(Schedule shorter) {
-        int inARow = basis == Basis.CYCLE && parts == null && numbered == null ? times
-                : basis == Basis.ALTERNATE_WEEKS && shorter.times + shorter.weekdays.size() > 1 ? WEEK : 0;
-        return shorter.days > 1 && shorter.days <= inARow;
-    }
-
-    /** {@code twice weekly every other week}, {@code every other day, 1 week on, 1 week off}. */
-    private Schedule outside(Schedule shorter) {
-        boolean weeks = basis == Basis.ALTERNATE_WEEKS;
-        String together = weeks && !shorter.weekdays.isEmpty() && shorter.times == 1 ? code      // one Monday in two
-                : shorter.code + (weeks ? " alternate weeks" : " " + code);
-        Schedule both = new Schedule(together, shorter.basis, 1, days, shorter.timesADay, shorter.moments,
-                shorter.weekdays, new Parts(this, shorter), null, doubt == null ? shorter.doubt : doubt);
-        int all = (int) both.timetable().between(0, Math.min(days, Timetable.LONGEST.wholeValue()), null).most();
-        return new Schedule(together, shorter.basis, all, days, shorter.timesADay, shorter.moments, shorter.weekdays,
-                both.parts, null, both.doubt);
-    }
-
-    private Schedule withDays(Schedule other) {
-        if (holds(other) || other.holds(this)) {
-            return holds(other) ? outside(other) : other.outside(this);
-        }
-        boolean sameCount = basis == other.basis && times == other.times && days == other.days;
-        if (sameCount && days == WEEK && weekdays.isEmpty() != other.weekdays.isEmpty()) {
-            return weekdays.isEmpty() ? other : this;                              // "5 days a week (Mon to Fri)"
-        }
-        return sameCount && weekdays.equals(other.weekdays) ? this : null;
-    }
-
-    /**
-     * The times two statements name together. A named part of the day and a time on the clock are one
-     * time when the clock falls in that part.
-     *
-     * @param first  Set of DayMoment times of one statement
-     * @param second Set of DayMoment times of the other
-     * @return Set of DayMoment all times, or {@code null} when a clock time and a named part cannot be the same
-     */
-    static Set<DayMoment> union(Set<DayMoment> first, Set<DayMoment> second) {
-        boolean clocksFirst = first.stream().anyMatch(DayMoment.Clock.class::isInstance);
-        boolean clocksSecond = second.stream().anyMatch(DayMoment.Clock.class::isInstance);
-        if (first.isEmpty() || second.isEmpty() || clocksFirst == clocksSecond) {
-            Set<DayMoment> all = new LinkedHashSet<>(first);
-            all.addAll(second);
-            return all;
-        }
-        Set<DayMoment> clocks = clocksFirst ? first : second;
-        Set<DayMoment> parts = clocksFirst ? second : first;
-        boolean everyClock = clocks.stream()
-                .allMatch(clock -> parts.stream().anyMatch(part -> isSameTime(clock, part)));
-        boolean everyPart = parts.stream().allMatch(part -> clocks.stream().anyMatch(clock -> isSameTime(clock, part)));
-        return everyClock && everyPart ? clocks : null;
-    }
-
-    private static boolean isSameTime(DayMoment clock, DayMoment part) {
-        return clock instanceof DayMoment.Clock time && part instanceof DayMoment.Part name && name.admits(time);
-    }
-
-    /** {@code in the morning}, {@code 2 pm}: no time on the clock falls in a part of the day that the other names. */
-    private boolean isApartFrom(Schedule other) {
-        return moments.stream().noneMatch(first -> other.moments.stream()
-                .anyMatch(second -> isSameTime(first, second) || isSameTime(second, first)));
-    }
-
-    /**
-     * The days of the week that other doses leave over.
-     *
-     * @param taken Set of DayOfWeek days named for other doses
-     * @return Schedule those days; doubtful when no days were named or the direction counts differently
-     */
-    Schedule remainingDays(Set<DayOfWeek> taken) {
-        Set<DayOfWeek> rest = EnumSet.allOf(DayOfWeek.class);
-        rest.removeAll(taken);
-        boolean unclear = taken.isEmpty() || rest.isEmpty() || times != 0 && times != rest.size();
-        return on(rest).doubted(unclear ? SigDoubt.OTHER_DAYS : null);
-    }
-
-    // ---- codes
-
-    private static String rateCode(int times, int days) {
-        if (times == 1) {
-            return switch (days) {
-                case 1 -> "OD";
-                case WEEK -> "Q1Week";
-                case 2 * WEEK -> "Q2Week";
-                case 30 -> "Q1Month";
-                case 90 -> "Q3Month";
-                default -> "every " + days + " days";
-            };
-        }
-        return switch (days) {
-            case 1 -> times == 2 ? "BID" : times == 3 ? "TID" : times == 4 ? "QID" : times + " times daily";
-            case WEEK -> times == 2 ? "twice weekly" : times + " times weekly";
-            case 30 -> times + " times monthly";
-            default -> times + " times every " + days + " days";
-        };
-    }
-
-    /**
-     * One named time has its own code; several times a day are saved as a count, because 2026.08 has no code for them.
-     */
-    private static String momentsCode(Set<DayMoment> moments) {
-        DayMoment only = moments.size() == 1 ? moments.iterator().next() : null;
-        return only == DayMoment.Part.MORNING ? "QAM" : only == DayMoment.Part.EVENING ? "QPM"
-                : only == DayMoment.Part.BEDTIME ? "QHS" : rateCode(moments.size(), 1);
-    }
-
-    private static String daysWeekly(int count) {
-        return count == 1 ? "Q1Week" : count + " days weekly";
-    }
-
-    /** The days after a number of times a day: {@code BID 1 day weekly}, because {@code BID Q1Week} are two rates. */
-    private String codeAfterRate() {
-        boolean interval = basis == Basis.DAYS && weekdays.isEmpty() && days != WEEK;  // "every 2 days"
-        return times != 1 || interval ? code
-                : days == WEEK ? "1 day weekly" : days == MONTH ? "1 day monthly" : "1 day of " + days;
-    }
-
     /**
      * Whether a quantity can be converted into a length for this schedule. A single dose has no length, and the days
      * off of a cycle cannot be spread over a quantity.
@@ -1017,13 +767,5 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      */
     boolean isConvertible() {
         return doubt == null && !isOnce() && !isEveryFewMinutes() && basis != Basis.CYCLE;
-    }
-
-    private static int commonDivisor(int a, int b) {
-        return b == 0 ? a : commonDivisor(b, a % b);
-    }
-
-    private static <T> Set<T> ordered(Set<T> values) {
-        return Collections.unmodifiableSet(new LinkedHashSet<>(values));
     }
 }

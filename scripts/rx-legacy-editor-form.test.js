@@ -1664,6 +1664,69 @@ test('legacy RD redraw maps a DrugRef strength or concentration unit to the form
   assert.equal(RxLegacySig.comparableDispensingUnit('gm'), RxLegacySig.comparableDispensingUnit('g'));
   assert.equal(RxLegacySig.comparableDispensingUnit('Supp'), RxLegacySig.comparableDispensingUnit('suppositories'));
   assert.equal(RxLegacySig.comparableDispensingUnit('Inhalations'), RxLegacySig.comparableDispensingUnit('puffs'));
+  for (const [input, expected] of [
+    ['lozenges', 'lozenge'],
+    ['troches', 'lozenge'],
+    ['pastilles', 'lozenge'],
+    ['pumps', 'pump'],
+    ['scoops', 'scoop'],
+    ['scoopfuls', 'scoop'],
+    ['capfuls', 'scoop'],
+    ['applicators', 'applicator'],
+    ['applicatorful', 'applicator'],
+    ['applications', 'application'],
+    ['sachets', 'sachet'],
+    ['packets', 'sachet'],
+    ['nebules', 'nebule'],
+    ['nebs', 'neb'],
+    ['cprs', 'tablet'],
+    ['cc', 'ml'],
+    ['\u00b5g', 'mcg'],
+    ['\u03bcg', 'mcg'],
+    ['ug', 'mcg'],
+    ['iu', 'unit'],
+    ['units', 'unit'],
+    ['2   capsules', '2 capsule'],
+  ]) {
+    assert.equal(RxLegacySig.comparableDispensingUnit(input), expected, `${input} -> ${expected}`);
+  }
+  for (const [doseUnit, supplyUnit] of [
+    ['lozenge', 'lozenges'],
+    ['pump', 'pumps'],
+    ['scoop', 'scoops'],
+    ['applicator', 'applicators'],
+    ['application', 'applications'],
+    ['sachet', 'packets'],
+    ['nebule', 'nebules'],
+  ]) {
+    const unitFrm = {
+      quantity: {value: '', dataset: {}},
+      takeMin: {value: '1'},
+      takeMax: {value: '1'},
+      duration: {value: '7'},
+      durationUnit: {value: 'D'},
+      unitName: {value: supplyUnit},
+      unit: {selectedIndex: 0, options: [{text: doseUnit, value: doseUnit}], dataset: {}},
+    };
+    assert.equal(
+      RxLegacySig.quantitySuggestionUnavailable(unitFrm),
+      false,
+      `${doseUnit} vs ${supplyUnit} must not short-circuit preview XHR`
+    );
+  }
+  assert.equal(
+    RxLegacySig.quantitySuggestionUnavailable({
+      quantity: {value: '', dataset: {}},
+      takeMin: {value: '1'},
+      takeMax: {value: '1'},
+      duration: {value: '7'},
+      durationUnit: {value: 'D'},
+      unitName: {value: 'bottles'},
+      unit: {selectedIndex: 0, options: [{text: 'lozenge', value: 'lozenge'}], dataset: {}},
+    }),
+    true,
+    'incompatible container unit still short-circuits preview XHR'
+  );
   assert.equal(RxLegacySig.administrationUnitForForm, undefined);
 
   // Server data-can-redraw="false" preserves complex/multi-step directions on redraw.

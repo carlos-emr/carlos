@@ -372,11 +372,11 @@ class ProductUnitTest {
         assertThat(withNulls.names()).isEmpty();
         assertThat(withNulls.routeHint()).isEmpty();
         assertThat(ProductForm.of((ProductContext) null)).isEqualTo(ProductForm.UNKNOWN);
-        assertThat(SigParser.administrationUnit(null)).isEmpty();
+        assertThat(SigDispense.administrationUnit(null)).isEmpty();
 
         ProductContext oticAtc = new ProductContext("SOLUTION", "0.3%", "", "", false, "CIPRODEX", false, "S02AA01");
         assertThat(ProductForm.of(oticAtc).is(ProductForm.Trait.EAR)).isTrue();
-        assertThat(SigParser.administrationUnit(oticAtc)).isEqualTo("Drops");
+        assertThat(SigDispense.administrationUnit(oticAtc)).isEqualTo("Drops");
 
         ProductContext combinedAtc = new ProductContext("SOLUTION", "", "", "", false, "SOFRADEX", false, "S03CA04");
         assertThat(ProductForm.of(combinedAtc).is(ProductForm.Trait.EYE)).isTrue();
@@ -397,19 +397,19 @@ class ProductUnitTest {
         }) {
             assertThat(ProductForm.of(ProductContext.ofForm(form))).isNotNull();
         }
-        assertThat(SigParser.administrationUnit(new ProductContext("VAGINAL TABLET", "100 mg", "mg", "", false, "CLOTRIMAZOLE")))
+        assertThat(SigDispense.administrationUnit(new ProductContext("VAGINAL TABLET", "100 mg", "mg", "", false, "CLOTRIMAZOLE")))
                 .isEmpty();
-        assertThat(SigParser.administrationUnit(new ProductContext("OPHTHALMIC OINTMENT", "0.5%", "%", "", false, "ERYTHROMYCIN")))
+        assertThat(SigDispense.administrationUnit(new ProductContext("OPHTHALMIC OINTMENT", "0.5%", "%", "", false, "ERYTHROMYCIN")))
                 .isEmpty();
-        assertThat(SigParser.administrationUnit(new ProductContext("NASAL SPRAY", "50 mcg/act", "mcg/act", "", false, "FLUTICASONE")))
+        assertThat(SigDispense.administrationUnit(new ProductContext("NASAL SPRAY", "50 mcg/act", "mcg/act", "", false, "FLUTICASONE")))
                 .isEqualTo("Sprays");
-        assertThat(SigParser.administrationUnit(new ProductContext("TOPICAL AEROSOL", "0.1%", "%", "", false, "FOAM")))
+        assertThat(SigDispense.administrationUnit(new ProductContext("TOPICAL AEROSOL", "0.1%", "%", "", false, "FOAM")))
                 .isEmpty();
-        assertThat(SigParser.administrationUnit(new ProductContext("ORAL DROPS", "400 IU/mL", "IU/mL", "", false, "VIT D")))
+        assertThat(SigDispense.administrationUnit(new ProductContext("ORAL DROPS", "400 IU/mL", "IU/mL", "", false, "VIT D")))
                 .isEmpty();
-        assertThat(SigParser.administrationUnit(new ProductContext("ORAL DROPS", "50 mg/5 mL", "mg/5 mL", "", false, "DROPS")))
+        assertThat(SigDispense.administrationUnit(new ProductContext("ORAL DROPS", "50 mg/5 mL", "mg/5 mL", "", false, "DROPS")))
                 .isEmpty();
-        assertThat(SigParser.administrationUnit(new ProductContext("INHALATION POWDER", "100 mcg/act", "mcg/act", "", false, "DISKUS")))
+        assertThat(SigDispense.administrationUnit(new ProductContext("INHALATION POWDER", "100 mcg/act", "mcg/act", "", false, "DISKUS")))
                 .isEqualTo("Puffs");
 
         // DoseUnit strength/activity/actuation/dispensing normalization helpers.
@@ -433,14 +433,26 @@ class ProductUnitTest {
         assertThat(DoseUnit.comparableDispensingUnit("bottles")).isEqualTo("bottle");
         assertThat(DoseUnit.comparableDispensingUnit("patches")).isEqualTo("patch");
         assertThat(DoseUnit.comparableDispensingUnit("lozenges")).isEqualTo("lozenge");
+        assertThat(DoseUnit.comparableDispensingUnit("troches")).isEqualTo("lozenge");
+        assertThat(DoseUnit.comparableDispensingUnit("pastilles")).isEqualTo("lozenge");
         assertThat(DoseUnit.comparableDispensingUnit("sachets")).isEqualTo("sachet");
+        assertThat(DoseUnit.comparableDispensingUnit("packets")).isEqualTo("sachet");
         assertThat(DoseUnit.comparableDispensingUnit("applicators")).isEqualTo("applicator");
+        assertThat(DoseUnit.comparableDispensingUnit("applicatorful")).isEqualTo("applicator");
         assertThat(DoseUnit.comparableDispensingUnit("applications")).isEqualTo("application");
         assertThat(DoseUnit.comparableDispensingUnit("pumps")).isEqualTo("pump");
         assertThat(DoseUnit.comparableDispensingUnit("scoops")).isEqualTo("scoop");
+        assertThat(DoseUnit.comparableDispensingUnit("capfuls")).isEqualTo("scoop");
+        assertThat(DoseUnit.comparableDispensingUnit("nebules")).isEqualTo("nebule");
+        assertThat(DoseUnit.comparableDispensingUnit("nebs")).isEqualTo("neb");
+        assertThat(DoseUnit.comparableDispensingUnit("cprs")).isEqualTo("tablet");
         assertThat(DoseUnit.comparableDispensingUnit("5 mL")).isEqualTo("5 ml");
+        assertThat(DoseUnit.comparableDispensingUnit("cc")).isEqualTo("ml");
+        assertThat(DoseUnit.comparableDispensingUnit("\u00B5g")).isEqualTo("mcg");
+        assertThat(DoseUnit.comparableDispensingUnit("\u03BCg")).isEqualTo("mcg");
         assertThat(DoseUnit.comparableDispensingUnit("1 tsp")).isEqualTo("1 tsp");
         assertThat(DoseUnit.comparableDispensingUnit("units")).isEqualTo("unit");
+        assertThat(DoseUnit.comparableDispensingUnit("iu")).isEqualTo("unit");
         assertThat(DoseUnit.comparableDispensingUnit("custom  unit")).isEqualTo("custom unit");
         assertThat(DoseUnit.comparableDispensingUnit("")).isEmpty();
         assertThat(DoseUnit.GRAM.symbol()).isEqualTo("g");

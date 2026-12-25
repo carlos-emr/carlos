@@ -68,6 +68,8 @@ final class SigPhraseScan {
     final DoseSumParser sums;
     final AlternatingDoseParser alternatingDoses;
     final SupplyParser supplies;
+    final AsideAmountParser asides;
+    final NoteTimingParser timings;
     final NoteParser notes;
     /** Reads conditions, changes and days that are left out. */
     final ConditionParser conditions;
@@ -93,6 +95,8 @@ final class SigPhraseScan {
         this.sums = readers.sums;
         this.alternatingDoses = readers.alternatingDoses;
         this.supplies = readers.supplies;
+        this.asides = readers.asides;
+        this.timings = readers.timings;
         this.notes = readers.notes;
         this.conditions = readers.conditions;
     }

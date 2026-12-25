@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.apache.commons.lang3.StringUtils;
@@ -286,7 +287,10 @@ public final class StagedSigCalculator {
                 calculated.copyDispenseFieldsFrom(before);
                 calculated.setNoQuantityReason(null, "");
                 calculated.setDirectionsCountedQuantity(counted);
-            } else if (carriedHasValue && carriedCount != null && carriedCount.equals(before.getQuantity())
+            } else if (carriedHasValue
+                    && ((carriedCount != null && carriedCount.equals(before.getQuantity()))
+                            || (before.getCardOrigin() == StagedSig.CardOrigin.RENEWAL_FROM_ISSUED
+                                    && StringUtils.isNotBlank(before.getSpecial())))
                     && !Objects.equals(before.getQuantity(), calculated.getQuantity())) {
                 calculated.setPreviousCarriedQuantity(before.getQuantity());
             }

@@ -55,11 +55,11 @@ final class ScheduleRules {
 
     /** {@code with each meal}. */
     static int meals(SigPhraseScan scan, int i) {
-        PhraseMatch<Schedule> counted = scan.notes.countedMeals(i);
+        PhraseMatch<Schedule> counted = scan.timings.countedMeals(i);
         if (counted != null) {
             return scan.dosing(counted);
         }
-        PhraseMatch<SigPhrase.WithMeals> meals = scan.notes.meals(i);
+        PhraseMatch<SigPhrase.WithMeals> meals = scan.timings.meals(i);
         boolean between = meals != null && scan.tokens.is(i - 1, "between")
                 && scan.tokens.is(meals.next(), "and", "&", "+", "/");
         if (between && scan.schedules.dayTimes.timesOfDay(meals.next() + 1) != null) {
@@ -81,7 +81,7 @@ final class ScheduleRules {
             scan.enter(Mode.REMARK);                                               // "every 4 hours day and night"
             return i + 3;
         }
-        int next = scan.notes.wakingHours(i, known != null && known.isHourly());
+        int next = scan.timings.wakingHours(i, known != null && known.isHourly());
         if (next > 0) {
             scan.add(new SigPhrase.WakingHours());
         }
@@ -214,7 +214,7 @@ final class ScheduleRules {
         boolean hours = scan.tokens.is(i, "before") && scan.tokens.in(i - 1, SigVocabulary.HOUR_WORDS);
         return hours && scan.last() instanceof SigPhrase.Joint joint && joint.link() == Link.COMMA
                 && scan.lastBeforeJoint() instanceof Schedule known && known.isMoments() && stated.isMoments()
-                && !known.moments().equals(stated.moments()) && known.namesTimesOf(stated);
+                && !known.moments().equals(stated.moments()) && ScheduleCombiner.namesTimesOf(known, stated);
     }
 
     /** {@code qhs weekly}: every night or once a week; {@code x 14 days weekly}: how often is it taken? */
