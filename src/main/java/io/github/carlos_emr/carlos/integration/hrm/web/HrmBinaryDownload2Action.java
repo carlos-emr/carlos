@@ -29,7 +29,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentFormat;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportAudit;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
@@ -228,6 +228,10 @@ public class HrmBinaryDownload2Action extends ActionSupport {
         String contentDisposition = ContentDispositionHeader.buildStrict(
                 disposition, rawFilename, "hrm_report" + normalizedDotExt);
 
+        // Before the first byte is sent: a file that reached the user in part must be on record as well.
+        HrmReportAudit.record(loggedInInfo, LogConst.READ, document.getId(),
+                hrmDocumentToDemographicDao.findByHrmDocumentId(document.getId()), "download:" + disposition);
+
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType(contentType);
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -237,14 +241,6 @@ public class HrmBinaryDownload2Action extends ActionSupport {
         // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- streams authorized binary HRM attachment with nosniff, strict inline allowlist (HTML forced to attachment), and RFC 6266 ContentDispositionHeader
         response.getOutputStream().write(payload);
         response.getOutputStream().flush();
-
-        LogAction.addLogSynchronous(
-                loggedInInfo,
-                LogConst.READ,
-                LogConst.CON_HRM,
-                document.getId() == null ? "" : String.valueOf(document.getId()),
-                null,
-                "download:" + disposition);
         return NONE;
     }
 

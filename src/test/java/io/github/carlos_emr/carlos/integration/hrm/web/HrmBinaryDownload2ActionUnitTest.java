@@ -45,6 +45,9 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.ServletOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.apache.struts2.ServletActionContext;
@@ -54,6 +57,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.DelegatingServletOutputStream;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -233,8 +237,47 @@ class HrmBinaryDownload2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isEqualTo(image);
-            logActionMock.verify(() -> LogAction.addLogSynchronous(
+            logActionMock.verify(() -> LogAction.addLogStrict(
                     loggedInInfo, "read", "hrm", "322", null, "download:attachment"));
+        }
+    }
+
+    @Test
+    void shouldAuditTheDownloadUnderThePatient_whenTheConnectionBreaks() throws Exception {
+        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+        link.setDemographicNo(702);
+        when(hrmDocumentToDemographicDao.findByHrmDocumentId(Integer.valueOf(73))).thenReturn(List.of(link));
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), any(), eq("r"), any())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 702)).thenReturn(true);
+        HRMDocument document = new HRMDocument();
+        document.setId(73);
+        document.setReportFile("fake-73.xml");
+        when(hrmDocumentDao.find(73)).thenReturn(document);
+        HRMReport report = mock(HRMReport.class);
+        when(report.isBinary()).thenReturn(true);
+        when(report.getBinaryContent()).thenReturn("%PDF-FAKE".getBytes(StandardCharsets.UTF_8));
+        when(report.getFileExtension()).thenReturn(".pdf");
+        response = new MockHttpServletResponse() {
+            @Override
+            public ServletOutputStream getOutputStream() {
+                return new DelegatingServletOutputStream(new OutputStream() {
+                    @Override
+                    public void write(int b) throws IOException {
+                        throw new IOException("FAKE broken connection");
+                    }
+                });
+            }
+        };
+        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        try (MockedStatic<HRMReportParser> parserMock = mockStatic(HRMReportParser.class)) {
+            parserMock.when(() -> HRMReportParser.parseReport(any(), eq("fake-73.xml"))).thenReturn(report);
+            request.setParameter("hrmDocumentId", "73");
+
+            assertThatThrownBy(() -> newAction().execute()).isInstanceOf(IOException.class);
+
+            logActionMock.verify(() -> LogAction.addLogStrict(
+                    loggedInInfo, "read", "hrm", "73", "702", "download:attachment"));
         }
     }
 
