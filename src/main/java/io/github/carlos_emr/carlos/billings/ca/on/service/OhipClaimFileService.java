@@ -397,12 +397,46 @@ public class OhipClaimFileService {
     private static final String LEFT_OUT_PROVINCE_OTHER =
             " has the health card type Other, which names no province, so it cannot be sent as a reciprocal (RMB) claim. It was left out of this file. Correct the patient's health card type or the claim's pay program.";
 
+    private static final String LEFT_OUT_PROVINCE_QUEBEC =
+            " is for a patient with a Quebec health card. Quebec claims cannot be sent as reciprocal (RMB) claims. It was left out of this file. Bill the patient directly.";
+
+    private static final String LEFT_OUT_PROVINCE_ONTARIO =
+            " is a reciprocal (RMB) claim, but the patient's health card is from Ontario. It was left out of this file. Change the claim's pay program or correct the patient's health card type.";
+
+    private static final String LEFT_OUT_PROVINCE_NOT_RECIPROCAL =
+            " has a health card type that does not take part in reciprocal (RMB) billing. It was left out of this file. Bill the patient directly, or correct the patient's health card type.";
+
+    /** The ministry's codes for the provinces and territories whose residents can be billed by a reciprocal (RMB) claim. */
+    private static final Set<String> RECIPROCAL_PROVINCES =
+            Set.of("AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "PE", "SK", "YT");
+
+    /**
+     * Why the ministry would refuse a reciprocal claim for this health-card type (R03, R05), or null when it takes the
+     * claim. A type that is not two letters would also write a Header 2 of the wrong length, which is fatal for the
+     * whole provider file.
+     */
+    private static String reasonNotReciprocal(String province) {
+        if (province == null || !province.matches("[A-Za-z]{2}")) {
+            return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
+        }
+        if (RECIPROCAL_PROVINCES.contains(province)) {
+            return null;
+        }
+        return switch (province) {
+            case "OT" -> LEFT_OUT_PROVINCE_OTHER;
+            // "PQ" is the ministry's own code for Quebec and "QC" the one CARLOS stores.
+            case "QC", "PQ" -> LEFT_OUT_PROVINCE_QUEBEC;
+            case "ON" -> LEFT_OUT_PROVINCE_ONTARIO;
+            default -> LEFT_OUT_PROVINCE_NOT_RECIPROCAL;
+        };
+    }
+
     /**
      * Refreshes the claim's patient fields from the chart, then decides whether the claim can be
-     * sent. A WCB claim for an out-of-province card would otherwise go out as RMB, and an RMB
-     * claim whose health-card type is not two letters would write a Header 2 of the wrong length,
-     * which is fatal for the whole provider file. The type "Other" is no code of the ministry's,
-     * which refuses the claim. Such a claim is left out instead.
+     * sent. A WCB claim for an out-of-province card would otherwise go out as RMB, and the
+     * ministry takes RMB claims only for the provinces that take part. The check is made here, not
+     * where an HCP claim becomes RMB, because bill entry already stores RMB for such a card. A
+     * claim that cannot be sent is left out instead.
      *
      * @return null when the claim can be written, otherwise the reason it is left out
      */
@@ -416,11 +450,9 @@ public class OhipClaimFileService {
         if ("WCB".equals(currentClaimHeader.payProgram()) && isOtherProvince(province)) {
             return LEFT_OUT_WCB_OUT_OF_PROVINCE;
         }
-        if (isRMB() && (province == null || !province.matches("[A-Za-z]{2}"))) {
-            return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
-        }
-        if (isRMB() && "OT".equals(province)) {
-            return LEFT_OUT_PROVINCE_OTHER;
+        String notReciprocal = isRMB() ? reasonNotReciprocal(province) : null;
+        if (notReciprocal != null) {
+            return notReciprocal;
         }
         if (isRMB() && !"1".equals(currentClaimHeader.getSex()) && !"2".equals(currentClaimHeader.getSex())) {
             return " has no supported sex code for reciprocal billing. It was left out of this file. Check the patient chart.";
@@ -1381,7 +1413,9 @@ public class OhipClaimFileService {
             currentClaimHeader = currentClaimHeader.withHin(demoFields.get(3));
             currentClaimHeader = currentClaimHeader.withVer(demoFields.get(4));
             String province = demoFields.get(5);
-            currentClaimHeader = currentClaimHeader.withProvince(province == null ? null : upperAscii(province.trim()));
+            province = province == null ? null : upperAscii(province.trim());
+            // Older charts can hold "NF", the former code for Newfoundland and Labrador; the ministry's code is "NL".
+            currentClaimHeader = currentClaimHeader.withProvince("NF".equals(province) ? "NL" : province);
             currentClaimHeader = currentClaimHeader.withSex(demoFields.get(6));
         }
 

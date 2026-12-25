@@ -1589,6 +1589,40 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getErrorFatalMsg()).isEmpty();
     }
 
+    /**
+     * The ministry settles claims with every province and territory but Quebec, and refuses any other code (R03, R05).
+     * Bill entry already stores RMB for a card from elsewhere, so both pay programs must follow the rule.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "HCP, QC, Quebec", "RMB, QC, Quebec", "RMB, PQ, Quebec", "HCP, US, does not take part", "RMB, US, does not take part",
+            "HCP, XX, does not take part", "RMB, ON, from Ontario"})
+    void shouldLeaveClaimOutWithTheReason_whenProvinceTakesNoReciprocalClaims(
+            String payProgram, String cardType, String reason) throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram(payProgram);
+        runClaimWithChart(header, chartWithProvince(cardType));
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("12345678", reason, "left out of this file");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+        verify(cheaderDao, never()).find(12345678);
+    }
+
+    /** "NF" is the older code for Newfoundland and Labrador that charts can still hold; the ministry's code is "NL". */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"AB,AB", "BC,BC", "MB,MB", "NL,NL", "NF,NL", "NB,NB", "NT,NT", "NS,NS", "PE,PE",
+            "SK,SK", "NU,NU", "YT,YT", "ab,AB"})
+    void shouldSendReciprocalClaim_whenProvinceTakesPart(String cardType, String code) throws Exception {
+        runClaimWithChart(hcpHeader(), chartWithProvince(cardType));
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678RMBP");
+        assertThat(service.getValue()).contains("DOE      JANE 2" + code + " ".repeat(47));
+        assertThat(service.getErrorMsg()).isEmpty();
+    }
+
     /** "Other" names no province: the ministry has no code for it and refuses the claim. */
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"HCP", "RMB"})

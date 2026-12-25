@@ -504,11 +504,15 @@ them when changing the code around them.
   `OhipClaimFileService` leaves such a claim (every item deleted or settled)
   out of the file, reports it, and leaves it unbilled. The per-provider file
   (real run and simulation) and the site-grouped file follow the same rule.
-- **A WCB claim for an out-of-province card, or an RMB claim whose health-card
-  type is not two letters, stays out of the claim file.** Sent as it is, the WCB
-  claim would go out as RMB, and the RMB claim would write a Header 2 of the
-  wrong length, which is fatal for the whole provider file. The claim is named
-  on the generation report and keeps its status; the rest of the file is written.
+- **A WCB claim for an out-of-province card, or an RMB claim for a health-card
+  type that takes no reciprocal claims, stays out of the claim file.** Sent as it
+  is, the WCB claim would go out as RMB. RMB is accepted for AB, BC, MB, NB, NL,
+  NS, NT, NU, PE, SK and YT (`reasonNotReciprocal`; an older chart's NF is sent as
+  NL). The Ministry refuses Quebec, "Other", US and unknown codes, and a type that
+  is not two letters would write a Header 2 of the wrong length, which is fatal
+  for the whole provider file. The claim is named on the generation report, with
+  what to do about it, and keeps its status; the rest of the file is written. The
+  Outaouais program, the one exception for Quebec, is not supported.
 - **Both simulation reports give the same verdict.** The single-site and the
   multi-site report show Pass only when `OhipClaimFileService` recorded neither
   an ordinary nor a fatal error (`buildVerdictTable`). Both check the provider's
