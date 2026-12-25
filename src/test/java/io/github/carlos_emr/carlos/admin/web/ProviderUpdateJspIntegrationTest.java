@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.test.web.StrutsRouteServlet;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -117,9 +118,10 @@ class ProviderUpdateJspIntegrationTest {
 
         server = JspRenderServer.builder(directory)
                 .jsp(FORM)
-                .jsp(StrutsRouteServlet.results("admin/ProviderUpdate").values().toArray(String[]::new))
+                .jsp(StrutsRouteServlet.results("struts-admin.xml", "admin/ProviderUpdate").values().toArray(String[]::new))
                 .file(ROUTE, "<% pageContext.forward(\"/admin/ProviderUpdate\"); %>")
-                .servlet("/admin/ProviderUpdate", new StrutsRouteServlet("admin/ProviderUpdate", ProviderUpdate2Action::new))
+                .servlet("/admin/ProviderUpdate",
+                        new StrutsRouteServlet("struts-admin.xml", "admin/ProviderUpdate", ProviderUpdate2Action::new))
                 .grantRole("admin", "x", security)
                 .bean(ProviderDataDao.class, records)
                 .bean(ProviderDao.class, providers)

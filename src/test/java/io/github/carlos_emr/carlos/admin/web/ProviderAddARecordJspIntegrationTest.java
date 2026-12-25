@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.test.web.StrutsRouteServlet;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -106,10 +107,10 @@ class ProviderAddARecordJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(FORM, "/WEB-INF/jsp/admin/provideraddarecord.jsp", "/WEB-INF/jsp/common/phoneFormError.jsp",
                         "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-                .jsp(StrutsRouteServlet.results("admin/ProviderAddARecord").values().toArray(String[]::new))
+                .jsp(StrutsRouteServlet.results("struts-admin.xml", "admin/ProviderAddARecord").values().toArray(String[]::new))
                 .file(ROUTE, "<% pageContext.forward(\"/admin/ProviderAddARecord\"); %>")
                 .servlet("/admin/ProviderAddARecord",
-                        new StrutsRouteServlet("admin/ProviderAddARecord", ProviderAddARecord2Action::new))
+                        new StrutsRouteServlet("struts-admin.xml", "admin/ProviderAddARecord", ProviderAddARecord2Action::new))
                 .grantRole("admin", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
