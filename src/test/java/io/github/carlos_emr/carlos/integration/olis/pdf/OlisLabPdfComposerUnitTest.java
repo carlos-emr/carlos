@@ -249,7 +249,7 @@ class OlisLabPdfComposerUnitTest {
         OlisNormalizedReport plain = buildRichSyntheticReport(true);
         OlisNormalizedReport withDocument = attachmentReport(false, composer.compose(plain, Instant.now()));
 
-        byte[] printed = composer.compose(List.of(plain, withDocument, plain, plain, withDocument), Instant.now());
+        byte[] printed = composer.compose(List.of(plain, withDocument, plain, plain, withDocument), false, Instant.now());
 
         try (PdfReader reader = new PdfReader(printed)) {
             List<String> pages = new ArrayList<>();
@@ -274,7 +274,8 @@ class OlisLabPdfComposerUnitTest {
                 "FAKE-Li", "FAKE-美", "", "1991-10-03", "F", false, List.of());
 
         byte[] printed = composer.compose(
-                List.of(longReport("FAKE-PGN-ANNA", anna), longReport("FAKE-PGN-MEI", mei)), Instant.now());
+                List.of(longReport("FAKE-PGN-ANNA", anna), longReport("FAKE-PGN-MEI", mei)), false,
+                Instant.now());
 
         try (PdfReader reader = new PdfReader(printed)) {
             List<String> pages = new ArrayList<>();
@@ -299,11 +300,28 @@ class OlisLabPdfComposerUnitTest {
     }
 
     @Test
+    void shouldSayOnTheFirstPage_thatTheListIsIncomplete() throws Exception {
+        OlisNormalizedReport plain = buildRichSyntheticReport(true);
+        OlisNormalizedReport withDocument = attachmentReport(false, composer.compose(plain, Instant.now()));
+
+        byte[] printed = composer.compose(List.of(withDocument, plain, plain), true, Instant.now());
+
+        try (PdfReader reader = new PdfReader(printed)) {
+            List<Boolean> said = new ArrayList<>();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                said.add(new PdfTextExtractor(reader).getTextFromPage(page).contains("INCOMPLETE LIST"));
+            }
+            assertThat(said).containsExactly(true, false, false, false);
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("FAKE-PGN-ED");
+        }
+    }
+
+    @Test
     void shouldNotCopyTheFonts_forEveryReport() {
         OlisNormalizedReport report = buildRichSyntheticReport(true);
 
         int one = composer.compose(report, Instant.now()).length;
-        int twenty = composer.compose(Collections.nCopies(20, report), Instant.now()).length;
+        int twenty = composer.compose(Collections.nCopies(20, report), false, Instant.now()).length;
 
         // One search can return 2000 reports, so the size of a print must follow the text and not the fonts.
         assertThat(twenty).isLessThan(2 * one);
@@ -311,7 +329,7 @@ class OlisLabPdfComposerUnitTest {
 
     @Test
     void shouldRefuseAPrint_withoutAnyReport() {
-        assertThatThrownBy(() -> composer.compose(List.of(), Instant.now()))
+        assertThatThrownBy(() -> composer.compose(List.of(), false, Instant.now()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

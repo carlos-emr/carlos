@@ -166,7 +166,7 @@ public class PrintOlisReport2Action extends ActionSupport {
             return NONE;
         }
 
-        byte[] pdfBytes = pdfComposer.compose(resolved.reports(), clock.instant());
+        byte[] pdfBytes = pdfComposer.compose(resolved.reports(), resolved.incomplete(), clock.instant());
         audit(loggedInInfo, LogConst.READ, labNo, resolved.demographicNo());
         OlisWebReplies.applySensitiveHeaders(response);
         response.setStatus(HttpServletResponse.SC_OK);
@@ -185,19 +185,22 @@ public class PrintOlisReport2Action extends ActionSupport {
                 Objects.toString(demographicNo, null), "print");
     }
 
-    /** The reports to print or the status to answer, and the chart they belong to (null for an unmatched lab). */
+    /**
+     * The reports to print or the status to answer, and the chart they belong to (null for an unmatched lab).
+     * They are {@code incomplete} when their search ended before OLIS had sent everything.
+     */
     private record ResolvedReport(
-            List<OlisNormalizedReport> reports, Integer demographicNo, Integer httpErrorStatus) {
+            List<OlisNormalizedReport> reports, boolean incomplete, Integer demographicNo, Integer httpErrorStatus) {
         static ResolvedReport ok(List<OlisNormalizedReport> reports, Integer demographicNo) {
-            return new ResolvedReport(reports, demographicNo, null);
+            return new ResolvedReport(reports, false, demographicNo, null);
         }
 
         static ResolvedReport refused(Integer demographicNo) {
-            return new ResolvedReport(List.of(), demographicNo, HttpServletResponse.SC_FORBIDDEN);
+            return new ResolvedReport(List.of(), false, demographicNo, HttpServletResponse.SC_FORBIDDEN);
         }
 
         static ResolvedReport error(int status) {
-            return new ResolvedReport(List.of(), null, status);
+            return new ResolvedReport(List.of(), false, null, status);
         }
     }
 
@@ -285,7 +288,8 @@ public class PrintOlisReport2Action extends ActionSupport {
                 return ResolvedReport.refused(callerDemographicNo);
             }
         }
-        return ResolvedReport.ok(withOverrideApplied(asked, verifiedOverride), callerDemographicNo);
+        return new ResolvedReport(
+                withOverrideApplied(asked, verifiedOverride), stored.incomplete(), callerDemographicNo, null);
     }
 
     /** The page asks for no report in particular and gets every one, as the import takes every one. */

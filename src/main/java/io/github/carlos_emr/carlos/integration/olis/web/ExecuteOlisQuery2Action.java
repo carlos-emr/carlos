@@ -286,6 +286,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 OlisTransactionLog.Transport.FHIR_R4,
                 reports,
                 requestedOverride,
+                result.isTruncated() || !result.isCompleted(),
                 Instant.now());
 
         Map<String, Object> body = new LinkedHashMap<>();
@@ -425,6 +426,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 OlisTransactionLog.Transport.HL7_SOAP,
                 reports,
                 inlineOverride,
+                false,
                 Instant.now());
 
         Map<String, Object> body = new LinkedHashMap<>();

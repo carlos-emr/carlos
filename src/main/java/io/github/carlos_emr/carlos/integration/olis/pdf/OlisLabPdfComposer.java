@@ -117,18 +117,19 @@ public class OlisLabPdfComposer {
      * @return byte[] PDF bytes starting with {@code %PDF-}
      */
     public byte[] compose(OlisNormalizedReport report, Instant printedAt) {
-        return compose(List.of(Objects.requireNonNull(report, "report")), printedAt);
+        return compose(List.of(Objects.requireNonNull(report, "report")), false, printedAt);
     }
 
     /**
      * Composes one PDF document from the reports of a search. Every report starts on a page of its own and is
      * followed by the documents attached to it.
      *
-     * @param reports   List&lt;OlisNormalizedReport&gt; canonical OLIS reports, at least one
-     * @param printedAt Instant print timestamp (defaults to {@link Instant#now()} when {@code null})
+     * @param reports    List&lt;OlisNormalizedReport&gt; canonical OLIS reports, at least one
+     * @param incomplete boolean whether the search ended before OLIS had sent everything, which the print then says
+     * @param printedAt  Instant print timestamp (defaults to {@link Instant#now()} when {@code null})
      * @return byte[] PDF bytes starting with {@code %PDF-}
      */
-    public byte[] compose(List<OlisNormalizedReport> reports, Instant printedAt) {
+    public byte[] compose(List<OlisNormalizedReport> reports, boolean incomplete, Instant printedAt) {
         if (reports.isEmpty()) {
             throw new IllegalArgumentException("There is no OLIS report to print");
         }
@@ -138,7 +139,7 @@ public class OlisLabPdfComposer {
         byte[] pages;
         do {
             List<Object> attachedPdfs = new ArrayList<>();
-            pages = composeUpToAttachment(remaining, timestamp, attachedPdfs);
+            pages = composeUpToAttachment(remaining, incomplete && parts.isEmpty(), timestamp, attachedPdfs);
             parts.add(new ByteArrayInputStream(pages));
             parts.addAll(attachedPdfs);
         } while (remaining.hasNext());
@@ -155,16 +156,25 @@ public class OlisLabPdfComposer {
      * embedded fonts, which are many times larger than the text of a report.
      */
     private static byte[] composeUpToAttachment(
-            Iterator<OlisNormalizedReport> remaining, Instant timestamp, List<Object> attachedPdfs) {
+            Iterator<OlisNormalizedReport> remaining, boolean incomplete, Instant timestamp,
+            List<Object> attachedPdfs) {
         ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
         Document doc = new Document(PageSize.LETTER, MARGIN, MARGIN, MARGIN, MARGIN);
         try {
             ContinuedPages continuedPages = new ContinuedPages();
             PdfWriter.getInstance(doc, out).setPageEvent(continuedPages);
             doc.open();
+            boolean noticeDue = incomplete;
             do {
                 OlisNormalizedReport report = remaining.next();
                 continuedPages.startOf(report, doc);
+                if (noticeDue) {
+                    addNoticeBox(doc,
+                            "INCOMPLETE LIST — The search ended before OLIS had sent everything. "
+                                    + "OLIS may have results that are not printed here.",
+                            OVERRIDE_BG, PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9f, Font.BOLD, OVERRIDE_FG));
+                    noticeDue = false;
+                }
                 addReport(doc, report, timestamp, attachedPdfs);
             } while (remaining.hasNext() && attachedPdfs.isEmpty());
             doc.close();

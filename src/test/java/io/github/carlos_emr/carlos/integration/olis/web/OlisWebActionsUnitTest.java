@@ -610,7 +610,15 @@ class OlisWebActionsUnitTest {
         assertThat(reply.path("message").asText())
                 .isEqualTo(LocaleUtils.getMessage(request, messageKey)).startsWith(words);
         assertThat(reply.path("reports")).hasSize(1);
-        assertThat(reply.path("resultHandle").asText()).isNotBlank();
+
+        response = new MockHttpServletResponse();
+        ServletActionContext.setResponse(response);
+        request.setParameter("resultHandle", reply.path("resultHandle").asText());
+        assertThat(printAction().execute()).isEqualTo(ActionSupport.NONE);
+        try (PdfReader reader = new PdfReader(response.getContentAsByteArray())) {
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " "))
+                    .contains("INCOMPLETE LIST", "OLIS may have results that are not printed here");
+        }
     }
 
     /** What OLIS answers when it has nothing for the search. */
@@ -1428,7 +1436,8 @@ class OlisWebActionsUnitTest {
         String bundle = Files.readString(Path.of("src/test/resources/olis/conformance/fhir-chemistry-final.json"));
         var report = new OlisFhirBundleParser().parseJson(bundle, false).reports().get(0);
         String handle = OlisSearchSessionStore.storeResult(request.getSession(), "999998", 1001,
-                OlisTransactionLog.Transport.FHIR_R4, List.of(report, report), false, Instant.now());
+                OlisTransactionLog.Transport.FHIR_R4, List.of(report, report), false, false,
+                Instant.now());
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
         when(ingestion.ingestNormalizedReport(any(), any(), any(), any()))
                 .thenReturn(ingestedInto(1001)).thenThrow(new IllegalStateException("FAKE database failure"));
@@ -1459,7 +1468,7 @@ class OlisWebActionsUnitTest {
         String bundle = Files.readString(Path.of("src/test/resources/olis/conformance/fhir-chemistry-final.json"));
         return OlisSearchSessionStore.storeResult(request.getSession(), "999998", demographicNo,
                 OlisTransactionLog.Transport.FHIR_R4, new OlisFhirBundleParser().parseJson(bundle, false).reports(),
-                false, Instant.now());
+                false, false, Instant.now());
     }
 
     /** The page says that print always takes every result, and one report can still be asked for. */
@@ -1477,7 +1486,7 @@ class OlisWebActionsUnitTest {
         request.setMethod("POST");
         request.setParameter("demographicNo", "1001");
         request.setParameter("resultHandle", OlisSearchSessionStore.storeResult(request.getSession(), "999998", 1001,
-                OlisTransactionLog.Transport.FHIR_R4, found, false, FIXED_CLOCK.instant()));
+                OlisTransactionLog.Transport.FHIR_R4, found, false, false, FIXED_CLOCK.instant()));
         if (reportIndex != null) {
             request.setParameter("reportIndex", reportIndex);
         }
@@ -1489,7 +1498,8 @@ class OlisWebActionsUnitTest {
         try (PdfReader reader = new PdfReader(response.getContentAsByteArray())) {
             assertThat(reader.getNumberOfPages()).isEqualTo(printedNumbers.size());
             for (int page = 1; page <= reader.getNumberOfPages(); page++) {
-                assertThat(new PdfTextExtractor(reader).getTextFromPage(page)).contains(printedNumbers.get(page - 1));
+                assertThat(new PdfTextExtractor(reader).getTextFromPage(page))
+                        .contains(printedNumbers.get(page - 1)).doesNotContain("INCOMPLETE");
             }
         }
     }

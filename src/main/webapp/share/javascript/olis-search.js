@@ -626,10 +626,22 @@
         }
     }
 
-    function renderReports(reports) {
+    /**
+     * Says at the list that it is only a part of what OLIS has. The next message takes the place of the one in the
+     * banner, but the list stays, and with it import and print.
+     */
+    function markIncomplete(level, message) {
+        var mark = el('olisIncompleteNotice');
+        if (mark) {
+            mark.className = message ? 'alert alert-' + level : 'd-none';
+            mark.textContent = message;
+        }
+    }
+
+    function renderReports(reports, incomplete) {
         keepRows(reports);
         if (state.rows.length === 0) {
-            showInsteadOfResults('No OLIS laboratory reports matched your query.');
+            showInsteadOfResults(incomplete ? state.noSearchText : 'No OLIS laboratory reports matched your query.');
             return;
         }
         resetFilters();
@@ -834,6 +846,7 @@
         function forgetEarlierSearch() {
             holdResults('');
             keepRows([]);
+            markIncomplete('', '');
             showInsteadOfResults(word('searching'));
             state.overrideApplied = false;
             state.lastTransactionLogId = '';
@@ -880,16 +893,15 @@
                 if (attempt !== state.searchAttempt) {
                     return;
                 }
-                if (data.reauthRequired) {
-                    showInsteadOfResults(state.noSearchText);
-                    askToSignInAgain();
-                    return;
-                }
                 var reports = data.reports || [];
-                // The message says whether the search failed or the list below is only a part of what OLIS has.
-                if (!data.ok || data.truncated) {
-                    showStatus(data.ok ? 'warning' : 'danger', (notice ? notice.text + ' ' : '')
-                            + (data.message || data.errorCode || 'OLIS query failed.'));
+                var incomplete = !data.ok || !!data.truncated;
+                var level = data.ok ? 'warning' : 'danger';
+                // Says whether the search failed or the list below is only a part of what OLIS has.
+                var message = data.message || data.errorCode || 'OLIS query failed.';
+                if (data.reauthRequired) {
+                    askToSignInAgain();
+                } else if (incomplete) {
+                    showStatus(level, (notice ? notice.text + ' ' : '') + message);
                 }
                 if (!data.ok && reports.length === 0) {
                     showInsteadOfResults(state.noSearchText);
@@ -899,7 +911,10 @@
                 state.lastFormat = data.format || (data.transport === 'HL7_SOAP' ? 'HL7' : 'FHIR');
                 state.overrideApplied = !!overrideApplied;
                 state.lastTransactionLogId = data.transactionLogId ? String(data.transactionLogId) : '';
-                renderReports(reports);
+                renderReports(reports, incomplete);
+                if (incomplete) {
+                    markIncomplete(level, message);
+                }
                 holdResults(data.resultHandle || '');
 
                 if (data.blocked320 || data.blocked920) {

@@ -71,7 +71,7 @@ function searchPage(answers = {}) {
         WORDS.map((name) => [`data-${name}`, name === 'shown' ? 'FAKE {0} of {1}' : `[${name}]`])));
     for (const id of ['olisSortBy', 'olisFilterFrom', 'olisFilterTo', 'olisFilterDiscipline', 'olisFilterStatus',
         'olisFilterPractitioner', 'olisFilterLab', 'olisFilterPatient', 'olisFilterText', 'olisFilterFlag',
-        'olisFilterResultStatus', 'olisResultTools', 'olisShownCount',
+        'olisFilterResultStatus', 'olisResultTools', 'olisShownCount', 'olisIncompleteNotice',
         'olisQueryForm', 'olisConsentPanel', 'olisConsentNotice', 'olisStatusBanner',
         'olisConsentContinueBtn', 'olisConsentRefuseBtn', 'olisConsentCancelBtn', 'olisPcoiFrameContainer',
         'olisPcoiFrame', 'olisResultsContainer', 'olisImportBtn', 'olisPrintPdfBtn', 'olisReauthBanner',
@@ -591,6 +591,54 @@ test('a refusal after a search that failed leaves import off', async () => {
     assert.equal(page.elements.olisImportBtn.disabled, true);
 });
 
+const mark = (page) => page.elements.olisIncompleteNotice;
+
+for (const [name, answered, said, level] of [
+    ['was shortened', {...SHORTENED, resultHandle: 'FAKE-part', blocked320: true}, 'FAKE more in OLIS', /alert-warning/],
+    ['broke off', {ok: false, message: 'FAKE only a part', reports: [HEMATOLOGY], resultHandle: 'FAKE-part'},
+        'FAKE only a part', /alert-danger/]]) {
+    test(`a list that ${name} stays marked when another message takes the banner`, async () => {
+        const page = searchPage({query: [answered, {ok: true, reports: [CHEMISTRY], resultHandle: 'FAKE-all'}],
+            import: [{ok: true, imported: [{status: 'INGESTED', labNumber: 7}]}]});
+        page.press('olisQueryForm');
+        await page.settled();
+
+        for (const button of ['olisImportBtn', 'olisConsentRefuseBtn']) {
+            page.press(button);
+            await page.settled();
+
+            assert.notEqual(banner(page).textContent, said, 'the banner has the next message');
+            assert.ok(page.shown().includes('FAKE CBC'));
+            assert.equal(mark(page).textContent, said);
+            assert.match(mark(page).className, level);
+            assert.doesNotMatch(mark(page).className, /d-none/);
+        }
+
+        page.press('olisQueryForm');
+        assert.match(mark(page).className, /d-none/, 'the list is gone, so its mark is too');
+        await page.settled();
+        assert.match(mark(page).className, /d-none/);
+        assert.equal(mark(page).textContent, '');
+    });
+}
+
+test('the mark of an incomplete list stands between the import and print buttons and the list', () => {
+    const at = ['olisPrintPdfBtn', 'olisIncompleteNotice', 'olisResultTools', 'olisResultsContainer']
+        .map((id) => PAGE.indexOf(`id="${id}"`));
+
+    assert.ok(at.every((place, index) => place > (at[index - 1] ?? 0)), String(at));
+});
+
+test('a shortened list without any report does not say that OLIS has none', async () => {
+    const page = searchPage({query: [{...SHORTENED, reports: []}]});
+
+    page.press('olisQueryForm');
+    await page.settled();
+
+    assert.deepEqual(page.shown(), ['FAKE search first']);
+    assert.equal(mark(page).textContent, 'FAKE more in OLIS');
+});
+
 /** The search page with the results of one search on it, and what the next searches will be answered. */
 async function pageWithResults(...nextAnswers) {
     const page = searchPage({query: [{ok: true, reports: [HEMATOLOGY], resultHandle: 'FAKE-handle', blocked320: true},
@@ -642,7 +690,7 @@ for (const [name, answered, said] of [
 }
 
 test('a search that needs a new ONE ID sign-in leaves no earlier results', async () => {
-    const page = await pageWithResults({ok: false, reauthRequired: true, reports: [CHEMISTRY]});
+    const page = await pageWithResults({ok: false, reauthRequired: true, reports: []});
 
     page.press('olisQueryForm');
     await page.settled();
@@ -650,6 +698,21 @@ test('a search that needs a new ONE ID sign-in leaves no earlier results', async
     assert.ok(!page.elements.olisReauthBanner.classList.contains('d-none'));
     assert.ok(page.elements.olisReauthBanner.broughtIntoView, 'the search button is lower on the page');
     assertForgotten(page, 'FAKE search first');
+});
+
+test('the reports that came before a new ONE ID sign-in was needed are shown and marked', async () => {
+    const page = await pageWithResults({ok: false, reauthRequired: true, message: 'FAKE only a part',
+        reports: [CHEMISTRY], resultHandle: 'FAKE-part'});
+
+    page.press('olisQueryForm');
+    await page.settled();
+
+    assert.ok(!page.elements.olisReauthBanner.classList.contains('d-none'));
+    assert.match(banner(page).className, /d-none/, 'the sign-in is what the user has to do');
+    assert.ok(page.shown().includes('FAKE Potassium'));
+    assert.ok(!page.shown().includes('FAKE CBC'));
+    assert.equal(mark(page).textContent, 'FAKE only a part');
+    assert.deepEqual(buttons(page), [false, false]);
 });
 
 test('the reports of a search that broke off are shown and said to be a part', async () => {

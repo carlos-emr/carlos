@@ -272,6 +272,7 @@
             </div>
         </div>
         <div class="card-body">
+            <div id="olisIncompleteNotice" class="d-none"></div>
             <div id="olisResultTools" class="row g-2 mb-3 d-none">
                 <div class="col-6 col-md-3">
                     <label for="olisSortBy" class="form-label small mb-1"><fmt:message key="olis.search.results.sortBy"/></label>
