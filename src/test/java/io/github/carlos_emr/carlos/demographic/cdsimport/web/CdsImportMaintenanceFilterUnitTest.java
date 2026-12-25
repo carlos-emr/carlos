@@ -228,7 +228,7 @@ class CdsImportMaintenanceFilterUnitTest {
         for (String path :
                 new String[] {
                     "/login",
-                    "/css/Roboto.css",
+                    "/share/css/login-shell.css",
                     "/form/importUpload",
                     "/form/cdsImportStatus",
                     "/form/cdsImportDiagnostic",

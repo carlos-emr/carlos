@@ -732,29 +732,6 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "MIT"
 
-# Google Roboto 2.137 webfonts (active weights referenced by css/Roboto.css and login-shell.css;
-# embedded TTF name tables and sibling LICENSE.txt declare Apache-2.0).
-[[annotations]]
-path = [
-  "main/webapp/css/font/Roboto/Roboto-Bold.eot",
-  "main/webapp/css/font/Roboto/Roboto-Bold.ttf",
-  "main/webapp/css/font/Roboto/Roboto-Bold.woff",
-  "main/webapp/css/font/Roboto/Roboto-Bold.woff2",
-  "main/webapp/css/font/Roboto/Roboto-Italic.eot",
-  "main/webapp/css/font/Roboto/Roboto-Italic.ttf",
-  "main/webapp/css/font/Roboto/Roboto-Italic.woff",
-  "main/webapp/css/font/Roboto/Roboto-Italic.woff2",
-  "main/webapp/css/font/Roboto/Roboto-Medium.ttf",
-  "main/webapp/css/font/Roboto/Roboto-Medium.woff",
-  "main/webapp/css/font/Roboto/Roboto-Medium.woff2",
-  "main/webapp/css/font/Roboto/Roboto-Regular.eot",
-  "main/webapp/css/font/Roboto/Roboto-Regular.ttf",
-  "main/webapp/css/font/Roboto/Roboto-Regular.woff",
-  "main/webapp/css/font/Roboto/Roboto-Regular.woff2",
-]
-SPDX-FileCopyrightText = "2011 Google Inc."
-SPDX-License-Identifier = "Apache-2.0"
-
 # DataTables 1.13.11 Bootstrap 5 stylesheets carry a 2020 SpryMedia notice.
 [[annotations]]
 path = [
