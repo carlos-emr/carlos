@@ -439,6 +439,30 @@ CREDENTIAL_PASSWORDS = (
     ("Y|UFFy~o#VE<?-K2O@pmcP?=", "933100"), ("_^)qsZ?KT]zOK-->V8F)nk$j", "941180"),
 )
 
+PASSWORD_FORMS = (
+    # name, route, the exempt fields of rules 1322 to 1338, a field of the same request that stays inspected
+    ("oneid", "/carlos/admin/oneId/settings", ("signingKeystorePassword", "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword"), "issuer"),
+    ("ereferral", "/carlos/admin/ereferral/saveSettings", ("partnerCredential",), "otnhubLaunchUrl"),
+    ("smart", "/carlos/admin/smart/saveClient", ("clientSecret",), "displayName"),
+    ("fax", "/carlos/admin/ManageFax", ("faxPassword",), "senderEmail"),
+    ("login", "/carlos/login", ("password",), "username"),
+    ("forced-reset", "/carlos/forcepasswordresetSubmit", ("oldPassword", "newPassword", "confirmPassword"), "username"),
+    ("preferences", "/carlos/provider/UserPreference", ("current_password", "new_password", "confirm_password"), "rxAddress"),
+    ("change-password", "/carlos/provider/ViewProviderUpdatePassword", ("oldpassword", "mypassword", "confirmpassword"), "comment"),
+    ("add-login", "/carlos/admin/SecurityAddSecurity", ("password", "conPassword"), "user_name"),
+    ("edit-login", "/carlos/admin/SecurityUpdate", ("password", "conPassword"), "user_name"),
+    ("oneid-challenge", "/carlos/oneId/directChallenge", ("localPassword", "newPassword", "confirmNewPassword"), "comment"),
+    ("oneid-link", "/carlos/oneId/linkStart", ("localPassword",), "comment"),
+    ("oneid-unlink", "/carlos/oneId/unlink", ("localPassword",), "comment"),
+    ("app-sign-in", "/carlos/ws/oauth/authorize", ("localPassword",), "comment"),
+    ("mcedt", "/carlos/mcedt/kaichpass", ("password", "conPassword"), "comment"),
+    ("teleplan", "/carlos/billing/CA/BC/ManageTeleplan", ("pass", "newpass", "confpass"), "user"),
+    ("ontariomd", "/carlos/setProviderStaleDate", ("dateProperty2.value",), "dateProperty.value"),
+    ("email", "/carlos/email/emailSendAction", ("emailPDFPassword",), "senderAccountId"),
+)
+# No text of a password may refuse it or reach the audit log, so these fields are exempt from every family.
+PASSWORD_TEXTS = CREDENTIAL_PASSWORDS + (("FAKE/../../etc/passwd", "930100"), ("http://127.0.0.1/FAKE?", "931100"))
+
 
 def credential_text(seed, size=2350):
     """Random bytes as the Base64 lines of a key or certificate file, ended as a browser sends them."""
@@ -479,6 +503,25 @@ def credential_cases():
         cases.append(request_case(f"credential-{form}-refused-not-logged", 7483, route, field, secret + "/../../etc/passwd",
                                   extra=settings, expect="inbound", signatures=("930100", "930110", "930120"),
                                   withheld=(secret,), recorded=True))
+    return cases
+
+
+def password_cases():
+    """Passwords of the sign-in, account and settings pages (1322 to 1338, and the PDF password of 1124).
+
+    One random password in a hundred looks like an attack to the CRS. Its owner could neither set it nor
+    sign in with it, and the audit log kept it.
+    """
+    cases = []
+    for form, route, fields, other in PASSWORD_FORMS:
+        for i, (value, rule) in enumerate(PASSWORD_TEXTS):
+            for field in fields:
+                cases.append(request_case(f"password-{form}-{field}-{i + 1}", 7483, route, field, value))
+        value, rule = PASSWORD_TEXTS[0]
+        for name, where, field, method in (("route-Evil", route + "Evil", fields[0], "POST"), (f"nonsecret-{other}", route, other, "POST"),
+                                           ("wrong-GET", route, fields[0], "GET"), ("wrong-PUT", route, fields[0], "PUT")):
+            cases.append(request_case(f"password-{form}-{name}", 7483, where, field, value, method,
+                                      expect="inbound", signatures=(rule,)))
     return cases
 
 
@@ -1008,6 +1051,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(olis_reason_cases(variants, inbound))
     cases.extend(ereferral_message_cases(variants, inbound))
     cases.extend(credential_cases())
+    cases.extend(password_cases())
     cases.extend(unlogged_cases())
     cases.extend(fhir_version_cases())
     cases.extend(fhir_message_cases(variants, inbound))
