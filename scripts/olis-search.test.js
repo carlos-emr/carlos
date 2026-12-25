@@ -648,6 +648,7 @@ test('a search that needs a new ONE ID sign-in leaves no earlier results', async
     await page.settled();
 
     assert.ok(!page.elements.olisReauthBanner.classList.contains('d-none'));
+    assert.ok(page.elements.olisReauthBanner.broughtIntoView, 'the search button is lower on the page');
     assertForgotten(page, 'FAKE search first');
 });
 

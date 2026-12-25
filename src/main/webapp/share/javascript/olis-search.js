@@ -129,6 +129,13 @@
         });
     }
 
+    /** The notices stand at the top. The search button, the results and the consent window are lower on the page. */
+    function bringIntoView(notice) {
+        if (notice.scrollIntoView) {
+            notice.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
     function showStatus(level, message) {
         var banner = el('olisStatusBanner');
         if (!banner) {
@@ -136,10 +143,7 @@
         }
         banner.className = 'alert alert-' + level;
         banner.textContent = message;
-        // The results and the consent window are lower on the page than the banner.
-        if (banner.scrollIntoView) {
-            banner.scrollIntoView({ block: 'nearest' });
-        }
+        bringIntoView(banner);
     }
 
     /** Says which results are new in the chart and which CARLOS already had. */
@@ -809,6 +813,13 @@
         }
         syncTransportControls();
 
+        function askToSignInAgain() {
+            if (reauthBanner) {
+                reauthBanner.classList.remove('d-none');
+                bringIntoView(reauthBanner);
+            }
+        }
+
         /** Import and print work on the results that the page shows, or not at all. */
         function holdResults(resultHandle) {
             state.lastResultHandle = resultHandle;
@@ -871,9 +882,7 @@
                 }
                 if (data.reauthRequired) {
                     showInsteadOfResults(state.noSearchText);
-                    if (reauthBanner) {
-                        reauthBanner.classList.remove('d-none');
-                    }
+                    askToSignInAgain();
                     return;
                 }
                 var reports = data.reports || [];
@@ -981,9 +990,7 @@
                     transactionLogId: state.lastTransactionLogId
                 }).then(function (ctxResp) {
                     if (ctxResp.reauthRequired) {
-                        if (reauthBanner) {
-                            reauthBanner.classList.remove('d-none');
-                        }
+                        askToSignInAgain();
                         return;
                     }
                     if (ctxResp.ok && attempt !== state.contextAttempt) {
