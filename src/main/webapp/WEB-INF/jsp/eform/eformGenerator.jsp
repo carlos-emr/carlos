@@ -2131,7 +2131,7 @@ and other liscences (MIT, LGPL etc) as indicated
             <input type="checkbox" name="AddStamp2" id="AddStamp2"
                    onclick="toggleView(this.checked,'Section4e');toggleView(this.checked,'Section4f');"><span><b>Add Signature Stamps to this form</b></span><br>
             <div id="Section4e" style="display:none">
-                <input type="radio" name="D" id="Delegation" checked><span><b>MRP Signature by Delegation</b> If no sig file Sig of MRP used</span><br>
+                <input type="radio" name="D" id="Delegation" checked><span><b>MRP Signature by Delegation</b> <fmt:message key="eFormGenerator.stampDelegationRule"/></span><br>
                 <input type="radio" name="D" id="Strict"><span><i>Strict User Signatures</i> Only signed in users can stamp</span>
             </div>
             <div id="Section4f" style="display:none">
