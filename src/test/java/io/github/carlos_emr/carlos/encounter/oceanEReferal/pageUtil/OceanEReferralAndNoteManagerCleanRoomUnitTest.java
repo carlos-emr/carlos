@@ -417,6 +417,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             DocumentAttachmentManager docMgr = mock(DocumentAttachmentManager.class);
             EReferAttachmentDao dao = mock(EReferAttachmentDao.class);
             AttachmentOwnershipService ownership = mock(AttachmentOwnershipService.class);
+            PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
 
             LoggedInInfo actor = mock(LoggedInInfo.class);
             when(actor.getLoggedInProviderNo()).thenReturn("999998");
@@ -434,7 +435,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
             OceanEReferralAttachment2Action action =
-                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
+                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, transactions);
 
             try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
                 struts.when(ServletActionContext::getRequest).thenReturn(req);
@@ -444,7 +445,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
 
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Map<DocumentType, String[]>> mapCaptor = ArgumentCaptor.forClass(Map.class);
-            verify(docMgr).verifyConsultAttachments(eq(actor), eq(77), eq(1001), mapCaptor.capture());
+            verify(docMgr).verifyConsultAttachments(eq(actor), eq(77), eq(1001), mapCaptor.capture(), eq(Boolean.TRUE));
             Map<DocumentType, String[]> verified = mapCaptor.getValue();
             assertThat(verified.keySet())
                     .containsExactlyInAnyOrder(DocumentType.DOC, DocumentType.LAB, DocumentType.EFORM, DocumentType.HRM);
@@ -453,14 +454,18 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             assertThat(verified.get(DocumentType.EFORM)).isEmpty();
             assertThat(verified.get(DocumentType.HRM)).containsExactly("33");
 
-            verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.DOC), eq(new String[] {"11"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
-            verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.LAB), eq(new String[] {"22", "HL7:23"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
-            verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.EFORM), eq(new String[0]), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
-            verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.HRM), eq(new String[] {"33"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
+            // eForms first: attaching them locks the patient, which every writer locks before a consultation.
+            var writes = inOrder(docMgr, transactions);
+            writes.verify(transactions).getTransaction(any());
+            writes.verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.EFORM), eq(new String[0]), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
+            writes.verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.DOC), eq(new String[] {"11"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
+            writes.verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.LAB), eq(new String[] {"22", "HL7:23"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
+            writes.verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.HRM), eq(new String[] {"33"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
+            writes.verify(transactions).commit(any());
         }
 
         @Test
-        void shouldReturnBare403WithZeroWrites_whenVerifyConsultAttachmentsThrowsSecurityException() throws Exception {
+        void shouldAnswer403WithTheReasonAndWriteNothing_whenVerifyConsultAttachmentsThrowsSecurityException() throws Exception {
             SecurityInfoManager sec = mock(SecurityInfoManager.class);
             DocumentAttachmentManager docMgr = mock(DocumentAttachmentManager.class);
             EReferAttachmentDao dao = mock(EReferAttachmentDao.class);
@@ -472,7 +477,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             when(sec.isAllowedAccessToPatientRecord(eq(actor), eq(1001))).thenReturn(true);
             when(ownership.consultationRequestBelongsToDemographic(77, 1001)).thenReturn(true);
             doThrow(new SecurityException("foreign attachment"))
-                    .when(docMgr).verifyConsultAttachments(eq(actor), eq(77), eq(1001), anyMap());
+                    .when(docMgr).verifyConsultAttachments(eq(actor), eq(77), eq(1001), anyMap(), eq(Boolean.TRUE));
 
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/encounter/eRefer");
             req.setParameter("method", "editOceanEReferralConsult");
@@ -492,7 +497,9 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             }
 
             assertThat(resp.getStatus()).isEqualTo(403);
-            assertThat(resp.getContentLength()).isZero();
+            assertThat(resp.getContentType()).isEqualTo("text/plain; charset=UTF-8");
+            assertThat(resp.getContentAsString()).startsWith("Nothing was saved or sent to Ocean.")
+                    .doesNotContain("foreign attachment");
             assertThat(resp.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             verify(docMgr, never()).attachToConsult(any(), any(), any(), any(), any(), any(), any());
         }

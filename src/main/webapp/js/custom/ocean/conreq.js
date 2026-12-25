@@ -123,13 +123,21 @@
     }
     // A lost session answers with a redirect to the login page.
     if (!response.ok || response.redirected) {
-      throw new Error('The attachments were refused');
+      const refused = new Error('The attachments were refused');
+      refused.reason = await refusalReason(response);
+      throw refused;
     }
     return true;
   }
 
-  function reportAttachmentFailure() {
-    root.alert(root.document.getElementById('ocean').getAttribute('data-attachments-failed'));
+  /** The text /encounter/eRefer gives the user with a refusal; none for an error page. */
+  async function refusalReason(response) {
+    const isText = response.status === 403 && /^text\/plain\b/.test(response.headers.get('Content-Type') || '');
+    return isText ? response.text() : '';
+  }
+
+  function reportAttachmentFailure(error) {
+    root.alert(error.reason || root.document.getElementById('ocean').getAttribute('data-attachments-failed'));
   }
 
   let queueingAttachments = false;

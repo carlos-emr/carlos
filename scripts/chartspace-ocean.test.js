@@ -410,6 +410,25 @@ test('changed attachments of an existing Ocean referral are saved, an emptied li
   }
 });
 
+test('a refusal that comes with a text for the user shows that text, any other answer the general one', async () => {
+  const answer = (status, type, text) => ({ ok: false, status, redirected: false,
+    headers: { get: (name) => (name === 'Content-Type' ? type : null) }, text: async () => text });
+  for (const [refusal, shown] of [
+    [answer(403, 'text/plain; charset=UTF-8', 'FAKE reason'), 'FAKE reason'],
+    [answer(403, null, ''), 'FAKE attachments failed'],
+    [answer(403, 'text/html; charset=UTF-8', '<html>FAKE page</html>'), 'FAKE attachments failed'],
+    [answer(500, 'text/plain', 'FAKE trace'), 'FAKE attachments failed']]) {
+    const page = consultationPage([['docNo', '10']]);
+    page.answer = refusal;
+    page.win.attachOceanAttachments();
+    await page.settle();
+    page.refer.click();
+    await page.settle();
+    assert.deepEqual(page.alerts, [shown, shown]);
+    assert.equal(page.opened, 0);
+  }
+});
+
 test('a form stored on an existing Ocean referral does not stop its other attachments from being saved', async () => {
   // The picker offers no forms on such a referral, so the user could not take the stored one off.
   const page = consultationPage([['formNo', '50'], ['docNo', '10']]);

@@ -310,7 +310,7 @@ public class DocumentAttach {
             } else {
                 LabAttachmentReference reference = LabAttachmentReference.resolve(value, patient, routing);
                 if (Boolean.TRUE.equals(editOnOcean) && !"HL7".equals(reference.source())) {
-                    throw new IllegalArgumentException("Ocean lab export supports HL7 attachments only");
+                    throw new DocumentAttachmentManager.OceanLabSourceException();
                 }
                 selected.add(reference);
             }

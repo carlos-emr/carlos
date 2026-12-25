@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +61,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -74,6 +76,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 public class OceanEReferralAttachment2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
     /** A letter for the kind of attachment and its number; a lab may name its source between them: {@code LHL7:45}. */
     private static final Pattern ATTACHMENT_TOKEN_PATTERN =
@@ -94,13 +98,21 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
     private static final String MSG_KIND_REFUSED =
             "encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsFailed";
 
+    /** Why a selected record cannot be used: not this patient's, not readable, or an ambiguous lab number. */
+    private static final String MSG_RECORD_REFUSED =
+            "encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsRefused";
+
     /** What the audit log calls the attachments that wait for Ocean. */
     private static final String AUDIT_CONTENT = "eReferral attachments";
 
+    /**
+     * eForms come first: attaching them locks the patient, and every writer that also locks a
+     * consultation takes the patient first.
+     */
     private static final List<DocumentType> ATTACHABLE_TYPES = List.of(
+            DocumentType.EFORM,
             DocumentType.DOC,
             DocumentType.LAB,
-            DocumentType.EFORM,
             DocumentType.HRM);
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -310,24 +322,29 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
                     .toArray(String[]::new));
         }
 
+        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         try {
             documentAttachmentManager.verifyConsultAttachments(
-                    loggedInInfo, requestId, demographicNo, attachmentIdsByType);
-        } catch (SecurityException ex) {
-            writeBareStatus(response, HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
-
-        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
-        for (DocumentType type : ATTACHABLE_TYPES) {
-            documentAttachmentManager.attachToConsult(
-                    loggedInInfo,
-                    type,
-                    attachmentIdsByType.get(type),
-                    providerNo,
-                    requestId,
-                    demographicNo,
-                    Boolean.TRUE);
+                    loggedInInfo, requestId, demographicNo, attachmentIdsByType, Boolean.TRUE);
+            // The selection is checked again under the locks of each write. All kinds are saved or none,
+            // or the referral would keep a part of a selection that was refused.
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                for (DocumentType type : ATTACHABLE_TYPES) {
+                    documentAttachmentManager.attachToConsult(
+                            loggedInInfo,
+                            type,
+                            attachmentIdsByType.get(type),
+                            providerNo,
+                            requestId,
+                            demographicNo,
+                            Boolean.TRUE);
+                }
+            });
+        } catch (DocumentAttachmentManager.OceanLabSourceException ex) {
+            refuse(request, response, MSG_KIND_REFUSED);
+        } catch (SecurityException | IllegalArgumentException ex) {
+            LOGGER.warn("Refused a change of an Ocean referral's attachments: {}", ex.getClass().getSimpleName());
+            refuse(request, response, MSG_RECORD_REFUSED);
         }
     }
 

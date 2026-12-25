@@ -504,6 +504,21 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         verify(consultDocsDao, never()).persist(any());
     }
 
+    /** The rule has to hold in the check before the first write, or the kinds saved earlier would stay. */
+    @Test
+    @DisplayName("should refuse a lab of another source in the first check when the attachments go to Ocean")
+    void shouldRefuseLabOfAnotherSourceBeforeWriting_whenAttachmentsGoToOcean() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", 123)).thenReturn(true);
+        when(routing.findByLabNoAndLabType(30, "MDS")).thenReturn(List.of(
+                new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(30, "MDS", 123)));
+        Map<DocumentType, String[]> selection = Map.of(DocumentType.LAB, new String[]{"MDS:30"});
+
+        manager.verifyConsultAttachments(loggedInInfo, 456, 123, selection);
+        manager.verifyConsultAttachments(loggedInInfo, 456, 123, selection, false);
+        assertThatThrownBy(() -> manager.verifyConsultAttachments(loggedInInfo, 456, 123, selection, true))
+                .isInstanceOf(DocumentAttachmentManager.OceanLabSourceException.class);
+    }
+
     private void ownDocument(int id) {
         linkDocument(id, 123);
     }

@@ -103,6 +103,15 @@ public interface DocumentAttachmentManager {
         }
     }
 
+    /** Ocean takes HL7 labs only: its queue keeps no lab source, and numbers repeat between sources. */
+    final class OceanLabSourceException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        public OceanLabSourceException() {
+            super("Ocean lab export supports HL7 attachments only");
+        }
+    }
+
     /**
      * Retrieves all attachments associated with a specific eForm.
      *
@@ -233,6 +242,24 @@ public interface DocumentAttachmentManager {
      */
     public void verifyConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, Integer demographicNo,
                                          Map<DocumentType, String[]> attachmentsByType);
+
+    /**
+     * The same check for {@link #attachToConsult(LoggedInInfo, DocumentType, String[], String, Integer, Integer, Boolean)}:
+     * with {@code editOnOcean} it also applies what that call applies for Ocean, so that nothing is
+     * refused there that passed here.
+     *
+     * @param loggedInInfo the current user's session information
+     * @param requestId the consultation being edited, or {@code null} for one not yet saved
+     * @param demographicNo the consultation's patient
+     * @param attachmentsByType submitted attachment ids grouped by type
+     * @param editOnOcean whether the attachments also go to Ocean
+     * @throws SecurityException if the user may not attach these records to this consultation
+     * @throws OceanLabSourceException if a lab for Ocean is not from HL7
+     * @throws IllegalArgumentException if an id is malformed, unknown, ambiguous or not the patient's
+     * @since 2026-12-25
+     */
+    void verifyConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, Integer demographicNo,
+                                  Map<DocumentType, String[]> attachmentsByType, Boolean editOnOcean);
 
     /**
      * Attaches documents to an electronic form (eForm).

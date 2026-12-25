@@ -10,8 +10,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
@@ -25,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManagerImpl;
@@ -70,6 +73,7 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
     private static final int HL7_LAB = 97_120_001;
     private static final int SHARED_NUMBER = 97_120_002;
     private static final int MDS_LAB = 97_120_003;
+    private static final int LAB_OF_ANOTHER_PATIENT = 97_120_004;
 
     @Autowired private ConsultationRequestDao requests;
     @Autowired private EReferAttachmentDao batches;
@@ -77,7 +81,7 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
     @PersistenceContext private EntityManager entities;
 
     private final LoggedInInfo clinician = mock(LoggedInInfo.class);
-    private final DocumentAttachmentManagerImpl manager = new DocumentAttachmentManagerImpl();
+    private final DocumentAttachmentManagerImpl manager = spy(new DocumentAttachmentManagerImpl());
     private SecurityInfoManager security;
     private TransactionTemplate tx;
     private int patient;
@@ -126,6 +130,7 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
             entities.persist(new PatientLabRouting(SHARED_NUMBER, "HL7", patient));
             entities.persist(new PatientLabRouting(SHARED_NUMBER, "MDS", patient));
             entities.persist(new PatientLabRouting(MDS_LAB, "MDS", patient));
+            entities.persist(new PatientLabRouting(LAB_OF_ANOTHER_PATIENT, "HL7", patient + 1));
 
             ConsultationRequest request = new ConsultationRequest();
             request.setDemographicId(patient);
@@ -145,7 +150,7 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
             entities.createQuery("DELETE FROM ConsultDocs c WHERE c.requestId = :referral")
                     .setParameter("referral", referral).executeUpdate();
             entities.createQuery("DELETE FROM PatientLabRouting r WHERE r.labNo BETWEEN :first AND :last")
-                    .setParameter("first", HL7_LAB).setParameter("last", MDS_LAB).executeUpdate();
+                    .setParameter("first", HL7_LAB).setParameter("last", LAB_OF_ANOTHER_PATIENT).executeUpdate();
             entities.createQuery("DELETE FROM CtlDocument c WHERE c.id.documentNo = :document")
                     .setParameter("document", document).executeUpdate();
             entities.remove(entities.find(Document.class, document));
@@ -175,11 +180,30 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"LMDS:" + MDS_LAB, "LMDS:" + SHARED_NUMBER})
+    @ValueSource(strings = {"L" + MDS_LAB, "LMDS:" + MDS_LAB, "LMDS:" + SHARED_NUMBER})
     void shouldRefuseWithTheReasonAndSaveNothing_whenALabIsNotFromHl7(String lab) throws Exception {
         MockHttpServletResponse response = change("D" + document + "|" + lab + "|");
 
         assertRefused(response, "labs that are not marked HL7");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"L" + SHARED_NUMBER, "LHL7:" + LAB_OF_ANOTHER_PATIENT, "D99999991"})
+    void shouldRefuseWithTheReasonAndSaveNothing_whenARecordCannotBeUsed(String record) throws Exception {
+        MockHttpServletResponse response = change("D" + document + "|" + record + "|");
+
+        assertRefused(response, "does not belong to this patient");
+    }
+
+    @Test
+    void shouldSaveNothing_whenTheLastKindOfAttachmentIsRefusedWhileSaving() throws Exception {
+        // The selection can change between the check and the save, so the save checks again.
+        doThrow(new IllegalArgumentException("Attachment does not belong to this patient")).when(manager)
+                .attachToConsult(any(), eq(DocumentType.HRM), any(), any(), any(), any(), any());
+
+        MockHttpServletResponse response = change("D" + document + "|LHL7:" + HL7_LAB + "|");
+
+        assertRefused(response, "does not belong to this patient");
     }
 
     private void assertRefused(MockHttpServletResponse response, String reason) throws Exception {
