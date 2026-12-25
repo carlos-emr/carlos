@@ -134,7 +134,7 @@ public class DemographicAdd2Action extends ActionSupport {
         // --- Patient consent module ---
         if (oscarProps.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
             PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-            var consentTypes = patientConsentManager.getConsentTypes();
+            var consentTypes = patientConsentManager.getActiveConsentTypes();
             request.setAttribute("consentTypes", consentTypes == null ? java.util.List.of()
                     : consentTypes.stream().filter(type -> !type.isRetiredProviderFilter()).toList());
         }
