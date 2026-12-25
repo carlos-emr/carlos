@@ -56,8 +56,6 @@ class CarlosPropertiesRuntimeDefaultsTest extends CarlosUnitTestBase {
 
     private static final List<String> SMOKE_TEST_DEFAULT_KEYS = List.of(
             "FAX_INCOMING_DIR",
-            "log.purge.outputdir",
-            "log.purge.daysfromnowtopurge",
             "PREVENTION_FILE",
             "WAF_TRUSTED_PROXY_IPS",
             "WAF_TRUSTED_PROXY_CIDRS",
@@ -84,10 +82,7 @@ class CarlosPropertiesRuntimeDefaultsTest extends CarlosUnitTestBase {
         assertThat(properties.stringPropertyNames()).containsAll(SMOKE_TEST_DEFAULT_KEYS);
         assertThat(properties.stringPropertyNames())
                 .doesNotContainAnyElementsOf(STARTUP_DERIVED_DOCUMENT_PATH_KEYS);
-        assertThat(properties.getProperty("log.purge.outputdir"))
-                .isEqualTo("/var/lib/CarlosDocument/carlos/document/");
         assertThat(properties.getProperty("FAX_INCOMING_DIR")).isEmpty();
-        assertThat(properties.getProperty("log.purge.daysfromnowtopurge")).isEmpty();
         assertThat(properties.getProperty("PREVENTION_FILE")).isEmpty();
         assertThat(properties.getProperty("WAF_TRUSTED_PROXY_IPS")).isEmpty();
         assertThat(properties.getProperty("WAF_TRUSTED_PROXY_CIDRS")).isEmpty();

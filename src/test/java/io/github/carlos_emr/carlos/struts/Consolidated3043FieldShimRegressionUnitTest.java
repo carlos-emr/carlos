@@ -56,7 +56,6 @@ class Consolidated3043FieldShimRegressionUnitTest {
 
     static final List<String> MIGRATED_CLASS_NAMES = List.of(
             "io.github.carlos_emr.carlos.admin.web.AdminSaveMyGroup2Action",
-            "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
             "io.github.carlos_emr.carlos.admin.web.BillingSettings2Action",
             "io.github.carlos_emr.carlos.admin.web.DemographicMergeRecord2Action",
             "io.github.carlos_emr.carlos.admin.web.FixRolesOnNotes2Action",
@@ -201,7 +200,7 @@ class Consolidated3043FieldShimRegressionUnitTest {
 
     @Test
     void shouldHaveNoStaticCollaboratorFields_acrossMigratedClasses() throws Exception {
-        assertThat(MIGRATED_CLASS_NAMES).hasSize(142);
+        assertThat(MIGRATED_CLASS_NAMES).hasSize(141);
         List<String> violations = new ArrayList<>();
         for (String className : MIGRATED_CLASS_NAMES) {
             Class<?> clazz = Class.forName(className);

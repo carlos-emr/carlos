@@ -127,6 +127,4 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
     public List<OscarLog> findForReport(Date startDate, Date endDateExclusive, String content, String providerNo,
                                         List<String> siteProviderNos);
 
-    public int purgeLogEntries(Date maxDateToRemove);
-
 }

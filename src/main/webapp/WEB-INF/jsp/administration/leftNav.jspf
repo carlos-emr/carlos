@@ -872,9 +872,6 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						class="xlink" rel="${ctx}/admin/UpdateDemographicProvider"><fmt:message key="admin.admin.btnUpdatePatientProvider"/></a></li>
 						<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/admin/FixRolesOnNotes"><fmt:message key="admin.admin.btnFixNotes"/></a></li>
-						
-					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}/admin/AuditLogPurge"><fmt:message key="admin.admin.btnAuditLogPurge"/></a></li>
 				</ul>
 				</div>
 				</div>

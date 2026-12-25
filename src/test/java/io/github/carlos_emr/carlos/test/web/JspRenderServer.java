@@ -115,8 +115,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * @BeforeAll
  * static void start() throws Exception {
  *     server = JspRenderServer.builder(directory)
- *             .jsp("/WEB-INF/jsp/admin/auditLogPurge.jsp")
- *             .grantRole("admin", "x")
+ *             .jsp("/WEB-INF/jsp/prevention/dhirSubmission.jsp")
+ *             .grantRole("doctor", "x")
  *             .start();
  * }
  *
@@ -128,13 +128,13 @@ import org.springframework.test.util.ReflectionTestUtils;
  * }
  *
  * @Test
- * void shouldShowTheMessage_whenTheActionSetsOne() throws Exception {
- *     Document html = server.render("/WEB-INF/jsp/admin/auditLogPurge.jsp", request -> {
- *         request.getSession().setAttribute("userrole", "admin");
+ * void shouldShowTheRefusal_whenTheActionSetsIt() throws Exception {
+ *     Document html = server.render("/WEB-INF/jsp/prevention/dhirSubmission.jsp", request -> {
+ *         request.getSession().setAttribute("userrole", "doctor");
  *         request.getSession().setAttribute("user", "999998");
- *         request.setAttribute("msg", "FAKE message");
+ *         request.setAttribute("dhirRejected", true);
  *     }).assertOk().document();
- *     assertThat(html.selectFirst("p[style]").text()).isEqualTo("FAKE message");
+ *     assertThat(html.select("main p")).hasSize(1);
  * }
  *
  * // Parameters, headers or a POST: describe the request first.
@@ -329,7 +329,7 @@ public final class JspRenderServer implements AutoCloseable {
     /**
      * Renders a page with the default request: GET, no parameters, {@code Accept-Language: en}.
      *
-     * @param jsp the page, for example {@code /WEB-INF/jsp/admin/auditLogPurge.jsp}
+     * @param jsp the page, for example {@code /WEB-INF/jsp/prevention/dhirSubmission.jsp}
      * @param setup sets the request and session attributes the page reads
      * @return RenderedPage the response
      * @throws IOException if the request fails

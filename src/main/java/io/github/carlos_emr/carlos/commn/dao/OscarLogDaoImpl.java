@@ -362,21 +362,6 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
         }
     }
 
-    /*
-     * Warning. Don't use this. It's only for the log purging feature.
-     */
-    @Override
-    public int purgeLogEntries(Date maxDateToRemove) {
-        String sqlCommand = "delete from " + modelClass.getSimpleName() + " WHERE created <= ?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, maxDateToRemove);
-        int ret = query.executeUpdate();
-
-        return ret;
-
-    }
-
     @Override
     public void remove(AbstractModel<?> o) {
         throw new SecurityException("Cannot remove audit log entries!");

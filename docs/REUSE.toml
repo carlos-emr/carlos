@@ -16,7 +16,6 @@ path = [
   "architecture/**",
   "archive/caisi-*.md",
   "archive/legacy-tests/README.md",
-  "audit-log-purge.md",
   "audit/httpclient-4-to-5-migration.md",
   "billing-ontario-module.md",
   "billing/oma-uninsured-fees-2026.md",

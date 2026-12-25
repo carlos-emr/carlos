@@ -24,7 +24,6 @@ Administrative functions for system configuration, user management, and maintena
 
 | Action Name | Class Name | Description |
 |-------------|------------|-------------|
-| admin/AuditLogPurge | io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action | Purges old audit log entries from the system |
 | admin/Flowsheet | io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action | Manages flowsheet templates and configurations |
 | admin/ForwardingRules | io.github.carlos_emr.carlos.oscarLab.pageUtil.ForwardingRules2Action | Configures lab result forwarding rules |
 | admin/GroupPreference | io.github.carlos_emr.carlos.commn.web.GroupPreference2Action | Manages user group preferences and settings |

@@ -814,6 +814,8 @@
   "hl7_a04_fail_dir",
   "l7_a04_sent_dir",
   "labreq_CKD",
+  "log.purge.minDays",
+  "log.purge.mysqldump",
   "ontariomd_cds_diabetes_link",
   "oscarMeasurement_css",
   "oscarMeasurement_css_download_method",

@@ -246,7 +246,8 @@ KEYS = {
     # a clinic-chosen link target on the provider menu, still read by CARLOS
     # (validated as a plain http(s) URL: the JSPs place it in a JS string)
     "resource_base_url": {"d": "carry", "validate": "url"},
-    "log.purge.mysqldump": {"d": "deploy-owned"},
+    # CARLOS has no audit log purge, so neither its dump program nor its age limit has a reader
+    "log.purge.mysqldump": {"d": "dropped-flag"},
     # --- fax ---------------------------------------------------------
     # CARLOS kept fax (SRFax transport); only the OLD MIDDLEWARE
     # TRANSPORT'S settings are gone. The per-feature switches and the
@@ -305,10 +306,10 @@ KEYS = {
     "HL7_A04_GENERATION": {"d": "carry"},
     "HL7_A04_TRANSPORT_ADDR": {"d": "dropped-flag", "advisory": "misc"},
     "HL7_A04_TRANSPORT_PORT": {"d": "dropped-flag", "advisory": "misc"},
-    # deployment-owned on the deb host (binaries, log retention)
+    # deployment-owned on the deb host (binaries)
     "WKHTMLTOPDF_COMMAND": {"d": "deploy-owned"},
     "WKHTMLTOPDF_ARGS": {"d": "deploy-owned"},
-    "log.purge.minDays": {"d": "deploy-owned"},
+    "log.purge.minDays": {"d": "dropped-flag"},
     # OMD HRM SFTP connection: CARLOS's HRM transport is configured in
     # Administration, not through these keys (the user name is a credential
     # and is never printed)
