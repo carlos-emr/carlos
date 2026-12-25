@@ -93,8 +93,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
 
     private static final String A1C = "4548-4";
     private static final String GLUCOSE = "2345-7";
-    private static final String BLOCK =
-            "\"extension\": [{\"url\": \"http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-block\", \"valueBoolean\": true}],";
+    private static final String BLOCK = "\"dataAbsentReason\": {\"coding\": [{\"code\": \"masked\"}]},";
 
     @Autowired PlatformTransactionManager transactions;
     @Autowired PatientLabRoutingDao patients;
@@ -192,7 +191,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         }
     }
 
-    /** One result of a report; a blocked one carries the consent marker that OLIS puts in place of a value. */
+    /** One result of a report; a blocked one says so in place of its value. */
     private static String result(String code, String value, String status) {
         return """
                 {"resourceType": "Observation", "status": "%s", "code": {"coding": [{"system": "http://loinc.org",

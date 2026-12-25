@@ -257,7 +257,7 @@ class OlisFhirQueryClientUnitTest {
     }
 
     @Test
-    void shouldDetectConsentBlock320And920AndServiceRequestExtension_withCanonicalNotices() {
+    void shouldDetectConsentBlock320And920_withCanonicalNotices() {
         Bundle bundle320 = bundleWithReports("FAKE-DR-320");
         OperationOutcome oo320 = new OperationOutcome();
         oo320.addIssue()
@@ -283,19 +283,37 @@ class OlisFhirQueryClientUnitTest {
                 .setSeverity(OperationOutcome.IssueSeverity.WARNING)
                 .setDetails(new CodeableConcept().addCoding(new Coding().setCode("920")));
         bundle920.addEntry().setResource(oo920);
-        ServiceRequest sr = new ServiceRequest();
-        sr.addExtension(new Extension(
-                "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-test-request-level-block",
-                new BooleanType(true)));
-        bundle920.addEntry().setResource(sr);
 
         OlisFhirConsentDetector.ConsentDetectionResult detected =
                 new OlisFhirConsentDetector().inspectBundle(bundle920);
         assertThat(detected.blocked920()).isTrue();
-        assertThat(detected.blocked320()).isTrue();
+        assertThat(detected.blocked320()).isFalse();
         assertThat(detected.primaryBlockCode()).isEqualTo("920");
-        assertThat(detected.notices()).containsExactly(
+        assertThat(detected.notices()).containsExactly(PcoiConsentCodes.OLIS_BLOCK_920_NOTICE);
+        OlisFhirConsentDetector.ConsentDetectionResult both = detected.merge(res320.consentDetection());
+        assertThat(both.primaryBlockCode()).isEqualTo("920");
+        assertThat(both.notices()).containsExactly(
                 PcoiConsentCodes.OLIS_BLOCK_920_NOTICE, PcoiConsentCodes.OLIS_BLOCK_320_NOTICE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ca-on-lab-ext-record-block", "ca-on-lab-ext-test-request-level-block"})
+    @DisplayName("should not ask for an override when OLIS returned a marked request and warned of nothing")
+    void shouldReportNoConsentBlock_whenOnlyAReturnedRequestIsMarked(String mark) {
+        Bundle answer = bundleWithReports("FAKE-DR-1");
+        ServiceRequest request = new ServiceRequest();
+        request.addExtension(new Extension(
+                "http://ehealthontario.ca/fhir/StructureDefinition/" + mark, new BooleanType(true)));
+        answer.addEntry().setResource(request);
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class)))
+                .thenReturn(successResponse(answer, "req-marked"));
+
+        OlisFhirQueryResult result = client.executeQuery(
+                httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS", "/DiagnosticReport", null);
+
+        assertThat(result.outcome()).isEqualTo(OlisTransactionLog.Outcome.SUCCESS);
+        assertThat(result.consentDetection().hasConsentBlock()).isFalse();
+        assertThat(result.consentDetection().notices()).isEmpty();
     }
 
     @Test

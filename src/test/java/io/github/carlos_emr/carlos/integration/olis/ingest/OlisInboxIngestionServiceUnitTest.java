@@ -518,9 +518,7 @@ class OlisInboxIngestionServiceUnitTest {
                         "status": "final",
                         "code": {"coding": [{"code": "718-7", "display": "Hemoglobin"}]},
                         "valueString": "FAKE-SENSITIVE-VALUE",
-                        "extension": [
-                          {"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-block", "valueBoolean": true}
-                        ]
+                        "dataAbsentReason": {"coding": [{"code": "masked"}]}
                       }
                     },
                     {

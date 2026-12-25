@@ -654,8 +654,9 @@ class OlisWebActionsUnitTest {
     }
 
     /**
-     * One page with a consent warning and two reports: the first holds an open and a marked test request
-     * and a panel whose second member belongs to the marked request, the second an open and a masked result.
+     * One page with a consent warning and two reports: the first holds a plain test request and one that OLIS
+     * marks as blocked, the second a plain, a masked and a grouped result; a member of the group belongs to
+     * the marked request.
      */
     private static Bundle bundleWithConsentWarning(String code) {
         return FhirContext.forR4Cached().newJsonParser().parseResource(Bundle.class, """
@@ -667,7 +668,7 @@ class OlisWebActionsUnitTest {
                   {"resource": {"resourceType": "ServiceRequest", "id": "marked", "status": "completed",
                     "intent": "order", "code": {"coding": [{"code": "TR90002-2", "display": "FAKE Marked Panel"}]},
                     "extension": [{"url":
-                      "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-test-request-level-block",
+                      "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block",
                       "valueBoolean": true}]}},
                   {"resource": {"resourceType": "Observation", "id": "o1", "status": "final",
                     "basedOn": [{"reference": "ServiceRequest/open"}], "code": {"text": "FAKE Open Result"},
@@ -676,14 +677,14 @@ class OlisWebActionsUnitTest {
                     "basedOn": [{"reference": "ServiceRequest/marked"}], "code": {"text": "FAKE Marked Result"},
                     "valueQuantity": {"value": 88, "unit": "ug/L"}}},
                   {"resource": {"resourceType": "Observation", "id": "o3", "status": "final",
-                    "basedOn": [{"reference": "ServiceRequest/open"}], "code": {"text": "FAKE Heading"},
+                    "code": {"text": "FAKE Heading"},
                     "hasMember": [{"reference": "Observation/o4"}, {"reference": "Observation/o5"}]}},
                   {"resource": {"resourceType": "Observation", "id": "o4", "status": "final",
-                    "basedOn": [{"reference": "ServiceRequest/open"}], "code": {"text": "FAKE Open Member"},
+                    "code": {"text": "FAKE Open Member"},
                     "valueString": "FAKE-MEMBER-SHOWN"}},
                   {"resource": {"resourceType": "Observation", "id": "o5", "status": "final",
                     "basedOn": [{"reference": "ServiceRequest/marked"}], "code": {"text": "FAKE Marked Member"},
-                    "valueString": "FAKE-MEMBER-HIDDEN"}},
+                    "valueString": "FAKE-MEMBER-MARKED"}},
                   {"resource": {"resourceType": "Observation", "id": "o6", "status": "final",
                     "code": {"text": "FAKE Second Report Result"}, "valueString": "FAKE-SECOND-SHOWN",
                     "interpretation": [{"coding": [{"code": "H"}]}]}},
@@ -693,19 +694,18 @@ class OlisWebActionsUnitTest {
                   {"resource": {"resourceType": "DiagnosticReport", "id": "first", "status": "final",
                     "code": {"text": "FAKE First Report"},
                     "basedOn": [{"reference": "ServiceRequest/open"}, {"reference": "ServiceRequest/marked"}],
-                    "result": [{"reference": "Observation/o1"}, {"reference": "Observation/o2"},
-                               {"reference": "Observation/o3"}]}},
+                    "result": [{"reference": "Observation/o1"}, {"reference": "Observation/o2"}]}},
                   {"resource": {"resourceType": "DiagnosticReport", "id": "second", "status": "final",
                     "code": {"text": "FAKE Second Report"},
-                    "result": [{"reference": "Observation/o6"}, {"reference": "Observation/o7"}]}}
+                    "result": [{"reference": "Observation/o6"}, {"reference": "Observation/o7"},
+                               {"reference": "Observation/o3"}]}}
                 ]}
                 """.formatted(code));
     }
 
     @ParameterizedTest
-    @CsvSource({"320, false, 1", "920, true, 2"})
-    void shouldHideOnlyTheMarkedResults_whenTheAnswerCarriesAConsentWarning(
-            String code, boolean blocked920, int notices) throws Exception {
+    @ValueSource(strings = {"320", "920"})
+    void shouldHideOnlyTheMaskedResult_whenTheAnswerCarriesAConsentWarning(String code) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
         when(demographicDao.getDemographicById(1001)).thenReturn(fakePatient());
         Bundle bundle = bundleWithConsentWarning(code);
@@ -725,9 +725,10 @@ class OlisWebActionsUnitTest {
         assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
 
         JsonNode sent = new ObjectMapper().readTree(response.getContentAsString());
-        assertThat(sent.path("blocked320").asBoolean()).isTrue();
-        assertThat(sent.path("blocked920").asBoolean()).isEqualTo(blocked920);
-        assertThat(sent.path("consentNotices")).hasSize(notices);
+        // The mark on a returned request is no warning: it says that the result is sensitive, not that one is missing.
+        assertThat(sent.path("blocked320").asBoolean()).isEqualTo("320".equals(code));
+        assertThat(sent.path("blocked920").asBoolean()).isEqualTo("920".equals(code));
+        assertThat(sent.path("consentNotices")).hasSize(1);
         assertThat(sent.path("reports")).hasSize(2);
 
         JsonNode open = sent.at("/reports/0/testRequests/0");
@@ -735,13 +736,13 @@ class OlisWebActionsUnitTest {
         assertThat(open.path("testRequestBlocked").asBoolean()).isFalse();
         assertThat(open.at("/observations/0/value").asText()).isEqualTo("135");
         assertThat(open.at("/observations/0/units").asText()).isEqualTo("g/L");
-        assertThat(open.at("/observations/1/childObservations/0/value").asText()).isEqualTo("FAKE-MEMBER-SHOWN");
-        assertThat(open.at("/observations/1/childObservations/1/blocked").asBoolean()).isTrue();
+        // After 920 every result of the answer is one the patient has blocked.
+        assertThat(open.path("requestNotes")).hasSize("920".equals(code) ? 1 : 0);
         JsonNode marked = sent.at("/reports/0/testRequests/1");
         assertThat(marked.path("requestName").asText()).isEqualTo("FAKE Marked Panel");
-        assertThat(marked.path("testRequestBlocked").asBoolean()).isTrue();
-        assertThat(marked.at("/observations/0/value").asText())
-                .isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+        assertThat(marked.path("testRequestBlocked").asBoolean()).isFalse();
+        assertThat(marked.at("/observations/0/value").asText()).isEqualTo("88");
+        assertThat(marked.at("/requestNotes/0").asText()).isEqualTo(OlisNormalizedReport.CONSENT_BLOCK_MARK);
 
         JsonNode second = sent.at("/reports/1/testRequests/0");
         assertThat(second.path("testRequestBlocked").asBoolean()).isFalse();
@@ -749,7 +750,9 @@ class OlisWebActionsUnitTest {
         assertThat(second.at("/observations/0/abnormalFlag").asText()).isEqualTo("H");
         assertThat(second.at("/observations/1/value").asText())
                 .isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
-        assertThat(response.getContentAsString()).doesNotContain("FAKE-MEMBER-HIDDEN");
+        assertThat(second.at("/observations/2/childObservations/0/value").asText()).isEqualTo("FAKE-MEMBER-SHOWN");
+        assertThat(second.at("/observations/2/childObservations/1/value").asText()).isEqualTo("FAKE-MEMBER-MARKED");
+        assertThat(second.at("/requestNotes/0").asText()).isEqualTo(OlisNormalizedReport.CONSENT_BLOCK_MARK);
     }
 
     /**

@@ -169,7 +169,7 @@ class OlisFhirAndHl7ParserUnitTest {
                     "id": "sr-1",
                     "extension": [
                       {
-                        "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-test-request-level-block",
+                        "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block",
                         "valueBoolean": false
                       }
                     ],
@@ -327,61 +327,98 @@ class OlisFhirAndHl7ParserUnitTest {
                 .hasMessageContaining("could not be parsed");
     }
 
+    /**
+     * OLIS leaves out what the caller may not see. A result that it sends with the published mark on its request
+     * (ZBR-1 in HL7) was released to a practitioner named on the order: it is shown, and called sensitive
+     * (OLIS04.10). Ontario Health's own examples write the address of the mark in both of these ways.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block",
+            "http://ehealthontario.ca/fhir/StructureDefinition//ca-on-lab-ext-record-block"})
+    @DisplayName("should show the results of a request with the block mark, and say that they are sensitive")
+    void shouldShowResultsAsSensitive_whenTheirRequestHasTheBlockMark(String address) throws Exception {
+        String json = """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [
+                  {"fullUrl": "urn:uuid:sr", "resource": {"resourceType": "ServiceRequest", "id": "sr",
+                    "requisition": {"value": "FAKE-PGN-BLK"},
+                    "code": {"coding": [{"code": "TR99999-1", "display": "FAKE Sensitive Panel"}]},
+                    "extension": [{"url": "%s", "valueBoolean": true}]}},
+                  {"fullUrl": "urn:uuid:obs", "resource": {"resourceType": "Observation", "id": "obs", "status": "final",
+                    "code": {"coding": [{"code": "718-7", "display": "Hemoglobin"}]},
+                    "valueString": "FAKE-RELEASED-VALUE"}},
+                  {"fullUrl": "urn:uuid:dr", "resource": {"resourceType": "DiagnosticReport", "id": "dr",
+                    "status": "final", "basedOn": [{"reference": "urn:uuid:sr"}],
+                    "result": [{"reference": "urn:uuid:obs"}]}}]}
+                """.formatted(address);
+
+        OlisFhirBundleParser.OlisFhirBundleParseResult result = new OlisFhirBundleParser().parseJson(json);
+
+        assertThat(result.consentDetection().hasConsentBlock())
+                .as("only the warnings 320 and 920 say that something is missing").isFalse();
+        assertThat(result.warnings()).isEmpty();
+        OlisNormalizedReport report = result.reports().get(0);
+        assertThat(report.consentWarnings()).isEmpty();
+        assertThat(report.containsBlockedData()).isFalse();
+        assertThat(report.testRequests()).singleElement().satisfies(request -> {
+            assertThat(request.testRequestBlocked()).isFalse();
+            assertThat(request.observations().get(0).displayValue()).isEqualTo("FAKE-RELEASED-VALUE");
+            assertThat(request.displayNotes()).containsExactly(OlisNormalizedReport.CONSENT_BLOCK_MARK);
+        });
+        assertThat(pdfText(new OlisLabPdfComposer().compose(report, null)))
+                .contains("FAKE-RELEASED-VALUE").contains(squeeze(OlisNormalizedReport.CONSENT_BLOCK_MARK));
+
+        String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
+        assertThat(copy).contains("\rZBR|Y|");
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(copy);
+        assertThat(chart.isTestResultBlocked(0, 0)).isTrue();
+        assertThat(chart.getOBXResult(0, 0)).isEqualTo("FAKE-RELEASED-VALUE");
+        assertThat(chart.getOBRComment(0, 0)).isEqualTo(OlisNormalizedReport.CONSENT_BLOCK_MARK);
+        assertThat(chart.getOBRCommentCount(0)).isEqualTo(1);
+    }
+
     @Test
-    void shouldDetectServiceRequestBlockExtensionAndMaskObservations_whenTestRequestBlocked() {
-        String blockedJson = """
-                {
-                  "resourceType": "Bundle",
-                  "type": "searchset",
-                  "entry": [
-                    {
-                      "fullUrl": "urn:uuid:sr-blk",
-                      "resource": {
-                        "resourceType": "ServiceRequest",
-                        "id": "sr-blk",
-                        "requisition": {"value": "FAKE-PGN-BLK"},
-                        "code": {"coding": [{"code": "TR99999-1", "display": "Sensitive Panel"}]},
-                        "extension": [
-                          {"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-test-request-level-block", "valueBoolean": true}
-                        ]
-                      }
-                    },
-                    {
-                      "fullUrl": "urn:uuid:obs-secret",
-                      "resource": {
-                        "resourceType": "Observation",
-                        "id": "obs-secret",
-                        "status": "final",
-                        "code": {"coding": [{"code": "718-7", "display": "Hemoglobin"}]},
-                        "valueString": "FAKE-CONFIDENTIAL-VALUE"
-                      }
-                    },
-                    {
-                      "fullUrl": "urn:uuid:dr-blk",
-                      "resource": {
-                        "resourceType": "DiagnosticReport",
-                        "id": "dr-blk",
-                        "status": "final",
-                        "basedOn": [{"reference": "urn:uuid:sr-blk"}],
-                        "result": [{"reference": "urn:uuid:obs-secret"}]
-                      }
-                    }
-                  ]
-                }
+    @DisplayName("should mark a request that lists or names a result of a marked request")
+    void shouldMarkTheRequest_whenItShowsAResultOfAMarkedOne() {
+        String json = """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [
+                  {"resource": {"resourceType": "ServiceRequest", "id": "marked",
+                    "code": {"coding": [{"code": "FAKE-1", "display": "FAKE Culture"}]},
+                    "extension": [{"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block",
+                      "valueBoolean": true}]}},
+                  {"resource": {"resourceType": "ServiceRequest", "id": "group",
+                    "code": {"coding": [{"code": "FAKE-2", "display": "FAKE Group"}]}}},
+                  {"resource": {"resourceType": "ServiceRequest", "id": "panel",
+                    "code": {"coding": [{"code": "FAKE-3", "display": "FAKE Sensitivity"}]},
+                    "reasonReference": [{"reference": "Observation/organism"}]}},
+                  {"resource": {"resourceType": "ServiceRequest", "id": "plain",
+                    "code": {"coding": [{"code": "FAKE-4", "display": "FAKE Plain"}]}}},
+                  {"resource": {"resourceType": "Observation", "id": "heading", "status": "final",
+                    "basedOn": [{"reference": "ServiceRequest/group"}], "code": {"text": "FAKE Heading"},
+                    "hasMember": [{"reference": "Observation/organism"}]}},
+                  {"resource": {"resourceType": "Observation", "id": "organism", "status": "final",
+                    "basedOn": [{"reference": "ServiceRequest/marked"}], "code": {"text": "FAKE Organism"},
+                    "valueCodeableConcept": {"coding": [{"code": "FAKE-ORG", "display": "FAKE Bacterium"}]}}},
+                  {"resource": {"resourceType": "Observation", "id": "drug", "status": "final",
+                    "basedOn": [{"reference": "ServiceRequest/panel"}], "code": {"text": "FAKE Drug"},
+                    "valueString": "RESISTANT"}},
+                  {"resource": {"resourceType": "Observation", "id": "other", "status": "final",
+                    "basedOn": [{"reference": "ServiceRequest/plain"}], "code": {"text": "FAKE Other"},
+                    "valueString": "FAKE-OTHER"}},
+                  {"resource": {"resourceType": "DiagnosticReport", "id": "dr", "status": "final",
+                    "result": [{"reference": "Observation/organism"}, {"reference": "Observation/heading"},
+                               {"reference": "Observation/drug"}, {"reference": "Observation/other"}]}}]}
                 """;
 
-        OlisFhirBundleParser parser = new OlisFhirBundleParser();
-        OlisFhirBundleParser.OlisFhirBundleParseResult result = parser.parseJson(blockedJson);
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(json).reports().get(0);
 
-        assertThat(result.consentDetection().blocked320()).isTrue();
-        assertThat(result.reports()).hasSize(1);
-        OlisNormalizedReport report = result.reports().get(0);
-        assertThat(report.containsBlockedData()).isTrue();
-        assertThat(report.testRequests().get(0).testRequestBlocked()).isTrue();
-        ObservationRecord obs = report.testRequests().get(0).observations().get(0);
-        assertThat(obs.blocked()).isTrue();
-        assertThat(obs.displayValue()).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
-        assertThat(obs.displayValue()).doesNotContain("FAKE-CONFIDENTIAL-VALUE");
+        assertThat(report.testRequests()).extracting(TestRequestRecord::heading, TestRequestRecord::sensitivityMarked)
+                .containsExactly(tuple("FAKE Culture", true), tuple("FAKE Group", true),
+                        tuple("FAKE Sensitivity - FAKE Bacterium", true), tuple("FAKE Plain", false));
+        assertThat(report.testRequests().get(1).observations().get(0).childObservations())
+                .extracting(ObservationRecord::displayValue).containsExactly("FAKE Bacterium");
+        assertThat(report.containsBlockedData()).isFalse();
     }
 
     @Test
@@ -865,14 +902,18 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(report.containsBlockedData()).isFalse();
         assertThat(report.testRequests()).noneMatch(TestRequestRecord::testRequestBlocked);
         assertThat(report.testRequests().get(0).observations().get(0).displayValue()).isEqualTo("FAKE-ORGANISM");
-        assertThat(report.testRequests().get(0).requestNotes()).singleElement().asString().startsWith("SENSITIVE RESULT");
-        assertThat(report.testRequests().get(2).requestNotes()).isEmpty();
+        assertThat(report.testRequests()).extracting(TestRequestRecord::sensitivityMarked)
+                .containsExactly(true, true, false, false);
+        assertThat(report.testRequests().get(0).displayNotes())
+                .containsExactly(OlisNormalizedReport.CONSENT_BLOCK_MARK);
+        assertThat(report.testRequests().get(2).displayNotes()).isEmpty();
 
         OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
         chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
-        assertThat(chart.isTestResultBlocked(0, 0)).isFalse();
+        assertThat(chart.isTestResultBlocked(0, 0)).isTrue();
+        assertThat(chart.isTestResultBlocked(2, 0)).isFalse();
         assertThat(chart.getOBXResult(0, 0)).isEqualTo("FAKE-ORGANISM");
-        assertThat(chart.getOBRComment(0, 0)).startsWith("SENSITIVE RESULT");
+        assertThat(chart.getOBRComment(0, 0)).isEqualTo(OlisNormalizedReport.CONSENT_BLOCK_MARK);
     }
 
     @Test
@@ -1183,14 +1224,24 @@ class OlisFhirAndHl7ParserUnitTest {
 
     @Test
     void shouldNotNameOrganism_whenCultureIsWithheld() throws Exception {
-        String bundle = readFixture("fhir-two-organisms.json").replaceFirst("\"id\": \"cult\",",
-                "\"id\": \"cult\", \"extension\": [{\"url\": \"http://ehealthontario.ca/fhir/StructureDefinition/"
-                        + "ca-on-olis-ext-test-request-level-block\", \"valueBoolean\": true}],");
-        OlisNormalizedReport overridden = new OlisFhirBundleParser().parseJson(bundle, true).reports().getFirst();
+        // A copy that an earlier build stored of a culture it took for blocked, opened under an override.
+        String stored = new OlisFhirToHl7Converter().toHl7v251OruR01(new OlisFhirBundleParser()
+                .parseJson(readFixture("fhir-two-organisms.json"), true).reports().getFirst())
+                .replaceFirst("(OBR\\|1\\|[^\r]*\r)", "$1ZCO|1|Y|Y\r");
+        OlisNormalizedReport overridden = new OlisHl7v251ResponseParser().parseSingleReport(stored);
+        assertThat(overridden.testRequests().get(0).testRequestBlocked()).isTrue();
         assertThat(overridden.testRequests().get(1).heading()).contains("Staphylococcus aureus");
+        ObjectNode masked = (ObjectNode) new ObjectMapper().readTree(readFixture("fhir-two-organisms.json"));
+        for (JsonNode entry : masked.get("entry")) {
+            if (entry.get("resource").path("id").asText().startsWith("org")) {
+                ObjectNode organism = (ObjectNode) entry.get("resource");
+                organism.remove("valueCodeableConcept");
+                organism.putObject("dataAbsentReason").putArray("coding").addObject().put("code", "masked");
+            }
+        }
 
         for (OlisNormalizedReport withheld : List.of(overridden.withOverrideApplied(false),
-                new OlisFhirBundleParser().parseJson(bundle, false).reports().getFirst())) {
+                new OlisFhirBundleParser().parseJson(masked.toString(), false).reports().getFirst())) {
             String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(withheld);
             assertThat(copy).doesNotContain("Staphylococcus").doesNotContain("Escherichia");
             assertThat(new OlisHl7v251ResponseParser().parseSingleReport(copy).testRequests().get(1).heading())
@@ -1201,8 +1252,8 @@ class OlisFhirAndHl7ParserUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"false,Staphylococcus aureus (organism)", "true,[BLOCKED - Patient Consent Required]"})
-    void shouldFollowLinkToAnotherReport_withItsConsentBlock(boolean blocked, String organism) throws Exception {
+    @CsvSource({"unknown,Staphylococcus aureus (organism)", "masked,[BLOCKED - Patient Consent Required]"})
+    void shouldFollowLinkToAnotherReport_withItsMaskedGroup(String absent, String organism) throws Exception {
         ObjectNode bundle = (ObjectNode) new ObjectMapper().readTree(readFixture("fhir-two-organisms.json"));
         ArrayNode entries = (ArrayNode) bundle.get("entry");
         ArrayNode results = (ArrayNode) entries.get(entries.size() - 1).get("resource").get("result");
@@ -1210,17 +1261,16 @@ class OlisFhirAndHl7ParserUnitTest {
         results.remove(0);
         entries.addObject().set("resource", new ObjectMapper().readTree("""
                 {"resourceType": "Observation", "id": "group", "status": "final", "code": {"text": "Culture"},
-                 "extension": [{"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-test-request-level-block",
-                                "valueBoolean": %s}],
+                 "dataAbsentReason": {"coding": [{"code": "%s"}]},
                  "hasMember": [{"reference": "Observation/org1"}, {"reference": "Observation/org2"}]}
-                """.formatted(blocked)));
+                """.formatted(absent)));
 
         OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(bundle.toString()).reports().getFirst();
         assertThat(report.testRequests().get(1).heading()).isEqualTo("Antibiotic Sensitivity - " + organism);
         // The culture is not in the copy, so the copy names the organism only when it may be shown.
         String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
         assertThat(new OlisHl7v251ResponseParser().parseSingleReport(copy).testRequests().get(1).heading())
-                .isEqualTo("Antibiotic Sensitivity" + (blocked ? UNKNOWN_ORGANISM : " - " + organism));
+                .isEqualTo("Antibiotic Sensitivity" + ("masked".equals(absent) ? UNKNOWN_ORGANISM : " - " + organism));
     }
 
     @Test

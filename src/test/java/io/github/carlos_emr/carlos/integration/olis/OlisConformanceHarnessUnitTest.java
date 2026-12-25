@@ -485,7 +485,7 @@ class OlisConformanceHarnessUnitTest {
     }
 
     @Test
-    void shouldStoreFhirReportInPublishedPositions_withWithheldAndOverriddenResults() throws Exception {
+    void shouldStoreFhirReportInPublishedPositions_withTheMarkOfABlockedRequest() throws Exception {
         String bundle = readFixture("fhir-request-block-two-requests.json");
         for (boolean override : new boolean[] {false, true}) {
             OlisNormalizedReport report = fhirBundleParser.parseJson(bundle, override).reports().getFirst();
@@ -498,9 +498,11 @@ class OlisConformanceHarnessUnitTest {
             OlisHl7DisplayHandler page = (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", copy);
             assertThat(page.isSensitiveOverride()).isEqualTo(override);
             assertThat(page.getOBXResult(0, 0)).isEqualTo("135");
-            assertThat(page.getOBXResult(1, 0))
-                    .isEqualTo(override ? "88" : OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
-            assertThat(page.isTestResultBlocked(1, 0)).isEqualTo(!override);
+            assertThat(page.isTestResultBlocked(0, 0)).isFalse();
+            // OLIS released the marked result, with and without an override: readable, and marked as blocked.
+            assertThat(page.getOBXResult(1, 0)).isEqualTo("88");
+            assertThat(page.isTestResultBlocked(1, 0)).isTrue();
+            assertThat(page.getOBRComment(1, 0)).isEqualTo(OlisNormalizedReport.CONSENT_BLOCK_MARK);
             assertThat(page.getPerformingLabName(0, 0)).isEqualTo("FAKE Performing Lab");
             assertThat(page.getNormalizedReport().collectingLab().displayLabel()).isEqualTo("FAKE Collection Centre");
         }
@@ -526,14 +528,15 @@ class OlisConformanceHarnessUnitTest {
 
     @Test
     void shouldRecogniseReportAlreadyStored_inTheEarlierLayout() throws Exception {
-        ingestionService.ingestNormalizedReport(
-                hl7ResponseParser.parseSingleReport(readFixture("hl7-stored-copy-override.hl7")),
-                2104, "999998", "999998");
+        ingestionService.ingestNormalizedReport(hl7ResponseParser.parseSingleReport(
+                readFixture("hl7-stored-copy-override.hl7").replace("|REQ_BLOCK|Y|Y", "|REQ_BLOCK|N|Y")
+                        .replace("ZBX|1|2|Y|Y", "ZBX|1|2|N|Y")), 2104, "999998", "999998");
         assertThat(storedMessages).hasSize(1);
         assertThat(decode(storedMessages.getFirst())).contains("ZBR|1|FAKE Collection Centre|FAKE Performing Lab|");
 
         OlisIngestionResult again = ingestionService.ingestFhirBundle(
-                readFixture("fhir-request-block-two-requests.json"), false, 2104, "999998", true, "999998").getFirst();
+                readFixture("fhir-request-block-two-requests.json").replace("\"valueBoolean\": true", "\"valueBoolean\": false"),
+                false, 2104, "999998", true, "999998").getFirst();
 
         assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
         assertThat(storedMessages).hasSize(1);
