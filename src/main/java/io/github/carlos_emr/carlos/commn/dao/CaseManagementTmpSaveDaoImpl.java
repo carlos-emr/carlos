@@ -60,18 +60,13 @@ public class CaseManagementTmpSaveDaoImpl extends AbstractDaoImpl<CaseManagement
     }
 
     @Override
-    public void remove(String providerNo, Integer demographicNo, Integer programId) {
-        Query query = entityManager.createQuery("SELECT x FROM CaseManagementTmpSave x WHERE x.providerNo = ?1 and x.demographicNo=?2 and x.programId = ?3");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, demographicNo);
-        query.setParameter(3, programId);
-
-        @SuppressWarnings("unchecked")
-        List<CaseManagementTmpSave> results = query.getResultList();
-
-        for (CaseManagementTmpSave result : results) {
-            remove(result);
-        }
+    public List<CaseManagementTmpSave> findInProgram(String providerNo, Integer demographicNo, Integer programId) {
+        return entityManager.createQuery("""
+                select draft from CaseManagementTmpSave draft where draft.providerNo = :provider
+                and draft.demographicNo = :patient and draft.programId = :program order by draft.id
+                """, CaseManagementTmpSave.class)
+                .setParameter("provider", providerNo).setParameter("patient", demographicNo)
+                .setParameter("program", programId).getResultList();
     }
 
     @Override

@@ -507,16 +507,15 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CheckBoxBean retained = form.getIssueCheckList().getFirst();
         CaseManagementTmpSaveDao failing = mock(CaseManagementTmpSaveDao.class, delegatesTo(drafts));
         doAnswer(call -> {
-            drafts.remove(call.getArgument(0), call.getArgument(1), call.getArgument(2));
-            entityManager.flush();
-            assertThat(raw("SELECT * FROM casemgmt_tmpsave WHERE provider_no='999998' AND demographic_no=1 AND program_id=7")).isEmpty();
+            int removed = drafts.removeCaptured(call.getArgument(0));
+            if (!raw("SELECT * FROM casemgmt_tmpsave WHERE provider_no='999998' AND demographic_no=1 AND program_id=7").isEmpty()) return removed;
             assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId).isResolved()).isTrue();
             assertThat(entityManager.createQuery("select count(n) from CaseManagementNote n where n.note like :marker", Long.class)
                     .setParameter("marker", marker + "%").getSingleResult()).isEqualTo(2L);
             attemptedNoteIds.add(entityManager.createQuery("select max(n.id) from CaseManagementNote n where n.note like :marker", Long.class)
                     .setParameter("marker", marker + "%").getSingleResult());
             throw new IllegalStateException("Compact cleanup failed");
-        }).when(failing).remove("999998", 1, 7);
+        }).when(failing).removeCaptured(anyInt());
         target.setCaseManagementTmpSaveDao(failing);
 
         assertThatThrownBy(() -> action.ajaxsave()).isInstanceOf(IllegalStateException.class).hasMessage("Compact cleanup failed");
@@ -1789,7 +1788,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             assertThat(opened.get().getCaseNote().getId()).isEqualTo(other.getId());
             assertThat(next.getSession().getAttribute("casemgmtNoteLock1")).isInstanceOf(CasemgmtNoteLock.class);
             assertThat(((CasemgmtNoteLock) next.getSession().getAttribute("casemgmtNoteLock1")).getId()).isEqualTo(otherLock.getId());
-            tx().executeWithoutResult(status -> seedDraft("999998", 1, 7, "B newly opened draft"));
+            tx().executeWithoutResult(status -> seedDraft("999998", 1, 7, other.getId(), "B newly opened draft"));
             lockB.set(storedLockRows(otherLock.getId()));
             stateWithB.set(snapshot());
             return null;
@@ -2439,11 +2438,15 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     private void seedDraft(String provider, int patient, int program, String text) {
+        seedDraft(provider, patient, program, originalId, text);
+    }
+
+    private void seedDraft(String provider, int patient, int program, Long noteId, String text) {
         CaseManagementTmpSave draft = new CaseManagementTmpSave();
         draft.setProviderNo(provider);
         draft.setDemographicNo(patient);
         draft.setProgramId(program);
-        draft.setNoteId(Math.toIntExact(originalId));
+        draft.setNoteId(Math.toIntExact(noteId));
         draft.setNote(marker + " " + text);
         draft.setUpdateDate(new Date(1_700_000_000_000L));
         entityManager.persist(draft);

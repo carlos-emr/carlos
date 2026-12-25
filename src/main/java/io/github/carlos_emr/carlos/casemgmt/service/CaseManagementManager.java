@@ -268,7 +268,8 @@ public interface CaseManagementManager {
 
     /**
      * Atomically replaces the draft for one provider, patient and program. A failed replacement
-     * rolls back deletion of the previous draft.
+     * rolls back deletion of the previous draft. Text the provider typed for an older version of
+     * another note ({@link #getNewerRevision}) is kept.
      *
      * @param providerNo String identifying the provider who owns the draft
      * @param demographicNo String containing the patient identifier
@@ -316,6 +317,11 @@ public interface CaseManagementManager {
     <T> T saveWithOwnedNoteLock(CasemgmtNoteLock observed, java.util.concurrent.Callable<T> save,
                                 java.util.function.Function<T, Long> savedNoteId) throws Exception;
 
+    /**
+     * Removes the provider's drafts for one patient and program, for New Note and for clients that
+     * name no draft. Text typed for an older version of a note ({@link #getNewerRevision}) is kept;
+     * only {@link #discardTmpSave} removes it.
+     */
     public void deleteTmpSave(String providerNo, String demographicNo, String programId);
 
     void discardTmpSave(String providerNo, String demographicNo, String programId, int draftId);
