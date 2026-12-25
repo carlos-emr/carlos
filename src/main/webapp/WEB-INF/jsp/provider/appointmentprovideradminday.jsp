@@ -2698,7 +2698,8 @@
          * Detect search type from the query string.
          * - comma present → name (Last, First)
          * - 8 pure digits → dob (YYYYMMDD format)
-         * - pure digits or digits + separators → phone
+         * - 10 digits, also with separators, a province (2 letters) or a version code → HIN or phone
+         * - other digits or digits + separators → phone
          * - letters followed by digits → HIN
          * - digit + space + letters → address
          * - default → name
@@ -2706,6 +2707,7 @@
         function detectSearchType(query) {
             if (query.indexOf(',') !== -1) return 'name';
             if (/^\d{8}$/.test(query)) return 'dob';
+            if (/^(?:[A-Za-z]{2}[\s\-]*)?(?:\d[\s\-().+]*){9}\d[\s\-]*[A-Za-z]{0,2}$/.test(query)) return 'hinOrPhone';
             if (/^[\d\s\-().+]+$/.test(query)) return 'phone';
             if (/^[A-Za-z]{2,4}\d{4,}/i.test(query)) return 'hin';
             if (/^\d+\s+[A-Za-z]/i.test(query)) return 'address';
