@@ -155,6 +155,32 @@ class HrmReportAuditIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRecordTheUnknownRecipient_whenAUserSettlesIt() {
+        report.setUnmatchedProviders("D888888 (FAKE-B)");
+        em.flush();
+        assertThat(service.dismissUnknownRecipients(user, id).success()).as("nobody holds the report yet").isFalse();
+        assertThat(service.assignProvider(user, id, COLLEAGUE)).satisfies(outcome -> {
+            assertThat(outcome.success()).isTrue();
+            assertThat(outcome.unknownRecipients()).isFalse();
+        });
+        report.setUnmatchedProviders("D888888 (FAKE-B); D777777 (FAKE-C)");
+        route(report, "-1");
+        em.flush();
+        assertThat(service.assignProvider(user, id, USER).unknownRecipients()).isTrue();
+        assertThat(service.dismissUnknownRecipients(user, id)).satisfies(outcome -> {
+            assertThat(outcome.success()).isTrue();
+            assertThat(outcome.unknownRecipients()).isFalse();
+        });
+
+        assertThat(rows(report)).filteredOn(row -> !row.contains("[-1]; after: [-1]")).containsExactly(
+                "update|null|provider 999997 assigned; providers before: [-1]; after: [999997]"
+                        + "; unknown recipients before: [D888888 (FAKE-B)]; after: []",
+                "update|null|provider 999998 assigned; providers before: [999997, -1]; after: [999997, -1, 999998]",
+                "update|null|unknown recipients dismissed; providers before: [999997, -1, 999998]; after: [999997, 999998]"
+                        + "; unknown recipients before: [D888888 (FAKE-B), D777777 (FAKE-C)]; after: []");
+    }
+
+    @Test
     void shouldKeepTheReplacedValue_whenDescriptionCategorySubclassOrCommentsChange() {
         fileTo(RIGHT_CHART);
         HRMCategory category = new HRMCategory();

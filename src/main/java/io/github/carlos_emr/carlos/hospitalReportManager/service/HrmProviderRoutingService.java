@@ -37,7 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 
 /**
@@ -51,6 +53,9 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProv
  *   <li>drop the report's unclaimed ({@code -1}) rows, now that a real provider holds it. This is
  *       a bulk delete: see {@code HRMDocumentToProviderDao#deleteByHrmDocumentIdAndProviderNo}.</li>
  * </ol>
+ *
+ * <p>The unclaimed row stays while {@link HrmUnmatchedProviders} names a recipient that CARLOS does not know:
+ * the report was sent to that person too, and the unclaimed list is where staff find out.</p>
  *
  * <p>{@code HRMDocumentToProvider} has no unique key on (report, provider), so every step checks
  * before it inserts: a duplicate row survives the first one's sign-off and keeps the report in
@@ -69,19 +74,27 @@ public class HrmProviderRoutingService {
 
     private final HRMDocumentToProviderDao hrmDocumentToProviderDao;
     private final IncomingLabRulesDao incomingLabRulesDao;
+    private final HRMDocumentDao hrmDocumentDao;
 
     public HrmProviderRoutingService(HRMDocumentToProviderDao hrmDocumentToProviderDao,
-                                     IncomingLabRulesDao incomingLabRulesDao) {
+                                     IncomingLabRulesDao incomingLabRulesDao,
+                                     HRMDocumentDao hrmDocumentDao) {
         this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
         this.incomingLabRulesDao = incomingLabRulesDao;
+        this.hrmDocumentDao = hrmDocumentDao;
     }
 
     /**
      * Routes the report to the provider, applies their HRM forwarding rules and removes the
      * unclaimed rows.
      *
+     * <p>This also settles the report's unknown recipient, with two exceptions, in which nothing says that
+     * the assignment was meant for that person: the user passes on a report from their own inbox, or
+     * several recipients are unknown. Then {@link #dismissUnknownRecipients} settles them.</p>
+     *
      * @param hrmDocumentId the report, which must exist
      * @param providerNo the provider to route to
+     * @param assignedBy the provider number of the user who assigns, may be {@code null}
      * @return {@code true} when a routing row was created for {@code providerNo} itself;
      *         {@code false} when the provider already had one
      * @throws IllegalArgumentException when {@code providerNo} is blank, before anything is
@@ -89,14 +102,34 @@ public class HrmProviderRoutingService {
      *         drop the unclaimed rows that keep the report visible
      */
     @Transactional
-    public boolean assignProvider(int hrmDocumentId, String providerNo) {
+    public boolean assignProvider(int hrmDocumentId, String providerNo, String assignedBy) {
         if (StringUtils.isBlank(providerNo)) {
             throw new IllegalArgumentException("an HRM report cannot be routed to a blank provider");
         }
+        boolean passesOnOwnReport = assignedBy != null && !routesOf(hrmDocumentId, assignedBy).isEmpty();
         boolean created = addRoutingIfAbsent(hrmDocumentId, providerNo, null);
         applyForwardingRules(hrmDocumentId, providerNo);
+        if (!passesOnOwnReport && unknownRecipients(hrmDocumentId).size() == 1) {
+            forgetUnknownRecipients(hrmDocumentId);
+        }
         removeUnclaimedRouting(hrmDocumentId);
         return created;
+    }
+
+    /**
+     * Takes a report off the unclaimed list although CARLOS does not know one of its recipients.
+     *
+     * @param hrmDocumentId the report, locked by the caller
+     * @return {@code false}, and nothing changes, when no provider holds the report: it would be in no inbox
+     */
+    @Transactional
+    public boolean dismissUnknownRecipients(int hrmDocumentId) {
+        if (!isHeldByAProvider(hrmDocumentId)) {
+            return false;
+        }
+        forgetUnknownRecipients(hrmDocumentId);
+        removeUnclaimedRouting(hrmDocumentId);
+        return true;
     }
 
     /**
@@ -108,9 +141,10 @@ public class HrmProviderRoutingService {
      * <p>EVERY routing row the provider holds for the report is updated, not the last one.
      * {@code HRMDocumentToProvider} has no unique key on (report, provider), and signing off one
      * row left any other unsigned row for the same pair behind, so the report stayed listed. A
-     * provider with no row of their own claims the report's unclaimed ({@code -1}) rows. With no
-     * row at all, one is created for the provider: a report opened through another provider's
-     * inbox, or one that was never routed.</p>
+     * provider with no row of their own claims the report's unclaimed ({@code -1}) rows, unless
+     * another provider holds the report: those rows then wait for a recipient CARLOS does not know.
+     * With no row at all, one is created for the provider: a report opened through another
+     * provider's inbox, or one that was never routed.</p>
      *
      * <p>The caller holds the report lock ({@code HRMDocumentDao.findForUpdate}) and has checked
      * that the report exists: a routing row that points at no report breaks every later inbox
@@ -131,13 +165,13 @@ public class HrmProviderRoutingService {
         if (signedOff != 0 && signedOff != 1) {
             throw new IllegalArgumentException("signedOff must be 0 or 1");
         }
-        List<HRMDocumentToProvider> rows =
-                hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(hrmDocumentId, providerNo);
-        if (rows == null || rows.isEmpty()) {
+        List<HRMDocumentToProvider> rows = routesOf(hrmDocumentId, providerNo);
+        if (rows.isEmpty() && (unknownRecipients(hrmDocumentId).isEmpty() || !isHeldByAProvider(hrmDocumentId))) {
             // No row of their own: claim the unclaimed ones instead of adding a second row.
-            rows = hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(hrmDocumentId, UNCLAIMED_PROVIDER_NO);
+            rows = routesOf(hrmDocumentId, UNCLAIMED_PROVIDER_NO);
+            forgetUnknownRecipients(hrmDocumentId);
         }
-        if (rows == null || rows.isEmpty()) {
+        if (rows.isEmpty()) {
             HRMDocumentToProvider created = new HRMDocumentToProvider();
             created.setHrmDocumentId(hrmDocumentId);
             created.setProviderNo(providerNo);
@@ -199,10 +233,32 @@ public class HrmProviderRoutingService {
         return created;
     }
 
-    private boolean addRoutingIfAbsent(int hrmDocumentId, String providerNo, Integer demographicNo) {
-        List<HRMDocumentToProvider> existing =
+    private List<HRMDocumentToProvider> routesOf(int hrmDocumentId, String providerNo) {
+        List<HRMDocumentToProvider> rows =
                 hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(hrmDocumentId, providerNo);
-        if (existing != null && !existing.isEmpty()) {
+        return rows == null ? List.of() : rows;
+    }
+
+    private boolean isHeldByAProvider(int hrmDocumentId) {
+        return hrmDocumentToProviderDao.findByHrmDocumentId(hrmDocumentId).stream()
+                .anyMatch(row -> !UNCLAIMED_PROVIDER_NO.equals(row.getProviderNo()));
+    }
+
+    private List<String> unknownRecipients(int hrmDocumentId) {
+        return HrmUnmatchedProviders.names(hrmDocumentDao.find(hrmDocumentId));
+    }
+
+    private void forgetUnknownRecipients(int hrmDocumentId) {
+        HRMDocument report = hrmDocumentDao.find(hrmDocumentId);
+        if (!HrmUnmatchedProviders.names(report).isEmpty()) {
+            report.setUnmatchedProviders(null);
+            hrmDocumentDao.merge(report);
+        }
+    }
+
+    private boolean addRoutingIfAbsent(int hrmDocumentId, String providerNo, Integer demographicNo) {
+        List<HRMDocumentToProvider> existing = routesOf(hrmDocumentId, providerNo);
+        if (!existing.isEmpty()) {
             if (demographicNo == null) {
                 // A later manual assignment is an independent reason to retain access.
                 for (HRMDocumentToProvider row : existing) {
@@ -245,6 +301,9 @@ public class HrmProviderRoutingService {
     }
 
     private void removeUnclaimedRouting(int hrmDocumentId) {
+        if (!unknownRecipients(hrmDocumentId).isEmpty()) {
+            return;
+        }
         // Every unclaimed row, not the last one only: a survivor keeps the report on the "all"
         // view. A bulk delete, because the caller's findForUpdate lock has loaded these rows into
         // HRMDocument.matchedProviders; EntityManager.remove() on one of them made the next flush

@@ -39,6 +39,23 @@ are found by the stored link, no longer by the report number. A later message wi
 the one report of the same report date. When the date fits neither or both, the message is listed as a report
 of its own, since as a version of the wrong report it would hide that report.
 
+## Recipients CARLOS does not know
+
+HRM sends one copy of a report for each recipient, and CARLOS stores the report once. When a recipient cannot be
+matched to a provider, `HRMDocument.unmatchedProviders` keeps the identifier and name (`HrmUnmatchedProviders`)
+and the report gets an unclaimed route (`-1`), also when another recipient already has it. The route stays, whichever
+copy came first and whoever else gets the report, until one of these settles it:
+
+- staff assign the report to a provider, on the report page or with Forward in the inbox. Two cases do not settle it,
+  because nothing shows that the assignment was meant for that recipient: users who pass on a report of their own
+  inbox, and a report with several unknown recipients;
+- a provider signs off a report that no other provider holds;
+- the same copy arrives again after the provider's college number was entered in CARLOS;
+- staff select "No other provider needs it" on the report page (`dismissUnknownRecipients`), which the server refuses
+  while no provider holds the report.
+
+Reports of OSCAR 19 can keep a name without an unclaimed route. Those were assigned there and are not listed again.
+
 ## Audit
 
 Every change through `Modify`, and the inbox's File and Forward of a hospital report, writes its rows

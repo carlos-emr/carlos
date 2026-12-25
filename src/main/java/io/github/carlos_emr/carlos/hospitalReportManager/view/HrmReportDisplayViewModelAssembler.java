@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmUnmatchedProviders;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AccompanyingObservationRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AssignedProviderRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.BinaryPreviewKind;
@@ -167,6 +168,10 @@ public class HrmReportDisplayViewModelAssembler {
                 : "";
 
         List<HRMDocumentToProvider> providerLinks = safeList(hrmDocumentToProviderDao.findByHrmDocumentId(reportId));
+        // Reports from OSCAR 19 keep the name after staff assigned them; only the unclaimed route says it is open.
+        String unknownRecipients = providerLinks.stream().anyMatch(link -> link != null
+                && HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(link.getProviderNo()))
+                ? String.join("; ", HrmUnmatchedProviders.names(document)) : "";
         boolean currentProviderSignedOff = false;
         List<AssignedProviderRow> assignedProviders = new ArrayList<>();
         for (HRMDocumentToProvider link : providerLinks) {
@@ -303,6 +308,7 @@ public class HrmReportDisplayViewModelAssembler {
                 assignedCategoryId,
                 assignedCategoryName,
                 nonNull(document.getUnmatchedProviders()),
+                unknownRecipients,
                 nonNull(displayReq.inboxProviderNo()),
                 nonNull(displayReq.inboxStatus()),
                 LocalDate.now().toString(),

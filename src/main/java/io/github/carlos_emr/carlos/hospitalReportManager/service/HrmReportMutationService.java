@@ -65,7 +65,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Executes all 11 inline Hospital Report Manager (HRM) viewer mutations inside explicit
+ * Executes all 12 inline Hospital Report Manager (HRM) viewer mutations inside explicit
  * {@link TransactionDefinition#ISOLATION_READ_COMMITTED} transactions after acquiring a
  * {@link HRMDocumentDao#findForUpdate(int)} lock and verifying {@link HRMReportAccess}
  * inside the lock. Each change writes its audit row in the same transaction ({@link HrmReportAudit}).
@@ -128,7 +128,7 @@ public class HrmReportMutationService {
         this.hrmProviderRoutingService = hrmProviderRoutingService;
         this.mrpRoutingService = mrpRoutingService;
         this.transactionManager = transactionManager;
-        this.audit = new HrmReportAudit(hrmDocumentToDemographicDao, hrmDocumentToProviderDao);
+        this.audit = new HrmReportAudit(hrmDocumentToDemographicDao, hrmDocumentToProviderDao, hrmDocumentDao);
     }
 
     /**
@@ -174,11 +174,32 @@ public class HrmReportMutationService {
         if (providerDao == null || providerDao.getProvider(providerNo) == null) {
             return HrmReportMutationOutcome.fail(400, "Provider not found");
         }
+        String actorProviderNo = actor != null ? actor.getLoggedInProviderNo() : null;
         return runLocked(actor, reportId.intValue(), false, locked -> {
             audit.recordRouting(actor, LogConst.UPDATE, reportId.intValue(), "provider " + providerNo + " assigned",
-                    () -> hrmProviderRoutingService.assignProvider(reportId.intValue(), providerNo));
-            return HrmReportMutationOutcome.okProvidersUpdated(loadAssignedProviderSummaries(reportId.intValue()));
+                    () -> hrmProviderRoutingService.assignProvider(reportId.intValue(), providerNo, actorProviderNo));
+            return providersUpdated(locked, reportId.intValue());
         });
+    }
+
+    /**
+     * Takes the report off the unclaimed list when no provider needs the copy of a recipient CARLOS does not know.
+     */
+    public HrmReportMutationOutcome dismissUnknownRecipients(LoggedInInfo actor, String rawReportId) {
+        Integer reportId = parsePositiveInt(rawReportId);
+        if (reportId == null) {
+            return HrmReportMutationOutcome.fail(400, MSG_INVALID_REPORT);
+        }
+        return runLocked(actor, reportId.intValue(), false, locked ->
+                audit.recordRouting(actor, LogConst.UPDATE, reportId.intValue(), "unknown recipients dismissed",
+                        () -> hrmProviderRoutingService.dismissUnknownRecipients(reportId.intValue())
+                                ? providersUpdated(locked, reportId.intValue())
+                                : HrmReportMutationOutcome.fail(400, "Assign the report to a provider first")));
+    }
+
+    private HrmReportMutationOutcome providersUpdated(HRMDocument locked, int reportId) {
+        return HrmReportMutationOutcome.okProvidersUpdated(
+                loadAssignedProviderSummaries(reportId), !HrmUnmatchedProviders.names(locked).isEmpty());
     }
 
     /**
@@ -203,11 +224,11 @@ public class HrmReportMutationService {
             }
             return audit.recordRouting(actor, LogConst.UPDATE, reportId,
                     "provider " + verifiedMapping.getProviderNo() + " removed",
-                    () -> removeRoute(reportId, mappingId));
+                    () -> removeRoute(locked, reportId, mappingId));
         });
     }
 
-    private HrmReportMutationOutcome removeRoute(int reportId, Integer mappingId) {
+    private HrmReportMutationOutcome removeRoute(HRMDocument locked, int reportId, Integer mappingId) {
         hrmDocumentToProviderDao.deleteByRoutingId(mappingId);
         List<HRMDocumentToProvider> remaining = hrmDocumentToProviderDao.findByHrmDocumentId(reportId);
         if (remaining == null || remaining.isEmpty()) {
@@ -218,7 +239,7 @@ public class HrmReportMutationService {
             unclaimed.setViewed(0);
             hrmDocumentToProviderDao.persist(unclaimed);
         }
-        return HrmReportMutationOutcome.okProvidersUpdated(loadAssignedProviderSummaries(reportId));
+        return providersUpdated(locked, reportId);
     }
 
     /**

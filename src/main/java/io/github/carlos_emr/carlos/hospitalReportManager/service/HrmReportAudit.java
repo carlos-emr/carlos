@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.service;
 
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
@@ -28,14 +29,18 @@ public final class HrmReportAudit {
 
     private final HRMDocumentToDemographicDao patientLinks;
     private final HRMDocumentToProviderDao routes;
+    private final HRMDocumentDao reports;
 
     /**
      * @param patientLinks HRMDocumentToDemographicDao the patients reports are filed to
      * @param routes       HRMDocumentToProviderDao the providers reports are routed to
+     * @param reports      HRMDocumentDao the reports
      */
-    public HrmReportAudit(HRMDocumentToDemographicDao patientLinks, HRMDocumentToProviderDao routes) {
+    public HrmReportAudit(
+            HRMDocumentToDemographicDao patientLinks, HRMDocumentToProviderDao routes, HRMDocumentDao reports) {
         this.patientLinks = patientLinks;
         this.routes = routes;
+        this.reports = reports;
     }
 
     /**
@@ -59,7 +64,8 @@ public final class HrmReportAudit {
     }
 
     /**
-     * Makes a change to the providers of a report, or to their sign-off, and records them before and after it.
+     * Makes a change to the providers of a report, or to their sign-off, and records them before and after it, and
+     * the recipients unknown to CARLOS that the change settles.
      *
      * @param actor  LoggedInInfo the signed-in user
      * @param action String audit action
@@ -71,8 +77,11 @@ public final class HrmReportAudit {
     public <T> T recordRouting(LoggedInInfo actor, String action, int report, String detail, Supplier<T> change) {
         List<HRMDocumentToDemographic> links = patientLinks.findByHrmDocumentId(report);
         List<String> before = providers(report);
+        List<String> unknown = HrmUnmatchedProviders.names(reports.find(report));
         T result = change.get();
-        record(actor, action, report, links, detail + beforeAndAfter(before, providers(report)));
+        boolean settled = !unknown.isEmpty() && HrmUnmatchedProviders.names(reports.find(report)).isEmpty();
+        record(actor, action, report, links, detail + beforeAndAfter(before, providers(report))
+                + (settled ? "; unknown recipients before: " + unknown + "; after: []" : ""));
         return result;
     }
 

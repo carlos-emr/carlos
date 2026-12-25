@@ -306,8 +306,8 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
                 InOrder order = inOrder(reports, hrmRouting);
                 order.verify(reports).findForUpdate(REPORT);
-                order.verify(hrmRouting).assignProvider(REPORT, "991002");
-                order.verify(hrmRouting).assignProvider(REPORT, "991003");
+                order.verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
+                order.verify(hrmRouting).assignProvider(REPORT, "991003", ACTING_PROVIDER);
                 // Neither a lab routing row nor a lab routing lock for a hospital report's number.
                 for (ProviderLabRouting route : labRoutes.constructed()) {
                     verify(route, never()).routeMagic(anyInt(), anyString(), anyString());
@@ -331,7 +331,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(CommonLabResultData.RoutingNotConfirmedException.class)
                     .hasCauseInstanceOf(TransactionSystemException.class);
 
-            verify(hrmRouting).assignProvider(REPORT, "991002");
+            verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
         }
 
         @Test
@@ -365,7 +365,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM", "77:HRM"), new String[]{"991002"}, user)).isTrue();
 
             verify(reports).findForUpdate(REPORT);
-            verify(hrmRouting).assignProvider(REPORT, "991002");
+            verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
         }
 
         @Test
@@ -381,7 +381,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldReportNothingForwarded_whenHrmRoutingRefusesTheRecipient() {
             // HRM routing refuses a blank provider (a patient with no MRP). The refusal undoes
             // the whole selection and the caller is told nothing was forwarded.
-            when(hrmRouting.assignProvider(REPORT, ""))
+            when(hrmRouting.assignProvider(REPORT, "", ACTING_PROVIDER))
                     .thenThrow(new IllegalArgumentException("an HRM report cannot be routed to a blank provider"));
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
                 assertThat(CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"), "", user)).isFalse();
@@ -438,8 +438,8 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
             assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), "991002,991003", user)).isTrue();
 
-            verify(hrmRouting).assignProvider(REPORT, "991002");
-            verify(hrmRouting).assignProvider(REPORT, "991003");
+            verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
+            verify(hrmRouting).assignProvider(REPORT, "991003", ACTING_PROVIDER);
         }
 
         @Test
@@ -457,7 +457,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                 acquisition.verify(labRouting).lockRoutingReport(42);
                 verify(labRouting, never()).lockRoutingReport(REPORT);
                 verify(labRouting, never()).findByLabNoAndLabTypeAndProviderNo(eq(REPORT), anyString(), anyString());
-                verify(hrmRouting).assignProvider(REPORT, "991002");
+                verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
             }
         }
 
@@ -502,7 +502,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             InOrder order = inOrder(reports, patientLinks, hrmRouting);
             order.verify(reports).findForUpdate(REPORT);
             order.verify(patientLinks, atLeastOnce()).findByHrmDocumentId(REPORT);
-            order.verify(hrmRouting).assignProvider(REPORT, "991002");
+            order.verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
         }
 
         @Test

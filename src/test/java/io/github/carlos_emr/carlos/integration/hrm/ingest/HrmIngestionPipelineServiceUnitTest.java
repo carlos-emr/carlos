@@ -569,10 +569,10 @@ class HrmIngestionPipelineServiceUnitTest {
 
         ingestCorrectionOf(90, 92);
 
-        assertThat(routesOf(92)).singleElement().satisfies(route -> {
-            assertThat(route.getProviderNo()).isEqualTo("FAKE-P2");
-            assertThat(route.getSignedOff()).isZero();
-        });
+        assertThat(routesOf(92))
+                .extracting(HRMDocumentToProvider::getProviderNo, HRMDocumentToProvider::getSignedOff)
+                .as("the earlier holder gets it, and staff still have to find the recipient")
+                .containsExactlyInAnyOrder(tuple("FAKE-P2", 0), tuple("-1", 0));
     }
 
     @Test

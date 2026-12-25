@@ -511,6 +511,7 @@
                 if (Array.isArray(result.providers)) {
                     updateHrmProviderAssignments(reportId, result.providers);
                 }
+                updateUnknownRecipientNotice(reportId, result);
             },
             onError: function (message) {
                 setStatusText('provstatus' + idStr, message);
@@ -533,9 +534,40 @@
                 if (Array.isArray(result.providers)) {
                     updateHrmProviderAssignments(reportId, result.providers);
                 }
+                updateUnknownRecipientNotice(reportId, result);
             },
             onError: function (message) {
                 setStatusText('provstatus' + idStr, message);
+            }
+        });
+    }
+
+    /** The notice about a recipient CARLOS does not know goes when the server says that nobody is left to find. */
+    function updateUnknownRecipientNotice(reportId, result) {
+        var notice = document.getElementById('carlos-hrm-unknown-recipient' + String(reportId));
+        if (!notice) {
+            return;
+        }
+        notice.hidden = result.unknownRecipients === false;
+        // The report must stay in one inbox: without a provider the server refuses to take it off the list.
+        notice.querySelector('button').hidden = !Array.isArray(result.providers) || result.providers.length === 0;
+    }
+
+    function carlosHrmDismissUnknownRecipient(reportId) {
+        var statusId = 'unknownrecipientstatus' + String(reportId);
+        return postModify({
+            method: 'dismissUnknownRecipients',
+            reportId: String(reportId)
+        }, {
+            onSuccess: function (result) {
+                if (!result || result.success !== true) {
+                    setStatusText(statusId, (result && result.message) || 'Unable to update report.');
+                    return;
+                }
+                updateUnknownRecipientNotice(reportId, result);
+            },
+            onError: function (message) {
+                setStatusText(statusId, message);
             }
         });
     }
@@ -861,6 +893,7 @@
     global.carlosHrmLinkPatient = carlosHrmLinkPatient;
     global.carlosHrmUnlinkPatient = carlosHrmUnlinkPatient;
     global.carlosHrmAssignProvider = carlosHrmAssignProvider;
+    global.carlosHrmDismissUnknownRecipient = carlosHrmDismissUnknownRecipient;
     global.carlosHrmActivateSubClass = carlosHrmActivateSubClass;
     global.carlosHrmDetachReport = carlosHrmDetachReport;
     global.carlosHrmPrintReport = carlosHrmPrintReport;

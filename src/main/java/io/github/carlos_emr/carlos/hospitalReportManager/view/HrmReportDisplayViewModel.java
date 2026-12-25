@@ -28,6 +28,7 @@ import java.util.List;
 /**
  * Immutable ViewModel rendered by {@code /WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp}.
  *
+ * @param unknownRecipients String recipients that keep the report on the unclaimed list, {@code ""} when none do
  * @since 2026-12-19
  */
 public record HrmReportDisplayViewModel(
@@ -69,6 +70,7 @@ public record HrmReportDisplayViewModel(
         Integer assignedCategoryId,
         String assignedCategoryName,
         String unmatchedProviders,
+        String unknownRecipients,
         String inboxProviderNo,
         String inboxStatus,
         String todayIsoDate,
@@ -191,7 +193,7 @@ public record HrmReportDisplayViewModel(
                 "", "", "", "", "", "", "",
                 false, "", "", false, false, 0,
                 BinaryPreviewKind.NONE, false, "", "", "", "",
-                255, "", null, "", "", "", "", "", false,
+                255, "", null, "", "", "", "", "", "", false,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
@@ -210,7 +212,7 @@ public record HrmReportDisplayViewModel(
                 "", "", "", "", "", "", "",
                 false, "", "", false, false, 0,
                 BinaryPreviewKind.NONE, false, "", "", "", "",
-                255, "", null, "", "", "", "", "", false,
+                255, "", null, "", "", "", "", "", "", false,
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 }

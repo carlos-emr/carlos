@@ -69,7 +69,6 @@ public class HrmRoutingService {
 
     private static final String UNCLAIMED_PROVIDER_NO = "-1";
     private static final String FORWARD_TYPE_HRM = "HRM";
-    private static final String ACTIVE_PROVIDER_STATUS = "1";
 
     /**
      * Stored licence types by the college prefix of an addressee: the OLIS names, and for Ontario nurses also
@@ -193,8 +192,14 @@ public class HrmRoutingService {
                 return Boolean.FALSE;
             }
 
-            // Clear stale unclaimed placeholder once real provider delivery succeeds.
-            hrmDocumentToProviderDao.deleteByHrmDocumentIdAndProviderNo(reportId, UNCLAIMED_PROVIDER_NO);
+            if (HrmUnmatchedProviders.remove(locked, report)) {
+                hrmDocumentDao.merge(locked);
+            }
+            // The unclaimed placeholder goes once a real provider has the report, unless it still stands for
+            // the copy of another recipient.
+            if (HrmUnmatchedProviders.names(locked).isEmpty()) {
+                hrmDocumentToProviderDao.deleteByHrmDocumentIdAndProviderNo(reportId, UNCLAIMED_PROVIDER_NO);
+            }
 
             Set<String> deliveredOrForwarded = new LinkedHashSet<>();
             for (String providerNo : targetProviders) {
@@ -215,9 +220,8 @@ public class HrmRoutingService {
      *
      * @param newVersionId   Integer HRM document ID of the version just stored
      * @param firstVersionId Integer HRM document ID every later version names as its parent
-     * @return boolean {@code true} iff at least one active provider now holds the new version this way
      */
-    public boolean deliverToEarlierHolders(Integer newVersionId, Integer firstVersionId) {
+    public void deliverToEarlierHolders(Integer newVersionId, Integer firstVersionId) {
         Set<Integer> earlierVersions = new LinkedHashSet<>();
         earlierVersions.add(firstVersionId);
         for (HRMDocument later : hrmDocumentDao.findChildrenOfParent(firstVersionId)) {
@@ -237,7 +241,6 @@ public class HrmRoutingService {
             }
         }
 
-        boolean reachesActiveProvider = false;
         for (Map.Entry<String, HRMDocumentToProvider> holder : holders.entrySet()) {
             List<HRMDocumentToProvider> existing =
                     hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(newVersionId, holder.getKey());
@@ -250,10 +253,7 @@ public class HrmRoutingService {
                 routing.setMrpDemographicNo(holder.getValue().getMrpDemographicNo());
                 hrmDocumentToProviderDao.persist(routing);
             }
-            Provider provider = providerDao.getProvider(holder.getKey());
-            reachesActiveProvider |= provider != null && ACTIVE_PROVIDER_STATUS.equals(provider.getStatus());
         }
-        return reachesActiveProvider;
     }
 
     /**

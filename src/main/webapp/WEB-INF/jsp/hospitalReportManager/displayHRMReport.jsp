@@ -179,6 +179,20 @@
                     </fmt:message>
                     <div class="alert alert-warning mb-2" role="alert">${carlos:forHtml(moreReportsText)}</div>
                 </c:if>
+                <c:if test="${not empty vm.unknownRecipients()}">
+                    <fmt:message key="hrm.unknownRecipient.notice" var="unknownRecipientText">
+                        <fmt:param value="${vm.unknownRecipients()}"/>
+                    </fmt:message>
+                    <div id="carlos-hrm-unknown-recipient${vm.reportId()}" class="alert alert-warning mb-2" role="alert">
+                        <div>${carlos:forHtml(unknownRecipientText)}</div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary mt-1"
+                                <c:if test="${empty vm.assignedProviders()}">hidden="hidden"</c:if>
+                                onclick="carlosHrmDismissUnknownRecipient('${vm.reportId()}'); return false;">
+                            <fmt:message key="hrm.unknownRecipient.dismiss"/>
+                        </button>
+                        <div id="unknownrecipientstatus${vm.reportId()}" class="small"></div>
+                    </div>
+                </c:if>
                 <c:if test="${vm.notLatestVersion()}">
                     <div class="alert alert-warning mb-2" role="alert">
                         This is not the most current version of this report.

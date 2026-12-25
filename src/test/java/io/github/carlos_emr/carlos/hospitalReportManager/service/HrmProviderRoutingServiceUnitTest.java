@@ -50,6 +50,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRulesType;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 
@@ -68,7 +69,7 @@ class HrmProviderRoutingServiceUnitTest {
     void setUp() {
         routingDao = mock(HRMDocumentToProviderDao.class);
         rulesDao = mock(IncomingLabRulesDao.class);
-        service = new HrmProviderRoutingService(routingDao, rulesDao);
+        service = new HrmProviderRoutingService(routingDao, rulesDao, mock(HRMDocumentDao.class));
     }
 
     private static HRMDocumentToProvider routing(String providerNo) {
@@ -95,7 +96,7 @@ class HrmProviderRoutingServiceUnitTest {
     @Test
     @DisplayName("should add an unsigned routing row for a provider not yet routed")
     void shouldAddUnsignedRoutingRow_whenProviderIsNotRouted() {
-        assertThat(service.assignProvider(REPORT, "101")).isTrue();
+        assertThat(service.assignProvider(REPORT, "101", null)).isTrue();
 
         verify(routingDao).persist(argThat((HRMDocumentToProvider row) -> row.getHrmDocumentId() == REPORT
                 && "101".equals(row.getProviderNo()) && row.getSignedOff() == 0));
@@ -109,7 +110,7 @@ class HrmProviderRoutingServiceUnitTest {
         // A row for no provider is in nobody's inbox, and the assignment would still delete the
         // unclaimed rows: the report would leave every inbox. A patient without an MRP reaches
         // this through "send to MRP".
-        assertThatThrownBy(() -> service.assignProvider(REPORT, providerNo))
+        assertThatThrownBy(() -> service.assignProvider(REPORT, providerNo, null))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(routingDao, rulesDao);
@@ -120,7 +121,7 @@ class HrmProviderRoutingServiceUnitTest {
     void shouldNotDuplicateRouting_whenProviderIsAlreadyRouted() {
         when(routingDao.findByHrmDocumentIdAndProviderNoList(REPORT, "101")).thenReturn(List.of(routing("101")));
 
-        assertThat(service.assignProvider(REPORT, "101")).isFalse();
+        assertThat(service.assignProvider(REPORT, "101", null)).isFalse();
 
         verify(routingDao, never()).persist(any());
         verify(routingDao, never()).merge(any());
@@ -135,7 +136,7 @@ class HrmProviderRoutingServiceUnitTest {
                 rule("404", "HRM")));
         when(routingDao.findByHrmDocumentIdAndProviderNoList(REPORT, "404")).thenReturn(List.of(routing("404")));
 
-        service.assignProvider(REPORT, "101");
+        service.assignProvider(REPORT, "101", null);
 
         verify(routingDao).persist(argThat((HRMDocumentToProvider row) -> "101".equals(row.getProviderNo())));
         verify(routingDao).persist(argThat((HRMDocumentToProvider row) -> "202".equals(row.getProviderNo())));
@@ -150,7 +151,7 @@ class HrmProviderRoutingServiceUnitTest {
     void shouldBulkDeleteUnclaimedRows_whenProviderIsAssigned() {
         // Bulk, not EntityManager.remove(): the caller's report lock has these rows loaded in
         // HRMDocument.matchedProviders, and removing one of them fails the next flush.
-        service.assignProvider(REPORT, "101");
+        service.assignProvider(REPORT, "101", null);
 
         verify(routingDao).deleteByHrmDocumentIdAndProviderNo(REPORT, "-1");
         verify(routingDao, never()).remove(any(HRMDocumentToProvider.class));
@@ -162,7 +163,7 @@ class HrmProviderRoutingServiceUnitTest {
         when(routingDao.findByHrmDocumentIdAndProviderNoList(anyInt(), anyString())).thenReturn(null);
         when(rulesDao.findCurrentByProviderNo("101")).thenReturn(null);
 
-        assertThat(service.assignProvider(REPORT, "101")).isTrue();
+        assertThat(service.assignProvider(REPORT, "101", null)).isTrue();
 
         verify(routingDao).persist(any(HRMDocumentToProvider.class));
         verify(routingDao, never()).findByHrmDocumentIdAndProviderNo(eq(REPORT), anyString());

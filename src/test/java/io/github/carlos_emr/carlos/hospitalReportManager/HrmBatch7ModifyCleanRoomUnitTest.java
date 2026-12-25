@@ -243,7 +243,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
-        verify(hrmProviderRoutingService, never()).assignProvider(anyInt(), anyString());
+        verify(hrmProviderRoutingService, never()).assignProvider(anyInt(), anyString(), any());
 
         resetHttp();
         Provider targetProv = new Provider();
@@ -258,7 +258,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("success").asBoolean()).isTrue();
         assertThat(body.get("message").asText()).isEqualTo("Success");
-        verify(hrmProviderRoutingService).assignProvider(77, "999999");
+        verify(hrmProviderRoutingService).assignProvider(77, "999999", "999998");
         assertThat(observedIsolations).containsOnly(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 

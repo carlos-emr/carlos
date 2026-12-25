@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmUnmatchedProviders;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmDecryptionException;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
@@ -429,7 +430,7 @@ public class HrmIngestionPipelineService {
         // Only the version that was sent: the original may be filed to another patient, and this recipient
         // would get it as a report still to be reviewed.
         if (!hrmRoutingService.deliverToProviders(existingId, report)) {
-            recordUnmatchedRecipient(existing, report);
+            leaveUnclaimed(existing, existingId, report);
         }
         restoreMissingFile(existing, decryptedXmlBytes, attempt);
         if (attempt.restored) {
@@ -486,18 +487,10 @@ public class HrmIngestionPipelineService {
                 }
             }
         } else {
-            recordUnmatchedRecipient(document, report);
+            leaveUnclaimed(document, documentId, report);
         }
-        boolean reachesEarlierHolder = document.getParentReport() != null
-                && hrmRoutingService.deliverToEarlierHolders(documentId, document.getParentReport());
-        if (!routed && !reachesEarlierHolder) {
-            HRMDocumentToProvider unclaimed = new HRMDocumentToProvider();
-            unclaimed.setHrmDocumentId(documentId);
-            unclaimed.setProviderNo(UNCLAIMED_PROVIDER_NO);
-            unclaimed.setSignedOff(Integer.valueOf(0));
-            unclaimed.setViewed(Integer.valueOf(0));
-            unclaimed.setMrpDemographicNo(null);
-            hrmDocumentToProviderDao.persist(unclaimed);
+        if (document.getParentReport() != null) {
+            hrmRoutingService.deliverToEarlierHolders(documentId, document.getParentReport());
         }
     }
 
@@ -743,35 +736,22 @@ public class HrmIngestionPipelineService {
         return null;
     }
 
-    private void recordUnmatchedRecipient(HRMDocument document, HRMReport report) {
-        String label = buildUnmatchedRecipientLabel(report);
-        if (label.isEmpty()) {
+    /** Keeps the report on the unclaimed list for a recipient CARLOS does not know, whoever else has it. */
+    private void leaveUnclaimed(HRMDocument document, Integer documentId, HRMReport report) {
+        HrmUnmatchedProviders.add(document, report);
+        hrmDocumentDao.merge(document);
+        List<HRMDocumentToProvider> unclaimedRoutes =
+                hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(documentId, UNCLAIMED_PROVIDER_NO);
+        if (unclaimedRoutes != null && !unclaimedRoutes.isEmpty()) {
             return;
         }
-        String existing = document.getUnmatchedProviders();
-        if (existing == null || existing.isBlank()) {
-            document.setUnmatchedProviders(truncate(label, 255));
-        } else if (!existing.contains(label)) {
-            document.setUnmatchedProviders(truncate(existing + "; " + label, 255));
-        }
-        hrmDocumentDao.merge(document);
-    }
-
-    private static String buildUnmatchedRecipientLabel(HRMReport report) {
-        String id = report.getDeliverToUserId();
-        String name = report.getRecipientDisplayName();
-        boolean hasId = id != null && !id.isBlank();
-        boolean hasName = name != null && !name.isBlank();
-        if (hasId && hasName) {
-            return id.trim() + " (" + name.trim() + ")";
-        }
-        if (hasId) {
-            return id.trim();
-        }
-        if (hasName) {
-            return name.trim();
-        }
-        return "";
+        HRMDocumentToProvider unclaimed = new HRMDocumentToProvider();
+        unclaimed.setHrmDocumentId(documentId);
+        unclaimed.setProviderNo(UNCLAIMED_PROVIDER_NO);
+        unclaimed.setSignedOff(Integer.valueOf(0));
+        unclaimed.setViewed(Integer.valueOf(0));
+        unclaimed.setMrpDemographicNo(null);
+        hrmDocumentToProviderDao.persist(unclaimed);
     }
 
     private static Date resolveReportDate(HRMReport report) {

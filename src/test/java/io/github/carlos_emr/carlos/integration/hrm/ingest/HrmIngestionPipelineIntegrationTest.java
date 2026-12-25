@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubCla
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
@@ -64,6 +65,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -89,6 +91,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Receives hospital reports from a pretend hospital server into a real database, with the real repositories,
@@ -119,6 +122,7 @@ class HrmIngestionPipelineIntegrationTest {
     private HRMDocumentToDemographicDao patientLinks;
     private HRMDocumentToProviderDao routes;
     private HrmIngestionPipelineService pipeline;
+    private HrmProviderRoutingService routing;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -139,6 +143,7 @@ class HrmIngestionPipelineIntegrationTest {
         documents = bind(new HRMDocumentDao());
         patientLinks = bind(new HRMDocumentToDemographicDao());
         routes = bind(new HRMDocumentToProviderDao());
+        routing = new HrmProviderRoutingService(routes, mock(IncomingLabRulesDao.class), documents);
         HrmReportSubClassAssignmentRepository subClasses = bind(new HrmReportSubClassAssignmentRepository());
         pipeline = new HrmIngestionPipelineService(new HrmPayloadDecryptor(), new HrmSchemaValidator(),
                 documents, patientLinks, routes, bind(new HrmFacilitySubClassRuleRepository()), bind(new HRMCategoryDao()),
@@ -284,6 +289,116 @@ class HrmIngestionPipelineIntegrationTest {
         List<HRMDocument> stored = all("SELECT d FROM HRMDocument d ORDER BY d.id", HRMDocument.class);
         assertThat(stored).hasSize(2);
         assertThat(stored.getLast().getParentReport()).isEqualTo(stored.getFirst().getId());
+    }
+
+    @ParameterizedTest(name = "copies to {0} and {1}")
+    @CsvSource({"D123456, D888888", "D888888, D123456"})
+    @DisplayName("a report stays on the unclaimed list while one of its recipients is unknown")
+    void shouldStayUnclaimed_whenOnlyOneRecipientIsKnown(String first, String second) throws Exception {
+        receive(report("FAKE-1").to(first).xml());
+        receive(report("FAKE-1").to(second).xml());
+
+        assertThat(unclaimedReports()).containsExactly(onlyDocument().getId());
+        assertThat(holders()).containsExactlyInAnyOrder("FAKE-A", "-1");
+        assertThat(onlyDocument().getUnmatchedProviders()).isEqualTo("D888888 (FAKE-Doc, FAKE-Clin)");
+    }
+
+    @Test
+    void shouldStayUnclaimed_whenThePatientsMainProviderGetsAReportForAnUnknownRecipient() throws Exception {
+        receive(report("FAKE-1").to("D888888").xml());
+
+        inTransaction(() -> routing.reconcileMrpRouting(onlyDocument().getId(), 4711, "FAKE-A"));
+
+        assertThat(unclaimedReports()).containsExactly(onlyDocument().getId());
+        assertThat(holders()).containsExactlyInAnyOrder("FAKE-A", "-1");
+    }
+
+    @Test
+    void shouldLeaveTheUnclaimedList_whenTheRecipientIsKnownAtTheNextDelivery() throws Exception {
+        receive(report("FAKE-1").xml());
+        receive(report("FAKE-1").to("D888888").xml());
+        practitioner("FAKE-B", "888888");
+
+        // Sent again with another message number, so that it is not an exact duplicate.
+        receive(report("FAKE-1").to("D888888").xml().replace("<MessageUniqueID>", "<MessageUniqueID>FAKE-2-"));
+
+        assertThat(unclaimedReports()).isEmpty();
+        assertThat(holders()).containsExactlyInAnyOrder("FAKE-A", "FAKE-B");
+        assertThat(onlyDocument().getUnmatchedProviders()).isNull();
+    }
+
+    @Test
+    void shouldLeaveTheUnclaimedList_whenStaffAssignTheReport() throws Exception {
+        receive(report("FAKE-1").to("D888888").xml());
+        receive(report("FAKE-1").xml());
+
+        inTransaction(() -> routing.assignProvider(onlyDocument().getId(), "FAKE-B", "FAKE-CLERK"));
+
+        assertThat(unclaimedReports()).isEmpty();
+        assertThat(holders()).containsExactlyInAnyOrder("FAKE-A", "FAKE-B");
+        assertThat(onlyDocument().getUnmatchedProviders()).isNull();
+    }
+
+    @Test
+    void shouldStayUnclaimed_whenAHolderForwardsOrSignsOffTheReport() throws Exception {
+        receive(report("FAKE-1").xml());
+        receive(report("FAKE-1").to("D888888").xml());
+        int id = onlyDocument().getId();
+
+        inTransaction(() -> routing.assignProvider(id, "FAKE-B", "FAKE-A"));
+        inTransaction(() -> routing.setSignedOff(id, "FAKE-A", 1, new Date(0)));
+        inTransaction(() -> routing.setSignedOff(id, "FAKE-C", 1, new Date(0)));
+
+        assertThat(unclaimedReports()).containsExactly(id);
+        assertThat(holders()).containsExactlyInAnyOrder("FAKE-A", "FAKE-B", "FAKE-C", "-1");
+    }
+
+    @Test
+    void shouldStayUnclaimed_whenStaffAssignOneProviderForTwoUnknownRecipients() throws Exception {
+        receive(report("FAKE-1").to("D888888").xml());
+        receive(report("FAKE-1").to("D777777").xml());
+        int id = onlyDocument().getId();
+
+        inTransaction(() -> routing.assignProvider(id, "FAKE-B", "FAKE-CLERK"));
+        assertThat(unclaimedReports()).containsExactly(id);
+
+        inTransaction(() -> assertThat(routing.dismissUnknownRecipients(id)).isTrue());
+        assertThat(unclaimedReports()).isEmpty();
+        assertThat(holders()).containsExactly("FAKE-B");
+        assertThat(onlyDocument().getUnmatchedProviders()).isNull();
+    }
+
+    @Test
+    void shouldStayUnclaimed_whenNobodyHoldsTheReportThatStaffDismiss() throws Exception {
+        receive(report("FAKE-1").to("D888888").xml());
+
+        inTransaction(() -> assertThat(routing.dismissUnknownRecipients(onlyDocument().getId())).isFalse());
+
+        assertThat(unclaimedReports()).hasSize(1);
+        assertThat(onlyDocument().getUnmatchedProviders()).startsWith("D888888");
+    }
+
+    @Test
+    void shouldLeaveTheUnclaimedList_whenAProviderSignsOffAReportThatNobodyHolds() throws Exception {
+        receive(report("FAKE-1").to("D888888").xml());
+
+        inTransaction(() -> routing.setSignedOff(onlyDocument().getId(), "FAKE-C", 1, new Date(0)));
+
+        assertThat(unclaimedReports()).isEmpty();
+        assertThat(holders()).containsExactly("FAKE-C");
+        assertThat(onlyDocument().getUnmatchedProviders()).isNull();
+    }
+
+    private List<Integer> unclaimedReports() {
+        return documents.query(null, true, false, false, 0, 10, null, null).stream().map(HRMDocument::getId).toList();
+    }
+
+    private List<String> holders() {
+        return all("SELECT r.providerNo FROM HRMDocumentToProvider r", String.class);
+    }
+
+    private void inTransaction(Runnable work) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> work.run());
     }
 
     /** Puts one report on the hospital server and receives it. */

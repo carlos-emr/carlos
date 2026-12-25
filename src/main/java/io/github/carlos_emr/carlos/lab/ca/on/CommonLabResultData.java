@@ -1132,15 +1132,16 @@ public class CommonLabResultData {
         }
         HrmProviderRoutingService routing = SpringUtils.getBean(HrmProviderRoutingService.class);
         HrmReportAudit audit = hrmReportAudit();
+        String assignedBy = actor == null ? null : actor.getLoggedInProviderNo();
         for (String provider : providers) {
             audit.recordRouting(actor, LogConst.UPDATE, report, "provider " + provider + " assigned",
-                    () -> routing.assignProvider(report, provider));
+                    () -> routing.assignProvider(report, provider, assignedBy));
         }
     }
 
     private static HrmReportAudit hrmReportAudit() {
         return new HrmReportAudit(SpringUtils.getBean(HRMDocumentToDemographicDao.class),
-                SpringUtils.getBean(HRMDocumentToProviderDao.class));
+                SpringUtils.getBean(HRMDocumentToProviderDao.class), SpringUtils.getBean(HRMDocumentDao.class));
     }
 
     public static boolean fileLabs(ArrayList<String[]> flaggedLabs, LoggedInInfo loggedInInfo) {

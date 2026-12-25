@@ -57,7 +57,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * Struts 7 POST-only JSON action handling {@code /hospitalReportManager/Modify}.
  *
  * <p>Rejects non-POST verbs with HTTP {@code 405} and {@code Allow: POST} prior to
- * privilege checks, requires {@code _hrm w}, delegates all 11 operations to
+ * privilege checks, requires {@code _hrm w}, delegates all 12 operations to
  * {@link HrmReportMutationService}, writes {@code application/json;charset=UTF-8} directly,
  * and always returns {@link ActionSupport#NONE}.</p>
  *
@@ -120,6 +120,8 @@ public class HrmReportModify2Action extends ActionSupport {
                     request.getParameterValues("signedOff"));
             case "assignprovider" -> mutationService.assignProvider(
                     loggedInInfo, request.getParameter("reportId"), request.getParameter("providerNo"));
+            case "dismissunknownrecipients" -> mutationService.dismissUnknownRecipients(
+                    loggedInInfo, request.getParameter("reportId"));
             case "removedemographic" -> mutationService.removeDemographic(
                     loggedInInfo, request.getParameter("reportId"));
             case "assigndemographic" -> mutationService.assignDemographic(
@@ -179,6 +181,9 @@ public class HrmReportModify2Action extends ActionSupport {
                 providerNodes.add(pNode);
             }
             json.set("providers", providerNodes);
+        }
+        if (outcome.unknownRecipients() != null) {
+            json.put("unknownRecipients", outcome.unknownRecipients().booleanValue());
         }
         response.getWriter().write(json.toString());
     }

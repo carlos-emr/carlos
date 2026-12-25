@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemogr
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplay2Action;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel;
@@ -218,19 +219,65 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
     }
 
     private static HrmReportDisplayViewModel assembleFor(HRMReport report, boolean inline) {
+        var row = new HRMDocument();
+        row.setId(88);
+        return assembleFor(row, report, inline, List.of());
+    }
+
+    private static HrmReportDisplayViewModel assembleFor(
+            HRMDocument row, HRMReport report, boolean inline, List<String> providers) {
+        List<HRMDocumentToProvider> routes = providers.stream().map(providerNo -> {
+            var route = new HRMDocumentToProvider();
+            route.setProviderNo(providerNo);
+            return route;
+        }).toList();
+        var routeDao = org.mockito.Mockito.mock(HRMDocumentToProviderDao.class);
+        org.mockito.Mockito.when(routeDao.findByHrmDocumentId(88)).thenReturn(routes);
         var versions = org.mockito.Mockito.mock(HrmVersionService.class);
         org.mockito.Mockito.when(versions.history(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new HrmVersionService.History(List.of(), false));
-        var row = new HRMDocument();
-        row.setId(88);
         return new HrmReportDisplayViewModelAssembler(org.mockito.Mockito.mock(HRMDocumentDao.class),
                 org.mockito.Mockito.mock(HRMDocumentToDemographicDao.class),
-                org.mockito.Mockito.mock(HRMDocumentToProviderDao.class), null, null, null, null, null, null,
+                routeDao, null, null, null, null, null, null,
                 versions, org.mockito.Mockito.mock(SecurityInfoManager.class))
                 .assemble(org.mockito.Mockito.mock(LoggedInInfo.class),
                         new HrmReportDisplayRequest(88, null, null, inline, !inline, "999998", "N"),
                         row, report, List.of(), java.util.Locale.ENGLISH);
+    }
+
+    @ParameterizedTest(name = "{0} with the routes {1}")
+    @CsvSource(nullValues = "none", value = {
+            "D888888 (FAKE-B), -1,          D888888 (FAKE-B), true",
+            "D888888 (FAKE-B), 999998 -1,   D888888 (FAKE-B), false",
+            "|FAKE-B (D8)|FAKE-C (D7), -1,  FAKE-B (D8); FAKE-C (D7), true",
+            "|FAKE-B (D8), 999998,          none, true",
+            "none, -1,                      none, true"})
+    void shouldNameTheRecipientStillToBeFound_whenTheReportIsUnclaimed(
+            String stored, String providers, String named, boolean withoutProvider, @TempDir Path tempDir) throws Exception {
+        var row = new HRMDocument();
+        row.setId(88);
+        row.setUnmatchedProviders(stored);
+        HrmReportDisplayViewModel vm = assembleFor(
+                row, org.mockito.Mockito.mock(HRMReport.class), false, List.of(providers.split(" ")));
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            Element notice = renderReport(server, vm).getElementById("carlos-hrm-unknown-recipient88");
+
+            if (named == null) {
+                assertThat(notice).isNull();
+                return;
+            }
+            // An assignment does not always settle the recipient, so the notice must name the button as well.
+            assertThat(notice.text()).contains("addressed this report to " + named + ". ")
+                    .contains("If this message is still here afterwards, select the button below.");
+            assertThat(notice.selectFirst("button").attr("onclick"))
+                    .isEqualTo("carlosHrmDismissUnknownRecipient('88'); return false;");
+            assertThat(notice.selectFirst("button").hasAttr("hidden")).isEqualTo(withoutProvider);
+        }
     }
 
     /** The page shows and prints the first report only, so it must say when the file holds more. */
@@ -606,7 +653,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                 kind, printable, kind == BinaryPreviewKind.PDF ? "pdf" : "", checksum,
                 "FAKE report text line 1\nFAKE report text line 2",
                 "FAKE discharge summary", 255, "Too long",
-                2, "Cardiology", "", "999998", "N", "2026-12-19", true,
+                2, "Cardiology", "", "", "999998", "N", "2026-12-19", true,
                 List.of(new AssignedProviderRow(301, "999998", "FAKE-Provider", false, "")),
                 List.of(new SubClassRow(401, "Cardiology", "CARD", "Cardiology Consult", "2026-10-14", false)),
                 List.of(new AccompanyingObservationRow("ECG", "ECG", "Normal sinus rhythm", "2026-10-14")),

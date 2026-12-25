@@ -153,8 +153,8 @@ class ProviderLinkingRulesIntegrationTest extends CarlosTestBase {
         incomingLabRulesDao.persist(rule);
         em.flush();
 
-        assertThat(hrmRouting.assignProvider(reportId, "101")).isTrue();
-        assertThat(hrmRouting.assignProvider(reportId, "101")).isFalse();
+        assertThat(hrmRouting.assignProvider(reportId, "101", null)).isTrue();
+        assertThat(hrmRouting.assignProvider(reportId, "101", null)).isFalse();
         em.flush();
         em.clear();
 
