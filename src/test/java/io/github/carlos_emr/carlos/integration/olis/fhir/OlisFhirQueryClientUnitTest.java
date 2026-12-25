@@ -33,6 +33,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.parser.LenientErrorHandler;
 import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
@@ -45,6 +46,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
@@ -67,6 +69,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 /**
@@ -378,6 +383,82 @@ class OlisFhirQueryClientUnitTest {
         verify(gatewayClient, times(4)).execute(eq(httpRequest), any(OneAccessGatewayRequest.class));
     }
 
+    /**
+     * The three warnings of the OLIS patient query as the published guide prints them: severity
+     * {@code warning}, issue code {@code information}. FHIR R4 has no such code; it has {@code informational}.
+     */
+    @ParameterizedTest(name = "warning {0}")
+    @CsvSource({"320, BLOCKED_320", "920, BLOCKED_920", "924, SUCCESS"})
+    @DisplayName("should read an answer whose warning has the issue code the OLIS guide prints")
+    void shouldReadAnswer_whenWarningHasTheIssueCodeOfTheGuide(String warning, OlisTransactionLog.Outcome outcome) {
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class))).thenReturn(rawResponse(200, """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [
+                  {"resource": {"resourceType": "DiagnosticReport", "id": "FAKE-DR-1", "status": "final"}},
+                  {"resource": %s}]}
+                """.formatted(guideWarning(warning))));
+
+        OlisFhirQueryResult result = client.executeQuery(
+                httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS", "/DiagnosticReport", null);
+
+        assertThat(result.errorCategory()).isNull();
+        assertThat(result.outcome()).isEqualTo(outcome);
+        assertThat(result.diagnosticReports()).hasSize(1);
+        assertThat(result.consentDetection().warningCodes()).containsExactly(warning);
+        assertThat(result.consentDetection().blocked320()).isEqualTo("320".equals(warning));
+        assertThat(result.consentDetection().blocked920()).isEqualTo("920".equals(warning));
+    }
+
+    @ParameterizedTest(name = "HTTP {0}")
+    @ValueSource(ints = {200, 403})
+    @DisplayName("should notice the patient's block in an answer that is only the warning")
+    void shouldDetectPatientBlock_whenAnswerIsOnlyTheWarningOfTheGuide(int httpStatus) {
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class)))
+                .thenReturn(rawResponse(httpStatus, guideWarning("920")));
+
+        OlisFhirQueryResult result = client.executeQuery(
+                httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS", "/DiagnosticReport", null);
+
+        assertThat(result.consentDetection().blocked920()).isTrue();
+        assertThat(result.errorCategory()).isNotEqualTo("MALFORMED_FHIR_JSON");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"resourceType\": \"DiagnosticReport\", \"id\": \"FAKE-DR-1\", \"status\": \"information\"}",
+            "{\"resourceType\": \"DiagnosticReport\", \"id\": \"FAKE-DR-1\", \"issued\": \"FAKE-DATE\"}",
+            "{\"resourceType\": \"OperationOutcome\", \"issue\": [{\"severity\": \"information-FAKE\"}]}"})
+    @DisplayName("should still refuse an answer with any other invalid value")
+    void shouldRefuseAnswer_whenAnotherValueIsInvalid(String resource) {
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class))).thenReturn(rawResponse(200,
+                "{\"resourceType\": \"Bundle\", \"type\": \"searchset\", \"entry\": [{\"resource\": " + resource + "}]}"));
+
+        OlisFhirQueryResult result = client.executeQuery(
+                httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS", "/DiagnosticReport", null);
+
+        assertThat(result.outcome()).isEqualTo(OlisTransactionLog.Outcome.TRANSPORT_ERROR);
+        assertThat(result.errorCategory()).isEqualTo("MALFORMED_FHIR_JSON");
+    }
+
+    @Test
+    @DisplayName("should not write the unknown issue code to the server log")
+    void shouldNotLogTheIssueCode_whenItIsUnknown() {
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class))).thenReturn(rawResponse(200, """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {"resourceType": "OperationOutcome",
+                  "fakeElement": "x", "issue": [{"severity": "warning", "code": "FAKE-UNKNOWN-CODE"}]}}]}
+                """));
+
+        try (LogCapture library = LogCapture.forLogger(LenientErrorHandler.class);
+                LogCapture ours = LogCapture.forLogger(OlisFhirQueryClient.class)) {
+            assertThat(client.executeQuery(httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS",
+                    "/DiagnosticReport", null).outcome()).isEqualTo(OlisTransactionLog.Outcome.SUCCESS);
+
+            // The unknown element is still reported, by its name: the library's log is being read here.
+            assertThat(library.messages()).anyMatch(message -> message.contains("fakeElement"))
+                    .noneMatch(message -> message.contains("FAKE-UNKNOWN-CODE"));
+            assertThat(ours.messages()).noneMatch(message -> message.contains("FAKE-UNKNOWN-CODE"));
+        }
+    }
+
     private static OlisFhirQueryCriteria.Builder baseCriteriaBuilder() {
         return OlisFhirQueryCriteria.builder()
                 .demographicNo(42)
@@ -412,5 +493,23 @@ class OlisFhirQueryClientUnitTest {
                 .xLobTxId("lob-" + reqId)
                 .supportRef("SUP-" + reqId)
                 .build();
+    }
+
+    private static String guideWarning(String code) {
+        return """
+                {"resourceType": "OperationOutcome", "issue": [{"severity": "warning", "code": "information",
+                  "details": {"coding": [{"code": "%s"}], "text": "Warning: FAKE notice"}}]}
+                """.formatted(code);
+    }
+
+    private static OneAccessGatewayResponse rawResponse(int httpStatus, String json) {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        OneAccessGatewayResponse.Builder response = OneAccessGatewayResponse
+                .builder(httpStatus == 200
+                        ? OneAccessGatewayResponse.OutcomeCategory.SUCCESS
+                        : OneAccessGatewayResponse.OutcomeCategory.FORBIDDEN)
+                .httpStatus(httpStatus)
+                .supportRef("SUP-RAW");
+        return (httpStatus == 200 ? response.bodyBytes(body) : response.errorBodyBytes(body)).build();
     }
 }

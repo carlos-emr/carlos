@@ -26,6 +26,7 @@ import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.DataFormatException;
 import ca.uhn.fhir.parser.IParser;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
+import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirIssueCodeTolerance;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
@@ -350,6 +351,7 @@ public class OlisFhirBundleParser {
     private Bundle parseBundle(String payload, boolean xml) {
         try {
             IParser parser = xml ? fhirContext.newXmlParser() : fhirContext.newJsonParser();
+            parser.setParserErrorHandler(new OlisFhirIssueCodeTolerance());
             Resource parsed = (Resource) parser.parseResource(payload);
             if (parsed instanceof Bundle bundle) {
                 return bundle;

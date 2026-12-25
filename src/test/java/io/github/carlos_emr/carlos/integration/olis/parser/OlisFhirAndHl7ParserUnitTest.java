@@ -293,6 +293,40 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(organism.childObservations().get(1).referenceRange()).isEqualTo("0-1");
     }
 
+    /** FHIR R4 has no issue code {@code information}, but the published OLIS guide prints it for every warning. */
+    @ParameterizedTest(name = "warning {0}")
+    @ValueSource(strings = {"320", "920", "924"})
+    @DisplayName("should read the warnings of an answer with the issue code the OLIS guide prints")
+    void shouldReadWarning_withTheIssueCodeOfTheGuide(String warning) {
+        String json = """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [
+                  {"resource": {"resourceType": "DiagnosticReport", "id": "FAKE-DR-1", "status": "final"}},
+                  {"resource": {"resourceType": "OperationOutcome", "issue": [{"severity": "warning",
+                    "code": "information", "details": {"coding": [{"code": "%s"}]}}]}}]}
+                """.formatted(warning);
+        String xml = """
+                <OperationOutcome xmlns="http://hl7.org/fhir"><issue><severity value="warning"/><code value="information"/>
+                  <details><coding><code value="%s"/></coding></details></issue></OperationOutcome>
+                """.formatted(warning);
+        OlisFhirBundleParser parser = new OlisFhirBundleParser();
+
+        OlisFhirBundleParser.OlisFhirBundleParseResult fromJson = parser.parseJson(json);
+
+        assertThat(fromJson.reports()).hasSize(1);
+        assertThat(fromJson.consentDetection().warningCodes()).containsExactly(warning);
+        assertThat(parser.parseXml(xml).consentDetection().warningCodes()).containsExactly(warning);
+    }
+
+    @Test
+    @DisplayName("should still refuse a report whose status is not a published one")
+    void shouldRefusePayload_whenReportStatusIsInvalid() {
+        assertThatThrownBy(() -> new OlisFhirBundleParser().parseJson(
+                "{\"resourceType\": \"Bundle\", \"type\": \"searchset\", \"entry\": [{\"resource\": "
+                        + "{\"resourceType\": \"DiagnosticReport\", \"status\": \"information\"}}]}"))
+                .isInstanceOf(OlisParseException.class)
+                .hasMessageContaining("could not be parsed");
+    }
+
     @Test
     void shouldDetectServiceRequestBlockExtensionAndMaskObservations_whenTestRequestBlocked() {
         String blockedJson = """
