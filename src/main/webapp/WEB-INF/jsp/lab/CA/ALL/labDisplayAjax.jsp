@@ -218,10 +218,13 @@
     }
 
 
+    // UpdateStatus saves a comment under the signed-in provider, whichever provider's list is open.
+    labCommentProviderNo = '<carlos:encode value='<%= loggedInInfo.getLoggedInProviderNo() %>' context="javaScript"/>';
+
     getComment = function (labid, action, version) {
         var ver = (version !== undefined && version !== null) ? version : <%=version%>;
         var ret = true;
-        var text = "V" + ver + "commentText" + labid + document.getElementById("providerNo").value;
+        var text = "V" + ver + "commentText" + labid + labCommentProviderNo;
 
         var commentVal = "";
 
@@ -229,10 +232,8 @@
         if (textEl != null) {
             // Use textContent (not innerHTML) to get decoded text, preventing
             // progressive HTML-entity double-encoding on each comment edit cycle.
-            commentVal = textEl.textContent;
-            if (commentVal == null) {
-                commentVal = "";
-            }
+            // The page writes a space before the comment.
+            commentVal = textEl.textContent.trim();
         }
         var commentID = "comment_" + labid;
 
@@ -331,8 +332,8 @@
         }
         var data = new URLSearchParams(new FormData(document.getElementById(formid))).toString();
 
-        var label = "V" + ver + "commentLabel" + labid + document.getElementById("providerNo").value;
-        var text = "V" + ver + "commentText" + labid + document.getElementById("providerNo").value;
+        var label = "V" + ver + "commentLabel" + labid + labCommentProviderNo;
+        var text = "V" + ver + "commentText" + labid + labCommentProviderNo;
         var commentID = "comment_" + labid;
         var newComment;
 
@@ -938,8 +939,8 @@
                                                         commentTitle = "comment: ";
                                                     }
                                                 %>
-                                                <span id="<%="V" + j + "commentLabel" + SafeEncode.forHtmlAttribute(segmentID) + SafeEncode.forHtmlAttribute(report.getProviderNo())%>"><%=commentTitle%></span><span
-                                                    id="<%="V" + j + "commentText" + SafeEncode.forHtmlAttribute(segmentID) + SafeEncode.forHtmlAttribute(report.getProviderNo())%>"> <%=report.getComment() == null ? "" : SafeEncode.forHtml(report.getComment())%></span>
+                                                <span id="<%="V" + j + "commentLabel" + SafeEncode.forHtmlAttribute(segmentID) + SafeEncode.forHtmlAttribute(report.getOscarProviderNo())%>"><%=commentTitle%></span><span
+                                                    id="<%="V" + j + "commentText" + SafeEncode.forHtmlAttribute(segmentID) + SafeEncode.forHtmlAttribute(report.getOscarProviderNo())%>"> <%=report.getComment() == null ? "" : SafeEncode.forHtml(report.getComment())%></span>
 
                                                 <br>
                                                 <% }
