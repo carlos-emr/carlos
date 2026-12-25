@@ -1703,16 +1703,45 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(workqueue(false)).isEmpty();
     }
 
+    /** The guide lets the one who asked confirm the finished consult; the visit is then a new referral of its own. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCloseConsult_whenRequesterCompletesItAfterwards(boolean convertedHere) throws Exception {
+        receiveReferral();
+        finishConsultToBeSeen(convertedHere);
+        now = now.plus(Duration.ofDays(1));
+        receiveUpdate("mh-news", "FAKE second reason", ServiceRequest.ServiceRequestStatus.ACTIVE);
+        assertThat(workqueue(false)).as("an update alone finishes nothing").containsExactly(SR);
+
+        now = now.plus(Duration.ofDays(20));
+        receiveUpdate("mh-done", "FAKE second reason", ServiceRequest.ServiceRequestStatus.COMPLETED);
+
+        assertThat(workqueue(true)).containsExactly(SR);
+        assertThat(workqueue(false)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepConsultOpen_whenRequesterHadCompletedItBefore(boolean convertedHere) throws Exception {
+        receiveReferral();
+        receiveUpdate("mh-done", "FAKE first reason", ServiceRequest.ServiceRequestStatus.COMPLETED);
+        assertThat(workqueue(true)).containsExactly(SR);
+        now = now.plus(Duration.ofDays(1));
+
+        finishConsultToBeSeen(convertedHere);
+
+        assertThat(workqueue(false)).as("nobody has acted on this yet").containsExactly(SR);
+        assertThat(workqueue(true)).isEmpty();
+
+        stored().setContentAppliedAt(null);
+        assertThat(workqueue(false)).as("stored before CARLOS kept the time").containsExactly(SR);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldCloseReferral_whenItIsRevokedAfterTheAnswer(boolean convertedHere) throws Exception {
         receiveReferral();
-        if (convertedHere) {
-            receiveConsultTask(taskOf("mh-consult", Task.TaskStatus.COMPLETED, "2027-01-04T12:00:00Z", null));
-            convertOnPage();
-        } else {
-            receive(consultAnswer("mh-answer", "2027-01-04T12:00:00Z", true));
-        }
+        finishConsultToBeSeen(convertedHere);
 
         revokeOnPage();
 
@@ -1903,6 +1932,16 @@ class EReferralMessageExchangeIntegrationTest {
         Bundle answer = taskOf(headerId, Task.TaskStatus.COMPLETED, lastModified, null);
         taskIn(answer).addExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL, new BooleanType(toBeSeen));
         return answer;
+    }
+
+    /** A finished consult whose patient has to be seen: a clinician here decides so, or the specialist answers it. */
+    private void finishConsultToBeSeen(boolean convertedHere) throws Exception {
+        if (convertedHere) {
+            receiveConsultTask(taskOf("mh-consult", Task.TaskStatus.COMPLETED, "2027-01-04T12:00:00Z", null));
+            convertOnPage();
+        } else {
+            receive(consultAnswer("mh-answer", "2027-01-04T12:00:00Z", true));
+        }
     }
 
     private List<String> workqueue(boolean closed) {

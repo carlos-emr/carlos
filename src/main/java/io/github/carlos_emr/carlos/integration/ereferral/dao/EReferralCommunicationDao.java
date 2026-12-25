@@ -101,7 +101,8 @@ public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunic
      * @param answeredAt         LocalDateTime when the answer was given, on the same clock as
      *                           {@code EReferralRequest.taskAppliedAt}: a later report ends the wait of the referral
      * @param actorUser          String acting user
-     * @param now                LocalDateTime current UTC timestamp
+     * @param now                LocalDateTime current UTC timestamp, kept as the arrival of the answer: the one who
+     *                           asked can only finish the referral after it
      */
     public void saveNeedsToBeSeen(
             Long ereferralRequestId, boolean needed, LocalDateTime answeredAt, String actorUser, LocalDateTime now) {

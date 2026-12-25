@@ -44,16 +44,22 @@ import java.util.Optional;
 public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
 
     /**
-     * The performer answered that the patient needs to be seen, or a clinician here turned the consult into a referral,
-     * and the performer reported nothing since. Both normally happen to a consult whose Task is completed.
+     * The performer answered that the patient needs to be seen, or a clinician here turned the consult into a referral.
+     * Both normally happen to a consult whose Task is completed. It counts until the performer reports again, or the
+     * one who asked completes the referral. A referral completed before is still open: nobody has seen the answer. The
+     * order of Tasks goes by the performer's clock, and that of messages from both sides by their arrival here.
      */
     private static final String STILL_TO_BE_SEEN =
             "(EXISTS (SELECT c.id FROM EReferralCommunication c WHERE c.ereferralRequestId = r.id"
                     + " AND c.senderRole = :answerRole AND c.messageText = 'true'"
-                    + " AND (r.taskAppliedAt IS NULL OR c.sentAt >= r.taskAppliedAt))"
+                    + " AND (r.taskAppliedAt IS NULL OR c.sentAt >= r.taskAppliedAt)"
+                    + " AND (LOWER(r.status) <> 'completed' OR r.contentAppliedAt IS NULL"
+                    + " OR c.lastUpdateDate >= r.contentAppliedAt))"
                     + " OR EXISTS (SELECT m.id FROM EReferralMessageLog m WHERE m.serviceRequestRef = r.fhirServiceRequestId"
                     + " AND m.direction = :outbound AND m.messageHeaderId LIKE :conversion"
-                    + " AND (r.taskAppliedAt IS NULL OR m.createdAt >= r.taskAppliedAt)))";
+                    + " AND (r.taskAppliedAt IS NULL OR m.createdAt >= r.taskAppliedAt)"
+                    + " AND (LOWER(r.status) <> 'completed' OR r.contentAppliedAt IS NULL"
+                    + " OR m.createdAt >= r.contentAppliedAt)))";
 
     public EReferralRequestDao() {
         super(EReferralRequest.class);
@@ -113,7 +119,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
      * Reads work queue rows from the most recently changed to the oldest, either the open referrals
      * or the closed (completed, cancelled or revoked) ones. A referral with a correction that waits for a clinician is
      * open until the decision, and a completed one whose patient still has to be seen until the performer reports
-     * again, unless it is revoked. The id settles the order of rows changed at the
+     * again or the one who asked completes it, unless it is revoked. The id settles the order of rows changed at the
      * same time, so the place of the last row read is enough to continue after it.
      *
      * @param demographicNo Integer optional patient filter
