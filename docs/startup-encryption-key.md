@@ -30,6 +30,8 @@ key would make encrypted data unreadable after restart.
    Startup now warns with both absolute paths when those files differ. The last
    successfully loaded external file remains the persistence destination; a
    generated-key notice names that destination without printing the key.
+   A home file that exists but cannot be read (permissions, malformed content) stops
+   the start with an error that names the file: it may hold the original key.
 2. Set `-Dcarlos_override_properties=/absolute/path/to/carlos.properties` in
    Tomcat's `CATALINA_OPTS`. The Tomcat service account must be able to read it.
    Set `AbandonOldChart=true` in that file before startup, or allow CARLOS to

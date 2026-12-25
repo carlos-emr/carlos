@@ -474,6 +474,49 @@ class StartupKeyPersistenceUnitTest extends CarlosUnitTestBase {
         assertThat(missing).doesNotExist();
     }
 
+    /**
+     * Files that are there but cannot be read. Neither depends on permission bits, which the
+     * administrator account that often runs these tests ignores.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"directory", "link loop", "malformed"})
+    void shouldRefuseToStart_whenTheHomeConfigurationExistsButCannotBeRead(String kind) throws Exception {
+        Path override = writeConfiguration(tempDir.resolve("selected.properties"), "");
+        String original = Files.readString(override);
+        Path home = userHome.resolve("carlos.properties");
+        switch (kind) {
+            case "directory" -> Files.createDirectory(home);
+            case "link loop" -> Files.createSymbolicLink(home, home);
+            default -> Files.writeString(home, KEY + "=\\uZZZZ\n");
+        }
+        System.setProperty(OVERRIDE, override.toString());
+        CarlosProperties configuration = reloadProperties();
+
+        assertThatThrownBy(this::startApplication)
+                .hasMessageContaining(home.toString())
+                .hasMessageContaining("could not be read")
+                .hasMessageContaining("refusing to start");
+
+        // The key in the unreadable file may be the one the stored data needs: no other may be made.
+        assertThat(Files.readString(override)).isEqualTo(original);
+        assertThat(configuration.getProperty(KEY)).isEmpty();
+        assertThat(keySpecField.get(null)).isNull();
+    }
+
+    @Test
+    void shouldTreatTheHomeConfigurationAsAbsent_whenTheHomeIsNoFolder() throws Exception {
+        Path override = writeConfiguration(tempDir.resolve("selected.properties"), "");
+        // As /dev/null, the home of some service accounts.
+        System.setProperty("user.home", Files.createFile(tempDir.resolve("no-folder")).toString());
+        System.setProperty(OVERRIDE, override.toString());
+        CarlosProperties configuration = reloadProperties();
+
+        startApplication();
+
+        assertThat(configuration.getProperty(KEY)).isNotBlank();
+        assertThat(Files.readString(override)).contains(KEY + "=" + configuration.getProperty(KEY));
+    }
+
     @Test
     void shouldReportActualKeyDestination_whenLegacyHomeShadowsOverride() throws Exception {
         Path override = writeConfiguration(tempDir.resolve("selected.properties"), "");

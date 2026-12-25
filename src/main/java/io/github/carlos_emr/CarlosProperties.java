@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -48,6 +49,8 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.Charset;
+import java.nio.file.FileSystemException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.security.NoSuchAlgorithmException;
@@ -310,7 +313,8 @@ public class CarlosProperties extends Properties {
      * File reads share the locking protocol used by first-key initialization.
      *
      * @param url String classpath resource or filesystem path
-     * @throws IOException if the configuration cannot be read
+     * @throws FileNotFoundException if there is no such file
+     * @throws IOException if the configuration is there but cannot be read
      */
     public void readFromFile(String url) throws IOException {
         synchronized (CONFIGURATION_FILE_LOCK) {
@@ -327,12 +331,16 @@ public class CarlosProperties extends Properties {
                 } catch (SecurityException e) {
                     throw new IOException("Unable to resolve carlos properties file", e);
                 }
-                // FileInputStream retains the FileNotFoundException contract used by Startup.
-                // Release the lock before closing either owner of the same file descriptor.
-                try (FileInputStream input = new FileInputStream(propertyFile);
-                     FileChannel channel = input.getChannel();
+                // FileInputStream would report a file it may not open as a missing one; FileChannel
+                // tells the two apart, and Startup must know. The lock is released before the channel.
+                try (FileChannel channel = FileChannel.open(propertyFile.toPath(), StandardOpenOption.READ);
                      FileLock _ = channel.lock(0, Long.MAX_VALUE, true)) {
-                    incoming.load(input);
+                    incoming.load(Channels.newInputStream(channel));
+                } catch (FileSystemException e) {
+                    if (e instanceof NoSuchFileException || hasNoFolder(propertyFile)) {
+                        throw (FileNotFoundException) new FileNotFoundException(url).initCause(e);
+                    }
+                    throw e;
                 }
             }
             // A failed/malformed read must not partially replace the current key
@@ -349,6 +357,12 @@ public class CarlosProperties extends Properties {
             loadedPropertiesFile = propertyFile;
             loadedPropertiesLocation = url;
         }
+    }
+
+    /** Whether the parent is something else than a folder, such as the home /dev/null of a service account. */
+    private static boolean hasNoFolder(File file) {
+        File parent = file.getParentFile();
+        return parent != null && parent.exists() && !parent.isDirectory();
     }
 
     private static void warnAndStripRetiredLegacySettings(Properties incoming) {

@@ -115,6 +115,13 @@ public class Startup implements ServletContextListener {
                 }
             } catch (java.io.FileNotFoundException ex) {
                 logger.info("Configuration file not found");
+            } catch (IOException | IllegalArgumentException ex) {
+                // It may hold the encryption key of the stored data. Going on without it would let
+                // the block below write a new key into another file.
+                throw new IllegalStateException("Configuration file " + LogSafe.sanitize(propFileName)
+                        + " in the home folder of the server account exists but could not be read ("
+                        + ex.getClass().getSimpleName() + "); correct its permissions or content, or move it away "
+                        + "after copying its settings and encryption key; refusing to start", ex);
             }
             // Bundled defaults are mandatory and already loaded by CarlosProperties.
             // The old p.isEmpty()/WEB-INF branch was unreachable; /WEB-INF is not
