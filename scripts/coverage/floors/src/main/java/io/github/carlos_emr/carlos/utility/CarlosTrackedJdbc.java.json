@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosTrackedJdbc.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 711,
+    "executableLines": 744,
     "lines": 100.0,
-    "instructions": 99.55027304850627,
-    "branches": 88.52459016393442,
-    "sourceBlob": "ae9b8604150f5f60ba703a6bb67c0f4637e3cdcf"
+    "instructions": 99.64956992672826,
+    "branches": 90.47619047619048,
+    "sourceBlob": "4415e9acd1d4429237fcb11d904c55679764eebb"
   },
-  "evidenceSha256": "e10ed7dad6e6b5a8997a024483159cc237d9b6903ee2924cd78d76c42931d03a"
+  "evidenceSha256": "3bb105783f44d3e32a2dde07c98e97e6f0fa74c8f6dc668b4389045397497f88"
 }

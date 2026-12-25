@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4b43525e6665f3c4a9364a44f6add507c2e885ff",
+  "comparisonSha256": "34e8ed89e837fa46b0de9ce1ee98656221311a1bf38a95b821ac20f191f12b62",
+  "baselineCommit": "633a937c232d14d0249ba7856860f4de9c9cd233",
+  "baselineSourceTree": "4b43525e6665f3c4a9364a44f6add507c2e885ff",
+  "baselineReportSha256": "1b3e3f0083c32d9f29942c831f8a18184e56ed2a21d961dd86ee731e55735b7d",
+  "baselineLane": "focused H2/JDBC JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 720,
+      "lines": 79.58333333333333,
+      "instructions": 72.95522388059702,
+      "branches": 72.35772357723577,
+      "sourceBlob": "0fa30d3ee2969d4e43d5ad190d28cdf5ed6685e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 16,
+      "lines": 93.75,
+      "instructions": 92.10526315789474,
+      "branches": 66.66666666666667,
+      "sourceBlob": "66b5afb5fb23810d614d16317d51825f3bb9df31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 153,
+      "lines": 86.27450980392157,
+      "instructions": 84.47971781305115,
+      "branches": 73.91304347826087,
+      "sourceBlob": "1b326c426d298b4e4d62bea879ec873460766274"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosLeaseActivity.java": {
+      "executableLines": 46,
+      "lines": 95.65217391304348,
+      "instructions": 98.99497487437186,
+      "branches": 91.66666666666667,
+      "sourceBlob": "73818169e81a79aeea6d59b6095c7bb3276a7550"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosTrackedJdbc.java": {
+      "executableLines": 744,
+      "lines": 100.0,
+      "instructions": 99.64956992672826,
+      "branches": 90.47619047619048,
+      "sourceBlob": "4415e9acd1d4429237fcb11d904c55679764eebb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CdsJdbcConnectionTimeouts.java": {
+      "executableLines": 107,
+      "lines": 95.32710280373831,
+      "instructions": 97.47368421052632,
+      "branches": 82.43243243243244,
+      "sourceBlob": "37a5ab08ba86b763e23b99b4fa6ee2c2babeb0ad"
+    }
+  }
+}

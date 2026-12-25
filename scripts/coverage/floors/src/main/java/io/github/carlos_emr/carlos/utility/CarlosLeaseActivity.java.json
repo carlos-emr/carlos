@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosLeaseActivity.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 47,
-    "lines": 93.61702127659575,
-    "instructions": 96.3917525773196,
-    "branches": 90.0,
-    "sourceBlob": "16aa1b7342e0b8ca2ab3ee9943b76ad2a2ad744c"
+    "executableLines": 46,
+    "lines": 95.65217391304348,
+    "instructions": 98.99497487437186,
+    "branches": 91.66666666666667,
+    "sourceBlob": "73818169e81a79aeea6d59b6095c7bb3276a7550"
   },
-  "evidenceSha256": "e10ed7dad6e6b5a8997a024483159cc237d9b6903ee2924cd78d76c42931d03a"
+  "evidenceSha256": "3bb105783f44d3e32a2dde07c98e97e6f0fa74c8f6dc668b4389045397497f88"
 }
