@@ -514,8 +514,8 @@ page gate adds that count to the excluded elements, so an incomplete letter need
 1. `applyLetterHtml` — whole-document replacement, so every later substitution must follow it.
 2. `applySignatureHtml` — reads geometry from the letter's own `signatureControl.initialize(...)`.
 3. `applyRendererViewProfile` — strips the editor, injects dependencies + the shim + hidden inputs.
-4. Legacy image-path rewrites (`.do` spelling first, then `${oscar_image_path}`, then
-   `/eform/displayImage`) — these must run after letter/signature injection so they also cover the
+4. Legacy image-path rewrites (`.do` spelling first, then `displayImage?imagefile=` relative to
+   the viewer page, then `${oscar_image_path}`, then `/eform/displayImage`) — these must run after letter/signature injection so they also cover the
    freshly injected markup.
 5. `removeAbsentOptionalStamps`, then grant population (`authorizeAssets`, `authorizeApKeys`).
 
@@ -652,11 +652,14 @@ operational configuration matter:
   404 in the browser console on a fresh install. Shipping a default empty `stamps.js` would not
   clobber clinic files (the deployer's exists-guard already protects them), and not emitting the tag
   when no stamps exist is the other option; neither is done here.
-- **Viewer-relative URLs built inside JavaScript strings are not re-anchored.**
-  `EForm.rewriteViewerRelativeAssetReferences` re-anchors `../` references in element attributes, but
-  a URL assembled in a script literal (`var url = "../eform/displayAttachedFiles"`) resolves against
-  the render page's shallower path and misses the context. Stripping the editor makes this moot for
-  the known cases; it would resurface for any clinic script that fetches by relative path.
+- **Relative addresses inside a clinic's own `.js` file are not rewritten.** The composer points the
+  eForm image route at the render servlet in attributes, styles and inline scripts, also in the
+  short form that is relative to the viewer page (`displayImage?imagefile=…`,
+  `./displayImage.do?imagefile=…`). It does not read the script files of the eForm folder. A
+  relative address in such a file resolves against the render page's shallower path, fails, and the
+  PDF asks for approval. The way out is to build the address in an inline script of the form. Other
+  viewer-relative addresses in inline scripts (`var url = "../eform/displayAttachedFiles"`) are not
+  rewritten either; stripping the editor makes that moot for the known cases.
 
 Two further limitations are operational realities of the later hardening work (proxy-aware
 base-URL derivation, the advisory startup probe, and per-command WebDriver timeouts), not

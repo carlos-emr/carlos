@@ -79,6 +79,12 @@ final class EFormPdfAssetUrlRewriter {
     private static final Pattern LEGACY_CONTEXT_DISPLAY_IMAGE = Pattern.compile(
             "(?<![A-Za-z0-9._~:/-])(?:/[A-Za-z0-9._~-]+)?/eform/displayImage(?:\\.do)?(?=\\?|$|[\"'\\s)&;#])",
             Pattern.CASE_INSENSITIVE);
+    /** The viewer's own image route, relative to the viewer page; the PDF page has another path. */
+    private static final String PAGE_RELATIVE_DISPLAY_IMAGE = "(?:\\./)?displayImage(?:\\.do)?(?=\\?imagefile=)";
+    private static final Pattern PAGE_RELATIVE_ADDRESS =
+            Pattern.compile("(?<=[\"'`]|(?i:url)\\(\\s{0,9})" + PAGE_RELATIVE_DISPLAY_IMAGE);
+    private static final Pattern PAGE_RELATIVE_ADDRESS_AT_START =
+            Pattern.compile("^(\\s*)" + PAGE_RELATIVE_DISPLAY_IMAGE);
     private static final Pattern LITERAL_MARKER_PATTERN =
             Pattern.compile("\\$\\{oscar_image_path\\}", Pattern.CASE_INSENSITIVE);
     private static final Pattern ENCODED_MARKER_PATTERN =
@@ -148,6 +154,8 @@ final class EFormPdfAssetUrlRewriter {
                 rewritten = ENCODED_MARKER_PATTERN.matcher(rewritten)
                         .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
                 rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
+                rewritten = PAGE_RELATIVE_ADDRESS_AT_START.matcher(rewritten)
+                        .replaceFirst("$1" + Matcher.quoteReplacement(imageServletBase));
                 if ("style".equals(lowerKey)) {
                     rewritten = encodeImageFileParametersInCss(rewritten, imageServletBase);
                 } else {
@@ -193,6 +201,9 @@ final class EFormPdfAssetUrlRewriter {
         String out = RELATIVE_DISPLAY_IMAGE_DO.matcher(input)
                 .replaceAll(Matcher.quoteReplacement(imageServletBase));
         out = RELATIVE_DISPLAY_IMAGE.matcher(out)
+                .replaceAll(Matcher.quoteReplacement(imageServletBase));
+        // Only at the start of an address: "displayImage ? a : b" is program text.
+        out = PAGE_RELATIVE_ADDRESS.matcher(out)
                 .replaceAll(Matcher.quoteReplacement(imageServletBase));
         out = RELATIVE_SHARE.matcher(out)
                 .replaceAll(Matcher.quoteReplacement(shareBase));

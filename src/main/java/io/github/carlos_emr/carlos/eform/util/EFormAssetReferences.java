@@ -135,9 +135,13 @@ public final class EFormAssetReferences {
     private static final Pattern MARKER_LEADING_SLASH = Pattern.compile(
             "(\\$\\{oscar_image_path\\}|\\$%7Boscar_image_path%7D)/(?!/)", Pattern.CASE_INSENSITIVE);
 
-    /** A script src already expanded onto the viewer's or the PDF renderer's eForm asset route. */
+    /**
+     * A script src on the viewer's or the PDF renderer's eForm asset route, also in the short form
+     * that is relative to the viewer page.
+     */
     private static final Pattern ASSET_ROUTE_SCRIPT = Pattern.compile(
-            "/(?:eform/displayImage(?:\\.do)?|EFormImageViewForPdfGenerationServlet)\\?imagefile=([^&#]+)$");
+            "(?:/EFormImageViewForPdfGenerationServlet|(?:^|^\\./|/eform/)displayImage(?:\\.do)?)"
+                    + "\\?imagefile=([^&#]+)$");
 
     private static final Set<String> SRC_ELEMENTS = Set.of(
             SCRIPT, "img", "iframe", "frame", "embed", "audio", "video", "source", "track");

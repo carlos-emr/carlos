@@ -675,6 +675,52 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
+            "<img src=\"@?imagefile=bg.png\">",
+            "<img src=\" @?imagefile=bg.png\">",
+            "<body background=\"@?imagefile=bg.png\">",
+            "<div style=\"background: url(@?imagefile=bg.png)\"></div>",
+            "<div style=\"background: url( '@?imagefile=bg.png' )\"></div>",
+            "<style>body { background: url(@?imagefile=bg.png); }</style>",
+            "<style>body { background: URL(@?imagefile=bg.png); }</style>",
+            "<script>img.src = '@?imagefile=bg.png';</script>",
+            "<script>img.src = `@?imagefile=bg.png`;</script>",
+            "<script>show(\"<img src=\\\"@?imagefile=bg.png\\\">\");</script>",
+            "<script>box.style.background = 'url(@?imagefile=bg.png)';</script>",
+            "<script>var n = 'bg.png'; img.src = '@?imagefile=' + n;</script>",
+            "<img src=\"\" onclick=\"this.src='@?imagefile=bg.png'\">"})
+    void shouldLoadPicture_byShortAddress(String markup, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("bg.png"), new byte[] {1});
+
+        for (String address : List.of("displayImage", "displayImage.do", "./displayImage", "./displayImage.do")) {
+            Composed form = compose("<!DOCTYPE html><html>" + markup.replace("@", address) + "</html>", images);
+
+            assertThat(form.html()).contains(RENDER_ADDRESS).doesNotContain("displayImage");
+            assertThat(form.grant().allowsAsset("bg.png")).isTrue();
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<script>x = displayImage ? imagefile : other;</script>",
+            "<script>x=(displayImage?imagefile=1:2);</script>",
+            "<script>x = 'mydisplayImage?imagefile=bg.png' + '/other/displayImage?imagefile=bg.png';</script>",
+            "<script>x = 'displayImage' + 'displayImage.do?other=1' + 'displayImages?imagefile=bg.png';</script>",
+            "<img src=\"other/displayImage?imagefile=bg.png\">",
+            "<img src=\"https://example.org/displayImage?imagefile=bg.png\">",
+            "<p>displayImage?imagefile=bg.png</p>",
+            "<textarea>displayImage?imagefile=bg.png</textarea>",
+            "<input value=\"displayImage?imagefile=bg.png\">"})
+    void shouldLeaveText_whenShortAddressDoesNotStartThere(String markup, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("bg.png"), new byte[] {1});
+
+        Composed form = compose("<!DOCTYPE html><html><body>" + markup + "</body></html>", images);
+
+        assertThat(form.html()).contains(markup).doesNotContain(RENDER_ADDRESS);
+        assertThat(form.grant().allowsAsset("bg.png")).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
             "faxControlTotals.js", "printController.js", "editControls.js", "editControl3.js",
             "imageControlHelper.js", "signatureControlled.js", "eform_floating_toolbar_extra.js"})
     void shouldKeepClinicScript_whenItsNameBeginsLikeLibraryScript(String script, @TempDir Path images)
