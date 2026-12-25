@@ -194,6 +194,22 @@ class OlisLabPdfComposerUnitTest {
     }
 
     @Test
+    void shouldPrintWhatTheRequisitionSaidApart_afterTheLaboratorysResults() throws Exception {
+        OlisHl7DisplayHandler handler = new OlisHl7DisplayHandler();
+        handler.init("MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|FAKE-CLINIC|20261220100000-0500||ORU^R01|FAKE-PDF-Z-1|P|2.5.1\r"
+                + "PID|1||9999999988^ON^^JHN^ON||FAKE-HANDLER^FAKE-PT||19800101|F\r"
+                + "ORC|RE|FAKE-P1|FAKE-F1|FAKE-PGN-Z1||CM\r"
+                + "OBR|1|FAKE-P1|FAKE-F1|TR10001-1^FAKE Panel^HL79901|||20261220080000-0500|||||||||||||||20261220090000-0500||CH|F\r"
+                + "OBX|1|NM|3142-7^FAKE Weight stated^LN|1|70|kg||N|||Z\r"
+                + "OBX|2|NM|14749-6^FAKE Glucose^LN|1|5.1|mmol/L|3.6 - 6.0|N|||F\r");
+
+        try (PdfReader reader = new PdfReader(composer.composeFromHandler(handler, Instant.parse("2026-12-20T16:00:00Z")))) {
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ")).containsSubsequence(
+                    "FAKE Glucose", "Information given with the order", "FAKE Weight stated");
+        }
+    }
+
+    @Test
     void shouldPrintClinicTimes_whenTheReportStatesUtc() throws Exception {
         TestRequestRecord timed = new TestRequestRecord(
                 "TR10001-1", "FAKE Timed", "HL79901", "FAKE-F-1", "FAKE-P-1",

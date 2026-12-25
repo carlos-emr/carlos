@@ -64,6 +64,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     /** Canonical CARLOS / OSCAR 19 message type identifier for OLIS reports. */
     public static final String MSG_TYPE = "OLIS_HL7";
 
+    /** Ends the heading of what the requisition said, so that it does not read as a result of the laboratory. */
+    public static final String ORDER_INFORMATION = " - Information given with the order";
+
     private static final String DEFAULT_HEADER = "OLIS";
 
     private final OlisNomenclatureLoaderService explicitNomenclatureService;
@@ -394,8 +397,14 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         return (reqBlocked || patientBlocked) && !report.overrideApplied();
     }
 
+    /** OLIS marks information that came with the order, such as a stated weight, with the result status Z. */
     @Override
     public String getObservationHeader(int i, int j) {
+        return "Z".equals(getOBXResultStatus(i, j)) ? getOBRCommentHeader(i) + ORDER_INFORMATION : getOBRCommentHeader(i);
+    }
+
+    @Override
+    public String getOBRCommentHeader(int i) {
         TestRequestRecord req = orderAt(i);
         if (req != null && !req.heading().isEmpty()) {
             return req.heading();
@@ -488,9 +497,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         Set<String> headers = new LinkedHashSet<>();
         int obrCount = getOBRCount();
         for (int i = 0; i < obrCount; i++) {
-            String header = getObservationHeader(i, 0);
-            if (!header.isEmpty()) {
-                headers.add(header);
+            headers.add(getOBRCommentHeader(i));
+            for (int j = 0; j < getOBXCount(i); j++) {
+                headers.add(getObservationHeader(i, j));
             }
         }
         if (headers.isEmpty()) {

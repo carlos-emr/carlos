@@ -1015,7 +1015,8 @@
             <tr>
                 <td bgcolor="#FFCC00" width="300" valign="bottom">
                     <div class="Title2">
-                        <carlos:encode value='<%= headers.get(i) %>' context="html"/>
+                        <carlos:encode value='<%= org.apache.commons.lang3.StringUtils.removeEnd(headers.get(i), OlisHl7DisplayHandler.ORDER_INFORMATION) %>' context="html"/>
+                        <% if (headers.get(i).endsWith(OlisHl7DisplayHandler.ORDER_INFORMATION)) { %>- <fmt:message key="oscarMDS.segmentDisplay.orderInformation"/><% } %>
                     </div>
                 </td>
                 <%--<td align="right" bgcolor="#FFCC00" width="100">&nbsp;</td>--%>
@@ -1380,7 +1381,7 @@
                     //}
 
                     //for ( j=0; j< OBRCount; j++){
-                        if (headers.get(i).equals(MessageHandler.headingOf(handler, j, 0))) {
+                        if (headers.get(i).equals(handler.getOBRCommentHeader(j))) {
                 %>
                 <%
                     for (k = 0; k < handler.getOBRCommentCount(j); k++) {

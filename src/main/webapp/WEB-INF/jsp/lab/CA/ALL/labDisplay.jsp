@@ -2458,7 +2458,8 @@ input[id^='acklabel_']{
             <tr>
                 <td style="background-color:#FFCC00; width:300px; vertical-align: bottom">
                     <div class="Title2">
-                        <carlos:encode value='<%= headers.get(i) %>' context="html"/>
+                        <carlos:encode value='<%= StringUtils.removeEnd(headers.get(i), OlisHl7DisplayHandler.ORDER_INFORMATION) %>' context="html"/>
+                        <% if (headers.get(i).endsWith(OlisHl7DisplayHandler.ORDER_INFORMATION)) { %>- <fmt:message key="oscarMDS.segmentDisplay.orderInformation"/><% } %>
                     </div>
                 </td>
                 <%--<td style="text-align:right" style="background-color:#FFCC00; width:100px">&nbsp;</td>--%>
@@ -3080,7 +3081,7 @@ input[id^='acklabel_']{
             }
 
 
-                if (headers.get(i).equals(MessageHandler.headingOf(handler, j, 0))) {
+                if (headers.get(i).equals(handler.getOBRCommentHeader(j))) {
             %>
             <%
                 for (k = 0; k < handler.getOBRCommentCount(j); k++) {

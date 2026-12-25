@@ -63,7 +63,7 @@ class LabPDFCreatorObrCommentUnitTest {
         when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("CHEM")));
         when(handler.getOBRCount()).thenReturn(1);
         when(handler.getOBRName(0)).thenReturn("FAKE Chemistry");
-        when(handler.getObservationHeader(0, 0)).thenReturn("CHEM");
+        when(handler.getOBRCommentHeader(0)).thenReturn("CHEM");
         when(handler.getOBRCommentCount(0)).thenReturn(1);
         when(handler.getOBRComment(0, 0)).thenReturn("<p>FAKE-备注 &lt;5 mmol/L</p><p>さくら <b>repeat</b></p>");
         when(handler.getPatientName()).thenReturn("FAKE-陈, 小明");
@@ -96,7 +96,7 @@ class LabPDFCreatorObrCommentUnitTest {
         when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("CHEM")));
         when(handler.getOBRCount()).thenReturn(1);
         when(handler.getOBRName(0)).thenReturn("FAKE Chemistry");
-        when(handler.getObservationHeader(0, 0)).thenReturn("CHEM");
+        when(handler.getOBRCommentHeader(0)).thenReturn("CHEM");
         when(handler.getOBRCommentCount(0)).thenReturn(comments.size());
         for (int k = 0; k < comments.size(); k++) {
             when(handler.getOBRComment(0, k)).thenReturn(comments.get(k));

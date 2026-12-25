@@ -453,6 +453,14 @@ public interface MessageHandler {
     public ArrayList<String> getHeaders();
 
     /**
+     * Return the header under which the comments of the ith OBR group belong: that of its first
+     * observation, unless the handler puts some observations of a group under another header.
+     */
+    default String getOBRCommentHeader(int i) {
+        return headingOf(this, i, 0);
+    }
+
+    /**
      * Return the number of comments (usually NTE segments) that follow ith
      * OBR segment, this should usually be either 0 or 1.
      */

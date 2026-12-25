@@ -905,7 +905,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 				}
 
 				// add obr comments
-				if (header.equals(MessageHandler.headingOf(handler, j, 0))) {
+				if (header.equals(handler.getOBRCommentHeader(j))) {
 					// Every comment row spans the whole results table. The span is fixed here and
 					// set again on every pass: reading it back from the shared cell shrank it by
 					// one column per comment, so later comments shared rows and drifted.

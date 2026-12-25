@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity.Element;
@@ -42,7 +43,10 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -51,6 +55,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** What the lab page of the inbox says about a stored OLIS report. */
 @Tag("integration")
@@ -61,6 +67,7 @@ import org.junit.jupiter.api.parallel.Isolated;
 class OlisLabDisplayJspIntegrationTest {
 
     private static final String PAGE = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp";
+    private static final String PREVIEW = "/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp";
     private static final int UNMATCHED = 71;
     private static final int MATCHED = 72;
     private static final String REPORT = String.join("\r",
@@ -68,8 +75,9 @@ class OlisLabDisplayJspIntegrationTest {
             "PID|1||9999999991^^^ON^JHN^AB||FAKE-LAST^FAKE-FIRST||19820515|F",
             "ORC|RE|FAKE-PLAC-1|FAKE-FILL-1|FAKE-PGN-1",
             "OBR|1|FAKE-PLAC-1|FAKE-FILL-1|TR10101-1^FAKE Chemistry^LN|||202612190900||||||||||||||||||F",
-            "OBX|1|NM|14682-9^FAKE Creatinine^LN|1|88|umol/L|50-100|N|||F",
-            "OBX|2|NM|3142-7^FAKE Weight stated^LN|1|70|kg||N|||Z",
+            "NTE|1|L|FAKE note of the laboratory",
+            "OBX|1|NM|3142-7^FAKE Weight stated^LN|1|70|kg||N|||Z",
+            "OBX|2|NM|14682-9^FAKE Creatinine^LN|1|88|umol/L|50-100|N|||F",
             "OBX|3|NM|2823-3^FAKE Potassium^LN|1|4.1|mmol/L|3.5-5.0|N|||F");
 
     private static final Set<Element> OPEN = EnumSet.of(Element.LAST_NAME, Element.BIRTH_DATE);
@@ -90,6 +98,8 @@ class OlisLabDisplayJspIntegrationTest {
         chart.setDemographicNo(1001);
         PatientLabRoutingDao patients = mock(PatientLabRoutingDao.class);
         when(patients.findByLabNoAndLabType(MATCHED, "HL7")).thenReturn(List.of(chart));
+        Hl7TextInfoDao infos = mock(Hl7TextInfoDao.class);
+        when(infos.findLabId(anyInt())).thenReturn(new Hl7TextInfo());
         LabPdfPreviewSettingsService previews = mock(LabPdfPreviewSettingsService.class);
         when(previews.load()).thenReturn(new LabPdfPreviewSettings(false, LabPdfPreviewSettings.DEFAULT_MAX_BYTES));
         OlisPatientResolver resolver = mock(OlisPatientResolver.class);
@@ -97,7 +107,7 @@ class OlisLabDisplayJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .jsp(PAGE)
+                .jsp(PAGE, PREVIEW)
                 .isolateClass(Hl7textResultsData.class)
                 .isolateClass(LabRequestReportLink.class)
                 .isolateClass(AcknowledgementData.class)
@@ -106,7 +116,7 @@ class OlisLabDisplayJspIntegrationTest {
                 .bean(PatientLabRoutingDao.class, patients)
                 .bean(LabPdfPreviewSettingsService.class, previews)
                 .bean(OlisPatientResolver.class, resolver)
-                .bean(Hl7TextInfoDao.class, mock(Hl7TextInfoDao.class))
+                .bean(Hl7TextInfoDao.class, infos)
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
                 .bean(MeasurementMapDao.class, mock(MeasurementMapDao.class))
                 .bean(MeasurementsExtDao.class, mock(MeasurementsExtDao.class))
@@ -130,9 +140,14 @@ class OlisLabDisplayJspIntegrationTest {
     }
 
     private static Document open(int labNo) throws Exception {
+        return open(PAGE, labNo, "en-CA");
+    }
+
+    private static Document open(String jsp, int labNo, String tag) throws Exception {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
-        Document page = server.request(PAGE).parameter("segmentID", Integer.toString(labNo)).parameter("providerNo", "999998")
+        Document page = server.request(jsp).header("Accept-Language", tag)
+                .parameter("segmentID", Integer.toString(labNo)).parameter("providerNo", "999998")
                 .render(request -> {
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", "999998");
@@ -146,6 +161,22 @@ class OlisLabDisplayJspIntegrationTest {
     void shouldNameWhatDiffers_whenTheReportIsInNoChart() throws Exception {
         assertThat(open(UNMATCHED).select("[data-testid=olis-patient-open]").text())
                 .contains("birth date, last name").doesNotContain("health number,", "sex");
+    }
+
+    @ParameterizedTest
+    @CsvSource({PAGE + ", en-CA", PAGE + ", fr-CA", PAGE + ", es", PAGE + ", pl", PAGE + ", pt-BR", PREVIEW + ", en-CA"})
+    void shouldKeepWhatTheRequisitionSaidApart_fromTheLaboratorysResults(String jsp, String tag) throws Exception {
+        String orderInformation = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag))
+                .getString("oscarMDS.segmentDisplay.orderInformation");
+
+        // The message itself follows at the end of the page.
+        String page = StringUtils.substringBefore(open(jsp, MATCHED, tag).text(), "MSH|");
+
+        String results = StringUtils.substringBetween(page, "FAKE Chemistry", "FAKE Chemistry - " + orderInformation);
+        assertThat(results).contains("FAKE Creatinine", "FAKE Potassium", "FAKE note of the laboratory")
+                .doesNotContain("FAKE Weight stated");
+        assertThat(StringUtils.substringAfter(page, "FAKE Chemistry - " + orderInformation)).contains("FAKE Weight stated")
+                .doesNotContain("FAKE Creatinine", "FAKE Potassium", "FAKE note of the laboratory");
     }
 
     @Test

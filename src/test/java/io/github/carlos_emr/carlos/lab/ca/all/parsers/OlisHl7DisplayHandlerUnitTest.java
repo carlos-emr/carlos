@@ -31,13 +31,17 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.tld.CarlosEncodeTag;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -108,6 +112,34 @@ class OlisHl7DisplayHandlerUnitTest {
         assertThat(olis.isTestResultBlocked(0, 3)).isTrue();
         assertThat(olis.getOBXResult(0, 3)).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
         assertThat(olis.getOBXResult(0, 3)).doesNotContain("FAKE-SECRET-RESULT");
+    }
+
+    @Test
+    void shouldPrintWhatTheRequisitionSaidApart_onTheLegacyLabPdf() throws Exception {
+        MessageHandler handler = Factory.getHandler("OLIS_HL7", String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261219120000||ORU^R01^ORU_R01|FAKE-CTRL-1|P|2.5.1",
+                "PID|1||9999999991^^^ON^JHN^AB||FAKE-LAST^FAKE-FIRST||19820515|F",
+                "ORC|RE|FAKE-PLAC-1|FAKE-FILL-1|FAKE-PGN-1",
+                "OBR|1|FAKE-PLAC-1|FAKE-FILL-1|TR10101-1^FAKE Chemistry^LN|||202612190900||||||||||||||||||F",
+                "NTE|1|L|FAKE note of the laboratory",
+                "OBX|1|NM|3142-7^FAKE Weight stated^LN|1|70|kg||N|||Z",
+                "OBX|2|NM|14682-9^FAKE Creatinine^LN|1|88|umol/L|50-100|N|||F"));
+        assertThat(handler.getHeaders()).containsExactly(
+                "FAKE Chemistry", "FAKE Chemistry" + OlisHl7DisplayHandler.ORDER_INFORMATION);
+        // Stored links to a result count the rows, so their order stays.
+        assertThat(handler.getOBXName(0, 0)).isEqualTo("FAKE Weight stated");
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        LabPDFCreator creator = new LabPDFCreator();
+        creator.setOs(output);
+        creator.setHandler(handler);
+        creator.printPdf();
+
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            assertThat(new PDFTextStripper().getText(pdf).replaceAll("\\s+", " ")).containsSubsequence(
+                    "FAKE Creatinine", "FAKE note of the laboratory",
+                    OlisHl7DisplayHandler.ORDER_INFORMATION.strip(), "FAKE Weight stated");
+        }
     }
 
     /** Prints the notes with the encoder that the page names for its "Remarks" field. */

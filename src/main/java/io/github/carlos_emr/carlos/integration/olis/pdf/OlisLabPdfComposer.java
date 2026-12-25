@@ -44,7 +44,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.Element;
@@ -401,7 +403,22 @@ public class OlisLabPdfComposer {
         }
 
         boolean parentBlocked = req.testRequestBlocked() || report.patient().patientLevelBlocked();
-        for (ObservationRecord obs : req.observations()) {
+        // Result status Z: the requisition said it, the laboratory did not measure it.
+        Map<Boolean, List<ObservationRecord>> byOrigin = req.observations().stream()
+                .collect(Collectors.partitioningBy(obs -> "Z".equals(obs.resultStatus())));
+        for (ObservationRecord obs : byOrigin.get(false)) {
+            addObservationRows(obsTable, obs, 0, parentBlocked, report.overrideApplied(), attachedPdfs,
+                    bodyFont, mutedFont, abnormalFont, criticalFont);
+        }
+        if (!byOrigin.get(true).isEmpty()) {
+            PdfPCell heading = new PdfPCell(PdfFonts.phrase("Information given with the order", labelFont));
+            heading.setColspan(7);
+            heading.setBackgroundColor(SECTION_BG);
+            heading.setBorderColor(BORDER_GRAY);
+            heading.setPadding(4f);
+            obsTable.addCell(heading);
+        }
+        for (ObservationRecord obs : byOrigin.get(true)) {
             addObservationRows(obsTable, obs, 0, parentBlocked, report.overrideApplied(), attachedPdfs,
                     bodyFont, mutedFont, abnormalFont, criticalFont);
         }
