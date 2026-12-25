@@ -127,6 +127,11 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
     if (request.getParameter("printView") != null) {
         printView = true;
     }
+    // The view chosen for the page also decides what its printed sheet shows.
+    String view = request.getParameter("show");
+    boolean lastOnly = "lastOnly".equals(view);
+    boolean outOfRange = "outOfRange".equals(view);
+
     String[] elesToPrint = request.getParameterValues("printHP");
 
     //For List of measurements Selected Put how they are to be printed
@@ -502,6 +507,9 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
         <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="template" value="<carlos:encode value='<%= temp %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="printView" value="true"/>
+        <% if (lastOnly || outOfRange) { %>
+        <input type="hidden" name="show" value="<carlos:encode value='<%= view %>' context="htmlAttribute"/>"/>
+        <% } %>
 
         <div id="wrapper-header">
 
@@ -526,6 +534,15 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
 
             <div class="card card-body bg-body-tertiary" style="padding-bottom:0px;margin-bottom:0px;">
                 <h3><oscar:nameage demographicNo="<%=demographic_no%>"/></h3>
+                <% if (printView && (lastOnly || outOfRange)) {
+                    boolean ownChoice = forPrint.values().stream().anyMatch(choice -> !"all".equals(choice)); %>
+                <%-- A value the view leaves out must not read as one that was never recorded. --%>
+                <p id="print-view"><fmt:setBundle basename="oscarResources"/>
+                    <% if (outOfRange) { %><fmt:message key="encounter.templateflowsheet.printOutOfRange"/>
+                    <% if (ownChoice) { %><fmt:message key="encounter.templateflowsheet.printOwnChoiceToo"/><% } %><% } else { %>
+                    <fmt:message key="encounter.templateflowsheet.printLastOnly"/>
+                    <% if (ownChoice) { %><fmt:message key="encounter.templateflowsheet.printOwnChoice"/><% } %><% } %></p>
+                <% } %>
             </div>
 
             <!-- VIEW CONTROL -->
@@ -693,7 +710,6 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     <div class="inner">
                         <% int k = 0;
                             for (EctMeasurementsDataBean mdb : alist) {
-                                k++;
                                 mFlowsheet.runRulesForMeasurement(LoggedInInfo.getLoggedInInfoFromSession(request), mdb);
                                 Hashtable hdata = new Hashtable();//(Hashtable) alist.get(k);
                                 hdata.put("age", mdb.getDataField());
@@ -716,7 +732,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 }
 
 
-                                if (request.getParameter("show") != null && request.getParameter("show").equals("lastOnly")) {
+                                if (lastOnly) {
                                     num = 1;
                                 }
 
@@ -725,6 +741,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                     if (oj instanceof Integer) {
                                         num = (Integer) oj;
                                     } else if (oj instanceof Hashtable) {
+                                        num = alist.size(); // The period chosen for the item replaces Last Only.
                                         Hashtable dates = (Hashtable) oj;
                                         Date sdate = (Date) dates.get("sdate");
                                         Date edate = (Date) dates.get("edate");
@@ -733,10 +750,6 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                             hider = "style=\"display:none\"";
                                         }
                                     }
-                                }
-
-                                if (k > num) {
-                                    hider = "style=\"display:none;\"";
                                 }
 
                                 String indColour = "";
@@ -749,7 +762,11 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                     }
                                 }
 
-                                if ("outOfRange".equals(request.getParameter("show")) && !flagged) {
+                                if (outOfRange && !flagged) {
+                                    hider = "style=\"display:none;\"";
+                                }
+                                // Only a value that is still shown uses up the number to show.
+                                if (hider.isEmpty() && ++k > num) {
                                     hider = "style=\"display:none;\"";
                                 }
 
@@ -836,7 +853,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                             }
 
 
-                            if (request.getParameter("show") != null && request.getParameter("show").equals("lastOnly")) {
+                            if (lastOnly) {
                                 num = 1;
                             }
 
@@ -855,7 +872,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 }
                             }
 
-                            if (k > num) {
+                            if (k >= num) {
                                 hider = "style=\"display:none;\"";
                             }
                             Object preventionDateInfo = hdata.get("prevention_date_info");
@@ -890,6 +907,11 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     for (FlowSheetDrug fsd : atcCodes) {
                         arr = prescriptData.getPrescriptionScriptsByPatientATC(Integer.parseInt(demographic_no), fsd.getAtcCode());
                         if (arr == null || arr.length == 0) continue;
+                        if (lastOnly) {
+                            // They come in the order of the medication page, where an older one can stand first.
+                            Arrays.sort(arr, Comparator.comparing(RxPrescriptionData.Prescription::getRxDate,
+                                    Comparator.nullsLast(Comparator.reverseOrder())));
+                        }
                         String measure = fsd.getAtcCode();
                         String hidden = "";
                         if (forPrint.get(measure) == null && printView) {
@@ -931,7 +953,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                             }
 
 
-                            if (request.getParameter("show") != null && request.getParameter("show").equals("lastOnly")) {
+                            if (lastOnly) {
                                 num = 1;
                             }
 
@@ -950,7 +972,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 }
                             }
 
-                            if (k > num) {
+                            if (k >= num) {
                                 hider = "style=\"display:none;\"";
                             }
 
@@ -1125,10 +1147,10 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
             $('#select-all-chk').on("click", function () {
 
                 if ($('#select-all-chk').is(':checked')) {
-                    $("[id^=printHP]").attr("checked", "checked");
+                    $("[id^=printHP]").prop("checked", true);
                     $("[id^=refine-results-]").show();
                 } else {
-                    $("[id^=printHP]").removeAttr('checked');
+                    $("[id^=printHP]").prop("checked", false);
                     $("[id^=refine-results-]").hide();
                 }
 
