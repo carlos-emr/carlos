@@ -530,7 +530,7 @@
                     <th scope="col"><fmt:message key="olis.settings.col.status"/></th>
                     <th scope="col"><fmt:message key="olis.settings.col.lastPoll"/></th>
                     <c:if test="${olisCanWrite}">
-                        <th scope="col"><span class="visually-hidden"><fmt:message key="olis.settings.btn.editTarget"/></span></th>
+                        <th scope="col" class="position-relative"><span class="visually-hidden"><fmt:message key="olis.settings.btn.editTarget"/></span></th>
                     </c:if>
                 </tr>
                 </thead>
@@ -575,7 +575,7 @@
                     <th scope="col"><fmt:message key="olis.settings.col.severity"/></th>
                     <th scope="col"><fmt:message key="olis.settings.col.message"/></th>
                     <c:if test="${olisCanWrite}">
-                        <th scope="col"><span class="visually-hidden"><fmt:message key="olis.settings.btn.acknowledgeAlert"/></span></th>
+                        <th scope="col" class="position-relative"><span class="visually-hidden"><fmt:message key="olis.settings.btn.acknowledgeAlert"/></span></th>
                     </c:if>
                 </tr>
                 </thead>
