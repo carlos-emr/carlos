@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.util.UriComponents;
@@ -45,6 +46,7 @@ import java.util.Locale;
 import java.util.ResourceBundle;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Which message the ONE ID status page shows for a reason code ({@link OneIdStatus2Action}).
@@ -145,7 +147,8 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should publish the message key and a well-formed support reference, and drop any other reference")
     void shouldPublishMessageKeyAndReference_forGetRequest() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatus2Action action = new OneIdStatus2Action(OneIdActionScenario.ontario());
+            OneIdStatus2Action action = new OneIdStatus2Action(
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
             action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
             action.setRef("ONEID-0123456789ABCDEF");
 
@@ -156,7 +159,8 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
         }
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatus2Action action = new OneIdStatus2Action(OneIdActionScenario.ontario());
+            OneIdStatus2Action action = new OneIdStatus2Action(
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
             action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
             action.setRef("ONEID-<b>injected</b>");
 
@@ -166,11 +170,42 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest(name = "with the right to use ONE ID: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should offer the ONE ID account page only to a signed-in user who may open it")
+    void shouldOfferTheAccountPage_onlyWithTheOneIdRight(boolean allowed) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            if (allowed) {
+                scenario.grantOnly("_oneid.use", "r");
+            }
+
+            new OneIdStatus2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdSessionOpen")).isEqualTo(true);
+            assertThat(scenario.request.getAttribute("oneIdAccountPageAllowed")).isEqualTo(allowed);
+        }
+    }
+
+    @Test
+    @DisplayName("should say that no session is open, without asking for rights, when nobody is signed in")
+    void shouldSayThatNoSessionIsOpen_whenNobodyIsSignedIn() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.withNoSignedInUser();
+
+            new OneIdStatus2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdSessionOpen")).isEqualTo(false);
+            assertThat(scenario.request.getAttribute("oneIdAccountPageAllowed")).isEqualTo(false);
+            verifyNoInteractions(scenario.securityInfoManager);
+        }
+    }
+
     @Test
     @DisplayName("should refuse a POST with 405 and publish nothing")
     void shouldRefusePost_withMethodNotAllowed() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            OneIdStatus2Action action = new OneIdStatus2Action(OneIdActionScenario.ontario());
+            OneIdStatus2Action action = new OneIdStatus2Action(
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
             action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
 
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -185,7 +220,8 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should answer as unavailable and publish nothing outside Ontario")
     void shouldAnswerUnavailable_whenDeploymentIsNotOntario() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatus2Action action = new OneIdStatus2Action(OneIdActionScenario.notOntario());
+            OneIdStatus2Action action = new OneIdStatus2Action(
+                    OneIdActionScenario.notOntario(), scenario.securityInfoManager);
             action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
 
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -205,7 +241,8 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
         new OneIdProtocolBoundaryFilter().doFilter(request, new MockHttpServletResponse(), (wrapped, response) -> {
             scenario.serve((HttpServletRequest) wrapped);
             try {
-                assertThat(new OneIdStatus2Action(OneIdActionScenario.ontario()).execute())
+                assertThat(new OneIdStatus2Action(
+                    OneIdActionScenario.ontario(), scenario.securityInfoManager).execute())
                         .isEqualTo(ActionSupport.SUCCESS);
             } catch (Exception e) {
                 throw new AssertionError("the status page failed", e);

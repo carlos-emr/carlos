@@ -57,7 +57,18 @@
                     <code><carlos:encode value="${oneIdSupportRef}" context="html"/></code>
                 </p>
             </c:if>
-            <a class="btn btn-primary" href="${pageContext.request.contextPath}/index"><fmt:message key="oneid.logout.returnToLogin"/></a>
+            <c:choose>
+                <c:when test="${oneIdSessionOpen}">
+                    <p id="oneIdSessionOpen"><fmt:message key="oneid.status.sessionOpen"/></p>
+                    <c:if test="${oneIdAccountPageAllowed}">
+                        <a class="btn btn-primary" href="${pageContext.request.contextPath}/provider/oneIdAccount"><fmt:message key="oneid.status.toAccountPage"/></a>
+                    </c:if>
+                    <a class="btn ${oneIdAccountPageAllowed ? 'btn-outline-primary' : 'btn-primary'}" href="${pageContext.request.contextPath}/provider/providercontrol"><fmt:message key="oneid.status.toSchedule"/></a>
+                </c:when>
+                <c:otherwise>
+                    <a class="btn btn-primary" href="${pageContext.request.contextPath}/index"><fmt:message key="oneid.logout.returnToLogin"/></a>
+                </c:otherwise>
+            </c:choose>
         </div>
     </div>
 </main>

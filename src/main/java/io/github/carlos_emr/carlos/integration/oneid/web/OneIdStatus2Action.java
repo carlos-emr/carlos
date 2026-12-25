@@ -23,7 +23,10 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -84,6 +87,7 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
     );
 
     private final transient OneIdFeatureAvailability availability;
+    private final transient SecurityInfoManager securityInfoManager;
 
     private String reason;
     private String ref;
@@ -92,11 +96,12 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
      * Default Struts constructor.
      */
     public OneIdStatus2Action() {
-        this(null);
+        this(null, null);
     }
 
-    OneIdStatus2Action(OneIdFeatureAvailability availability) {
+    OneIdStatus2Action(OneIdFeatureAvailability availability, SecurityInfoManager securityInfoManager) {
         this.availability = availability;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @StrutsParameter
@@ -134,6 +139,14 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
 
         req.setAttribute("oneIdStatusMessageKey", messageKey);
         req.setAttribute("oneIdSupportRef", validatedRef);
+
+        // A refused link or connection leaves the CARLOS session open. The page has to say so: a
+        // way to the sign-in form alone looks as if the user had been signed out.
+        LoggedInInfo signedIn = LoggedInInfo.getLoggedInInfoFromSession(req);
+        req.setAttribute("oneIdSessionOpen", signedIn != null);
+        req.setAttribute("oneIdAccountPageAllowed", signedIn != null
+                && resolveBean(securityInfoManager, SecurityInfoManager.class)
+                        .hasPrivilege(signedIn, OneIdPrivileges.USE, "r", null));
         return SUCCESS;
     }
 
