@@ -219,12 +219,41 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
     }
 
     @Override
+    public int eraseTokensRetainedBefore(Instant cutoff, Instant updatedAt, int limit) {
+        if (cutoff == null || updatedAt == null || limit <= 0) {
+            return 0;
+        }
+        // Read first, then update by id, for the same reason as in transitionHeldToPendingByEndedGrant.
+        List<Long> old = entityManager.createQuery(
+                        "SELECT q.id FROM OneIdTokenCleanupQueue q WHERE q.retainUntil < :cutoff "
+                                + "AND q.accessTokenStatus NOT IN :unfinished "
+                                + "AND q.refreshTokenStatus NOT IN :unfinished "
+                                + "AND (q.encryptedAccessToken IS NOT NULL OR q.encryptedRefreshToken IS NOT NULL "
+                                + "OR q.encryptedIdTokenHint IS NOT NULL) ORDER BY q.id", Long.class)
+                .setParameter("cutoff", cutoff)
+                .setParameter("unfinished", List.of(HELD, PENDING))
+                .setMaxResults(limit)
+                .getResultList();
+        if (old.isEmpty()) {
+            return 0;
+        }
+        // Nothing takes a row back to an unfinished status, so the condition need not be repeated.
+        return entityManager.createQuery(
+                        "UPDATE OneIdTokenCleanupQueue q "
+                                + "SET q.encryptedAccessToken = NULL, q.encryptedRefreshToken = NULL, "
+                                + "q.encryptedIdTokenHint = NULL, q.updatedAt = :updatedAt WHERE q.id IN :old")
+                .setParameter("updatedAt", updatedAt)
+                .setParameter("old", old)
+                .executeUpdate();
+    }
+
+    @Override
     public int updateAccessTokenOutcomeConditionally(
             Long id, String expectedStatus, String newStatus, int attemptCount, Instant nextRetryAt, Instant updatedAt) {
         if (id == null || expectedStatus == null || newStatus == null || updatedAt == null) {
             return 0;
         }
-        String jpql = "ACKNOWLEDGED".equals(newStatus)
+        String jpql = "ACKNOWLEDGED".equals(newStatus) || "NONE".equals(newStatus)
                 ? "UPDATE OneIdTokenCleanupQueue q "
                         + "SET q.accessTokenStatus = :newStatus, q.encryptedAccessToken = NULL, "
                         + "q.attemptCount = :attemptCount, q.nextRetryAt = :nextRetryAt, q.updatedAt = :updatedAt "

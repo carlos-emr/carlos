@@ -43,7 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Deactivating one provider's organisation sends for revocation at ONE ID only the tokens of the
  * grants that were revoked. The tokens of other providers, and of the same provider's grants for
  * other organisations, stay held, or their connections would end at the next gateway call.
- * The clean-up job sends the held tokens of grants that ended on their own, and no others.
+ * The clean-up job sends the held tokens of grants that ended on their own, and no others, and
+ * erases tokens that can no longer be valid.
  *
  * @since 2026-12-08
  */
@@ -186,6 +187,73 @@ class OneIdTokenCleanupQueueDaoRevokedGrantIntegrationTest extends CarlosTestBas
         assertThat(queueDao.find(second.getId()).getAccessTokenStatus()).isEqualTo(HELD);
         assertThat(queueDao.transitionHeldToPendingByEndedGrant(NOW, 0)).isZero();
         assertThat(queueDao.transitionHeldToPendingByEndedGrant(null, 1)).isZero();
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should erase the tokens of old rows that need no more revocation, and keep the rows")
+    void shouldEraseTheTokens_whenTheirRowIsOldAndNeedsNoMoreRevocation() {
+        List<OneIdTokenCleanupQueue> old = List.of(
+                sealedRow("EXHAUSTED", "NONE", NOW.minusSeconds(1)),
+                sealedRow("ACKNOWLEDGED", "EXHAUSTED", NOW.minusSeconds(1)),
+                sealedRow("NONE", "ACKNOWLEDGED", NOW.minusSeconds(1)));
+        List<OneIdTokenCleanupQueue> kept = List.of(
+                sealedRow("EXHAUSTED", "EXHAUSTED", NOW),
+                sealedRow(PENDING, "NONE", NOW.minusSeconds(1)),
+                sealedRow("EXHAUSTED", PENDING, NOW.minusSeconds(1)),
+                sealedRow(HELD, "EXHAUSTED", NOW.minusSeconds(1)));
+        entityManager.flush();
+        entityManager.clear();
+
+        Instant later = NOW.plusSeconds(60);
+        assertThat(queueDao.eraseTokensRetainedBefore(NOW, later, 50)).isEqualTo(old.size());
+        entityManager.clear();
+
+        assertThat(old).allSatisfy(row -> {
+            OneIdTokenCleanupQueue reloaded = queueDao.find(row.getId());
+            assertThat(reloaded.getEncryptedAccessToken()).isNull();
+            assertThat(reloaded.getEncryptedRefreshToken()).isNull();
+            assertThat(reloaded.getEncryptedIdTokenHint()).isNull();
+            assertThat(reloaded.getAccessTokenStatus()).isEqualTo(row.getAccessTokenStatus());
+            assertThat(reloaded.getRefreshTokenStatus()).isEqualTo(row.getRefreshTokenStatus());
+            assertThat(reloaded.getUpdatedAt()).isEqualTo(later);
+        });
+        assertThat(kept).allSatisfy(row -> {
+            OneIdTokenCleanupQueue reloaded = queueDao.find(row.getId());
+            assertThat(reloaded.getEncryptedAccessToken()).isNotNull();
+            assertThat(reloaded.getEncryptedRefreshToken()).isNotNull();
+            assertThat(reloaded.getEncryptedIdTokenHint()).isNotNull();
+        });
+        assertThat(queueDao.eraseTokensRetainedBefore(NOW, later, 50)).as("nothing is left to erase").isZero();
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should erase the tokens of at most the given number of rows, the oldest first")
+    void shouldEraseTheOldestTokens_whenMoreRowsAreOldThanTheLimit() {
+        OneIdTokenCleanupQueue first = sealedRow("EXHAUSTED", "NONE", NOW.minusSeconds(1));
+        OneIdTokenCleanupQueue second = sealedRow("EXHAUSTED", "NONE", NOW.minusSeconds(1));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(queueDao.eraseTokensRetainedBefore(NOW, NOW, 1)).isEqualTo(1);
+        entityManager.clear();
+
+        assertThat(queueDao.find(first.getId()).getEncryptedAccessToken()).isNull();
+        assertThat(queueDao.find(second.getId()).getEncryptedAccessToken()).isNotNull();
+        assertThat(queueDao.eraseTokensRetainedBefore(NOW, NOW, 0)).isZero();
+        assertThat(queueDao.eraseTokensRetainedBefore(null, NOW, 1)).isZero();
+        assertThat(queueDao.eraseTokensRetainedBefore(NOW, null, 1)).isZero();
+    }
+
+    private OneIdTokenCleanupQueue sealedRow(String accessStatus, String refreshStatus, Instant retainUntil) {
+        OneIdTokenCleanupQueue row = heldToken(null);
+        row.setAccessTokenStatus(accessStatus);
+        row.setRefreshTokenStatus(refreshStatus);
+        row.setEncryptedRefreshToken(OneIdBrowserGrantFixture.SEALED_TOKEN);
+        row.setEncryptedIdTokenHint(OneIdBrowserGrantFixture.SEALED_TOKEN);
+        row.setRetainUntil(retainUntil);
+        return persisted(row);
     }
 
     private OneIdTokenCleanupQueue tokenOf(int serial, String grantStatus, Consumer<OneIdBrowserGrant> change) {

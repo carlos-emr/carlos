@@ -84,6 +84,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -850,6 +851,29 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalStateException("synthetic failure"));
         assertThat(scheduler.runCleanupCycle().skipped()).isFalse();
         verify(cleanupService, times(2)).processDueRevocations(any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("should erase tokens a day after their end, and revoke what is due when that fails")
+    void shouldEraseTokens_aDayAfterTheirEnd() {
+        OneIdFeatureAvailability avail = mock(OneIdFeatureAvailability.class);
+        when(avail.isOntarioBillingRegion()).thenReturn(true);
+        OneIdCleanupScheduler scheduler = new OneIdCleanupScheduler(
+                avail, profileLoader, mock(OneIdAuthAttemptDao.class), mock(OneIdConsumedTokenJtiDao.class),
+                grantDao, cleanupQueueDao, cleanupService, mock(OneIdNotificationOutboxService.class), keystoreAccess,
+                denyLatch, auditService, cdsMaintenanceService, CLOCK);
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(
+                config, OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST))));
+        when(profileLoader.decryptSecrets(config)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
+        when(cleanupQueueDao.eraseTokensRetainedBefore(any(), any(), anyInt()))
+                .thenThrow(new IllegalStateException("synthetic failure"));
+
+        assertThat(scheduler.runCleanupCycle().skipped()).isFalse();
+
+        verify(cleanupQueueDao).eraseTokensRetainedBefore(eq(NOW.minus(Duration.ofHours(24))), eq(NOW), anyInt());
+        verify(cleanupQueueDao).transitionHeldToPendingByEndedGrant(eq(NOW), anyInt());
+        verify(cleanupService).processDueRevocations(any(), anyInt(), any());
     }
 
     @Test

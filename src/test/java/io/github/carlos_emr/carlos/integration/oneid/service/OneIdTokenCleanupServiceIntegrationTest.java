@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import com.nimbusds.jose.util.Base64URL;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
@@ -62,6 +63,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -148,6 +152,61 @@ class OneIdTokenCleanupServiceIntegrationTest extends CarlosTestBase {
         assertThat(stored()).containsExactly("504 ACKNOWLEDGED 0 null erased");
     }
 
+    @Test
+    @DisplayName("should finish a token that has expired without asking ONE ID, and ask about one that may still count")
+    void shouldFinishWithoutAskingOneId_whenTheTokenHasExpired() {
+        String expired = tokenThatEnds(NOW.minusSeconds(61));
+        String atTheClockTolerance = tokenThatEnds(NOW.minusSeconds(60));
+        waitingToken(505L, "PENDING_REVOKE", expired);
+        waitingToken(506L, "PENDING_REVOKE", atTheClockTolerance);
+        waitingToken(507L, "PENDING_REVOKE", tokenThatEnds(null));
+        when(oneId.revokeToken(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(RevocationOutcome.RETRY_SCHEDULED);
+
+        assertThat(service.processDueRevocations(alias -> mock(RSAPrivateKey.class), 50, null)).isEqualTo(1);
+
+        assertThat(stored()).containsExactly("505 NONE 0 null erased",
+                "506 PENDING_REVOKE 1 2026-12-01T15:00:30Z sealed", "507 PENDING_REVOKE 1 2026-12-01T15:00:30Z sealed");
+        verify(oneId, times(2)).revokeToken(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(oneId, never()).revokeToken(any(), any(), any(), any(), any(), eq(expired), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should still revoke the refresh token that came with an expired access token")
+    void shouldRevokeTheRefreshToken_whenOnlyTheAccessTokenHasExpired() {
+        waitingToken(508L, "PENDING_REVOKE", tokenThatEnds(NOW.minusSeconds(3600)), "refresh-508");
+        when(oneId.revokeToken(any(), any(), any(), any(), any(), eq("refresh-508"), eq("refresh_token"), any(), any()))
+                .thenReturn(RevocationOutcome.PERMANENT_FAILURE);
+
+        assertThat(service.processDueRevocations(alias -> mock(RSAPrivateKey.class), 50, null)).isZero();
+
+        assertThat(stored()).containsExactly("508 NONE 1 null erased");
+        OneIdTokenCleanupQueue row = inOwnTransaction(() -> queueDao.findByGrantId(508L).orElseThrow());
+        assertThat(row.getRefreshTokenStatus()).isEqualTo("EXHAUSTED");
+        verify(oneId).revokeToken(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should ask ONE ID when the user logs out, also when the access token has expired")
+    void shouldAskOneId_whenTheUserLogsOutAfterTheTokenExpired() {
+        String expired = tokenThatEnds(NOW.minusSeconds(3600));
+        waitingToken(509L, "HELD_BY_ACTIVE_GRANT", expired);
+        oneIdAnswers(expired, RevocationOutcome.ACKNOWLEDGED);
+
+        assertThat(service.revokeGrantTokensNow(509L, alias -> mock(RSAPrivateKey.class), Duration.ofSeconds(3), null))
+                .isEqualTo(RevocationOutcome.ACKNOWLEDGED);
+
+        assertThat(storedWhenAsked).hasSize(1);
+        assertThat(stored()).containsExactly("509 ACKNOWLEDGED 0 null erased");
+    }
+
+    /** An access token as ONE ID issues it, a signed JWT; its signature plays no part here. */
+    private static String tokenThatEnds(Instant expiry) {
+        String claims = expiry == null ? "{}" : "{\"exp\":" + expiry.getEpochSecond() + "}";
+        return Base64URL.encode("{\"alg\":\"RS256\",\"kid\":\"synthetic\"}") + "." + Base64URL.encode(claims)
+                + "." + Base64URL.encode("synthetic-signature");
+    }
+
     private void oneIdAnswers(String token, RevocationOutcome answer) {
         when(oneId.revokeToken(any(), any(), any(), any(), any(), eq(token), eq("access_token"), any(), any()))
                 .thenAnswer(call -> {
@@ -169,6 +228,14 @@ class OneIdTokenCleanupServiceIntegrationTest extends CarlosTestBase {
     }
 
     private void waitingToken(long grantId, String status) {
+        waitingToken(grantId, status, "token-" + grantId);
+    }
+
+    private void waitingToken(long grantId, String status, String token) {
+        waitingToken(grantId, status, token, null);
+    }
+
+    private void waitingToken(long grantId, String status, String token, String refreshToken) {
         inOwnTransaction(() -> {
             OneIdTokenCleanupQueue row = new OneIdTokenCleanupQueue();
             row.setDeploymentId(OneIdExactBytes.toUtf8Bytes(DEPLOYMENT));
@@ -180,9 +247,13 @@ class OneIdTokenCleanupServiceIntegrationTest extends CarlosTestBase {
             row.setRevocationAssertionAudience("https://issuer.example.invalid");
             row.setSigningKeyAlias("synthetic-alias");
             row.setAccessTokenStatus(status);
-            row.setRefreshTokenStatus("NONE");
+            row.setRefreshTokenStatus(refreshToken == null ? "NONE" : "PENDING_REVOKE");
             row.setEncryptedAccessToken(cipher.seal(new OneIdCryptoContext(DEPLOYMENT, "oneid_token_cleanup_queue",
-                    "grant:" + grantId, "encrypted_access_token", "cleanup_access_token"), "token-" + grantId));
+                    "grant:" + grantId, "encrypted_access_token", "cleanup_access_token"), token));
+            if (refreshToken != null) {
+                row.setEncryptedRefreshToken(cipher.seal(new OneIdCryptoContext(DEPLOYMENT, "oneid_token_cleanup_queue",
+                        "grant:" + grantId, "encrypted_refresh_token", "cleanup_refresh_token"), refreshToken));
+            }
             row.setAttemptCount(0);
             row.setRetainUntil(NOW.plusSeconds(3600));
             row.setCreatedAt(NOW.minusSeconds(60));

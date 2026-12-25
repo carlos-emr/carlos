@@ -75,6 +75,8 @@ import java.util.function.BooleanSupplier;
  *       {@code oneid_browser_grant}, and retained completed {@code oneid_token_cleanup_queue} rows.</li>
  *   <li>Queues the access tokens still held for grants that have ended without a logout, so that
  *       they are revoked too.</li>
+ *   <li>Erases the encrypted tokens of queue rows that need no more revocation once none of them can
+ *       be valid any more. A row whose revocation failed for good stays, for the operator.</li>
  *   <li>Retries due back-channel RFC 7009 token revocations (never recreating browser redirects).</li>
  *   <li>Delivers due {@code oneid_notification_outbox} notices when a production mail sender is
  *       configured (skipping delivery cleanly without exhausting rows when unconfigured).</li>
@@ -90,6 +92,8 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
     private static final long SCHEDULE_INTERVAL_SECONDS = 60L;
     private static final Duration EXPIRED_ROW_GRACE = Duration.ofHours(24);
     private static final Duration COMPLETED_CLEANUP_RETENTION = Duration.ofDays(30);
+    /** No ONE ID token lives longer (specification v1.6, section 4.4: a refresh token, 24 hours at most). */
+    private static final Duration LONGEST_TOKEN_LIFE = Duration.ofHours(24);
 
     /** Summary of a single cleanup cycle for telemetry and testing. */
     public record CleanupCycleSummary(
@@ -333,6 +337,7 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
         int purgedQueue = dbCounts[4];
 
         queueTokensOfEndedGrants(now);
+        eraseTokensNoLongerValid(now);
         int revokedAck = processDueRevocationsOutsideTx();
         int delivered = processDueNotificationsOutsideTx();
 
@@ -367,6 +372,16 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
         } catch (RuntimeException queueErr) {
             logger.warn("ONE ID tokens of ended grants not queued for revocation due to {}",
                     queueErr.getClass().getSimpleName());
+        }
+    }
+
+    /** On its own like the step before: a failure here must not stop the revocations. */
+    private void eraseTokensNoLongerValid(Instant now) {
+        try {
+            cleanupQueueDao.eraseTokensRetainedBefore(now.minus(LONGEST_TOKEN_LIFE), now, BATCH_LIMIT);
+        } catch (RuntimeException eraseErr) {
+            logger.warn("ONE ID tokens that are no longer valid not erased due to {}",
+                    eraseErr.getClass().getSimpleName());
         }
     }
 
