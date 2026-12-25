@@ -76,8 +76,12 @@ cannot hold a notice of their own.
 
 ## Images
 
-[`src/REUSE.toml`](src/REUSE.toml) records the CARLOS logo and prescription
-symbol under GPL-3.0-or-later. The numbered, Empty Room and Confirmed
+[`src/REUSE.toml`](src/REUSE.toml) records the CARLOS logo, loading spinner and
+prescription symbol under GPL-3.0-or-later. The
+[spinner generator](scripts/generate-carlos-spinner.js) uses the existing
+CARLOS logo and shares its licence.
+
+The numbered, Empty Room and Confirmed
 appointment icons and their [generator](scripts/generate-appointment-icons.js)
 are AGPL-3.0-or-later, copyright 2026 CARLOS Contributors. The original
 McMaster appointment icons and their signed and verified variants are

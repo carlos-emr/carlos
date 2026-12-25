@@ -12,6 +12,7 @@ path = [
   "main/webapp/images/favicon.ico",
   "main/webapp/images/oscar_logo_small.png",
   "main/webapp/images/rx.gif",
+  "main/webapp/images/spinner.jpg",
   "main/webapp/rx/img/rx.gif",
   "test/resources/htmlpdf/images/exif-orientation-6.jpg",
   "test/resources/htmlpdf/images/opaque-4x4.webp",
