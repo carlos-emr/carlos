@@ -26,22 +26,27 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.util.List;
 import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Renders the PathNet lab page, lab/CA/BC/labDisplay.jsp: it shows the lab it was asked for, and it
- * offers Acknowledge only for a report it can show.
+ * offers Acknowledge only for a report it can show, and its version links stay on this page.
  */
 @Tag("integration")
 @Tag("lab")
 class PathnetLabDisplayJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/lab/CA/BC/labDisplay.jsp";
+    private static final int EARLIER_VERSION = 45;
     private static final int LAB = 46;
     private static final int FAILING_LAB = 47;
     private static final int LAB_WITHOUT_PATIENT = 48;
@@ -58,6 +63,13 @@ class PathnetLabDisplayJspIntegrationTest {
         Hl7ObxDao obxs = mock(Hl7ObxDao.class);
         // PID rows have their own numbers; they are not the message number the page is asked for.
         when(pids.findPidsAndMshByMessageId(LAB)).thenReturn(rows(pid(501), new Hl7Msh()));
+        // A corrected report: LAB is version 2 of EARLIER_VERSION (same accession, a day apart).
+        Hl7OrcDao orcs = mock(Hl7OrcDao.class);
+        when(orcs.findFillerAndStatusChageByMessageId(LAB))
+                .thenReturn(rows("FAKE46-1-1", Timestamp.valueOf("2026-03-02 08:00:00")));
+        when(pids.findByFillerOrderNumber("%FAKE46%")).thenReturn(List.<Object[]>of(
+                new Object[] {EARLIER_VERSION, Timestamp.valueOf("2026-03-01 08:00:00"), "FAKE46-1-1"},
+                new Object[] {LAB, Timestamp.valueOf("2026-03-02 08:00:00"), "FAKE46-1-1"}));
         when(pids.findPidsAndMshByMessageId(FAILING_LAB)).thenReturn(rows(pid(502), new Hl7Msh()));
         Hl7Obr potassium = obr(601);
         when(obrs.findByPid(501)).thenReturn(List.of(potassium));
@@ -70,7 +82,7 @@ class PathnetLabDisplayJspIntegrationTest {
                 .bean(Hl7PidDao.class, pids)
                 .bean(Hl7ObrDao.class, obrs)
                 .bean(Hl7ObxDao.class, obxs)
-                .bean(Hl7OrcDao.class, mock(Hl7OrcDao.class))
+                .bean(Hl7OrcDao.class, orcs)
                 .bean(Hl7MshDao.class, mock(Hl7MshDao.class))
                 .bean(Hl7MessageDao.class, mock(Hl7MessageDao.class))
                 .bean(ConsultDocsDao.class, mock(ConsultDocsDao.class))
@@ -134,6 +146,26 @@ class PathnetLabDisplayJspIntegrationTest {
         assertThat(page.text()).contains("FAKE-PATHNET PATIENT", "FAKE Potassium", "6.9", "FAKE46");
         assertThat(page.select(ACKNOWLEDGE)).hasSize(2);
         assertThat(page.select("[role=alert]")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "opened from the chart: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldOpenOtherVersionOnThePathnetPage_whenReportWasCorrected(boolean fromChart) throws Exception {
+        JspRenderServer.Request request = server.request(PAGE)
+                .parameter("segmentID", Integer.toString(LAB)).parameter("providerNo", "999998");
+        if (fromChart) {
+            request.parameter("searchProviderNo", "999998");
+        }
+        Document page = request.render(prepared -> {
+            prepared.getSession().setAttribute("userrole", "doctor");
+            prepared.getSession().setAttribute("user", "999998");
+        }).assertOk().document();
+
+        Elements versions = page.select("a:matchesOwn(^\\s*v\\d+\\s*$)");
+        assertThat(versions.eachText()).containsExactly("v1");
+        // PathNet and HL7 labs are numbered separately: number 45 on the HL7 page is another lab.
+        assertThat(versions.attr("href"))
+                .startsWith("/carlos/lab/CA/BC/ViewLabDisplay?segmentID=45&multiID=45,46&providerNo=999998");
     }
 
     @Test
