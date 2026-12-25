@@ -129,7 +129,6 @@
 
         <!-- Stylesheet for zdemographicfulltitlesearch.jsp -->
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/searchBox.css"/>
-        <link rel="stylesheet" type="text/css" href="<%=request.getContextPath() %>/css/Demographic.css"/>
 
         <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css"/>
         <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css?v=202608-2"/>
