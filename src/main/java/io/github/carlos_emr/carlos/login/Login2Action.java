@@ -1908,7 +1908,12 @@ public final class Login2Action extends ActionSupport {
 
     /**
      * Counts authentication-provider exceptions as failed attempts so exception-triggering probes do
-     * not bypass the same lockout path as ordinary credential failures.
+     * not bypass the same lockout path as ordinary credential failures, and writes the audit row.
+     *
+     * <p>{@link LoginCheckLoginBean} audits every refusal it reaches a verdict on (wrong or expired
+     * password), so those paths write no row here. An exception ends the check before that row is
+     * written. The reason says that no password check completed, so that an outage or an unreadable
+     * stored hash is not read as a wrong password.</p>
      */
     private void recordAuthenticationExceptionFailure(LoginCheckLogin cl, String ip, String userName) {
         try {
@@ -1917,6 +1922,7 @@ public final class Login2Action extends ActionSupport {
             logger.warn("Unable to update login-failure counter after authentication exception: user={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(userName), LogSafe.sanitize(ip), updateFailure);
         }
+        LogAction.addLog("", "failed", LogConst.CON_LOGIN, userName, ip, null, "auth_provider_error");
     }
 
     /**

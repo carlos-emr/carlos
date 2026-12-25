@@ -1647,6 +1647,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index?login=failed");
         assertThat(decodedRedirect()).doesNotContain(Login2Action.message(request, "login.errorAccountExpired"));
+        // The credential check wrote this attempt's row itself; the action must not add a second one.
+        logActionMock.verify(() -> LogAction.addLogSynchronous("", "failed", LogConst.CON_LOGIN, USERNAME,
+                request.getRemoteAddr()));
+        logActionMock.verifyNoMoreInteractions();
     }
 
     @Test
@@ -2690,8 +2694,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should count failed login when authentication provider throws")
-    void shouldCountFailedLogin_whenAuthenticationProviderThrows() throws Exception {
+    @DisplayName("should count and audit a failed login when the authentication provider throws")
+    void shouldCountAndAuditFailedLogin_whenAuthenticationProviderThrows() throws Exception {
         request.setParameter("forcedpasswordchange", "false");
         String password = VALID_PASSWORD;
 
@@ -2711,6 +2715,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             verify(mockedLoginChecks.constructed().get(0)).updateLoginList(request.getRemoteAddr(), USERNAME);
+            // The same columns as every other failed sign-in, with a reason that is not a wrong password.
+            logActionMock.verify(() -> LogAction.addLog("", "failed", LogConst.CON_LOGIN, USERNAME,
+                    request.getRemoteAddr(), null, "auth_provider_error"));
+            logActionMock.verifyNoMoreInteractions();
         }
     }
 
