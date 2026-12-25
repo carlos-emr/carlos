@@ -49,8 +49,9 @@ public class OlisConsentOverrideLog extends AbstractModel<Long> {
         /** Recorded before the query is sent; stays when no answer tells whether OLIS applied it. */
         HL7_UNKNOWN,
         HL7_ACCEPTED,
-        /** OLIS refused the query, or answered it without applying the override. */
         HL7_REJECTED,
+        /** OLIS answered the query, but held results back or said that it did not apply the override. */
+        HL7_NOT_APPLIED,
         /** OLIS answered, but not with a usable answer. */
         HL7_FAULT,
         HL7_NOT_SENT

@@ -138,7 +138,7 @@ class OlisConsentWithdrawalUnitTest {
 
     @ParameterizedTest
     @CsvSource({"AE, HL7_REJECTED", "AR, HL7_REJECTED", "XX, HL7_FAULT", "TIMEOUT, HL7_UNKNOWN",
-            "HOST_UNKNOWN, HL7_NOT_SENT", "FAKE, HL7_UNKNOWN", "925, HL7_REJECTED"})
+            "HOST_UNKNOWN, HL7_NOT_SENT", "FAKE, HL7_UNKNOWN", "925, HL7_NOT_APPLIED"})
     void shouldSayThatTheOverrideMayGoOn_whenOlisDoesNotConfirm(String answer, String result) throws Exception {
         olis.olisAnswers(_ -> switch (answer) {
             case "TIMEOUT" -> throw new OlisTransportException(answer, "NO_ANSWER_IN_TIME", "FAKE cause");

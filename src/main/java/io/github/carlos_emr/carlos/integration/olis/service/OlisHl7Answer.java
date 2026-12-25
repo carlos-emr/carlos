@@ -77,8 +77,10 @@ record OlisHl7Answer(
                     "HL7_NOT_ACKNOWLEDGED", "NO_ACKNOWLEDGEMENT", block, Hl7Result.HL7_FAULT);
         }
         // An answer that refuses only for a consent block still shows the notice of OLIS, but accepted nothing.
-        Hl7Result override = refusal == null && isApplied(codes, withdrawal)
-                ? Hl7Result.HL7_ACCEPTED : Hl7Result.HL7_REJECTED;
+        Hl7Result override = Hl7Result.HL7_REJECTED;
+        if (refusal == null) {
+            override = isApplied(codes, withdrawal) ? Hl7Result.HL7_ACCEPTED : Hl7Result.HL7_NOT_APPLIED;
+        }
         if (block == null) {
             return new OlisHl7Answer(true, OlisTransactionLog.Outcome.SUCCESS, null, null, null, override);
         }

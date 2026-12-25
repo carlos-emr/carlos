@@ -127,7 +127,7 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
                         + "AND c.demographicNo = :demographicNo "
                         + "AND c.transport = 'HL7_SOAP' "
                         + "AND c.decision = 'CONTINUE' "
-                        + "AND c.pcoiOutcomeCode IN ('HL7_ACCEPTED', 'HL7_UNKNOWN', 'HL7_FAULT') "
+                        + "AND c.pcoiOutcomeCode IN ('HL7_ACCEPTED', 'HL7_UNKNOWN', 'HL7_FAULT', 'HL7_NOT_APPLIED') "
                         + "AND c.createdAt >= :since "
                         + "AND (c.consentBasis <> 'EMERGENCY' OR c.createdAt >= :emergencySince) "
                         + "AND NOT EXISTS (SELECT r.id FROM OlisConsentOverrideLog r "

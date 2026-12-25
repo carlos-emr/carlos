@@ -111,7 +111,8 @@ class OlisConsentOverrideRecordIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"HL7_UNKNOWN", "HL7_REJECTED", "HL7_FAULT", "HL7_NOT_SENT", "HL7_INLINE_OVERRIDE"})
+    @CsvSource({"HL7_UNKNOWN", "HL7_REJECTED", "HL7_NOT_APPLIED", "HL7_FAULT", "HL7_NOT_SENT",
+            "HL7_INLINE_OVERRIDE"})
     @DisplayName("should count an HL7 override only when OLIS accepted it")
     void shouldNotCountTheOverride_thatOlisDidNotAccept(String result) {
         record(PROVIDER, PATIENT, "CONTINUE", result).setTransport("HL7_SOAP");
@@ -168,11 +169,13 @@ class OlisConsentOverrideRecordIntegrationTest extends CarlosTestBase {
             "HL7_ACCEPTED,         EMERGENCY,       241, -,             false",
             "HL7_UNKNOWN,          SDM_EXPRESS,     5,   -,             true",
             "HL7_FAULT,            PATIENT_EXPRESS, 5,   -,             true",
+            "HL7_NOT_APPLIED,      PATIENT_EXPRESS, 5,   -,             true",
             "HL7_REJECTED,         PATIENT_EXPRESS, 5,   -,             false",
             "HL7_NOT_SENT,         PATIENT_EXPRESS, 5,   -,             false",
             "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   REFUSE,        true",
             "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_NOT_SENT,  true",
             "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_REJECTED,  true",
+            "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_NOT_APPLIED, true",
             "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_UNKNOWN,   true",
             "HL7_ACCEPTED,         PATIENT_EXPRESS, 5,   HL7_ACCEPTED,  false"})
     @DisplayName("should know whether OLIS may still hold an HL7 override")
