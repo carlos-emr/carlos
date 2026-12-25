@@ -65,8 +65,11 @@ class Runner {
         if (missing) { this.log(`absent  ${workflow.id}: ${missing}`); return 0; }
         for (const page of this.pages) {
             const view = await this.program.open(workflow, patient, {page});
-            controls[page || 'form'] = await view.controls();
-            await view.close();
+            try {
+                controls[page || 'form'] = await view.controls();
+            } finally {
+                await view.close();
+            }
         }
         const names = [...inputs.scenariosFor(Object.values(controls).flat(), this.typesOf(workflow)), ...Object.keys(inputs.UNTOUCHED)];
         for (const scenario of names) for (const [page, list] of Object.entries(controls)) {
@@ -135,14 +138,17 @@ class Runner {
         const pages = {}, files = [], problems = [];
         for (const page of this.pages) {
             const view = await this.program.open(this.workflow, this.patient, {page});
-            const name = page || 'form';
-            const controls = await view.controls().catch(() => []);
-            pages[name] = {url: view.url.replace(this.program.site.url, ''), status: view.status, title: await view.page.title(), dialogs: view.dialogs, controls, defaults: await view.state().catch(() => ({})),
-                buttons: await view.agent('buttons', '.').catch(() => [])};
-            this.controls[name] = controls;
-            if (view.status >= 400 || !controls.some(c => c.type !== 'hidden')) problems.push(`${name}: HTTP ${view.status}, ${controls.length} controls`);
-            files.push(...await view.shoot(this.folder, `new-${name}`, true));
-            await view.close();
+            try {
+                const name = page || 'form';
+                const controls = await view.controls().catch(() => []);
+                pages[name] = {url: view.url.replace(this.program.site.url, ''), status: view.status, title: await view.page.title(), dialogs: view.dialogs, controls, defaults: await view.state().catch(() => ({})),
+                    buttons: await view.agent('buttons', '.').catch(() => [])};
+                this.controls[name] = controls;
+                if (view.status >= 400 || !controls.some(c => c.type !== 'hidden')) problems.push(`${name}: HTTP ${view.status}, ${controls.length} controls`);
+                files.push(...await view.shoot(this.folder, `new-${name}`, true));
+            } finally {
+                await view.close();
+            }
         }
         const shape = this.program.db.columns(this.workflow.table || this.program.registered(this.workflow).t);
         const columnOf = name => (this.workflow.columns || {})[name] || name;
@@ -179,8 +185,16 @@ class Runner {
             if (!control || !inputs.isText(control) || !(control.key in plan) || plan[control.key] === '') return {controls: current, inputs: values, notApplied, shown, saved, rejected};
             rejected.push({control: control.key, value: plan[control.key], message: saved.dialogs.at(-1) || null});
             // A plan on file may be older than what another case has learned about this field.
-            if (!(control.key in kinds) || fresh()[control.key] === plan[control.key]) kinds[control.key] = inputs.NEXT_KIND[kinds[control.key] || inputs.kindOf(control, this.typesOf(this.workflow)(control.name)[0])];
-            plan[control.key] = fresh()[control.key];
+            const previous = plan[control.key];
+            const currentKind = kinds[control.key] || inputs.kindOf(control, this.typesOf(this.workflow)(control.name)[0]);
+            if (!(control.key in kinds) || fresh()[control.key] === previous) {
+                const nextKind = inputs.NEXT_KIND[currentKind];
+                if (!nextKind) return {controls: current, inputs: values, notApplied, shown, saved, rejected};
+                kinds[control.key] = nextKind;
+            }
+            const nextValue = fresh()[control.key];
+            if (nextValue === previous) return {controls: current, inputs: values, notApplied, shown, saved, rejected};
+            plan[control.key] = nextValue;
         }
     }
 
@@ -189,10 +203,14 @@ class Runner {
         let record = base, previous = base ? program.savedRow(workflow, base) : null, blocked = null, refused;
         for (const page of this.pages) {
             const name = page || 'form', view = await program.open(workflow, patient, {record, page});
-            const entry = view.status < 400 ? await this.enter(view, scenario, name) : {saved: {reason: `HTTP ${view.status}`}, controls: [], shown: {}, inputs: {}};
+            let entry;
+            try {
+                entry = view.status < 400 ? await this.enter(view, scenario, name) : {saved: {reason: `HTTP ${view.status}`}, controls: [], shown: {}, inputs: {}};
+            } finally {
+                await view.close();
+            }
             pages[name] = {controls: undefined, inputs: entry.inputs, notApplied: entry.notApplied, rejected: entry.rejected, shown: entry.shown, dialogs: entry.saved.dialogs, newId: entry.saved.id, answered: entry.saved.status, posted: entry.saved.posted && entry.saved.posted.length};
             this.controls[name] = entry.controls;
-            await view.close();
             if (entry.saved.unchanged && (record || page !== this.pages.at(-1))) { pages[name].unchanged = true; continue; }
             const refusal = entry.saved.unchanged ? entry.saved.reason : !entry.saved.id && [...entry.saved.messages || [], ...entry.saved.dialogs || []].findLast(text => /^(alert|message): /.test(text)) || undefined;
             // No blank record can exist then. A refusal of answers leaves the case open, but two programs can agree on it.
@@ -220,17 +238,21 @@ class Runner {
         if (blocked) return {status: 'blocked', reason: blocked, refusal: refused, findings, notes, pages, browser: program.noise(), files};
         for (const page of this.pages) {
             const name = page || 'form', view = await program.open(workflow, patient, {record, page});
-            const reopened = await view.state();
-            // A field that several pages share shows what the last of them saved.
-            if (!pages[name]) continue;
-            const later = this.pages.slice(this.pages.indexOf(page) + 1).map(p => pages[p || 'form']?.shown || {}), expected = {...pages[name].shown};
-            for (const key of Object.keys(expected)) for (const shown of later) if (key in shown) expected[key] = shown[key];
-            const compared = checks.checkShown('reopened', this.controls[name], expected, reopened);
-            findings.push(...compared.findings.map(f => ({...f, page: name})));
-            notes.push(...compared.notes.map(f => ({...f, page: name})));
-            pages[name].reopened = reopened;
-            files.push(...await view.shoot(this.folder, `${scenario}-${name}`));
-            await view.close();
+            let reopened;
+            try {
+                reopened = await view.state();
+                // A field that several pages share shows what the last of them saved.
+                if (!pages[name]) continue;
+                const later = this.pages.slice(this.pages.indexOf(page) + 1).map(p => pages[p || 'form']?.shown || {}), expected = {...pages[name].shown};
+                for (const key of Object.keys(expected)) for (const shown of later) if (key in shown) expected[key] = shown[key];
+                const compared = checks.checkShown('reopened', this.controls[name], expected, reopened);
+                findings.push(...compared.findings.map(f => ({...f, page: name})));
+                notes.push(...compared.notes.map(f => ({...f, page: name})));
+                pages[name].reopened = reopened;
+                files.push(...await view.shoot(this.folder, `${scenario}-${name}`));
+            } finally {
+                await view.close();
+            }
             const [first, now] = ['new', scenario].map(when => JSON.parse(fs.readFileSync(path.join(this.folder, `${when}-${name}.look.json`), 'utf8')));
             if (comparePages(first, now).isOther) throw new Error(`${now.url} is not the page that ${first.url} showed`);
         }
@@ -252,8 +274,13 @@ class Runner {
     async untouched() {
         const {program, workflow, patient} = this, [first] = this.pages, name = first || 'form', pages = {}, files = [], findings = [], saves = [], entered = [], steps = [], touched = new Set();
         for (const step of Object.keys(inputs.UNTOUCHED)) {
-            const view = await program.open(workflow, patient, {record: saves.length ? saves[0].id : 0, page: first}), entry = await this.enter(view, step, name);
-            await view.close();
+            const view = await program.open(workflow, patient, {record: saves.length ? saves[0].id : 0, page: first});
+            let entry;
+            try {
+                entry = await this.enter(view, step, name);
+            } finally {
+                await view.close();
+            }
             steps.push({step, inputs: entry.inputs, notApplied: entry.notApplied, rejected: entry.rejected, dialogs: entry.saved.dialogs, id: entry.saved.id});
             if (!entry.saved.id) return {status: entry.saved.unchanged ? 'absent' : 'blocked', reason: `${name} was not saved: ${entry.saved.reason}`, proof: 'the answer of the opened page to Save', findings, steps, files};
             saves.push(program.savedRow(workflow, entry.saved.id));
@@ -267,12 +294,22 @@ class Runner {
         findings.push(...checks.checkUntouched(...saves, column => columns.has(column) || columns.has(column.replace(/^[^.]*\./, ''))));
         for (const page of this.pages) {
             const at = page || 'form', view = await program.open(workflow, patient, {record: saves[1].id, page});
-            pages[at] = {inputs: page === first ? entered[1].inputs : {}, ...page === first && {shown: entered[1].shown}, reopened: await view.state()};
-            files.push(...await view.shoot(this.folder, `untouched-${at}`));
-            await view.close();
+            try {
+                pages[at] = {inputs: page === first ? entered[1].inputs : {}, ...page === first && {shown: entered[1].shown}, reopened: await view.state()};
+                files.push(...await view.shoot(this.folder, `untouched-${at}`));
+            } finally {
+                await view.close();
+            }
         }
-        const view = await program.open(workflow, patient, {record: saves[1].id, page: first}), prints = this.print ? await this.printed(view, name, `untouched-${name}`, files) : undefined;
-        await view.close();
+        let prints;
+        if (this.print) {
+            const view = await program.open(workflow, patient, {record: saves[1].id, page: first});
+            try {
+                prints = await this.printed(view, name, `untouched-${name}`, files);
+            } finally {
+                await view.close();
+            }
+        }
         return {findings, pages, steps, saves: saves.map(recordOf), record: recordOf(saves[1]), prints, files};
     }
 
@@ -281,8 +318,13 @@ class Runner {
         const findings = [];
         let last = record;
         for (const page of this.pages) {
-            const view = await this.program.open(this.workflow, this.patient, {record: last, page}), result = await view.save();
-            await view.close();
+            const view = await this.program.open(this.workflow, this.patient, {record: last, page});
+            let result;
+            try {
+                result = await view.save();
+            } finally {
+                await view.close();
+            }
             if (result.unchanged) continue;
             if (!result.id) return [{check: 'resaved', control: page || 'form', kind: 'not-saved', expected: 'a new revision', actual: result.reason}];
             last = result.id;
@@ -297,8 +339,11 @@ class Runner {
         const result = [];
         for (const page of this.pages) {
             const name = page || 'form', view = await this.program.open(this.workflow, this.patient, {record, page});
-            result.push(...await this.printed(view, name, `${scenario}-${name}`, files));
-            await view.close();
+            try {
+                result.push(...await this.printed(view, name, `${scenario}-${name}`, files));
+            } finally {
+                await view.close();
+            }
         }
         return result;
     }
@@ -327,9 +372,12 @@ class Runner {
         const {pages, record} = observed[scenario], findings = [], shown = {};
         for (const page of this.pages) {
             const name = page || 'form', view = await this.program.open(this.workflow, this.patient, {record: record.id, page});
-            shown[name] = {reopened: await view.state()};
+            try {
+                shown[name] = {reopened: await view.state()};
+            } finally {
+                await view.close();
+            }
             findings.push(...checks.checkShown('older', this.controls[name], pages[name].reopened, shown[name].reopened).findings.map(f => ({...f, page: name})));
-            await view.close();
         }
         findings.push(...checks.checkSame('older-row-unchanged', record, this.program.savedRow(this.workflow, record.id)));
         const listed = await this.program.history(this.workflow, this.patient), newest = this.program.db.ids(record.table, this.patient).at(-1);

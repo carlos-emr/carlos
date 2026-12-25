@@ -96,15 +96,44 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
                 demographic, null, Map.of(group.table(), new ReportRevision(27, group.table(), 12, "example", "1", digest)));
     }
 
+    private static <T> org.springframework.beans.factory.ObjectProvider<T> providerOf(Class<T> type, T value) {
+        var beans = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
+        if (value != null) beans.registerSingleton(type.getSimpleName(), value);
+        return beans.getBeanProvider(type);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"formRourke2017", "formRourke2020"})
     void shouldPrintTheVisitOfAnInstalledForm_withTheEngineForTheReaderOfTheExport(String table) throws Exception {
+        var planSpec = io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage.plan("shape-map");
         var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27", "provider_no", "101", "formCreated", "2024-02-01"));
-        var plan = pinned(group, "a".repeat(64));
+        var demographic = demographic("FIXTURE");
+        var revision = new ReportRevision(27, table, 12, planSpec.id(), planSpec.edition(), planSpec.manifest());
+        var plan = new CdsExportDataSummaryOccurrenceService.Plan(
+                List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                demographic, null, Map.of(table, revision));
         var reader = new LoggedInInfo();
-        var engine = mock(CdsExportEngineFormComposer.class);
-        when(engine.saved(plan.reportRevisions().get(table))).thenReturn(true);
-        when(engine.print(reader, plan.reportRevisions().get(table))).thenReturn("%PDF of the engine".getBytes(StandardCharsets.US_ASCII));
+
+        var lifecycle = mock(io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle.class);
+        var catalog = mock(io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog.class);
+        var directory = mock(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class);
+        var relation = new io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation(table, "ID", "demographic_no", null, null, null, null, Map.of());
+        var source = new io.github.carlos_emr.carlos.form.engine.store.HistorySource("fakeShapes", "FAKE", Set.of(), "carlos", Map.of("record", relation), false,
+                new io.github.carlos_emr.carlos.form.engine.store.HistorySource.Access(List.of(), Set.of(), false),
+                io.github.carlos_emr.carlos.form.engine.store.HistorySource.Listing.LISTED,
+                io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write.APPEND, 0);
+        when(directory.source("fakeShapes")).thenReturn(java.util.Optional.of(source));
+        when(directory.sources()).thenReturn(List.of(source));
+        when(directory.savedReleases()).thenReturn(Map.of(planSpec.manifest(),
+                new io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.SavedRelease(planSpec.id(), planSpec.release(), "FAKE")));
+        when(catalog.release(planSpec.manifest())).thenReturn(java.util.Optional.of(planSpec));
+        when(lifecycle.report(org.mockito.ArgumentMatchers.eq(reader), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn("%PDF of the engine".getBytes(StandardCharsets.US_ASCII));
+
+        var engine = new CdsExportEngineFormComposer(
+                providerOf(io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle.class, lifecycle),
+                providerOf(io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog.class, catalog),
+                providerOf(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class, directory));
 
         var printed = composer(engine).print(group, plan, () -> reader);
 
@@ -115,12 +144,52 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> composer(engine).print(group, plan)).isInstanceOf(SecurityException.class);
     }
 
+    @Test
+    void shouldPrintVisitOfAnEarlierCarlos_throughTableReaderWhenDigestIsNotInLocalSavedReleases() throws Exception {
+        var planSpec = io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage.plan("shape-map");
+        var group = group("formRourke2020", 1, 1, Map.of("ID", "12", "demographic_no", "27", "provider_no", "101", "formCreated", "2024-02-01"));
+        var earlierPlan = pinned(group, "d".repeat(64));
+        var reader = new LoggedInInfo();
+
+        var lifecycle = mock(io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle.class);
+        var catalog = mock(io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog.class);
+        var directory = mock(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class);
+        var relation = new io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation("formRourke2020", "ID", "demographic_no", null, null, null, null, Map.of());
+        var source = new io.github.carlos_emr.carlos.form.engine.store.HistorySource("fakeShapes", "FAKE", Set.of(), "carlos", Map.of("record", relation), false,
+                new io.github.carlos_emr.carlos.form.engine.store.HistorySource.Access(List.of(), Set.of(), false),
+                io.github.carlos_emr.carlos.form.engine.store.HistorySource.Listing.LISTED,
+                io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write.APPEND, 0);
+        when(directory.sources()).thenReturn(List.of(source));
+        when(directory.savedReleases()).thenReturn(Map.of());
+        when(catalog.reader("fakeShapes")).thenReturn(java.util.Optional.of(planSpec));
+        when(lifecycle.report(org.mockito.ArgumentMatchers.eq(reader), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn("%PDF earlier carlos".getBytes(StandardCharsets.US_ASCII));
+
+        var engine = new CdsExportEngineFormComposer(
+                providerOf(io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle.class, lifecycle),
+                providerOf(io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog.class, catalog),
+                providerOf(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class, directory));
+
+        var printed = composer(engine).print(group, earlierPlan, () -> reader);
+
+        assertThat(printed.pdf()).asString(StandardCharsets.US_ASCII).isEqualTo("%PDF earlier carlos");
+    }
+
     @ParameterizedTest
     @CsvSource({"true, FORM_RELEASE_MISSING", "false, FORM_ENGINE_NOT_RUNNING"})
     void shouldRefuseByName_whenNobodyKnowsTheReleaseOfTheVisit(boolean running, String reason) {
         var group = group("formRourke2020", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
-        var engine = mock(CdsExportEngineFormComposer.class);
-        when(engine.isRunning()).thenReturn(running);
+        var lifecycle = running ? mock(io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle.class) : null;
+        var catalog = running ? mock(io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog.class) : null;
+        var directory = running ? mock(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class) : null;
+        if (running) {
+            when(directory.savedReleases()).thenReturn(Map.of());
+            when(directory.sources()).thenReturn(List.of());
+        }
+        var engine = new CdsExportEngineFormComposer(
+                providerOf(io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle.class, lifecycle),
+                providerOf(io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog.class, catalog),
+                providerOf(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class, directory));
 
         assertThatThrownBy(() -> composer(engine).print(group, pinned(group, "b".repeat(64)), LoggedInInfo::new))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage(reason);
@@ -373,7 +442,24 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         var dao = new CdsExportDataSummaryReadDao();
         try (var scope = mockStatic(CdsExportPhysicalSchemaReadSupport.class)) {
             scope.when(CdsExportPhysicalSchemaReadSupport::current).thenReturn(pass);
+            when(pass.named("native_form_ledger")).thenReturn(List.of(
+                    new CdsExportPhysicalSchemaReadSupport.Table("native_form_ledger", "InnoDB", List.of(), List.of())));
             when(pass.named("native_form_note")).thenReturn(List.of());
+            assertThatThrownBy(() -> dao.reportRevision(plan, 27))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("CDS_EXPORT_NATIVE_SOURCE_INVALID");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"formRourke2017", "formRourke2020"})
+    void shouldRequireInnoDbLedgerWhenCapturingARevision(String table) {
+        var plan = CdsExportDataSummaryReadDao.plan(table);
+        var pass = mock(CdsExportPhysicalSchemaReadSupport.Pass.class);
+        var dao = new CdsExportDataSummaryReadDao();
+        try (var scope = mockStatic(CdsExportPhysicalSchemaReadSupport.class)) {
+            scope.when(CdsExportPhysicalSchemaReadSupport::current).thenReturn(pass);
+            when(pass.named("native_form_ledger")).thenReturn(List.of(
+                    new CdsExportPhysicalSchemaReadSupport.Table("native_form_ledger", "Aria", List.of(), List.of())));
             assertThatThrownBy(() -> dao.reportRevision(plan, 27))
                     .isInstanceOf(IllegalStateException.class).hasMessage("CDS_EXPORT_NATIVE_SOURCE_INVALID");
         }

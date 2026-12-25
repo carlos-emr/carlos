@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -49,10 +50,18 @@ record UnsavedValues(FormPlan plan, Set<String> items) {
 
     /** @param nameless whether an answer that is read directly has no name on the paper either */
     private boolean isMadeOf(Expression expression, boolean nameless) {
+        return isMadeOf(expression, nameless, new HashSet<>());
+    }
+
+    private boolean isMadeOf(Expression expression, boolean nameless, Set<String> seen) {
         return expression != null && expression.references().stream().anyMatch(reference -> switch (reference.kind()) {
             case ITEM, WRITTEN, COLUMN -> nameless && items.contains(reference.name());
-            case GROUP -> items.stream().anyMatch(item -> reference.name().equals(plan.questions().get(item).group()));
-            case DERIVED -> plan.behaviour() != null && isMadeOf(plan.behaviour().derived().get(reference.name()), true);
+            case GROUP -> items.stream().anyMatch(item -> {
+                var question = plan.questions().get(item);
+                return question != null && reference.name().equals(question.group());
+            });
+            case DERIVED -> plan.behaviour() != null && seen.add(reference.name())
+                    && isMadeOf(plan.behaviour().derived().get(reference.name()), true, seen);
             default -> false;
         });
     }

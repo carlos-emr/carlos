@@ -35,7 +35,14 @@ function svg(tag, attributes, ...children) {
 /** Position of a value as a plain number, for drawing only; null when it is missing or has no place on this axis. */
 function number(axis, value) {
     if (value === null || value === undefined || value instanceof Day !== (axis.type === 'date')) return null;
-    const result = value instanceof Day ? Date.UTC(value.year, value.month - 1, value.day) / DAY : Number(formatValue(value));
+    let result;
+    if (value instanceof Day) {
+        const date = new Date(Date.UTC(2000, 0, 1));
+        date.setUTCFullYear(value.year, value.month - 1, value.day);
+        result = date.getTime() / DAY;
+    } else {
+        result = Number(formatValue(value));
+    }
     return Number.isFinite(result) ? result : null;
 }
 
@@ -64,10 +71,12 @@ export function position(axis, value) {
 }
 
 /** Expressions of a plot that can change while the form is open. */
-function sources({title, series}) {
+function sources({title, x, y, series}) {
     const found = [];
     const add = message => { if (typeof message === 'object' && message !== null) found.push(...'value' in message ? [message.value] : Object.values(message.with ?? {})); };
     add(title);
+    add(x?.label);
+    add(y?.label);
     for (const {label, points} of series) {
         add(label);
         if (!Array.isArray(points)) found.push(points.from);
@@ -250,6 +259,8 @@ export function drawPlot(view, plot, place) {
     const outside = el('p', {class: 'nf-plot-outside', role: 'status'});
     const area = el('div', {class: 'nf-plot-area'}, drawing);
     const figure = el('figure', {class: 'nf-own nf-plot'}, caption, area, outside, list);
+    let xLabel = null;
+    let yLabel = null;
     if (background && /\.(png|jpe?g)$/i.test(background.asset)) {
         const picture = el('img', {src: view.asset(background.asset), alt: ''});
         // Points without the curves behind them say nothing, or something wrong. Their values can be read all the same.
@@ -267,22 +278,24 @@ export function drawPlot(view, plot, place) {
             const label = svg('text', {class: 'nf-plot-text', ...attributes});
             label.textContent = content;
             drawing.append(label);
+            return label;
         };
         drawing.setAttribute('viewBox', [left - margin, top - margin, right - left + 2 * margin, bottom - top + 2 * margin].join(' '));
         drawing.append(svg('rect', {x: left, y: top, width: right - left, height: bottom - top, class: 'nf-plot-frame'}));
         for (const value of [x.min, x.max]) text(String(value), {x: position(x, limit(x, value)), y: bottom + 12, 'text-anchor': 'middle'});
         for (const value of [y.min, y.max]) text(String(value), {x: left - 4, y: position(y, limit(y, value)) + 3, 'text-anchor': 'end'});
-        if (x.label) text(view.wording(x.label, place), {x: (left + right) / 2, y: bottom + 26, 'text-anchor': 'middle'});
-        if (y.label) text(view.wording(y.label, place), {x: left, y: top - 8});
+        if (x.label) xLabel = text('', {x: (left + right) / 2, y: bottom + 26, 'text-anchor': 'middle'});
+        if (y.label) yLabel = text('', {x: left, y: top - 8});
         figure.classList.add('nf-plot-plain');
     }
     drawing.append(marks);
     const expressions = sources(plot);
-    const keys = new Set(expressions.flatMap(source => [...expression(source).keys]));
-    view.watch(keys, () => {
+    view.watch(view.model.keysOf(expressions, {includeGroupCells: true, includeWritten: true}), () => {
         const points = pointsOf(view, plot, place);
         const withValue = points.filter(point => point.words !== null);
         caption.textContent = view.wording(plot.title, place);
+        if (xLabel) xLabel.textContent = view.wording(x.label, place);
+        if (yLabel) yLabel.textContent = view.wording(y.label, place);
         const drawn = series.flatMap(({symbol: kind = 'dot', size = 3, colour = '#000000', join}, index) => {
             const own = points.filter(point => point.series === index);
             // A point that is missing or cannot be drawn interrupts the line: the gap is part of the finding.

@@ -61,6 +61,7 @@ final class MarkSheet {
     private final float scaleY;
     private final boolean fromTop;
     private final ChartNotices notices;
+    private final List<FootLines.Area> plottedAreas = new ArrayList<>();
 
     /** Starts the page and draws its art. A plot brings its own art to a sheet that has none. */
     MarkSheet(ReportValues values, PrintedAnswers printed, Continuation continuation, Artwork artwork, Paper paper, Located report, Located sheet) {
@@ -102,11 +103,13 @@ final class MarkSheet {
     void draw(Located marks, ReportContext scope) {
         draw(marks, scope, null, 0);
         notices.print();
+        plottedAreas.forEach(paper::taken);
     }
 
     void drawPlot(String id, ReportContext scope) {
         plot(id, scope);
         notices.print();
+        plottedAreas.forEach(paper::taken);
     }
 
     private void draw(Located marks, ReportContext scope, Row row, float shift) {
@@ -256,19 +259,23 @@ final class MarkSheet {
      * never look at the foot of the page: a box for several lines ends with a line about the rest, a box for one line has only the place.
      */
     private FittedText beginning(FittedText whole, String reference, ReportFont font, float smallest, float room, float high) {
+        float available = Math.max(0f, room);
         float size = whole.size();
-        int lines = high == UNLIMITED ? 1 : 1 + (int) ((high + 0.01f - font.ascent(size) - font.descent(size)) / whole.leading());
-        String rest = widest(List.of(values.word("more", reference), values.word("moreShort", reference)), font, size, room);
-        if (lines > 1 && rest != null) {
+        int lines = high == UNLIMITED || whole.leading() <= 0 ? 1
+                : Math.max(1, 1 + (int) Math.floor((high + 0.01f - font.ascent(size) - font.descent(size)) / whole.leading()));
+        String rest = widest(List.of(values.word("more", reference), values.word("moreShort", reference)), font, size, available);
+        if (lines > 1 && lines - 1 < whole.lines().size() && rest != null) {
             var shown = new ArrayList<>(whole.lines().subList(0, lines - 1));
             while (!shown.isEmpty() && shown.getLast().isBlank()) shown.removeLast();
             shown.add(rest);
             float width = (float) shown.stream().mapToDouble(font::width).max().orElse(0) * size;
-            return new FittedText(shown, size, whole.leading(), width, font.ascent(size) + font.descent(size) + whole.leading() * (shown.size() - 1), true);
+            if (width <= available + 0.01f) {
+                return new FittedText(shown, size, whole.leading(), width, font.ascent(size) + font.descent(size) + whole.leading() * Math.max(0, shown.size() - 1), true);
+            }
         }
         float large = Math.min(font.size, REFERENCE_SIZE);
-        String words = Objects.requireNonNullElse(widest(List.of(values.word("see", reference), values.word("seeShort", reference)), font, Math.min(smallest, large), room), reference);
-        return FittedText.of(words, font.sized(large), Math.min(smallest, large), large, room, UNLIMITED, false);
+        String words = Objects.requireNonNullElse(widest(List.of(values.word("see", reference), values.word("seeShort", reference)), font, Math.min(smallest, large), available), reference);
+        return FittedText.of(words, font.sized(large), Math.min(smallest, large), large, available, UNLIMITED, false);
     }
 
     /** The first of these words that fits, or null. */
@@ -460,10 +467,13 @@ final class MarkSheet {
         float[] art = art(source);
         var plot = new ChartPlot(values, source, scope, printed);
         plot.draw(canvas, width / art[0], height / art[1], height);
+        var area = area(source);
+        float pad = (float) source.at("series").items().stream().mapToDouble(series -> series.number("size", 3)).max().orElse(0) * scaleY(source) / 2;
+        plottedAreas.add(new FootLines.Area(Math.max(0, area.left() - pad), Math.max(0, area.bottom() - pad),
+                Math.min(width, area.right() + pad), Math.min(height, area.top() + pad)));
         lack(source, plot.isUnread() && (values.unshown(source).isEmpty() || values.isUntold(source)));
         // Nobody can see on a chart that a point is missing, so the upper left corner has a sign for the list on the last page.
         if (!plot.notDrawn().isEmpty()) {
-            var area = area(source);
             sign(Located.NONE, area.left() + 2, area.top() - REFERENCE_SIZE);
         }
         continuation.notOnChart.addAll(plot.notDrawn());
@@ -535,7 +545,8 @@ final class MarkSheet {
         float x = first.number("x", 0) * scaleX;
         float right = (float) texts.stream().mapToDouble(inner -> (inner.number("x", 0) + inner.number("width", 0)) * scaleX).max().orElse(x);
         ReportFont font = font(first, scaleY);
-        place(FittedText.of(values.word("moreRows", count), font, Math.min(font.size, SMALLEST), font.size, right > x ? right - x : toEdge(first, x), UNLIMITED, false), font,
+        float room = right > x ? right - x : toEdge(first, x);
+        place(FittedText.of(values.word("moreRows", count), font, Math.min(font.size, SMALLEST), font.size, Math.max(room, 1), UNLIMITED, false), font,
                 Located.NONE, x, y(first.number("y", 0) + shift), "baseline");
     }
 

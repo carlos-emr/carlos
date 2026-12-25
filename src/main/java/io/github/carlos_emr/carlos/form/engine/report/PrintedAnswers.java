@@ -106,16 +106,35 @@ final class PrintedAnswers {
         return rows;
     }
 
-    /** The occurrences behind the rows that an expression selected. A selection keeps the order of the group. */
+    /** The occurrences behind the rows that an expression selected, preferring object identity before value equality. */
     List<Row> rows(String group, List<Map<String, Object>> every, List<Map<String, Object>> selected) {
         List<Row> known = rows(group);
-        var rows = new ArrayList<Row>();
+        int limit = Math.min(every.size(), known.size());
+        var used = new boolean[limit];
+        var rows = new ArrayList<Row>(selected.size());
         int next = 0;
         for (var row : selected) {
-            while (!every.get(next).equals(row)) next++;
-            rows.add(known.get(next++));
+            int found = findRow(every, used, limit, next, row, true);
+            if (found < 0) found = findRow(every, used, limit, 0, row, true);
+            if (found < 0) found = findRow(every, used, limit, next, row, false);
+            if (found < 0) found = findRow(every, used, limit, 0, row, false);
+            if (found < 0) {
+                rows.add(new Row(group, "", rows.size() + 1, null));
+                continue;
+            }
+            used[found] = true;
+            rows.add(known.get(found));
+            if (found >= next) next = found + 1;
         }
         return rows;
+    }
+
+    private static int findRow(List<Map<String, Object>> every, boolean[] used, int limit, int start, Map<String, Object> row, boolean byIdentity) {
+        for (int i = start; i < limit; i++) {
+            if (used[i]) continue;
+            if (byIdentity ? every.get(i) == row : Objects.equals(every.get(i), row)) return i;
+        }
+        return -1;
     }
 
     /** The answers of one question that a mark in {@code row} can speak for: its own row, or every row from outside the group. */

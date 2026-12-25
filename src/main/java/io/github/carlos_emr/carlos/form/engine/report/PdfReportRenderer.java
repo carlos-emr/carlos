@@ -105,7 +105,7 @@ public class PdfReportRenderer implements ReportRenderer {
         var warnings = new ArrayList<String>();
         if (unsaved) warnings.add(values.word("unsaved"));
         if (source.flag("sampleMark", false)) warnings.add(values.word("sample"));
-        String confidential = Objects.requireNonNullElse(statement.get(), "").strip().replaceAll("\\s+", " ");
+        String confidential = ReportValues.trimmed(Objects.requireNonNullElse(statement.get(), "").replaceAll("[\\p{Cc}&&[^\\s]]", "")).replaceAll("\\s+", " ");
         try (var paper = new Paper(values, values.message(report.title()), warnings, confidential, LocalDate.now(clock.withZone(values.context().zone())))) {
             var continuation = new Continuation();
             print(values, printed, paper, continuation, source, chosen, request);
@@ -152,6 +152,7 @@ public class PdfReportRenderer implements ReportRenderer {
                 append(paper, sheet.text("id", ""), document.render(sheet), document.pages(), AnswerTables.whose(values, source));
                 for (String plot : document.plots()) {
                     Located art = ChartPlot.source(values, plot);
+                    if (!art.present()) throw new IllegalStateException("Unknown plot in report");
                     new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).drawPlot(plot, values.context());
                 }
             } else {
@@ -221,7 +222,7 @@ public class PdfReportRenderer implements ReportRenderer {
             ReportContext.Unread unread = values.context().unread();
             // A list that cannot be read has one line for all its questions.
             if (question.group() != null && cell.row() == null && unread.isAsked(ReportRequest.stored(question.group()))) return;
-            Row row = cell.row() == null ? null : printed.rows(question.group()).stream().filter(own -> own.key().equals(cell.row())).findFirst().orElseThrow();
+            Row row = cell.row() == null ? null : printed.rows(question.group()).stream().filter(own -> own.key().equals(cell.row())).findFirst().orElse(null);
             // A remark about a question in every row has no single answer beside it.
             String text = question.group() != null && row == null ? "" : printed.places(question, row).stream().map(place -> values.listed(question, place.answer())).findFirst().orElse("");
             if (text.isBlank() && cell.row() == null && unread.isAsked(ReportRequest.stored(cell.item()))) return;
@@ -276,7 +277,9 @@ public class PdfReportRenderer implements ReportRenderer {
             Located rule = unplaced.get(item);
             // A rule with a condition can depend on the answers, so the mark stands in both cases.
             boolean certain = rule == null || !rule.has("when");
-            if (!certain || !"omit".equals(leftover(values, rule, values.plan().questions().get(item)))) return true;
+            Question question = values.plan().questions().get(item);
+            if (question == null) continue;
+            if (!certain || !"omit".equals(leftover(values, rule, question))) return true;
         }
         return new UnsavedValues(values.plan(), silent).areOn(source, chosen);
     }

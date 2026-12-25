@@ -38,6 +38,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
@@ -49,7 +50,7 @@ import java.util.stream.Stream;
 public final class BcarPdf {
     private static final String PAGE = "/oscar/form/bcar2020/BCAR2020_pg";
     /** Compiled pages, which hold no patient data. */
-    private static final Map<Integer, JasperReport> TEMPLATES = new HashMap<>();
+    private static final Map<Integer, JasperReport> TEMPLATES = new ConcurrentHashMap<>();
 
     private BcarPdf() {}
 
@@ -115,16 +116,20 @@ public final class BcarPdf {
         }
     }
 
-    private static synchronized JasperReport template(int page) throws JRException, IOException {
+    private static JasperReport template(int page) throws JRException, IOException {
         JasperReport compiled = TEMPLATES.get(page);
-        if (compiled == null) {
-            var context = DefaultJasperReportsContext.getInstance();
-            try (var xml = template(PAGE + page + ".jrxml")) {
-                compiled = JasperContinuedText.compile(context, JRXmlLoader.load(context, xml));
+        if (compiled != null) return compiled;
+        synchronized (TEMPLATES) {
+            compiled = TEMPLATES.get(page);
+            if (compiled == null) {
+                var context = DefaultJasperReportsContext.getInstance();
+                try (var xml = template(PAGE + page + ".jrxml")) {
+                    compiled = JasperContinuedText.compile(context, JRXmlLoader.load(context, xml));
+                }
+                TEMPLATES.put(page, compiled);
             }
-            TEMPLATES.put(page, compiled);
+            return compiled;
         }
-        return compiled;
     }
 
     private static InputStream template(String path) throws IOException {

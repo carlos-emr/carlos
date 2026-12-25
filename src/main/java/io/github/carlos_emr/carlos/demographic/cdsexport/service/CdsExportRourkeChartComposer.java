@@ -128,12 +128,8 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                 throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             }
             requireRevision(group, revision);
-            if (engine.saved(revision)) {
+            if (revision.digest() != null) {
                 output.writeBytes(engine.print(reader.get(), revision));
-            } else if (revision.digest() != null) {
-                // A pinned release the engine does not have is refused by name and never printed on another edition.
-                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(
-                        engine.isRunning() ? CdsExportEngineFormComposer.RELEASE_MISSING : CdsExportEngineFormComposer.ENGINE_NOT_RUNNING);
             } else if (edition2017) {
                 Rourke2017PdfReport.write(output, properties(group, plan.demographic()), PAGES);
             } else {

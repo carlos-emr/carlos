@@ -53,6 +53,8 @@ export class Session {
     #refused = null;
     #isSending = false;
     #isLeaving = false;
+    #isFinished = false;
+    #drafting = null;
     /** A save has made the record one that is only read. The window shows it so as soon as nothing is running any more. */
     #isClosing = false;
     #isStopped = false;
@@ -126,7 +128,11 @@ export class Session {
 
     start() {
         const {data, model, view} = this;
-        for (const [index, {severity, text}] of (data.notices ?? []).entries()) view.notice('server-' + index, {severity, text});
+        for (const [index, {severity, text, url}] of (data.notices ?? []).entries()) {
+            const actions = typeof url === 'string' && /^\/(?![/\\])/.test(url)
+                ? [{label: say('save.openLatest'), run: () => { open(url, '_blank'); return false; }}] : [];
+            view.notice('server-' + index, {severity, text, actions});
+        }
         this.#tellUnavailable();
         const {damaged} = model;
         const missing = [...model.unavailable].filter(id => !damaged.has(id));
@@ -393,11 +399,14 @@ export class Session {
      * @param repeats an attempt that the server did not carry out and that is made again
      * @return false when what comes after the save must not happen
      */
-    async save(submission, {isStep, isAsking = !isStep, already, repeats = this.#attempt} = {}) {
+    async save(submission, {isStep, isAsking = !isStep, already, repeats} = {}) {
         const {model, view} = this;
         const isExit = this.#after(submission) === 'exit' && !isStep;
         this.#refused = null;
         if (this.#isStopped || model.readOnly || this.#isSending) return false;
+        if (this.#drafting) await this.#drafting;
+        if (this.#isStopped || model.readOnly || this.#isSending) return false;
+        repeats ??= this.#attempt;
         // An earlier attempt without an answer comes first: only then is it known what is still to be saved.
         const isRepeated = this.#attempt !== null;
         const isSame = repeats?.submission === submission && repeats.changes === this.#changesToSend();
@@ -473,7 +482,7 @@ export class Session {
         this.#attempt = null;
         if (result.state === 'ok') return this.#accept(attempt, result.data);
         view.setState(say('state.unsaved'), true);
-        const again = {label: say('save.retry'), run: () => { this.commands.start(this, () => this.save(attempt.submission, {repeats: attempt})); }};
+        const again = {label: say('save.retry'), run: () => this.commands.start(this, () => this.save(attempt.submission, {repeats: attempt}))};
         if (result.state === 'unknown') {
             this.#attempt = attempt;
             view.notice('save', {severity: 'error', text: say('save.unknown'), actions: [again], canClose: false});
@@ -703,6 +712,13 @@ export class Session {
         if (view.isPrinting) return addEventListener('afterprint', () => this.allDone(), {once: true});
         this.#isClosing = false;
         view.setState(say('state.closed'));
+        const recovery = document.getElementById?.('encounterFormRecovery');
+        const hasRecovery = Boolean(recovery && !recovery.hidden);
+        if (hasRecovery || this.#isLeaving || this.#isFinished) {
+            view.sheet.inert = true;
+            view.updateOffers();
+            return;
+        }
         if (model.isDirty) return view.notice('save', {severity: 'warning', text: say('state.closed') + ' ' + say('save.later'), more: [this.#changes()], canClose: false});
         if (this.#waiting.length || this.#unread.size) return view.notice('save', {severity: 'warning', text: say('state.closed'), canClose: false});
         this.#isLeaving = true;
@@ -740,6 +756,8 @@ export class Session {
     /** After a save that ends the work: offers the text to the open note and closes the window. */
     #finish(isComplete) {
         const {view, lifecycle: {encounterText}} = this;
+        document.getElementById?.('encounterFormRecovery')?.remove();
+        this.#isFinished = true;
         const text = isComplete && encounterText !== undefined ? view.wording(encounterText, {}) : '';
         if (!text) return this.#leave();
         const note = el('textarea', {id: 'encounterFormReference', class: 'form-control form-control-sm', rows: 3, readonly: true, 'aria-label': say('encounter.copy')});
@@ -907,6 +925,7 @@ export class Session {
 
     async #saveTimed(mode) {
         const {model, view} = this;
+        if (this.#drafting) await this.#drafting;
         if (this.#isStopped || this.#isEnded || this.#isSending || this.#attempt || !this.token || this.#isUndecided) return;
         if (mode === 'draft' || !model.isDirty) return this.#keepDraft();
         // Chart history never gets by itself what a save of the clinician would refuse or ask about.
@@ -935,30 +954,55 @@ export class Session {
         return names.length ? say('state.draftWithout', {list: names.join(', ')}) : '';
     }
 
+    /** Serializes draft requests; dispatches the initial visibilitychange keepalive synchronously and skips overlapping ones. */
+    #runDraft(isLast, work) {
+        if (this.#drafting && isLast) return Promise.resolve();
+        const next = this.#drafting ? this.#drafting.then(work) : new Promise((resolve, reject) => {
+            try {
+                Promise.resolve(work()).then(resolve, reject);
+            } catch (error) {
+                reject(error);
+            }
+        });
+        const tracked = next.then(() => {}, () => {}).finally(() => { if (this.#drafting === tracked) this.#drafting = null; });
+        this.#drafting = tracked;
+        return next;
+    }
+
     /**
      * @param isUnchecked a timed save would have stored the answers, but they have to be looked at first
      * @return true when the server has all answers of now that are finished
      */
-    async #keepDraft(isLast, isUnchecked = false) {
+    #keepDraft(isLast, isUnchecked = false) {
+        return this.#runDraft(isLast, () => this.#keepDraftNow(isLast, isUnchecked));
+    }
+
+    async #keepDraftNow(isLast, isUnchecked = false) {
         const {model, view} = this;
-        if (!this.token || this.#isSending || this.#isStopped || this.#isEnded || this.#isUndecided) return;
-        if (!model.isDirty) return this.#dropDraft(isLast);
+        if (!this.token || this.#isSending || this.#attempt || this.#isStopped || this.#isDiscarded || this.#isEnded || this.#isUndecided) return;
+        if (!model.isDirty) return this.#dropDraftNow(isLast);
         const patch = this.#draftPatch();
         const changes = JSON.stringify(patch);
         const unfinished = this.#unfinished();
         const without = unfinished && ' ' + unfinished;
         // Keeping nothing would remove what was kept before.
-        if (![patch.set, patch.rows].some(part => Object.keys(part).length)) return view.setState(say('state.unsaved') + without);
+        if (![patch.set, patch.rows].some(part => Object.keys(part).length)) {
+            if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say('state.unsaved') + without);
+            return;
+        }
         if (changes !== this.#kept?.changes) {
+            const {token} = this;
             const had = this.#hasDraft;
             // Also when the answer is lost, or comes after the clinician has taken everything back.
             this.#hasDraft = true;
             const result = await this.#keep('keep', isLast);
+            if (token !== this.token || this.#isStopped || this.#isDiscarded) return;
             if (result.state === 'refused') this.#hasDraft = had;
             if (result.state !== 'ok') this.#kept = null;
             if (result.state === 'signedOut') {
                 this.#tellEnded();
-                return view.setState(say('state.unsaved') + without, true);
+                if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say('state.unsaved') + without, true);
+                return;
             }
             // Another window of this user keeps work of its own. That is told once, and tried again: it may be saved or closed by now.
             const isBlocked = result.state === 'refused' && result.error.code === 'conflict';
@@ -966,11 +1010,17 @@ export class Session {
                 this.#isBlocked = isBlocked;
                 view.notice('other-draft', {severity: 'warning', text: isBlocked ? result.error.message : undefined});
             }
-            if (isBlocked) return view.setState(say('state.unsaved') + without, true);
-            if (result.state !== 'ok') return view.setState(say('state.draftFailed'), true);
+            if (isBlocked) {
+                if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say('state.unsaved') + without, true);
+                return;
+            }
+            if (result.state !== 'ok') {
+                if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say('state.draftFailed'), true);
+                return;
+            }
             this.#kept = {changes, time: clock()};
         }
-        if (model.isDirty) view.setState(say(isUnchecked ? 'state.draftUnchecked' : 'state.draft', {time: this.#kept.time}) + without);
+        if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say(isUnchecked ? 'state.draftUnchecked' : 'state.draft', {time: this.#kept.time}) + without);
         return true;
     }
 
@@ -993,9 +1043,15 @@ export class Session {
     }
 
     /** What was kept and then taken back would be offered as unsaved work at the next opening. */
-    async #dropDraft(isLast) {
-        if (!this.#hasDraft) return;
+    #dropDraft(isLast) {
+        return this.#runDraft(isLast, () => this.#dropDraftNow(isLast));
+    }
+
+    async #dropDraftNow(isLast) {
+        if (!this.#hasDraft || !this.token || this.#isSending || this.#attempt || this.#isStopped || this.#isDiscarded) return;
+        const {token} = this;
         const {state} = await this.#keep('discard', isLast);
+        if (token !== this.token || this.#isStopped || this.#isDiscarded) return;
         if (state !== 'ok') this.#kept = null;
         if (state === 'signedOut') return this.#tellEnded();
         // The next time tries it again.
@@ -1003,7 +1059,7 @@ export class Session {
         this.#hasDraft = false;
         this.#kept = null;
         // The words of the save that left this draft stay.
-        if (!this.model.isDirty && this.view.state.textContent !== this.#savedWords) this.view.setState('');
+        if (!this.#isSending && !this.#attempt && !this.model.isDirty && this.view.state.textContent !== this.#savedWords) this.view.setState('');
     }
 
     #keep(action, isLast) {
@@ -1062,7 +1118,7 @@ export class Session {
         if (!['offer', 'command', 'warn'].includes(mode)) throw new Error('Unknown refresh ' + mode);
         if (!data.chartRefresh?.length || mode === 'command') return;
         view.notice('chart', {text: message === undefined ? say('chart.found') : view.wording(message, {}),
-            actions: mode === 'warn' ? [] : [{label: say('chart.review'), run: () => { this.commands.press('refreshChart', {}, this); }}]});
+            actions: mode === 'warn' ? [] : [{label: say('chart.review'), run: () => this.commands.press('refreshChart', {}, this)}]});
     }
 
     /** Lets the clinician choose which changed chart details replace those of the record. */
@@ -1113,7 +1169,8 @@ export class Session {
     async carryOut(operation, input, {isInWindow = false, later} = {}) {
         const {data, model, view} = this;
         const key = JSON.stringify([operation, input]);
-        const body = this.#unconfirmed.get(key) ?? {token: this.token, receipt: uuid(), operation, input};
+        const prior = this.#unconfirmed.get(key);
+        const body = prior ? {...prior, token: this.token ?? prior.token} : {token: this.token, receipt: uuid(), operation, input};
         this.#entering++;
         const result = await this.server.sendSafely(data.urls.invoke, body, reply => this.#isReadable(operation, reply));
         this.#entering--;

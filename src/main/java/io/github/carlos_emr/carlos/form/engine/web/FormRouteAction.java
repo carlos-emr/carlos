@@ -110,8 +110,15 @@ public abstract class FormRouteAction extends ActionSupport {
     }
 
     static ArrayNode notices(List<OpenedForm.Notice> notices) {
+        return notices(notices, "");
+    }
+
+    static ArrayNode notices(List<OpenedForm.Notice> notices, String context) {
         ArrayNode list = JsonNodeFactory.instance.arrayNode();
-        notices.forEach(notice -> list.addObject().put("severity", notice.severity()).put("text", notice.text()).put("url", notice.url()));
+        notices.forEach(notice -> list.addObject()
+                .put("severity", notice.severity())
+                .put("text", notice.text())
+                .put("url", notice.url() == null ? null : FormPageAssembler.address(notice.url(), context)));
         return list;
     }
 }

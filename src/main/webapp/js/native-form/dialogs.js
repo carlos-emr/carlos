@@ -40,14 +40,14 @@ export const isDialogOpen = () => open > 0;
  * @return value of the button, null when the dialog was cancelled. When something in the dialog fails, it closes and the
  *     caller gets the error: a dialog that stays open and does nothing tells nobody anything.
  */
-export function showDialog({title, body = [], buttons, at, wide, mayClose, opened}) {
+export function showDialog({title, body = [], buttons, at, wide, classes = [], mayClose, opened}) {
     return new Promise((resolve, reject) => {
         const id = freeId('nf-dialog-title');
         const heading = el('h2', {id, class: 'nf-dialog-title', text: title, tabindex: '-1'});
         const content = el('div', {class: 'nf-dialog-body', id: id + '-text'}, ...body.map(part => typeof part === 'string' ? el('p', {text: part}) : part));
         // Words are read with the title. What is to be filled in is read when it is reached.
         const isRead = body.length > 0 && !content.querySelector('input, select, textarea, button, table, iframe');
-        const dialog = el('dialog', {class: 'nf-dialog' + (wide ? ' nf-wide' : ''), 'aria-labelledby': id, 'aria-describedby': isRead ? content.id : null});
+        const dialog = el('dialog', {class: ['nf-dialog', wide ? 'nf-wide' : '', ...classes].filter(Boolean).join(' '), 'aria-labelledby': id, 'aria-describedby': isRead ? content.id : null});
         let result = null;
         let failure = null;
         let isClosing = false;
@@ -115,6 +115,7 @@ export function showDialog({title, body = [], buttons, at, wide, mayClose, opene
             event.preventDefault();
             void cancel();
         });
+        const reposition = at ? () => { if (at.isConnected) place(dialog, at); } : null;
         dialog.addEventListener('close', () => {
             if (mayClose && !isClosing) {
                 // Closed by the browser without a question. Nothing in it is lost yet.
@@ -123,6 +124,10 @@ export function showDialog({title, body = [], buttons, at, wide, mayClose, opene
                 return;
             }
             open--;
+            if (reposition) {
+                removeEventListener('resize', reposition);
+                removeEventListener('scroll', reposition, true);
+            }
             dialog.remove();
             // The browser gives the focus back to a box, but not the caret, and then nothing that is typed there arrives.
             if (typeof caret[0] === 'number' && document.activeElement === before) before.setSelectionRange(...caret);
@@ -135,7 +140,11 @@ export function showDialog({title, body = [], buttons, at, wide, mayClose, opene
         open++;
         dialog.showModal();
         (buttons.length > 1 ? heading : footer.firstChild)?.focus();
-        if (at) place(dialog, at);
+        if (reposition) {
+            place(dialog, at);
+            addEventListener('resize', reposition, {passive: true});
+            addEventListener('scroll', reposition, {passive: true, capture: true});
+        }
         void attempt(() => opened?.(dialog, value => { result = value; close(); }));
     });
 }
@@ -144,9 +153,10 @@ function place(dialog, anchor) {
     const target = anchor.getBoundingClientRect();
     const {width, height} = dialog.getBoundingClientRect();
     const below = target.bottom + height + 4 <= innerHeight;
+    const preferredTop = below ? target.bottom + 2 : target.top - height - 2;
     dialog.style.setProperty('margin', '0');
     dialog.style.setProperty('left', Math.max(4, Math.min(target.left, innerWidth - width - 4)) + 'px');
-    dialog.style.setProperty('top', Math.max(4, below ? target.bottom + 2 : target.top - height - 2) + 'px');
+    dialog.style.setProperty('top', Math.max(4, Math.min(preferredTop, innerHeight - height - 4)) + 'px');
 }
 
 /** A list with more ticks than this has buttons for all of them. */

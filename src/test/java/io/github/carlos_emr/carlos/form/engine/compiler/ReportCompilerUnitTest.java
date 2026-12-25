@@ -172,4 +172,22 @@ class ReportCompilerUnitTest {
     void shouldRefuseAxis_withAnEndThatHasNoPlace(String type, String min, String max, String corner, String pointer) {
         assertThat(refused(plot(type, min, max, corner))).extracting(SpecException::pointer).isEqualTo(pointer);
     }
+
+    @Test
+    void shouldRefuseTextMark_whenScaledFontMinSizeOrLeadingFallsBelowLegibilityFloor() throws Exception {
+        var tinyFont = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/font", "{'size': 4.5}");
+        assertThat(refused(tinyFont)).hasMessageContaining("5.0 pt").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/font/size");
+
+        var tinyMin = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/minSize", "4.0");
+        assertThat(refused(tinyMin)).hasMessageContaining("5.0 pt").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/minSize");
+
+        var tightLeading = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/9/leading", "3.5");
+        assertThat(refused(tightLeading)).hasMessageContaining("too tight").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/9/leading");
+
+        // At 5.0 pt with 4.0 pt leading (0.8x), the mark meets the floor and compiles cleanly.
+        var atFloor = SamplePackage.of("shape-map")
+                .set("reports", "/reports/map/sheets/0/marks/9/minSize", "5.0")
+                .set("reports", "/reports/map/sheets/0/marks/9/leading", "4.0");
+        assertThatNoException().isThrownBy(() -> compile(atFloor));
+    }
 }

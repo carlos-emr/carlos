@@ -112,7 +112,7 @@ export function pickDate({value, near, today, minYear = 1000, maxYear = 9999, at
     if (canClear && (value || near)) buttons.push({label: say('date.clear'), value: ''});
     if (inRange(fromIso(today))) buttons.push({label: say('date.today'), value: today});
     return showDialog({
-        title: say('date.title'), at, buttons,
+        title: say('date.title'), at, classes: ['nf-calendar-dialog'], buttons,
         body: [el('div', {class: 'nf-calendar-head'}, step(-1, 'chevron-left', say('date.previousMonth')), month, year, step(1, 'chevron-right', say('date.nextMonth'))),
             el('table', {class: 'nf-calendar', role: 'grid'}, el('thead', {}, head), days)],
         opened(dialog, close) {

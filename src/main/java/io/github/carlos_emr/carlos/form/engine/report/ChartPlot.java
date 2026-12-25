@@ -178,7 +178,7 @@ final class ChartPlot {
     }
 
     private static Object directAnswer(JsonNode node, ReportContext scope) {
-        if (node == null || !node.isObject()) return NOT_DIRECT;
+        if (node == null || scope == null || !node.isObject()) return NOT_DIRECT;
         if (node.size() == 1 && node.path("item").isTextual()) return scope.item(node.get("item").asText());
         if (node.size() == 2 && "row".equals(node.path("var").asText()) && node.path("field").isTextual()) {
             return scope.variable("row") instanceof Map<?, ?> row ? row.get(node.get("field").asText()) : null;
@@ -197,6 +197,7 @@ final class ChartPlot {
 
     /** Preserves written digits when a single direct answer is multiplied by a unit-conversion factor of 1 (for example {@code kg -> kg}). */
     private static Optional<BigDecimal> identityScaledAnswer(BigDecimal number, JsonNode factors, ReportContext scope) {
+        if (number == null || factors == null || scope == null) return Optional.empty();
         Object single = null;
         boolean allOtherOnes = true;
         for (JsonNode factor : factors) {
@@ -215,7 +216,7 @@ final class ChartPlot {
     }
 
     private static boolean readsNumericAnswer(JsonNode node, ReportContext scope) {
-        if (node == null) return false;
+        if (node == null || scope == null) return false;
         if (node.isObject()) {
             if (node.size() == 1 && node.path("item").isTextual()) return scope.item(node.get("item").asText()) instanceof BigDecimal;
             if (node.size() == 2 && "row".equals(node.path("var").asText()) && node.path("field").isTextual()) {
@@ -265,7 +266,7 @@ final class ChartPlot {
     }
 
     private static Optional<BigDecimal> matchingAnswer(BigDecimal number, Object value) {
-        return value instanceof BigDecimal answer && answer.compareTo(number) == 0 ? Optional.of(answer) : Optional.empty();
+        return number != null && value instanceof BigDecimal answer && answer.compareTo(number) == 0 ? Optional.of(answer) : Optional.empty();
     }
 
     /** Position in the values of the axis, or null when the value is missing or beyond the axis. */
@@ -287,15 +288,22 @@ final class ChartPlot {
     private boolean outside(double x, double y) {
         for (JsonNode outside : plot.node().path("outside")) {
             JsonNode area = outside.path("area");
+            if (area.size() < 3) continue;
             boolean within = false;
             for (int i = 0, j = area.size() - 1; i < area.size(); j = i++) {
                 double xi = bound(area.get(i).get(0));
                 double yi = bound(area.get(i).get(1));
                 double xj = bound(area.get(j).get(0));
                 double yj = bound(area.get(j).get(1));
-                double cross = (x - xi) * (yj - yi) - (y - yi) * (xj - xi);
-                if (Math.abs(cross) < 1e-9 && x >= Math.min(xi, xj) && x <= Math.max(xi, xj) && y >= Math.min(yi, yj) && y <= Math.max(yi, yj)) return true;
-                if (yi > y != yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) within = !within;
+                double dx = xj - xi;
+                double dy = yj - yi;
+                double length = Math.hypot(dx, dy);
+                double cross = (x - xi) * dy - (y - yi) * dx;
+                double tolerance = 1e-9 * Math.max(1.0, length);
+                if ((length == 0 ? x == xi && y == yi : Math.abs(cross) <= tolerance)
+                        && x >= Math.min(xi, xj) - 1e-9 && x <= Math.max(xi, xj) + 1e-9
+                        && y >= Math.min(yi, yj) - 1e-9 && y <= Math.max(yi, yj) + 1e-9) return true;
+                if ((yi > y) != (yj > y) && x < dx * (y - yi) / (yj - yi) + xi) within = !within;
             }
             if (within) return true;
         }

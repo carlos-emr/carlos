@@ -296,15 +296,15 @@ public class CdsExportDataSummaryReadDao {
             default -> null;
         };
         if (root == null) return null;
-        // This query requires native_form_ledger. For a captured 2017 revision its companion
-        // note table must also be available in the snapshot, even if this visit has no notes.
+        // This query requires InnoDB on native_form_ledger so snapshot isolation covers the ledger pin.
+        // For a captured 2017 revision its companion note table must also be available in the snapshot, even if this visit has no notes.
+        if (!"InnoDB".equals(engine("native_form_ledger"))) throw invalid();
         if ("formRourke2017".equals(root) && !"InnoDB".equals(engine("native_form_note"))) throw invalid();
         String statement = """
                 SELECT f.ID, l.form_key, l.edition, l.manifest_sha256
-                  FROM %s f LEFT JOIN native_form_ledger l
+                  FROM (SELECT ID, demographic_no FROM %s WHERE demographic_no = :patient ORDER BY ID DESC LIMIT 1) f
+                  LEFT JOIN native_form_ledger l
                     ON l.native_table = :table AND l.demographic_no = f.demographic_no AND l.record_id = f.ID
-                 WHERE f.demographic_no = :patient
-                 ORDER BY f.ID DESC LIMIT 1
                 """.formatted(root);
         var result = rows(CdsExportPatientTableReadSupport.query(entityManager, statement)
                 .setParameter("table", root).setParameter(PATIENT_PARAMETER, patient));

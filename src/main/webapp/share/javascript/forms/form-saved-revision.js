@@ -65,7 +65,8 @@ class SavedFormRevision {
             history.replaceState({formId}, '', url);
             return '';
         } catch {
-            return ' Reload could open an older revision. Reopen the saved form from the chart.';
+            const warning = form?.dataset?.addressWarning?.trim();
+            return ' ' + (warning || 'Reload could open an older revision. Reopen the saved form from the chart.');
         }
     }
 

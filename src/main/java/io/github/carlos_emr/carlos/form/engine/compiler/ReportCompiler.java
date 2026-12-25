@@ -91,7 +91,7 @@ final class ReportCompiler {
         var sheets = new HashSet<String>();
         for (var sheet : report.at("sheets").entries()) {
             if (!sheets.add(sheet.text("id", null))) throw sheet.at("id").error(Code.REFERENCE, "is used by two sheets");
-            sheet(sheet, paper);
+            sheet(sheet, paper, report.at("font"), report);
         }
         paper.printed.addAll(RepeatedAnswers.ofValues(paper.values));
         paper.printed.addAll(paper.plain);
@@ -152,7 +152,9 @@ final class ReportCompiler {
         }
     }
 
-    private void sheet(Cursor sheet, OnPaper paper) throws SpecException {
+    private static final double MIN_ANSWER_FONT_PT = 5.0;
+
+    private void sheet(Cursor sheet, OnPaper paper, Cursor reportFont, Cursor report) throws SpecException {
         var scope = check.scope();
         check.condition(sheet.at("when"), scope);
         background(sheet.at("background"));
@@ -161,7 +163,8 @@ final class ReportCompiler {
         boolean body = sheet.at("body").exists();
         if (marks && body) throw sheet.error(Code.SCHEMA, "has either \"marks\" or \"body\"");
         if (marks) {
-            marks(sheet.at("marks"), scope, paper, 0);
+            double scaleY = scaleY(report, sheet);
+            marks(sheet.at("marks"), scope, paper, 0, reportFont, scaleY);
             charts(sheet.at("marks"), "marks", size(sheet));
         } else if (body) {
             document(sheet);
@@ -190,11 +193,29 @@ final class ReportCompiler {
         var size = sheet.at("size");
         if (size.exists()) return new Dimension((int) Math.ceil(size.node().get(0).asDouble()), (int) Math.ceil(size.node().get(1).asDouble()));
         if (sheet.at("background").exists()) return art(sheet.at("background"));
+        Cursor plotBackground = plotBackground(sheet);
+        if (plotBackground != null) return art(plotBackground);
+        return new Dimension(LETTER_WIDTH, LETTER_HEIGHT);
+    }
+
+    private Cursor plotBackground(Cursor sheet) {
         for (var mark : sheet.at("marks").entries()) {
             var background = file.at("plots").at(mark.text("plot", "")).at("background");
-            if (background.exists()) return art(background);
+            if (background.exists()) return background;
         }
-        return new Dimension(LETTER_WIDTH, LETTER_HEIGHT);
+        return null;
+    }
+
+    /** Points per coordinate unit along Y on this marks sheet, matching {@code MarkSheet}. */
+    private double scaleY(Cursor report, Cursor sheet) throws SpecException {
+        if (!"px".equals(report.text("unit", "pt"))) return 1.0;
+        Cursor background = sheet.at("background").exists() ? sheet.at("background") : plotBackground(sheet);
+        double artHeight = background == null ? LETTER_HEIGHT : art(background).height;
+        double height = sheet.at("size").exists() ? sheet.at("size").node().get(1).asDouble() : artHeight;
+        double gridHeight = background != null && background.at("size").exists()
+                ? background.at("size").node().get(1).asDouble()
+                : artHeight;
+        return gridHeight > 0.0 ? height / gridHeight : 1.0;
     }
 
     private Dimension art(Cursor background) throws SpecException {
@@ -244,19 +265,55 @@ final class ReportCompiler {
         if (background.at("page").exists() && !asset.contentType().equals("application/pdf")) throw background.at("page").error(Code.TYPE, "belongs to a PDF file");
     }
 
-    private void marks(Cursor marks, PackageScope scope, OnPaper paper, int depth) throws SpecException {
+    private void marks(Cursor marks, PackageScope scope, OnPaper paper, int depth, Cursor reportFont, double scaleY) throws SpecException {
         for (var mark : marks.entries()) {
             var condition = check.condition(mark.at("when"), scope);
             paper.named.addAll(check.questions(mark.at("item")));
             switch (mark.text("kind", "")) {
                 case "text" -> {
                     check.shown(mark.at("value"), scope);
+                    positive(mark.at("width"));
+                    positive(mark.at("height"));
+                    positive(mark.at("leading"));
+                    positive(mark.at("minSize"));
+                    double fontSize = mark.at("font").at("size").exists() ? mark.at("font").at("size").node().asDouble()
+                            : reportFont.at("size").exists() ? reportFont.at("size").node().asDouble() : 10.0;
+                    double scaledFontPt = fontSize * scaleY;
+                    if (scaledFontPt + 1e-6 < MIN_ANSWER_FONT_PT) {
+                        Cursor target = mark.at("font").at("size").exists() ? mark.at("font").at("size")
+                                : reportFont.at("size").exists() ? reportFont.at("size") : mark;
+                        throw target.error(Code.LIMIT, "is smaller than " + MIN_ANSWER_FONT_PT + " pt on paper");
+                    }
+                    double effectiveMinPt = scaledFontPt;
+                    if (mark.at("minSize").exists()) {
+                        double minSize = mark.at("minSize").node().asDouble();
+                        if (minSize > fontSize) {
+                            throw mark.at("minSize").error(Code.LIMIT, "is larger than the font size");
+                        }
+                        effectiveMinPt = minSize * scaleY;
+                        if (effectiveMinPt + 1e-6 < MIN_ANSWER_FONT_PT) {
+                            throw mark.at("minSize").error(Code.LIMIT, "is smaller than " + MIN_ANSWER_FONT_PT + " pt on paper");
+                        }
+                    }
+                    if (mark.at("leading").exists() && mark.at("leading").node().asDouble() * scaleY + 1e-6 < effectiveMinPt * 0.8) {
+                        throw mark.at("leading").error(Code.LIMIT, "is too tight for the smallest font size");
+                    }
                     var value = mark.at("value").node();
                     paper.values.add(value);
                     if (value.path("item").isTextual() && condition == null) paper.plain.add(value.get("item").asText());
                     if (value.isTextual()) paper.sign(mark, condition, scope);
                 }
-                case "mark", "box" -> paper.sign(mark, condition, scope);
+                case "mark" -> {
+                    positive(mark.at("size"));
+                    paper.sign(mark, condition, scope);
+                }
+                case "line" -> positive(mark.at("weight"));
+                case "box" -> {
+                    positive(mark.at("width"));
+                    positive(mark.at("height"));
+                    positive(mark.at("weight"));
+                    paper.sign(mark, condition, scope);
+                }
                 case "caption" -> {
                     check.message(mark.at("text"), scope);
                     paper.sign(mark, condition, scope);
@@ -267,13 +324,18 @@ final class ReportCompiler {
                 }
                 case "rows" -> {
                     if (depth == MAX_NESTED_ROWS) throw mark.error(Code.LIMIT, "Rows can stand in rows only once");
+                    if (mark.at("step").node().asDouble() == 0.0) throw mark.at("step").error(Code.LIMIT, "must not be zero");
                     var inside = row(mark.at("from"), scope);
-                    marks(mark.at("marks"), inside, paper, depth + 1);
+                    marks(mark.at("marks"), inside, paper, depth + 1, reportFont, scaleY);
                     if (Objects.equals(inside.group(), scope.group()) && !"refuse".equals(mark.text("overflow", "continue"))) inWords(mark.at("marks"));
                 }
                 default -> { }
             }
         }
+    }
+
+    private static void positive(Cursor value) throws SpecException {
+        if (value.exists() && value.node().asDouble() <= 0.0) throw value.error(Code.LIMIT, "must be positive");
     }
 
     /**
@@ -304,7 +366,9 @@ final class ReportCompiler {
         for (var axis : List.of(plot.at("x"), plot.at("y"))) {
             check.message(axis.at("label"), scope);
             for (var end : List.of("min", "max")) coordinate(axis, axis.at(end));
-            if (axis.at("min").node().equals(axis.at("max").node()) || axis.at("from").node().equals(axis.at("to").node())) throw axis.error(Code.SCHEMA, "has no length");
+            if (sameCoordinate(axis.at("min").node(), axis.at("max").node()) || sameCoordinate(axis.at("from").node(), axis.at("to").node())) {
+                throw axis.error(Code.SCHEMA, "has no length");
+            }
         }
         if (plot.at("background").exists()) inside(plot, art(plot.at("background")));
         for (var outside : plot.at("outside").entries()) {
@@ -323,6 +387,12 @@ final class ReportCompiler {
                 point(plot, points, row(points.at("from"), scope));
             }
         }
+    }
+
+    /** Numeric endpoints compare by value so 0 and 0.0 are equal. */
+    private static boolean sameCoordinate(JsonNode first, JsonNode second) {
+        if (first.isNumber() && second.isNumber()) return first.decimalValue().compareTo(second.decimalValue()) == 0;
+        return first.equals(second);
     }
 
     /** A date axis has dates, any other axis has numbers. */

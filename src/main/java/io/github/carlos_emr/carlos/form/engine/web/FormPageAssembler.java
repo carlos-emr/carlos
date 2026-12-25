@@ -132,7 +132,7 @@ public class FormPageAssembler {
         var notices = new ArrayList<OpenedForm.Notice>();
         if (view.equals("history") && opened.record() != null) notices.add(new OpenedForm.Notice("info", viewed(opened.record().edited(), texts)));
         notices.addAll(opened.notices());
-        data.set("notices", FormRouteAction.notices(notices));
+        data.set("notices", FormRouteAction.notices(notices, context));
         OpenedForm.OfferedDraft draft = opened.draft();
         if (draft == null) data.putNull("draft");
         else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder())
@@ -289,7 +289,8 @@ public class FormPageAssembler {
     }
 
     /** An address of CARLOS or a published reference of the site. Anything else, such as a script address, gets no link. */
-    private static String address(String url, String context) {
+    static String address(String url, String context) {
+        if (url == null) return null;
         if (url.startsWith("/")) return url.startsWith("//") || url.startsWith("/\\") ? null : context + url;
         return url.startsWith("https://") || url.startsWith("http://") ? url : null;
     }

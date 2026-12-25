@@ -53,6 +53,9 @@ export class Pages {
     /** Whether the screen shows one page at a time, and one now. */
     get isOnePage() { return this.arrangement === 'one' && !this.isCombined; }
 
+    /** The single page shown now, or null when all pages are shown together. */
+    get activePage() { return this.isOnePage ? this.current : null; }
+
     label(page) { return this.view.wording(page.label, {}); }
 
     draw() {
@@ -128,7 +131,6 @@ export class Pages {
         this.current = wanted.find(id => this.open.some(page => page.id === id)) ?? this.open[0]?.id ?? this.pages[0].id;
         this.#isStarted = true;
         this.#arrange();
-        model.setPage(this.current);
     }
 
     has(id) { return id === COMBINED ? this.options.combined !== undefined : this.open.some(page => page.id === id); }
@@ -145,10 +147,7 @@ export class Pages {
         const isNew = !this.isAt(id);
         this.isCombined = id === COMBINED || this.isCombined && !isStep;
         if (id !== COMBINED) this.current = id;
-        if (isNew) {
-            this.#arrange();
-            this.view.model.setPage(this.current);
-        }
+        if (isNew) this.#arrange();
         if (!isStep) return;
         const page = this.open.find(other => other.id === id);
         if (page) this.view.announce(this.#position(page));
@@ -188,6 +187,7 @@ export class Pages {
             const page = open.find(other => other.id === this.current);
             if (position) position.textContent = page ? this.#position(page) : '';
         }
+        if (model.page !== this.activePage) model.setPage(this.activePage);
         this.view.remeasure();
     }
 }

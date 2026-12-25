@@ -48,6 +48,15 @@ export function openForm(data, main) {
     const {initialFocus} = data.behaviour?.lifecycle ?? {};
     if (initialFocus) view.focus(model.cell(initialFocus));
     commands.opened();
+    if (data.view === 'print') {
+        const triggerPrint = () => {
+            Promise.resolve(document.fonts?.ready)
+                .then(() => commands.start(null, () => commands.printScreen()))
+                .catch(error => session.fail(error));
+        };
+        if (document.readyState === 'complete') triggerPrint();
+        else addEventListener('load', triggerPrint, {once: true});
+    }
     return {model, view, session, commands};
 }
 

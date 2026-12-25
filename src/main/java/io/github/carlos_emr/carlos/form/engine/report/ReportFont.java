@@ -38,9 +38,11 @@ final class ReportFont {
     final float size;
     final Color colour;
 
+    private static final float MIN_FONT_SIZE = 0.1f;
+
     private ReportFont(String face, float size, Color colour) {
         this.face = face;
-        this.size = size;
+        this.size = size > 0 && Float.isFinite(size) ? Math.max(size, MIN_FONT_SIZE) : 1f;
         this.colour = colour;
         unit = at(1000);
     }
@@ -84,7 +86,8 @@ final class ReportFont {
     }
 
     Font at(float points) {
-        return PdfFonts.getFont(face, points, Font.NORMAL, colour);
+        float safe = points > 0 && Float.isFinite(points) ? Math.max(points, MIN_FONT_SIZE) : 1f;
+        return PdfFonts.getFont(face, safe, Font.NORMAL, colour);
     }
 
     float ascent(float points) {
@@ -125,6 +128,7 @@ final class ReportFont {
 
     /** @return lines, of which one is wider than wanted when it has no place where it may end */
     List<String> wrap(String paragraph, float available, Break at) {
+        if (available <= 0 || !Float.isFinite(available)) return List.of(paragraph.stripTrailing());
         var lines = new ArrayList<String>();
         int start = 0;
         int next = 0;
@@ -132,13 +136,13 @@ final class ReportFont {
         for (int i = 0, point; i < paragraph.length(); i += Character.charCount(point)) {
             point = paragraph.codePointAt(i);
             width += width(point);
-            if (width > available && i > start && point != ' ' && (next > start || at == Break.ANYWHERE || word(paragraph, i) > LONGEST_WORD)) {
+            while (width > available && i > start && point != ' ' && (next > start || at == Break.ANYWHERE || word(paragraph, i) > LONGEST_WORD)) {
                 int end = next > start ? next : i;
                 lines.add(paragraph.substring(start, end).stripTrailing());
                 start = end;
                 width = width(paragraph.substring(start, i)) + width(point);
             }
-            if (point == ' ' || at != Break.SPACE && isHyphen(paragraph, i)) next = i + 1;
+            if (point == ' ' || at != Break.SPACE && isHyphen(paragraph, i)) next = i + Character.charCount(point);
         }
         lines.add(paragraph.substring(start).stripTrailing());
         return lines;

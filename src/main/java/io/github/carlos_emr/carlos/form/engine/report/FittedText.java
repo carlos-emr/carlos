@@ -46,14 +46,22 @@ record FittedText(List<String> lines, float size, float leading, float width, fl
     }
 
     private static FittedText of(Wrapping wrapping, List<String> text, ReportFont font, float smallest, float leading, float width, float height) {
-        for (float size = font.size; ; size = Math.max(size - STEP, smallest)) {
+        float minSize = Math.min(font.size, Float.isFinite(smallest) ? Math.max(STEP, smallest) : font.size);
+        float safeLeading = leading > 0 && Float.isFinite(leading) ? leading : font.size * 1.2f;
+        if (width <= 0 || height <= 0 || !Float.isFinite(width) || !Float.isFinite(height)) {
+            float between = safeLeading * minSize / font.size;
+            float widest = (float) text.stream().mapToDouble(font::width).max().orElse(0) * minSize;
+            float total = font.ascent(minSize) + font.descent(minSize) + between * Math.max(0, text.size() - 1);
+            return new FittedText(text, minSize, between, widest, total, false);
+        }
+        for (float size = font.size; ; size = Math.max(size - STEP, minSize)) {
             float available = width / size + ROUNDING / size;
             List<String> lines = text.stream().flatMap(line -> wrapping.lines(line, available).stream()).toList();
             float widest = (float) lines.stream().mapToDouble(font::width).max().orElse(0) * size;
-            float between = leading * size / font.size;
-            float total = font.ascent(size) + font.descent(size) + between * (lines.size() - 1);
+            float between = safeLeading * size / font.size;
+            float total = font.ascent(size) + font.descent(size) + between * Math.max(0, lines.size() - 1);
             boolean fits = widest <= width + ROUNDING && total <= height + ROUNDING;
-            if (fits || size <= smallest) return new FittedText(lines, size, between, widest, total, fits);
+            if (fits || size <= minSize) return new FittedText(lines, size, between, widest, total, fits);
         }
     }
 

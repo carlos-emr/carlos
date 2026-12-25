@@ -113,7 +113,7 @@
     </script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-saved-revision.js?v=1" integrity="sha384-QNOMHT3S6zouilpE7XmViJFfyMin2KvDaSeDFGxGy7bq4Eiwz2uZeS6E3tE+XJsm"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-saved-revision.js?v=2" integrity="sha384-cuOQ5Vy6HpQKMsGVvUfVuZeFZCto7rsLNYngaKZivx7Uiv7i8M7js7nL0+ws5yBe"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=6" integrity="sha384-gbAJsIEKbmQDabhdIUrssEOmQyqlxH8C/SYZji4qK+GeMalH/AjP20Uv/hntv5tG"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=6" integrity="sha384-OiPt3/0PjWKXApMZciAh1cpNJhpuyxDHoxNjvcYknO9TcABN3QFYbihMLOMPqT9O"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
@@ -696,6 +696,7 @@
 <fmt:message key="error.nativeForm.newerEdits" var="newerEditsMessage"/>
 <fmt:message key="chartspace.layout.reload" var="reloadChartMessage"/>
 <fmt:message key="error.nativeForm.savedForm" var="savedFormMessage"/>
+<fmt:message key="error.nativeForm.addressNotUpdated" var="addressWarningMessage"/>
 <form id="frmP1" name="frmP1"
       data-stale-save="<carlos:encode value='${staleSaveMessage}' context='htmlAttribute'/>"
       data-unconfirmed-save="<carlos:encode value='${unconfirmedSaveMessage}' context='htmlAttribute'/>"
@@ -706,6 +707,7 @@
       data-pending-save="<carlos:encode value='${pendingSaveMessage}' context='htmlAttribute'/>"
       data-failed-save="<carlos:encode value='${failedSaveMessage}' context='htmlAttribute'/>"
       data-stale-autosave="<carlos:encode value='${staleAutosaveMessage}' context='htmlAttribute'/>"
+      data-address-warning="<carlos:encode value='${addressWarningMessage}' context='htmlAttribute'/>"
       data-empty-choices="<carlos:encode value='${frmProperties.__emptyChoices}' context='htmlAttribute'/>"
       action="${pageContext.request.contextPath}/form/formname" method="post">
     <c:if test="${frmProperties.__unavailableChoices eq 'true'}">

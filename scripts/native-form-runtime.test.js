@@ -121,7 +121,8 @@ describe('typed answers', () => {
                 messages.useMessages({}, language);
                 assert.deepEqual(['83,4', ' -0,5 ', '83.4', ',5', '1,000'].map(text => number(text)), ['83.4', '-0.5', '83.4', '0.5', '1.000'], language);
                 assert.deepEqual(['1.234,5', '1,234.5', '1,2,3', '83,45', ',', '8,a'].map(text => number(text)), Array(6).fill('INVALID'), language);
-                assert.equal(number('83,4', 'string'), 'INVALID', 'a text question holds what is typed');
+                assert.equal(number('83,4', 'string'), '83.4', 'a numeric text question converts decimal comma');
+                assert.equal(typed({type: 'string', control: {number: {accept: 'text'}}}, '83,4'), '83,4', 'accept text keeps comma as typed');
                 assert.equal(typed({type: 'string'}, '83,4'), '83,4');
             }
             for (const language of ['en', 'en-CA', undefined]) {
@@ -140,15 +141,39 @@ describe('typed answers', () => {
 
     it('finds the month that a text names, for the calendar', () => {
         const at = (...given) => { const day = controls.monthNamed(...given); return day && String(day); };
-        assert.deepEqual([at('Mar 2001', 'MMM yyyy', 'en'), at('mars 2001', 'MMMM yyyy', 'fr'), at('2001/03', undefined, 'en'), at('2001', 'yyyy/MM', 'en')], ['2001-03-01', '2001-03-01', '2001-03-01', '2001-01-01']);
+        assert.deepEqual([at('Mar 2001', 'MMM yyyy', 'en'), at('March 2001', 'MMM yyyy', 'en'), at('Mar 2001', 'MMMM yyyy', 'en'),
+            at('mars 2001', 'MMMM yyyy', 'fr'), at('2001/03', undefined, 'en'), at('2001', 'yyyy/MM', 'en')],
+            ['2001-03-01', '2001-03-01', '2001-03-01', '2001-03-01', '2001-03-01', '2001-01-01']);
         assert.deepEqual([at('spring 2001', 'MMM yyyy', 'en'), at('', 'yyyy', 'en'), at('0000', 'yyyy', 'en')], [null, null, null]);
     });
 
-    it('reads times with and without a colon', () => {
+    it('treats empty canonical text as NULL on non-text types and enforces date bounds on canonicalAnswer', () => {
+        const canonical = (question, text) => controls.canonicalAnswer({question: {id: 'q', options: [], control: {}, ...question}, base: ABSENT}, text);
+        assert.equal(canonical({type: 'string'}, '').state, 'BLANK');
+        assert.equal(canonical({type: 'text'}, '').state, 'BLANK');
+        for (const type of ['decimal', 'date', 'boolean', 'choice']) assert.equal(canonical({type}, '').state, 'NULL', type);
+        assert.equal(canonical({type: 'date', control: {date: {minYear: 1900, maxYear: 2100}}}, '1899-12-31').state, 'INVALID');
+        assert.equal(canonical({type: 'date', control: {date: {minYear: 1900, maxYear: 2100}}}, '2026-02-03').text, '2026-02-03');
+    });
+
+    it('reads times with and without a colon and matches shared time-cases.json parity corpus', () => {
         const time = {compact: true};
         for (const [text, result] of [['0930', '09:30'], ['9:30', '09:30'], ['24:00', 'INVALID'], ['930', 'INVALID'], ['12:60', 'INVALID']])
             assert.equal(typed({type: 'string', control: {time}}, text), result, text);
         assert.equal(typed({type: 'string', control: {time: {seconds: true}}}, '9:30:05'), '09:30:05');
+
+        const corpus = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/test/resources/native-forms/time-cases.json'), 'utf8'));
+        assert.ok(corpus.cases.length >= 20, 'expected shared time-cases corpus');
+        for (const entry of corpus.cases) {
+            const answer = controls.typedAnswer({question: {id: 'q', type: 'string', options: [], control: {time: entry.time}}, base: ABSENT}, entry.typed);
+            if (entry.stored !== undefined) {
+                assert.equal(answer.state, 'VALUE', `expected VALUE for ${JSON.stringify(entry)}`);
+                assert.equal(answer.text, entry.stored, `expected stored time for ${JSON.stringify(entry)}`);
+            } else {
+                assert.equal(answer.state, 'INVALID', `expected INVALID for ${JSON.stringify(entry)}`);
+                assert.equal(answer.problem, messages.say('problem.' + entry.broken), `expected problem message for ${JSON.stringify(entry)}`);
+            }
+        }
     });
 
     it('is one line where the question says so, and else keeps its lines', () => {
@@ -242,7 +267,7 @@ describe('the page of native forms', () => {
     it('names the digest of every file of the runtime, because the browser refuses one that has changed', () => {
         const webapp = path.join(__dirname, '../src/main/webapp/');
         const page = fs.readFileSync(webapp + 'WEB-INF/jsp/form/engine/form.jsp', 'utf8');
-        const pinned = Object.fromEntries([...page.matchAll(/(?:src|href)="[^"]*?\}\/((?:js|css)\/native-form\/[\w.-]+)" integrity="([^"]*)"/g)].map(([, file, digest]) => [file, digest]));
+        const pinned = Object.fromEntries([...page.matchAll(/(?:src|href)="[^"]*?\}\/((?:js|css)\/native-form\/[\w.-]+)(?:\?[^"]*)?" integrity="([^"]*)"/g)].map(([, file, digest]) => [file, digest]));
         const files = ['js', 'css'].flatMap(type => fs.readdirSync(webapp + type + '/native-form').map(name => type + '/native-form/' + name)).filter(name => /\.(?:js|css)$/.test(name));
         assert.deepEqual(pinned, Object.fromEntries(files.map(file => [file, 'sha384-' + createHash('sha384').update(fs.readFileSync(webapp + file)).digest('base64')])));
     });
@@ -258,6 +283,21 @@ describe('plots', () => {
     it('counts the edge of an area as inside', () => {
         const area = [[0, 0], [10, 0], [10, 10], [0, 10]];
         assert.deepEqual([[5, 5], [0, 5], [10, 10], [11, 5], [-1, -1]].map(point => plot.inside(point, area)), [true, true, true, false, false]);
+    });
+
+    it('handles dates before year 100 without mapping them into the 1900s', async () => {
+        const {FormModel} = await import(DIRECTORY + 'model.js');
+        const data = {form: {language: 'en'}, questions: {day: {type: 'date', text: 'Day', page: 'p', group: null, options: []}},
+            groups: {}, layout: {controls: {}, pages: [{id: 'p'}]}, answers: {values: {day: ['VALUE', '0050-01-06']}, rows: {}},
+            record: {isNew: false, isReadOnly: false}, clinic: {}, facts: {}, results: {}, parameters: {}, behaviour: {}};
+        const model = new FormModel(data);
+        const view = {model, wording: text => typeof text === 'string' ? text : '', textAt: (expr, where) => String(model.value(expr, where) ?? '')};
+        const found = plot.pointsOf(view, {
+            x: {type: 'date', min: '0050-01-01', max: '0050-01-11', from: 0, to: 100},
+            y: {type: 'decimal', min: 0, max: 10, from: 100, to: 0},
+            series: [{points: [{x: {item: 'day'}, y: 5}]}]
+        }, {});
+        assert.deepEqual(found[0].at, [50, 50]);
     });
 });
 
@@ -351,6 +391,163 @@ describe('a window whose save has left a draft on the server', () => {
         assert.deepEqual(await save(t, {hasDraft: false}), [[], 'Saved at TIME.']);
         assert.deepEqual(await save(t, {hasDraft: false, later: VALUE}), [[], 'Unsaved changes']);
         assert.deepEqual(await save(t, {hasDraft: true, later: VALUE, mode: 'off'}), [[], 'Unsaved changes']);
+    });
+});
+
+describe('session notice URLs, carryOut token refresh, and serialized drafts', () => {
+    const URLS = {save: '/carlos/form/nativeSave', draft: '/carlos/form/nativeDraft', invoke: '/carlos/form/nativeInvoke', form: '/carlos/form/native?form=f&formId=5'};
+    let Session;
+    let FormModel;
+    before(async () => { [{Session}, {FormModel}] = await Promise.all(['session', 'model'].map(name => import(DIRECTORY + name + '.js'))); });
+
+    function installGlobals(t, overrides) {
+        const had = Object.fromEntries(Object.keys(overrides).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+        for (const [name, value] of Object.entries(overrides)) Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
+        t.after(() => { for (const [name, own] of Object.entries(had)) if (own) Object.defineProperty(globalThis, name, own); else delete globalThis[name]; });
+    }
+
+    it('renders safe local notice.url action buttons and ignores unsafe URLs', t => {
+        const notices = [];
+        const opened = [];
+        installGlobals(t, {
+            open: (url, target) => opened.push([url, target]),
+            location: {href: 'https://carlos.invalid/carlos/form/native', origin: 'https://carlos.invalid'},
+            addEventListener() {},
+            document: {addEventListener() {}, querySelector: () => ({value: 'FAKE-CSRF'})}
+        });
+        const data = {view: 'edit', form: {language: 'en'}, urls: URLS, record: {id: '5', isNew: false, isReadOnly: false}, editor: {token: 't1'}, groups: {}, parameters: {}, clinic: {}, facts: {}, results: {}, undisplayed: [],
+            questions: {note: {type: 'string', text: 'Note', page: 'p', group: null, options: [], maxLength: null}}, layout: {controls: {}, pages: [{id: 'p'}]}, answers: {values: {}, rows: {}},
+            behaviour: {lifecycle: {autosave: {mode: 'off'}}},
+            notices: [
+                {severity: 'warning', text: 'Newer exists', url: '/carlos/form/native?form=f&formId=9'},
+                {severity: 'warning', text: 'Protocol relative', url: '//evil.invalid/x'},
+                {severity: 'warning', text: 'Backslash', url: '/\\evil.invalid/x'},
+                {severity: 'warning', text: 'Script', url: 'javascript:alert(1)'}
+            ]};
+        const model = new FormModel(data);
+        const view = {notice(id, details) { notices.push([id, details]); }, setState() {}, announce() {}, tellPaper() {}, clearIssues() {}, withoutControl: () => ({answers: [], details: []}), nameOf: ({id}) => id, state: {textContent: ''}, sheet: {inert: false}, updateOffers() {}};
+        const session = new Session(data, model, view);
+        session.start();
+        assert.equal(notices[0][1].actions.length, 1);
+        assert.equal(notices[0][1].actions[0].run(), false);
+        assert.deepEqual(opened, [['/carlos/form/native?form=f&formId=9', '_blank']]);
+        for (const index of [1, 2, 3]) assert.deepEqual(notices[index][1].actions, [], 'unsafe notice url ' + index);
+    });
+
+    it('refreshes the editor token while preserving receipt on carryOut retries', async t => {
+        const sent = [];
+        let calls = 0;
+        installGlobals(t, {
+            location: {href: 'https://carlos.invalid/carlos/form/native', origin: 'https://carlos.invalid'},
+            document: {querySelector: () => ({value: 'FAKE-CSRF'})},
+            fetch: async (url, {body}) => {
+                sent.push(JSON.parse(body));
+                calls++;
+                // sendSafely retries once automatically, so fail both attempts of the first carryOut.
+                if (calls <= 2) throw new TypeError('network down');
+                return Response.json({state: 'ok', rows: [], message: null});
+            }
+        });
+        const data = {view: 'edit', form: {language: 'en'}, urls: URLS, record: {id: '5', isNew: false, isReadOnly: false}, editor: {token: 'tok-1'}, groups: {}, parameters: {}, clinic: {}, facts: {}, results: {}, undisplayed: [],
+            questions: {note: {type: 'string', text: 'Note', page: 'p', group: null, options: [], maxLength: null}}, layout: {controls: {}, pages: [{id: 'p'}]}, answers: {values: {}, rows: {}}, behaviour: {}};
+        const model = new FormModel(data);
+        const view = {notice() {}, setState() {}, announce() {}, tellPaper() {}, clearIssues() {}, withoutControl: () => [], nameOf: ({id}) => id, sheet: {inert: false}, updateOffers() {}};
+        const session = new Session(data, model, view);
+        const first = await session.carryOut('chart.write', {x: 1});
+        assert.equal(first.isDone, false);
+        session.token = 'tok-2';
+        const second = await session.carryOut('chart.write', {x: 1});
+        assert.equal(second.isDone, true);
+        assert.equal(sent.length, 3);
+        assert.equal(sent[0].token, 'tok-1');
+        assert.equal(sent[2].token, 'tok-2');
+        assert.equal(sent[2].receipt, sent[0].receipt);
+    });
+
+    it('dispatches initial visibilitychange keepalive synchronously and skips overlapping ones', async t => {
+        let resolveDraft;
+        const calls = [];
+        let visibilityHandler = null;
+        installGlobals(t, {
+            location: {href: 'https://carlos.invalid/carlos/form/native', origin: 'https://carlos.invalid'},
+            setInterval: () => 0,
+            clearInterval() {},
+            addEventListener() {},
+            document: {
+                visibilityState: 'hidden',
+                addEventListener(type, fn) { if (type === 'visibilitychange') visibilityHandler = fn; },
+                querySelector: () => ({value: 'FAKE-CSRF'})
+            },
+            fetch: (url, opts) => {
+                calls.push({url, keepalive: opts.keepalive, body: JSON.parse(opts.body)});
+                return new Promise(resolve => { resolveDraft = () => resolve(Response.json({saved: '2026-01-01T00:00:00'})); });
+            }
+        });
+        const data = {view: 'edit', form: {language: 'en'}, urls: URLS, record: {id: '5', isNew: false, isReadOnly: false}, editor: {token: 'tok-1'}, groups: {}, parameters: {}, clinic: {}, facts: {}, results: {}, undisplayed: [],
+            questions: {note: {type: 'string', text: 'Note', page: 'p', group: null, options: [], maxLength: null}}, layout: {controls: {}, pages: [{id: 'p'}]}, answers: {values: {}, rows: {}},
+            behaviour: {lifecycle: {autosave: {mode: 'draft', seconds: 3600}}}};
+        const model = new FormModel(data);
+        const view = {notice() {}, setState() {}, announce() {}, tellPaper() {}, clearIssues() {}, withoutControl: () => ({answers: [], details: []}), nameOf: ({id}) => id, state: {textContent: ''}, sheet: {inert: false}, updateOffers() {}};
+        const session = new Session(data, model, view);
+        session.start();
+        model.edit([[model.cell('note'), {state: 'VALUE', text: 'FAKE'}]]);
+        // First visibilitychange starts synchronously and arms #drafting so overlapping ones are skipped.
+        visibilityHandler();
+        visibilityHandler();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0].keepalive, true);
+        resolveDraft();
+    });
+
+    it('keeps recovery UI inert without calling location.replace after readOnlyAfterSave finish', async t => {
+        let replaced = false;
+        let updatedOffers = 0;
+        const states = [];
+        const appended = [];
+        const makeEl = tag => ({tag, hidden: false, value: '', id: '', setAttribute(k, v) { if (k === 'id') this.id = v; }, toggleAttribute(k, v) { if (k === 'hidden') this.hidden = v; }, append(...kids) { this.children = kids; }, remove() {}});
+        installGlobals(t, {
+            window: {opener: null},
+            location: {href: 'https://carlos.invalid/carlos/form/native', origin: 'https://carlos.invalid', replace() { replaced = true; }},
+            history: {replaceState() {}},
+            addEventListener() {},
+            document: {
+                createElement: makeEl,
+                getElementById: id => id === 'encounterFormRecovery' ? appended.find(node => node.id === id) ?? null : null,
+                querySelector: () => ({value: 'FAKE-CSRF'})
+            },
+            fetch: async () => Response.json({record: {id: '5', isNew: false, isReadOnly: true, isLatest: true}, token: null, readingToken: 'rt',
+                rowKeys: {}, waiting: {}, outdated: [], notices: [], stored: {values: {}, rows: {}}, chartRefresh: [], undisplayed: []})
+        });
+        const data = {view: 'edit', form: {language: 'en'}, urls: URLS, record: {id: '5', isNew: false, isReadOnly: false}, editor: {token: 'tok-1'}, groups: {}, parameters: {}, clinic: {}, facts: {}, results: {}, undisplayed: [],
+            questions: {note: {type: 'string', text: 'Note', page: 'p', group: null, options: [], maxLength: null}}, layout: {controls: {}, pages: [{id: 'p'}]}, answers: {values: {}, rows: {}},
+            behaviour: {lifecycle: {autosave: {mode: 'off'}, readOnlyAfterSave: true, encounterText: 'Completed note'}}};
+        const model = new FormModel(data);
+        const view = {main: {setAttribute() {}, removeAttribute() {}}, notice() {}, notices: {append: node => appended.push(node), querySelectorAll: () => []}, setState: text => states.push(text), announce() {}, tellPaper() {}, clearIssues() {},
+            withoutControl: () => ({answers: [], details: []}), nameOf: ({id}) => id, wording: text => text, state: {textContent: ''}, sheet: {inert: false}, isPrinting: false,
+            updateOffers() { updatedOffers++; }};
+        const session = new Session(data, model, view);
+        model.edit([[model.cell('note'), {state: 'VALUE', text: 'FAKE'}]]);
+        const saved = await session.save('saveExit');
+        assert.equal(saved, true);
+        session.allDone();
+        assert.equal(replaced, false, 'must not wipe recovery UI with location.replace()');
+        assert.equal(view.sheet.inert, true);
+        assert.ok(updatedOffers >= 1);
+        assert.equal(appended.some(node => node.id === 'encounterFormRecovery' && !node.hidden), true);
+    });
+});
+
+describe('SavedFormRevision localized address warning', () => {
+    it('reads data-address-warning from the form dataset and falls back to English', () => {
+        const vm = require('node:vm');
+        const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/forms/form-saved-revision.js'), 'utf8');
+        const sandbox = {location: {origin: 'https://localhost'}, history: {replaceState() { throw new Error('blocked'); }}, URL};
+        vm.runInNewContext(source + '\nthis.SavedFormRevision = SavedFormRevision;', sandbox);
+        const localized = sandbox.SavedFormRevision.updateLocation({dataset: {addressWarning: 'Adresse non mise a jour.'}, elements: {namedItem: () => null}}, '/carlos/form/formname', '9');
+        const fallback = sandbox.SavedFormRevision.updateLocation({dataset: {}, elements: {namedItem: () => null}}, '/carlos/form/formname', '9');
+        assert.equal(localized, ' Adresse non mise a jour.');
+        assert.equal(fallback, ' Reload could open an older revision. Reopen the saved form from the chart.');
     });
 });
 

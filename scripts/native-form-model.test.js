@@ -1879,3 +1879,60 @@ describe('the clock of the clinic', () => {
         assert.deepEqual([look(0), look(1)], [[['check notLater'], passed], [[], passed]]);
     });
 });
+
+describe('keysOf and row-typed derived reactivity', () => {
+    it('expands derived chains, repeating group items, and written keys as requested', () => {
+        const form = open({
+            questions: {note: 'string'},
+            groups: {visits: {items: {weight: 'decimal', date: 'date'}}},
+            behaviour: {
+                derived: {
+                    baseRows: {value: {rows: 'visits'}},
+                    filteredRows: {value: {where: [{derived: 'baseRows'}, {gt: [{item: 'weight'}, 0]}]}}
+                }
+            }
+        });
+        assert.deepEqual([...form.keysOf([{derived: 'filteredRows'}], {includeGroupCells: true})].sort(),
+            ['derived:baseRows', 'derived:filteredRows', 'group:visits', 'item:date', 'item:weight']);
+        assert.deepEqual([...form.keysOf([{derived: 'filteredRows'}, {item: 'note'}], {includeGroupCells: true, includeWritten: true})].sort(),
+            ['derived:baseRows', 'derived:filteredRows', 'group:visits', 'item:date', 'item:note', 'item:weight', 'written:date', 'written:note', 'written:weight']);
+    });
+
+    it('recomputes row-typed derived values when any cell in their repeating group changes', () => {
+        const form = open({
+            groups: {visits: {items: {weight: 'decimal', label: 'string'}}},
+            rows: {visits: [{key: '1', values: {weight: VALUE('10'), label: VALUE('old')}}]},
+            behaviour: {derived: {allVisits: {value: {rows: 'visits'}}}}
+        });
+        const keysSeen = [];
+        form.subscribe(({keys}) => keysSeen.push([...keys].sort()));
+        enter(form, 'label', 'new', form.rows('visits')[0]);
+        assert.equal(form.value({derived: 'allVisits'})[0].label, 'new');
+        assert.ok(keysSeen.at(-1).includes('derived:allVisits'));
+    });
+
+    it('notifies written listeners when a calculated cell transitions stale state and syncs written texts across saved()', () => {
+        const form = open({
+            questions: {a: 'decimal', sum: 'decimal', other: 'string'},
+            values: {a: VALUE('2'), sum: VALUE('5')},
+            types: {results: {last: {value: 'decimal'}}},
+            results: {last: {state: 'ok', rows: [{value: '3'}]}},
+            behaviour: {
+                calculations: [{item: 'sum', value: {add: [{item: 'a'}, {result: 'last', field: 'value'}]}}],
+                dependencies: [{items: ['other'], when: {eq: [{written: 'a'}, '2']}, effect: 'enable', otherwise: 'clear'}]
+            }
+        });
+        const touched = [];
+        form.subscribe(({keys}) => touched.push([...keys]));
+        form.setResult('last', {state: 'failed', rows: [], message: null});
+        assert.ok(touched.at(-1).includes('written:sum'), 'stale transition notifies written:sum');
+
+        // saved() syncs written text from server-stored answers and notifies written:a
+        const snapshot = form.snapshot();
+        touched.length = 0;
+        form.saved(snapshot, {rowKeys: {}, waiting: {}, stored: {values: {a: VALUE('2.0')}, rows: {}}});
+        assert.equal(form.value({written: 'a'}), '2.0');
+        assert.ok(touched.at(-1).includes('written:a'));
+    });
+});
+

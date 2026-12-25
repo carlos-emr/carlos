@@ -42,6 +42,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -154,7 +155,9 @@ final class DocumentSheet {
     private void nodes(Located nodes, ReportContext scope, Row row) {
         boolean outer = wordsFirst;
         wordsFirst = areWordsFirst(nodes.items());
+        tickStart = tickEnd = wordStart = wordEnd = -1;
         nodes.items().forEach(node -> node(node, scope, row));
+        tickStart = tickEnd = wordStart = wordEnd = -1;
         wordsFirst = outer;
     }
 
@@ -276,7 +279,7 @@ final class DocumentSheet {
     /** Wording. In an element of its own it is drawn between the boxes beside it and not before them. */
     private void text(String text) {
         expect(text, null);
-        boolean behindBox = !wordsFirst && html.length() == tickEnd;
+        boolean behindBox = !wordsFirst && tickStart >= 0 && tickStart <= html.length() && html.length() == tickEnd;
         if (text.isBlank()) {
             html.append(SafeEncode.forHtmlContent(text));
             if (behindBox) tickEnd = html.length();
@@ -288,6 +291,7 @@ final class DocumentSheet {
             var word = FIRST_WORD.matcher(text);
             if (word.find()) {
                 html.insert(tickStart, TOGETHER);
+                tickStart = tickEnd = -1;
                 wording(word.group());
                 html.append("</span>");
                 rest = text.substring(word.end());
@@ -312,10 +316,15 @@ final class DocumentSheet {
         proof.expect(onPaper(text), proven);
     }
 
+    private final Map<Integer, Boolean> drawnCodePoints = new HashMap<>();
+
     private String onPaper(String text) {
         if (isDrawn(text)) return text;
         var shown = new StringBuilder();
-        text.codePoints().forEach(point -> shown.append(isDrawn(Character.toString(point)) ? Character.toString(point) : Paper.REPLACEMENT));
+        text.codePoints().forEach(point -> {
+            boolean ok = drawnCodePoints.computeIfAbsent(point, cp -> isDrawn(Character.toString(cp)));
+            shown.append(ok ? Character.toString(point) : Paper.REPLACEMENT);
+        });
         return shown.toString();
     }
 
@@ -410,8 +419,11 @@ final class DocumentSheet {
     }
 
     private void tick(Located node, ReportContext scope, String type, boolean on, Place place) {
-        boolean behindWord = wordsFirst && html.length() == wordEnd;
-        if (behindWord) html.insert(wordStart, "</nf-text><span class=\"nf-choice nf-first\"><nf-text>");
+        boolean behindWord = wordsFirst && wordStart >= 0 && wordStart <= html.length() && html.length() == wordEnd;
+        if (behindWord) {
+            html.insert(wordStart, "</nf-text><span class=\"nf-choice nf-first\"><nf-text>");
+            wordStart = wordEnd = -1;
+        }
         tickStart = html.length();
         open("input", node, scope, " type=\"" + type + "\"" + (on ? " checked=\"checked\"" : ""));
         tickEnd = html.length();

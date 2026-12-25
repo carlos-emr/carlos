@@ -89,20 +89,33 @@ final class PageInk {
         return of(strip, edge);
     }
 
-    /** An image stretched over a page of this size. Every point of the image counts, however much it is reduced. */
+    /** An image stretched over a page of this size. Every point of the image counts, however much it is reduced or enlarged. */
     static PageInk ofImage(byte[] bytes, float width, float height, Edge edge) throws IOException {
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
         if (image == null) throw new IOException("Not an image");
         var strip = strip(width, height, edge);
         double across = (double) strip.getWidth() / image.getWidth();
         double down = (double) height * FINE / image.getHeight();
-        int part = (int) Math.min(image.getHeight(), strip.getHeight() / down + 1);
-        int first = edge == Edge.UPPER ? 0 : image.getHeight() - part;
-        for (int y = first; y < first + part; y++) {
-            int row = (int) (edge == Edge.UPPER ? y * down : strip.getHeight() - (image.getHeight() - y) * down);
+        int part = (int) Math.min(image.getHeight(), Math.ceil(strip.getHeight() / down) + 1);
+        int first = edge == Edge.UPPER ? 0 : Math.max(0, image.getHeight() - part);
+        int stripWidth = strip.getWidth();
+        int stripHeight = strip.getHeight();
+        for (int y = first; y < Math.min(image.getHeight(), first + part); y++) {
+            double rawTop = edge == Edge.UPPER ? y * down : stripHeight - (image.getHeight() - y) * down;
+            double rawBottom = edge == Edge.UPPER ? (y + 1) * down : stripHeight - (image.getHeight() - y - 1) * down;
+            int rowStart = Math.max(0, (int) Math.floor(rawTop));
+            int rowEnd = Math.min(stripHeight, Math.max(rowStart + 1, (int) Math.ceil(rawBottom)));
+            if (rowStart >= stripHeight || rowEnd <= 0) continue;
             for (int x = 0; x < image.getWidth(); x++) {
                 int colour = image.getRGB(x, y);
-                if (row >= 0 && row < strip.getHeight() && isInk(colour, colour >>> 24)) strip.setRGB((int) (x * across), row, 0);
+                if (!isInk(colour, colour >>> 24)) continue;
+                int colStart = Math.min(stripWidth - 1, Math.max(0, (int) Math.floor(x * across)));
+                int colEnd = Math.min(stripWidth, Math.max(colStart + 1, (int) Math.ceil((x + 1) * across)));
+                for (int row = rowStart; row < rowEnd; row++) {
+                    for (int col = colStart; col < colEnd; col++) {
+                        strip.setRGB(col, row, 0);
+                    }
+                }
             }
         }
         return of(strip, edge);

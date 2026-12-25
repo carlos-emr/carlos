@@ -130,6 +130,7 @@ export class FormView {
     #hiddenNow = new Set();
     /** The browser makes a print of this page at the moment. */
     isPrinting = false;
+    #usualPrint = null;
     #isPressing = false;
     #waiting = new Set();
     #placedRemarks = new WeakSet();
@@ -318,8 +319,10 @@ export class FormView {
             || /absolute|fixed/.test(getComputedStyle(node).position);
         const ends = fresh.map(remark => {
             let end = remark.previousSibling;
-            for (let around = remark.parentElement; around !== this.sheet && /^inline|^contents|flex|grid/.test(displayOf(around)); around = around.parentElement) end = around;
+            for (let around = remark.parentElement; around && around !== this.sheet && /^inline|^contents|flex|grid/.test(displayOf(around)); around = around.parentElement) end = around;
+            if (!end) return null;
             for (let next = end.nextSibling; next; next = next.nextSibling) {
+                if (next.nodeType === Node.COMMENT_NODE) break;
                 const isLast = next.localName === 'br';
                 if (!isLast && !isOnLine(next)) break;
                 if (!fresh.includes(next)) end = next;
@@ -330,7 +333,7 @@ export class FormView {
         // The last one first, so that they stand in the order of their questions.
         for (const [index, remark] of [...fresh.entries()].reverse()) {
             this.#placedRemarks.add(remark);
-            if (ends[index].nextSibling !== remark) ends[index].after(remark);
+            if (ends[index] && ends[index].nextSibling !== remark) ends[index].after(remark);
         }
     }
 
@@ -623,7 +626,7 @@ export class FormView {
         const fragment = document.createDocumentFragment();
         const block = new Block();
         fragment.append(block.fragment);
-        this.#watchExpressions([from], () => {
+        this.watch(this.model.keysOf([from], {includeGroupCells: true}), () => {
             const rows = this.model.value(from, place) ?? [];
             if (!Array.isArray(rows)) throw new Error('Rows are expected');
             block.owner.end();
@@ -633,6 +636,7 @@ export class FormView {
             if (this.model.lack(from, place)) block.last.before(lackWords(tag));
             else block.last.before(...rows.length ? rows.flatMap(row => this.render(items, {...inside, variables: {...place.variables, [as]: row}}))
                 : this.render(empty, inside), ...this.model.remarksOf(from).map(remark => lackWords(tag, remark)));
+            this.#isMoved = true;
         }, place.owner);
         place.owner.add(() => block.owner.end());
         return fragment;
@@ -1280,7 +1284,8 @@ export class FormView {
             this.#keepBelowHeader();
         });
         // Images and fonts change heights after the first drawing.
-        addEventListener('load', () => this.remeasure());
+        if (document.readyState === 'complete') this.remeasure();
+        else addEventListener('load', () => this.remeasure(), {once: true});
         addEventListener('beforeprint', () => {
             this.isPrinting = true;
             this.#preparePrint();
@@ -1288,6 +1293,7 @@ export class FormView {
         addEventListener('afterprint', () => {
             this.isPrinting = false;
             this.#endPrint();
+            this.#restorePrintClass();
         });
     }
 
@@ -1308,10 +1314,26 @@ export class FormView {
 
     print(pages) {
         const {classList} = this.sheet;
-        const usual = [...classList].find(name => name.startsWith('nf-print-'));
-        classList.replace(usual, 'nf-print-' + pages);
-        print();
-        classList.replace('nf-print-' + pages, usual);
+        const usual = this.#usualPrint ?? [...classList].find(name => name.startsWith('nf-print-'));
+        const chosen = 'nf-print-' + pages;
+        if (usual && usual !== chosen) {
+            this.#usualPrint = usual;
+            classList.replace(usual, chosen);
+        }
+        try {
+            print();
+        } finally {
+            // Not every browser waits in print() until the paper is made; afterprint restores it then.
+            if (!this.isPrinting) this.#restorePrintClass();
+        }
+    }
+
+    #restorePrintClass() {
+        if (!this.#usualPrint) return;
+        const current = [...this.sheet.classList].find(name => name.startsWith('nf-print-'));
+        if (current) this.sheet.classList.replace(current, this.#usualPrint);
+        else this.sheet.classList.add(this.#usualPrint);
+        this.#usualPrint = null;
     }
 
     /** What a printed page says about itself above the form; empty for a form as it is recorded. */

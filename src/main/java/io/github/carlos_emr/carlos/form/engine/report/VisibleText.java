@@ -23,6 +23,7 @@ import java.awt.geom.GeneralPath;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.io.IOException;
+import java.text.Bidi;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -78,15 +79,46 @@ final class VisibleText extends PDFGraphicsStreamEngine {
         // A point a little above the baseline in the middle of the character.
         Point2D middle = place.transformPoint(advance.getX() / 2, 0.2f);
         String character = font.toUnicode(code);
-        if (character == null || !getGraphicsState().getCurrentClippingPath().contains(middle)) return;
+        var clippingPath = getGraphicsState().getCurrentClippingPath();
+        if (character == null || clippingPath != null && !clippingPath.contains(middle)) return;
         if (Math.abs(place.getTranslateY() - baseline) > LINE) endLine();
         baseline = place.getTranslateY();
         line.add(new Glyph(place.getTranslateX(), character));
     }
 
     private void endLine() {
-        line.stream().sorted(Comparator.comparingDouble(Glyph::x)).map(Glyph::characters).forEach(text::append);
+        if (line.isEmpty()) return;
+        var visual = new StringBuilder(line.size());
+        line.stream().sorted(Comparator.comparingDouble(Glyph::x)).map(Glyph::characters).forEach(visual::append);
         line.clear();
+        text.append(visualToLogical(visual.toString()));
+    }
+
+    /** Restores logical character order for lines containing RTL runs laid out left-to-right on the PDF page. */
+    static String visualToLogical(String visual) {
+        char[] chars = visual.toCharArray();
+        if (!Bidi.requiresBidi(chars, 0, chars.length)) return visual;
+        var bidi = new Bidi(visual, Bidi.DIRECTION_LEFT_TO_RIGHT);
+        int count = bidi.getRunCount();
+        var levels = new byte[count];
+        var runs = new String[count];
+        for (int i = 0; i < count; i++) {
+            byte level = (byte) bidi.getRunLevel(i);
+            levels[i] = level;
+            String run = visual.substring(bidi.getRunStart(i), bidi.getRunLimit(i));
+            runs[i] = (level & 1) == 1 ? reverseCodePoints(run) : run;
+        }
+        Bidi.reorderVisually(levels, 0, runs, 0, count);
+        var logical = new StringBuilder(visual.length());
+        for (String run : runs) logical.append(run);
+        return logical.toString();
+    }
+
+    private static String reverseCodePoints(String text) {
+        int[] points = text.codePoints().toArray();
+        var reversed = new StringBuilder(text.length());
+        for (int i = points.length - 1; i >= 0; i--) reversed.appendCodePoint(points[i]);
+        return reversed.toString();
     }
 
     @Override

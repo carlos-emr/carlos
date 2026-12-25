@@ -53,28 +53,27 @@ final class DocumentProof {
     /** A table with the pieces of its head and of its foot. */
     private static final class Table {
         final Table around;
-        int head;
-        int body;
+        int head = -1;
+        int body = -1;
         int foot = Integer.MAX_VALUE;
         List<Piece> last = List.of();
         /** Where the head begins on the paper. */
-        int start;
+        int start = -1;
         /** The head as the paper shows it: a style can hide some of its words. */
         String headText = "";
         String footText = "";
 
-        private Table(Table around, int head) {
+        private Table(Table around) {
             this.around = around;
-            this.head = head;
         }
 
         static Table nested(Table around) {
-            return new Table(around, 0);
+            return new Table(around);
         }
 
         /** Whether head and foot come again on a page that begins in front of this piece. */
         boolean isRepeatedAt(int piece) {
-            return piece >= body && piece < foot;
+            return body >= 0 && piece >= body && piece < foot;
         }
     }
 
@@ -86,6 +85,8 @@ final class DocumentProof {
     /** Where the pages after the first begin, as long as nothing was taken out in front of them. */
     private final Deque<Integer> breaks = new ArrayDeque<>();
     private int removed;
+    private int from;
+    private int expected;
     /** Numbers of the entries of numbered lists. */
     private final List<Integer> numbers = new ArrayList<>();
 
@@ -134,19 +135,19 @@ final class DocumentProof {
             if (!paper.isEmpty()) breaks.add(paper.length());
             // The numbers of all entries on a page are drawn before its text.
             String start = small(page);
-            int from = 0;
-            for (int length; number < numbers.size() && (length = numbered(start, from, numbers.get(number))) > 0; number++) from += length;
-            paper.append(page, from, page.length());
+            int pageFrom = 0;
+            for (int length; number < numbers.size() && (length = numbered(start, pageFrom, numbers.get(number))) > 0; number++) pageFrom += length;
+            paper.append(page, pageFrom, page.length());
         }
         small.append(small(paper));
-        int from = 0;
-        int expected = 0;
+        from = 0;
+        expected = 0;
         var answers = new ArrayList<Piece>();
         for (int i = 0; i < pieces.size(); i++) {
             Piece piece = pieces.get(i);
             for (Table own = piece.table(); own != null; own = own.around) {
                 if (i == own.head) own.start = expected;
-                if (i == own.body) own.headText = own.start < expected && expected <= small.length() ? small.substring(own.start, expected) : "";
+                if (i == own.body) own.headText = own.start >= 0 && own.start < expected && expected <= small.length() ? small.substring(own.start, expected) : "";
             }
             skipBreaks(piece, i, expected + piece.text().length());
             if (piece.proven() != null) {
@@ -158,17 +159,18 @@ final class DocumentProof {
             while (at >= 0 && skipBreaks(piece, i, at + piece.text().length())) at = find(small(piece.text()), from, expected, answers);
             // Wording that a style hides or changes is passed over; the answers around it still have to stand side by side.
             if (at < 0) continue;
-            prove(paper.substring(from, at), answers);
-            from = expected = at + piece.text().length();
+            if (from <= at && at <= paper.length()) prove(paper.substring(from, at), answers);
+            from = expected = Math.min(paper.length(), at + piece.text().length());
             answers.clear();
         }
-        prove(paper.substring(from), answers);
+        if (from >= 0 && from <= paper.length()) prove(paper.substring(from), answers);
     }
 
     /** @return where the wording stands, or -1 */
     private int find(String wording, int from, int expected, List<Piece> answers) {
-        if (stands(wording, expected) && isRow(paper.substring(from, expected), answers)) return expected;
-        int at = small.indexOf(wording, from);
+        if (from >= 0 && from <= expected && expected <= paper.length()
+                && stands(wording, expected) && isRow(paper.substring(from, expected), answers)) return expected;
+        int at = from >= 0 && from <= small.length() ? small.indexOf(wording, from) : -1;
         return wording.length() < DISTINCTIVE && at > expected + NEAR ? -1 : at;
     }
 
@@ -192,12 +194,29 @@ final class DocumentProof {
             breaks.removeFirst();
             int last = at;
             for (Table own : tables) if (stands(own.headText, last)) last += own.headText.length();
-            paper.delete(first, last);
-            small.delete(first, last);
-            removed += last - first;
+            int deleteFrom = Math.max(0, Math.min(first, paper.length()));
+            int deleteTo = Math.max(deleteFrom, Math.min(last, paper.length()));
+            if (deleteTo > deleteFrom) {
+                paper.delete(deleteFrom, deleteTo);
+                small.delete(deleteFrom, deleteTo);
+                int deleted = deleteTo - deleteFrom;
+                removed += deleted;
+                from = shiftOffset(from, deleteFrom, deleteTo);
+                expected = shiftOffset(expected, deleteFrom, deleteTo);
+                reach = shiftOffset(reach, deleteFrom, deleteTo);
+                for (Table own = piece.table(); own != null; own = own.around) {
+                    if (own.start >= 0) own.start = shiftOffset(own.start, deleteFrom, deleteTo);
+                }
+            }
             found = true;
         }
         return found;
+    }
+
+    private static int shiftOffset(int offset, int deleteFrom, int deleteTo) {
+        if (offset <= deleteFrom) return offset;
+        if (offset < deleteTo) return deleteFrom;
+        return offset - (deleteTo - deleteFrom);
     }
 
     private boolean stands(String text, int at) {

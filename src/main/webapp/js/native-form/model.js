@@ -473,7 +473,7 @@ export class FormModel {
         // Made of another earlier result, so the reason is the one of that result.
         const reasons = [...keys].flatMap(key => {
             const id = key.slice(key.indexOf(':') + 1);
-            if (key.startsWith('derived:')) return this.derivedNodes.get(id).lackOfResult ? [this.#reasonIn(this.derivedNodes.get(id).keys, null)] : [];
+            if (key.startsWith('derived:')) return this.derivedNodes.get(id).lackOfResult ? [this.#reasonIn(this.derivedNodes.get(id).ownKeys, null)] : [];
             return IS_ITEM.test(key) ? this.#cellsOf(key, row).filter(({isStale}) => isStale).map(cell => this.reasonOf(cell)) : [];
         });
         return reasons.every(reason => reason === 'unreadable') ? 'unreadable' : 'unavailable';
@@ -524,6 +524,31 @@ export class FormModel {
             return IS_ITEM.test(key) ? [...this.calculations.get(id)?.sources ?? []] : [key];
         });
         return new Set(sources.filter(source => source.startsWith('result:')).map(source => source.slice(7)));
+    }
+
+    /**
+     * Keys whose change can affect any of these expressions. Derived values are expanded recursively; callers that read row
+     * fields or recorded texts can also expand repeating groups to their item keys and include written text keys.
+     */
+    keysOf(expressions, {includeGroupCells = false, includeWritten = false} = {}) {
+        const found = new Set();
+        const add = key => {
+            if (found.has(key)) return;
+            found.add(key);
+            const name = nameIn(key);
+            if (key.startsWith('derived:')) {
+                for (const next of this.derivedNodes.get(name)?.keys ?? []) add(next);
+            } else if (includeGroupCells && key.startsWith('group:')) {
+                for (const {id} of this.groups.get(name)?.items ?? []) {
+                    add('item:' + id);
+                    if (includeWritten) add('written:' + id);
+                }
+            } else if (includeWritten && (key.startsWith('item:') || key.startsWith('column:'))) {
+                add('written:' + name);
+            }
+        };
+        for (const json of expressions) if (json !== undefined) for (const key of expression(json).keys) add(key);
+        return found;
     }
 
     /**
@@ -593,8 +618,13 @@ export class FormModel {
             nodes.push(node);
             this.calculations.set(item, node);
         }
-        for (const [name, {value}] of Object.entries(behaviour.derived ?? {}))
-            nodes.push({kind: 'derived', output: 'derived:' + name, name, value, keys: expression(value).keys, lack: null, lackOfResult: null});
+        for (const [name, {value}] of Object.entries(behaviour.derived ?? {})) {
+            const {code, keys: ownKeys} = expression(value);
+            const keys = code.type === 'rows'
+                ? new Set([...ownKeys, ...[...ownKeys].filter(key => key.startsWith('group:')).flatMap(key => this.group(nameIn(key)).items.map(({id}) => 'item:' + id))])
+                : ownKeys;
+            nodes.push({kind: 'derived', output: 'derived:' + name, name, value, keys, ownKeys, lack: null, lackOfResult: null});
+        }
         /** Copies of each target in the order of the file. The first one whose condition holds decides the answer. */
         this.copies = new Map();
         for (const {from, to, when = true} of list(behaviour.copies)) {
@@ -939,7 +969,7 @@ export class FormModel {
             if (node.kind === 'derived') {
                 if (!isAnywhere) continue;
                 const value = this.value(node.value);
-                const [lack, lackOfResult] = [this.#lackOf(node.keys), this.#lackOf(node.keys, null, true)];
+                const [lack, lackOfResult] = [this.#lackOf(node.ownKeys), this.#lackOf(node.ownKeys, null, true)];
                 if (sameValue(value, this.derived.get(node.name)) && lack === node.lack && lackOfResult === node.lackOfResult) continue;
                 this.derived.set(node.name, value);
                 Object.assign(node, {lack, lackOfResult});
@@ -1110,6 +1140,7 @@ export class FormModel {
         cell.isStale = isStale;
         this.#turn.cells.add(cell);
         this.#touch('item:' + cell.id, seen);
+        this.#touch('written:' + cell.id, seen);
     }
 
     /** Whether something that a result is made of is missing: a refused or failed operation, an answer that nobody can read, or a result that waits for one. */
@@ -1513,6 +1544,7 @@ export class FormModel {
         const kept = cellsAt(untouched, 'untouched answer');
         const old = outdated && cellsAt(outdated, 'outdated result');
         const later = [];
+        const beforeWritten = new Map();
         for (const [cell, sent] of snapshot.answers) {
             if (leftOut.has(cell)) continue;
             const now = cell.answer;
@@ -1520,7 +1552,9 @@ export class FormModel {
                 if (!same(given.get(cell) ?? sent, cell.base)) this.#storedTexts.delete(cell);
                 // Nobody has changed a question by leaving it as it was, whatever its column makes of that. A result of the server is a change.
                 if (kept.has(cell) && held.has(cell)) cell.atOpening = held.get(cell);
+                beforeWritten.set(cell, cell.written);
                 cell.reset(given.get(cell) ?? held.get(cell) ?? sent);
+                cell.written = writtenOf(cell.answer);
                 cell.opened = cell.base;
                 cell.waiting = null;
                 cell.isConfirmed = false;
@@ -1542,6 +1576,7 @@ export class FormModel {
         this.dependencies.forEach((rule, index) => { rule.based = conditions[index]; });
         this.copiedAtBase = copies;
         for (const [cell, now] of later) cell.set(now);
+        for (const [cell, text] of beforeWritten) cell.written = text;
         this.#during(seen => {
             // The clinician has accepted these, but not what has been entered behind them since. The server may have had what was missing here.
             const isAsSaved = cell => {
@@ -1570,8 +1605,9 @@ export class FormModel {
             for (const cell of new Set([...given.keys(), ...held.keys()])) {
                 this.#turn.cells.add(cell);
                 this.#touch('item:' + cell.id, seen);
-                this.#tellText(cell, seen);
+                if (cell.answer.state !== 'INVALID') this.#tellText(cell, seen);
             }
+            for (const cell of beforeWritten.keys()) if (cell.answer.state !== 'INVALID') this.#tellText(cell, seen);
             this.returned.forEach(cell => this.#turn.cells.add(cell));
             this.returned.clear();
             this.#touch('stored', seen);
@@ -1628,7 +1664,7 @@ export class FormModel {
     #derive() {
         for (const node of this.derivedNodes.values()) {
             this.derived.set(node.name, this.value(node.value));
-            Object.assign(node, {lack: this.#lackOf(node.keys), lackOfResult: this.#lackOf(node.keys, null, true)});
+            Object.assign(node, {lack: this.#lackOf(node.ownKeys), lackOfResult: this.#lackOf(node.ownKeys, null, true)});
         }
     }
 

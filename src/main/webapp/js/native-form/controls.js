@@ -60,10 +60,45 @@ function dateAnswer(question, text) {
     return answer(!day ? given : question.type === 'date' ? formatValue(day) : showDate(question, day));
 }
 
+const MONTH_NAMES = new Map();
+
+function monthNamesFor(language) {
+    const key = language || 'en';
+    let cached = MONTH_NAMES.get(key);
+    if (!cached) {
+        cached = Array.from({length: 12}, () => new Set());
+        for (const style of ['long', 'short']) {
+            try {
+                const format = new Intl.DateTimeFormat(key, {timeZone: 'UTC', month: style});
+                for (let index = 0; index < 12; index++) {
+                    cached[index].add(format.format(new Date(Date.UTC(2000, index, 1))).toLowerCase());
+                }
+            } catch {
+                // Ignore unsupported locale tags; formatDate patterns still apply.
+            }
+        }
+        MONTH_NAMES.set(key, cached);
+    }
+    return cached;
+}
+
 /** First day of the month that a text such as "2001/03" or "Mar 2001" names, or null. The calendar opens there. */
 export function monthNamed(text, writes, language) {
-    const year = Number(/\d{4}/.exec(text)?.[0] ?? 0);
-    const isNamed = day => day && [writes ?? 'yyyy', 'yyyy', 'yyyy/MM', 'yyyy-MM'].some(pattern => formatDate(day, pattern, language).toLowerCase() === text.trim().toLowerCase());
+    const yearMatch = /\d{4}/.exec(text);
+    const year = Number(yearMatch?.[0] ?? 0);
+    if (!year) return null;
+    const trimmed = text.trim().toLowerCase();
+    const yearText = yearMatch[0];
+    const patterns = [...new Set([writes, 'yyyy', 'yyyy/MM', 'yyyy-MM', 'MMM yyyy', 'MMMM yyyy'].filter(Boolean))];
+    const names = monthNamesFor(language);
+    const isNamed = (day, index) => {
+        if (!day) return false;
+        if (patterns.some(pattern => formatDate(day, pattern, language).toLowerCase() === trimmed)) return true;
+        for (const name of names[index]) {
+            if (trimmed === name + ' ' + yearText || trimmed === yearText + ' ' + name) return true;
+        }
+        return false;
+    };
     return Array.from({length: 12}, (none, index) => Day.of(year, index + 1, 1)).find(isNamed) ?? null;
 }
 
@@ -72,8 +107,8 @@ const DECIMAL_COMMA = /^(es|fr|pl|pt)\b/i;
 
 function numberAnswer(question, text) {
     const {integerDigits = Infinity, fractionDigits = Infinity, min, max, exclusiveMin, signed, accept} = question.control.number ?? {};
-    // A text question keeps what is typed as it is.
-    const hasComma = question.type === 'decimal' && DECIMAL_COMMA.test(currentLanguage());
+    // A text question with accept="text" keeps what is typed as it is.
+    const hasComma = accept !== 'text' && DECIMAL_COMMA.test(currentLanguage());
     const given = hasComma ? text.trim().replace(/^([^,.]*),([^,.]*)$/, '$1.$2') : text.trim();
     const number = parseDecimal(given);
     if (accept === 'text') return answer(text);
@@ -116,10 +151,10 @@ export function typedAnswer({question, base}, text) {
 /** Answer from a recorded text, such as one of a draft. A text that is no longer an answer is shown as invalid. */
 export function canonicalAnswer(cell, text) {
     const {question: {type, options}} = cell;
-    if (text === '') return answer('');
+    if (text === '') return ['string', 'text'].includes(type) ? answer('') : NULL;
     if (type === 'choice') return options.some(({code}) => code === text) ? answer(text) : invalid(text, say('problem.choice'));
     if (type === 'boolean') return parseValue(type, text) === null ? invalid(text, say('problem.choice')) : answer(text);
-    return type === 'date' && parseValue(type, text) !== null ? answer(text) : typedAnswer(cell, text);
+    return typedAnswer(cell, text);
 }
 
 /** Answer as people read it: in lists of questions and in places that are only read. */
@@ -165,6 +200,12 @@ export class Control {
             input.id = freeId(id);
             input.dataset.item = cell.id;
         }
+        owner.add(() => {
+            this.#note?.remove();
+            this.#note = null;
+            this.error?.remove();
+            this.error = null;
+        });
     }
 
     /** The element that a label names and that takes the focus. */
@@ -266,9 +307,14 @@ export class Control {
         input.addEventListener('keydown', event => {
             if (event.key === 'Delete' || event.key === 'Backspace') this.#clear();
             // The browser does nothing with the space bar at a button that is already ticked.
-            else if (event.key === ' ' && this.#checked === input && this.#isContradicted(value)) {
-                event.preventDefault();
-                this.#decide();
+            else if (event.key === ' ' && this.#checked === input) {
+                if (this.#isContradicted(value)) {
+                    event.preventDefault();
+                    this.#decide();
+                } else if (view.model.isAwaiting(cell)) {
+                    event.preventDefault();
+                    this.#confirm();
+                }
             }
         });
         return input;

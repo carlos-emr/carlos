@@ -659,3 +659,45 @@ test('a visit goes on with the record that the step before stored and stops at a
     assert.deepEqual(done, [['set', 0, 'p1', {tick: true}], ['type', 0, 'p1', 'name', 'FAKE A'], ['type', 1, 'p1', 'name', 'FAKE B']]);
     assert.deepEqual((await run(program, {}, 1, visit, print)).findings.map(f => [f.kind, f.actual]), [['not-saved', 'alert: no']]);
 });
+
+test('isoDate rejects impossible calendar dates and difference compares numbers without IEEE-754 loss or whitespace coercion', () => {
+    assert.equal(checks.isoDate('2024-02-29'), '2024-02-29');
+    assert.equal(checks.isoDate('2026-02-29'), null);
+    assert.equal(checks.isoDate('2026-02-30'), null);
+    assert.equal(checks.isoDate('2026-13-01'), null);
+    assert.equal(checks.difference({type: 'text'}, '12345678901234567890', 'bigint(20)', '12345678901234567891'), 'changed');
+    assert.equal(checks.difference({type: 'text'}, '12345678901234567890', 'bigint(20)', '12345678901234567890'), null);
+    assert.equal(checks.difference({type: 'text'}, 'Infinity', 'decimal(10,2)', 'Infinity'), null);
+    assert.equal(checks.difference({type: 'text'}, '0x10', 'int(10)', '16'), 'changed');
+    assert.equal(checks.difference({type: 'text'}, '', 'varchar(10)', '   '), 'appeared');
+    assert.equal(checks.difference({type: 'text'}, '   ', 'varchar(10)', null), 'lost');
+});
+
+test('runner closes views on errors and stops enter() once input kinds are exhausted', async t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-runner-'));
+    t.after(() => fs.rmSync(root, {recursive: true}));
+    let closed = 0;
+    const runner = new Runner({
+        program: {id: 'x', region: 'ON', absent: () => null, noise: () => [], open: async () => ({
+            controls: async () => { throw new Error('boom'); },
+            close: async () => { closed++; }
+        })},
+        root, tables: () => [{columns: {a: 'varchar(10)'}}], print: false
+    });
+    await assert.rejects(() => runner.plan({id: 'F99', package: 'fake', label: 'Fake', wave: 'A'}, 'female', 1), /boom/);
+    assert.equal(closed, 1);
+
+    let attempts = 0;
+    const rejectingView = {
+        controls: async () => [{key: 'a', name: 'a', type: 'text', order: 0}],
+        fill: async () => ({}),
+        state: async () => ({a: 'x'}),
+        save: async () => { attempts++; return {id: null, focused: 'a', dialogs: ['alert: bad']}; }
+    };
+    runner.begin({id: 'F99', package: 'fake', label: 'Fake', wave: 'A'}, 'female', 1);
+    runner.controls = {form: [{key: 'a', name: 'a', type: 'text', order: 0}]};
+    const entry = await runner.enter(rejectingView, 'first', 'form');
+    assert.ok(attempts < 10, 'enter() must stop once candidate kinds are exhausted instead of spinning 25 turns, got ' + attempts);
+    assert.equal(entry.saved.id, null);
+});
+

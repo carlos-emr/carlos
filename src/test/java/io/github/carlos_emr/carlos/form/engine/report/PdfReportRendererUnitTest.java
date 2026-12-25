@@ -2359,4 +2359,59 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(pdf)).last().asString().contains("Dose \u00b7 row 2 Week 5, Height 60").doesNotContain("row 1 Week").doesNotContain("row 3 Week");
         }
     }
+
+    @Nested
+    @DisplayName("Reporting edge-case hardening")
+    class Hardening {
+        @Test
+        void shouldRestoreLogicalOrder_forVisualRtlAndMixedBidiLines() {
+            assertThat(VisibleText.visualToLogical("Hello 123")).isEqualTo("Hello 123");
+            // Logical "שלום" drawn visually left-to-right as "םולש"
+            assertThat(VisibleText.visualToLogical("\u05dd\u05d5\u05dc\u05e9")).isEqualTo("\u05e9\u05dc\u05d5\u05dd");
+            // Mixed LTR prefix + RTL word
+            assertThat(VisibleText.visualToLogical("Name: \u05dd\u05d5\u05dc\u05e9")).isEqualTo("Name: \u05e9\u05dc\u05d5\u05dd");
+            // RTL + digits + RTL
+            assertThat(VisibleText.visualToLogical("\u05dd\u05dc\u05d5\u05e2 42 \u05dd\u05d5\u05dc\u05e9"))
+                    .isEqualTo("\u05e9\u05dc\u05d5\u05dd 42 \u05e2\u05d5\u05dc\u05dd");
+        }
+
+        @Test
+        void shouldProveTableAnswers_withoutTheadAndAcrossPageBreaks() {
+            var proven = new ArrayList<String>();
+            var proof = new DocumentProof();
+            proof.open("table");
+            proof.expect("Label", null);
+            proof.expect("ValueOne", () -> proven.add("one"));
+            proof.expect("End", null);
+            proof.close("table");
+            proof.check(List.of("LabelValueOne", "End"));
+            assertThat(proven).containsExactly("one");
+        }
+
+        @Test
+        void shouldFallbackToSeeReference_whenWrappedTextOverflowsOnlyWidth() throws Exception {
+            // Single glyph wider than the 2 pt box inside a tall (height: 60) wrapped box: whole.lines().size() == 1 < lines - 1
+            var form = sheet("{kind: 'text', value: {item: 'note'}, x: 50, y: 700, width: 2, height: 60, wrap: true, minSize: 5, overflow: 'continue'}");
+            byte[] pdf = print(form, Map.of("note", "W"));
+            List<String> pages = PrintedPdf.pages(pdf);
+            assertThat(pages).hasSize(2);
+            assertThat(pages.getFirst()).contains("(a)");
+            assertThat(pages.getLast()).contains("W");
+        }
+
+        @Test
+        void shouldFillUpscaledPixelSpans_inPageInkOfImage() throws Exception {
+            var tiny = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+            tiny.setRGB(0, 0, Color.BLACK.getRGB());
+            tiny.setRGB(1, 0, Color.WHITE.getRGB());
+            tiny.setRGB(0, 1, Color.WHITE.getRGB());
+            tiny.setRGB(1, 1, Color.WHITE.getRGB());
+            var bytes = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(tiny, "png", bytes);
+            PageInk ink = PageInk.ofImage(bytes.toByteArray(), 100f, 100f, PageInk.Edge.UPPER);
+            // Pixel (0,0) covers [0..50pt] horizontally and [0..50pt] from the upper edge (strip height is 48pt).
+            assertThat(ink.isFree(20f, 20f, 30f, 30f)).isFalse();
+            assertThat(ink.isFree(60f, 20f, 80f, 30f)).isTrue();
+        }
+    }
 }

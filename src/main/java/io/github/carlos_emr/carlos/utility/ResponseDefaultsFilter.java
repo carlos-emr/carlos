@@ -37,6 +37,7 @@ import org.apache.logging.log4j.Logger;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.util.Arrays;
+import java.util.Locale;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -335,6 +336,11 @@ public final class ResponseDefaultsFilter implements Filter {
         String lastSegment = lastSlash >= 0 ? normalizedUri.substring(lastSlash + 1) : normalizedUri;
         if (!lastSegment.contains(".")) {
             response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+            return;
+        }
+        String lowerPath = normalizedUri.toLowerCase(Locale.ROOT);
+        if ((lowerPath.endsWith(".js") || lowerPath.endsWith(".css")) && !lowerPath.startsWith("/library/") && !namesThisBuild(request)) {
+            response.setHeader("Cache-Control", "no-cache");
         }
     }
 

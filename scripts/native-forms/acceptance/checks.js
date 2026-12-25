@@ -42,13 +42,38 @@ const pushedOff = (a, b) => typeof a === 'string' && typeof b === 'string' && [[
 /** The kind of a difference that comes from white space at the ends of a text, or undefined. */
 const spacesKind = (a, b) => onlySpaces(a, b) ? 'spaces' : pushedOff(a, b) ? 'pushed-off' : undefined;
 
-/** yyyy-mm-dd of a typed or stored date, or null without a year of four digits. With the year last, the format says which part is the month. */
+const PLAIN_NUMBER = /^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))$/;
+
+/** Canonical decimal representation of a plain number string, or null for non-numeric / whitespace / NaN / Infinity inputs. */
+function canonicalNumber(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? canonicalNumber(String(value)) : null;
+    if (typeof value !== 'string') return null;
+    const match = PLAIN_NUMBER.exec(value.trim());
+    if (!match) return null;
+    const sign = match[1] === '-' ? '-' : '';
+    const intPart = (match[2] || '0').replace(/^0+(?=\d)/, '');
+    const fracPart = (match[3] || match[4] || '').replace(/0+$/, '');
+    if (intPart === '0' && fracPart === '') return '0';
+    return sign + intPart + (fracPart ? '.' + fracPart : '');
+}
+const isZero = value => canonicalNumber(value) === '0';
+const sameNumber = (a, b) => {
+    const ca = canonicalNumber(a), cb = canonicalNumber(b);
+    return ca !== null && ca === cb;
+};
+
+/** yyyy-mm-dd of a typed or stored date, or null without a valid calendar date and 4-digit year. With the year last, the format says which part is the month. */
 function isoDate(text, format) {
     const parts = /^(\d{1,4})[/-](\d{1,2})[/-](\d{1,4})(?:[ T][\d:.]+)?$/.exec(typeof text === 'string' ? text.trim() : '');
     if (!parts) return null;
     const [, a, b, c] = parts;
     if ((a.length === 4) === (c.length === 4)) return null;
     const [y, m, d] = a.length === 4 ? [a, b, c] : /^%m/.test(format || '') ? [c, a, b] : [c, b, a];
+    const [year, month, day] = [Number(y), Number(m), Number(d)];
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const check = new Date(Date.UTC(2000, 0, 1));
+    check.setUTCFullYear(year, month - 1, day);
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month || check.getUTCDate() !== day) return null;
     return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
 }
 
@@ -61,10 +86,10 @@ function difference(control, shown, type, stored) {
         if (ticked === shown) return empty || ticked || OFF.has(text) ? null : 'unknown-code';
         return shown ? 'lost' : 'appeared';
     }
-    if (shown === null || shown === '') return empty ? null : Number(stored) === 0 ? 'blank-became-zero' : 'appeared';
-    if (empty) return Number(shown) === 0 ? 'zero-became-blank' : 'lost';
+    if (shown === null || shown === '') return empty ? null : isZero(stored) ? 'blank-became-zero' : 'appeared';
+    if (empty) return isZero(shown) ? 'zero-became-blank' : 'lost';
     if (TEMPORAL.test(type)) return isoDate(shown, control.dateFormat) === isoDate(stored) && isoDate(stored) ? null : 'changed';
-    if (NUMERIC.test(type) && shown.trim() !== '' && Number(shown) === Number(stored)) return null;
+    if (NUMERIC.test(type) && sameNumber(shown, stored)) return null;
     const want = lines(shown), got = lines(stored);
     if (want === got) return null;
     return want.startsWith(got) ? 'truncated' : 'changed';

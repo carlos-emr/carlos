@@ -459,15 +459,54 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     @Test
-    @DisplayName("should not set Cache-Control no-store for static file extensions")
-    void shouldNotSetNoStoreCacheControl_forStaticAssetExtensions() throws Exception {
+    @DisplayName("should require revalidation (no-cache, not no-store) for unversioned first-party JS and CSS")
+    void shouldSetNoCacheRevalidation_forUnversionedFirstPartyScriptsAndStyles() throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/js/app.js");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        for (String uri : new String[]{"/carlos/js/app.js", "/js/native-form/model.js", "/css/native-form/form.css"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
+            MockHttpServletResponse response = new MockHttpServletResponse();
 
-        filter.doFilter(request, response, (req, res) -> {});
+            filter.doFilter(request, response, (req, res) -> {});
 
-        assertThat(response.getHeader("Cache-Control")).isNull();
+            assertThat(response.getHeader("Cache-Control"))
+                    .as("Cache-Control for %s", uri)
+                    .isEqualTo("no-cache");
+        }
+    }
+
+    @Test
+    @DisplayName("should leave Cache-Control unset for build-versioned first-party assets and vendor library assets")
+    void shouldLeaveCacheControlUnset_forVersionedFirstPartyAndLibraryAssets() throws Exception {
+        Properties stamp = new Properties();
+        stamp.setProperty(BuildInfo.VERSION_KEY, "2026.08.0");
+        stamp.setProperty(BuildInfo.DATE_KEY, "2026-09-01 10:15:07 AM");
+        BuildInfo build = new BuildInfo(stamp);
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter(build);
+
+        MockHttpServletRequest versioned = new MockHttpServletRequest("GET", "/carlos/css/native-form/form.css");
+        versioned.setContextPath("/carlos");
+        versioned.setServletPath("/css/native-form/form.css");
+        versioned.setQueryString("v=" + build.getAssetVersion());
+        MockHttpServletResponse versionedResponse = new MockHttpServletResponse();
+        filter.doFilter(versioned, versionedResponse, (req, res) -> {});
+        assertThat(versionedResponse.getHeader("Cache-Control")).isNull();
+        assertThat(versionedResponse.getHeader("X-Carlos-Asset-Build")).isEqualTo("current");
+
+        MockHttpServletRequest staleVersion = new MockHttpServletRequest("GET", "/carlos/css/native-form/form.css");
+        staleVersion.setContextPath("/carlos");
+        staleVersion.setServletPath("/css/native-form/form.css");
+        staleVersion.setQueryString("v=0000000000");
+        MockHttpServletResponse staleResponse = new MockHttpServletResponse();
+        filter.doFilter(staleVersion, staleResponse, (req, res) -> {});
+        assertThat(staleResponse.getHeader("Cache-Control")).isEqualTo("no-cache");
+        assertThat(staleResponse.getHeader("X-Carlos-Asset-Build")).isNull();
+
+        MockHttpServletRequest vendor = new MockHttpServletRequest("GET", "/carlos/library/bootstrap/5.3.3/bootstrap.min.css");
+        vendor.setContextPath("/carlos");
+        vendor.setServletPath("/library/bootstrap/5.3.3/bootstrap.min.css");
+        MockHttpServletResponse vendorResponse = new MockHttpServletResponse();
+        filter.doFilter(vendor, vendorResponse, (req, res) -> {});
+        assertThat(vendorResponse.getHeader("Cache-Control")).isNull();
     }
 
     @Test

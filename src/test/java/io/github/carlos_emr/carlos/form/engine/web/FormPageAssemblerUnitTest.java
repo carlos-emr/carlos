@@ -331,4 +331,21 @@ class FormPageAssemblerUnitTest {
     void shouldNotShowThePatient_whenAPageIsLogged() {
         assertThat(pages.page(opened(plan, null, "t", Map.of(), null, "en"), "", "edit")).hasToString("FormPage[FAKE visit]");
     }
+
+    @Test
+    void shouldResolveNoticeUrlsWithContext_andDropUnsafeOnes() {
+        var page = new OpenedForm(plan, "visit", "second", WebFixture.PATIENT, null, Map.of(), Map.of(), List.of(), Set.of(), "tok", null, Map.of(), Map.of(),
+                Set.of(), Map.of(), Map.of(), List.of(),
+                List.of(new OpenedForm.Notice("warning", "FAKE newer", "/form/native?form=fake-visit&formId=77"),
+                        new OpenedForm.Notice("warning", "FAKE bad", "//evil.example/x"),
+                        new OpenedForm.Notice("info", "FAKE plain")),
+                null, LocalDate.of(2026, 1, 31), WebFixture.NOW, WebFixture.ZONE, "en");
+
+        JsonNode notices = pages.data(page, "/carlos", "edit").get("notices");
+
+        assertThat(notices).isEqualTo(WebFixture.json("["
+                + "{'severity':'warning','text':'FAKE newer','url':'/carlos/form/native?form=fake-visit&formId=77'},"
+                + "{'severity':'warning','text':'FAKE bad','url':null},"
+                + "{'severity':'info','text':'FAKE plain','url':null}]"));
+    }
 }
