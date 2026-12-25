@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -25,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderBillCenter;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -37,6 +39,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -58,12 +62,16 @@ class ProviderUpdateJspIntegrationTest {
     /** What the database holds for the one provider. */
     private static ProviderData stored;
     private static final List<Provider> updates = new ArrayList<>();
+    private static boolean updateFails;
     private static final List<String> billCentres = new ArrayList<>();
+
+    private static final List<OscarLog> audit = new CopyOnWriteArrayList<>();
 
     @TempDir
     static Path directory;
     private static JspRenderServer server;
     private static Object previousLogDao;
+    private static Object previousLogExecutor;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -78,7 +86,12 @@ class ProviderUpdateJspIntegrationTest {
             provider.setDob(stored.getDob());
             return provider;
         });
-        doAnswer(call -> updates.add(call.getArgument(0))).when(providers).updateProvider(any());
+        doAnswer(call -> {
+            if (updateFails) {
+                throw new IllegalStateException("FAKE database failure");
+            }
+            return updates.add(call.getArgument(0));
+        }).when(providers).updateProvider(any());
 
         ProviderBillCenterDao centres = mock(ProviderBillCenterDao.class);
         doAnswer(call -> billCentres.add(call.<ProviderBillCenter>getArgument(0).getBillCenterCode()))
@@ -90,7 +103,17 @@ class ProviderUpdateJspIntegrationTest {
         when(targets.mayAdministerProvider(any(), any())).thenReturn(true);
 
         previousLogDao = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
-        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", mock(OscarLogDao.class));
+        OscarLogDao log = mock(OscarLogDao.class);
+        doAnswer(call -> audit.add(call.getArgument(0))).when(log).persist(any(OscarLog.class));
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", log);
+        // Audit rows are written behind the page's back; here they are written before it answers.
+        ExecutorService atOnce = mock(ExecutorService.class);
+        doAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return null;
+        }).when(atOnce).execute(any());
+        previousLogExecutor = ReflectionTestUtils.getField(LogAction.class, "executorService");
+        ReflectionTestUtils.setField(LogAction.class, "executorService", atOnce);
 
         server = JspRenderServer.builder(directory)
                 .jsp(FORM)
@@ -118,6 +141,7 @@ class ProviderUpdateJspIntegrationTest {
     @AfterAll
     static void stopServer() throws Exception {
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", previousLogDao);
+        ReflectionTestUtils.setField(LogAction.class, "executorService", previousLogExecutor);
         if (server != null) {
             server.close();
         }
@@ -132,6 +156,8 @@ class ProviderUpdateJspIntegrationTest {
         stored.setProviderType("doctor");
         stored.setStatus("1");
         updates.clear();
+        updateFails = false;
+        audit.clear();
         billCentres.clear();
     }
 
@@ -253,5 +279,23 @@ class ProviderUpdateJspIntegrationTest {
 
         assertThat(updates).extracting(provider -> MyDateFormat.getMyStandardDate(provider.getDob()))
                 .containsExactly("1981-07-08", "");
+    }
+
+    @Test
+    void shouldAuditAnUpdate_onlyWhenOneWasSaved() throws Exception {
+        Map<String, String> form = fields(openForm());
+
+        assertThat(audit).extracting(OscarLog::getProviderNo, OscarLog::getAction, OscarLog::getContent, OscarLog::getContentId)
+                .containsExactly(tuple("999998", "read", "adminUpdateUser", "990001"));
+
+        audit.clear();
+        assertThat(post(form).assertOk().document().select("h2").text()).contains(UPDATED);
+        assertThat(audit).extracting(OscarLog::getProviderNo, OscarLog::getAction, OscarLog::getContent, OscarLog::getContentId)
+                .containsExactly(tuple("999998", "update", "adminUpdateUser", "990001"));
+
+        audit.clear();
+        updateFails = true;
+        assertThat(post(form).assertOk().document().select("h2").text()).doesNotContain(UPDATED);
+        assertThat(audit).isEmpty();
     }
 }

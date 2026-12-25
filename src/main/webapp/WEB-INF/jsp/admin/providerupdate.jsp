@@ -71,6 +71,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.log.LogAction,io.github.carlos_emr.carlos.log.LogConst" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.security.AccountAccessRevocationService" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -254,6 +255,8 @@
                     }
 
                     if (providerUpdated) {
+                        LogAction.addLog((String) session.getAttribute("user"), LogConst.UPDATE, "adminUpdateUser",
+                                p.getProviderNo(), request.getRemoteAddr());
                         if ("0".equals(statusBefore) != "0".equals(p.getStatus())) {
                             // Status toggle already triggered AccountAccessRevocationService inside phoneForm.save;
                             // withdraw the interceptor notice so ONE ID is not invalidated twice.

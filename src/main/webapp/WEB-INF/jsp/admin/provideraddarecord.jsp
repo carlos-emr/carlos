@@ -244,9 +244,7 @@
                 }
 
                 if (isOk) {
-                    String proId = p.getPractitionerNo();
-                    String ip = request.getRemoteAddr();
-                    LogAction.addLog(curUser_no, LogConst.ADD, "adminAddUser", proId, ip);
+                    LogAction.addLog(curUser_no, LogConst.ADD, "adminAddUser", p.getProviderNo(), request.getRemoteAddr());
 
                     // File the bill centre under the number the provider was saved with, never the
                     // posted one: with AUTO_GENERATE_PROVIDER_NO the form posts the placeholder "-new-"

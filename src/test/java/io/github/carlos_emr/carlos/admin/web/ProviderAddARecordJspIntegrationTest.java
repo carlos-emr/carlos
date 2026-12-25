@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -23,6 +24,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderBillCenter;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -35,6 +37,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,10 +63,13 @@ class ProviderAddARecordJspIntegrationTest {
     private static final List<Provider> saved = new ArrayList<>();
     private static boolean billCentreFails;
 
+    private static final List<OscarLog> audit = new CopyOnWriteArrayList<>();
+
     @TempDir
     static Path directory;
     private static JspRenderServer server;
     private static Object previousLogDao;
+    private static Object previousLogExecutor;
     private String cookie;
 
     @BeforeAll
@@ -84,7 +91,17 @@ class ProviderAddARecordJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
 
         previousLogDao = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
-        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", mock(OscarLogDao.class));
+        OscarLogDao log = mock(OscarLogDao.class);
+        doAnswer(call -> audit.add(call.getArgument(0))).when(log).persist(any(OscarLog.class));
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", log);
+        // Audit rows are written behind the page's back; here they are written before it answers.
+        ExecutorService atOnce = mock(ExecutorService.class);
+        doAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return null;
+        }).when(atOnce).execute(any());
+        previousLogExecutor = ReflectionTestUtils.getField(LogAction.class, "executorService");
+        ReflectionTestUtils.setField(LogAction.class, "executorService", atOnce);
 
         server = JspRenderServer.builder(directory)
                 .jsp(FORM, "/WEB-INF/jsp/admin/provideraddarecord.jsp", "/WEB-INF/jsp/common/phoneFormError.jsp",
@@ -111,6 +128,7 @@ class ProviderAddARecordJspIntegrationTest {
     @AfterAll
     static void stopServer() throws Exception {
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", previousLogDao);
+        ReflectionTestUtils.setField(LogAction.class, "executorService", previousLogExecutor);
         if (server != null) {
             server.close();
         }
@@ -119,6 +137,7 @@ class ProviderAddARecordJspIntegrationTest {
     @BeforeEach
     void startWithNothing() {
         saved.clear();
+        audit.clear();
         billCentreFails = false;
     }
 
@@ -305,6 +324,22 @@ class ProviderAddARecordJspIntegrationTest {
 
         assertThat(saved).extracting(provider -> MyDateFormat.getMyStandardDate(provider.getDob()))
                 .containsExactly("1981-07-08", "");
+    }
+
+    @Test
+    void shouldAuditTheNewProviderNumber_withOrWithoutALicence() throws Exception {
+        Map<String, String> licensed = openForm();
+        licensed.put("practitionerNo", "55501");
+        post(licensed).assertOk();
+        Map<String, String> unlicensed = openForm();
+        unlicensed.put("provider_no", "990002");
+        post(unlicensed).assertOk();
+        // A number that is in use adds nobody.
+        post(openForm()).assertOk();
+
+        assertThat(audit).extracting(OscarLog::getProviderNo, OscarLog::getAction, OscarLog::getContent, OscarLog::getContentId)
+                .containsExactly(tuple("999998", "add", "adminAddUser", "990001"),
+                        tuple("999998", "add", "adminAddUser", "990002"));
     }
 
     @Test

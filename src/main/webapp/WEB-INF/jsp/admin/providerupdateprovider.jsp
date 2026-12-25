@@ -196,7 +196,7 @@
         Security security = null;
         if (results.size() > 0) security = results.get(0);
 
-        LogAction.addLog((String) session.getAttribute("user"), LogConst.UPDATE, "adminUpdateUser",
+        LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, "adminUpdateUser",
                 request.getParameter("keyword"), request.getRemoteAddr());
     %>
     <center>
