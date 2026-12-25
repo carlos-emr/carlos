@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductContext.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 15,
+    "executableLines": 18,
     "lines": 100.0,
-    "instructions": 98.27586206896552,
-    "branches": 94.44444444444444,
-    "sourceBlob": "464f9ea26e19f8bdb866f8d4d6f0ca7e180a1222"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "98cb6265fd3a3dd53814bcc0391c86c4e07c3938"
   },
-  "evidenceSha256": "dc338fa63967e60a273c3140d438be327f6f8fc82b8086f2c8eba6b8a0cc3640"
+  "evidenceSha256": "b7263b57ddf866be991ffc67ab6500fd62edd4df4949406686a1ae39703a404e"
 }

@@ -3,51 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ChangeRules.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.27027027027027,
-    "instructions": 88.52459016393442,
-    "branches": 77.77777777777777,
-    "missedLines": [
-      96,
-      97,
-      99,
-      100,
-      229,
-      230,
-      231
-    ],
-    "missedBranchLines": [
-      65,
-      68,
-      70,
-      71,
-      72,
-      76,
-      77,
-      78,
-      84,
-      85,
-      88,
-      91,
-      93,
-      96,
-      114,
-      127,
-      128,
-      157,
-      164,
-      216,
-      222,
-      223,
-      224,
-      225,
-      226,
-      231,
-      246,
-      247,
-      248
-    ],
-    "executableLines": 148,
-    "sourceBlob": "2b960fd2121cbd4bc6f4e5d7aac3575b5a8bfd91"
+    "executableLines": 149,
+    "lines": 95.30201342281879,
+    "instructions": 88.56209150326798,
+    "branches": 77.95275590551181,
+    "sourceBlob": "eb6dd209b5fb1b3abdc595d348b9c360592f9ac5"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "b7263b57ddf866be991ffc67ab6500fd62edd4df4949406686a1ae39703a404e"
 }

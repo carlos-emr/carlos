@@ -3,42 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PassedText.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.33699633699634,
-    "instructions": 98.80319148936171,
-    "branches": 93.1472081218274,
-    "missedLines": [
-      251,
-      306,
-      474,
-      475,
-      476,
-      478,
-      485,
-      486,
-      487,
-      489
-    ],
-    "missedBranchLines": [
-      186,
-      191,
-      195,
-      213,
-      250,
-      261,
-      263,
-      305,
-      330,
-      361,
-      373,
-      383,
-      393,
-      471,
-      475,
-      482,
-      486
-    ],
-    "executableLines": 273,
-    "sourceBlob": "a9f7e3acc3d9b198ddfea84eb2f88fc4c129764a"
+    "executableLines": 286,
+    "lines": 96.5034965034965,
+    "instructions": 98.87147335423198,
+    "branches": 93.16037735849056,
+    "sourceBlob": "ae7fa4c884a713c77f6adb7b06fc3a93bd757f62"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "b7263b57ddf866be991ffc67ab6500fd62edd4df4949406686a1ae39703a404e"
 }
