@@ -46,6 +46,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -168,6 +169,26 @@ class OneIdSupervisedLinkJspIntegrationTest {
 
         assertThat(html.text()).contains("The requests cannot be read at the moment.")
                 .doesNotContain("Nobody is waiting for a confirmation.");
+    }
+
+    @Test
+    @DisplayName("should list the notices that were not sent, each with a button that sends it again")
+    void shouldOfferToSendAgain_forEachUnsentNotice() throws Exception {
+        Document html = server.render(RECOVERY_PAGE, request -> request.setAttribute("oneIdUnsentNotices", List.of(
+                Map.of("outboxId", 71L, "securityNo", 4201, "eventType", "ACCOUNT_LINKED",
+                        "createdAt", ENDS_AT, "lastTriedAt", ENDS_AT),
+                Map.of("outboxId", 72L, "securityNo", 4202, "eventType", "SELF_UNLINKED",
+                        "createdAt", ENDS_AT, "lastTriedAt", ENDS_AT))))
+                .assertOk().document();
+
+        List<Element> forms = html.select("form:has(input[value=retryNotification])");
+        assertThat(forms).extracting(form -> form.selectFirst("input[name=outboxId]").val()).containsExactly("71", "72");
+        assertThat(forms).allSatisfy(form -> {
+            assertThat(form.attr("method")).isEqualTo("post");
+            assertThat(form.attr("action")).endsWith("/admin/oneId/recovery");
+            assertThat(form.select("button[type=submit]")).hasSize(1);
+        });
+        assertThat(html.text()).contains("4201").contains("4202");
     }
 
     @Test

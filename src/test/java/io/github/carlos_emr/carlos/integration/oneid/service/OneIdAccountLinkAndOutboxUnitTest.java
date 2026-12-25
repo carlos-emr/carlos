@@ -451,7 +451,7 @@ class OneIdAccountLinkAndOutboxUnitTest extends CarlosUnitTestBase {
         assertThat(row.getStatus()).isEqualTo(OneIdNotificationOutboxService.STATUS_EXHAUSTED);
 
         when(outboxDao.find(7L)).thenReturn(row);
-        assertThat(outboxService.requeueExhaustedNotification(7L)).isTrue();
+        assertThat(outboxService.requeueExhaustedNotification("clinic-on-1", 7L)).contains(42);
         assertThat(row.getStatus()).isEqualTo(OneIdNotificationOutboxService.STATUS_PENDING);
         assertThat(row.getAttemptCount()).isZero();
     }

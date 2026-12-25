@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
@@ -30,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkException;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdNotificationOutboxService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -47,7 +49,8 @@ import java.util.Set;
  * Emergency account recovery and bulk-maintenance action ({@code GET|POST /admin/oneId/recovery})
  * gated strictly by {@code _admin.oneid.recovery w} (§7.2): supports emergency admin unlink with
  * mandatory allowlisted non-PHI operational reason code and "Disable &amp; Reconcile Links", and lets
- * the operator confirm another person's first ONE ID link ({@link OneIdSupervisedLinkService}).
+ * the operator confirm another person's first ONE ID link ({@link OneIdSupervisedLinkService}) and
+ * send again the security notices whose automatic delivery was given up.
  *
  * @since 2026-12-05
  */
@@ -128,6 +131,8 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
 
         if (isPost && "confirmLink".equals(req.getParameter("operation"))) {
             confirmLink(req, info, actorSecNo, activeConfig(loader));
+        } else if (isPost && "retryNotification".equals(req.getParameter("operation"))) {
+            retryNotification(req, deploymentId, actorSecNo);
         } else if (isPost) {
             String op = req.getParameter("operation");
             String rawReason = req.getParameter("reason");
@@ -156,6 +161,7 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
         req.setAttribute("oneIdActiveLinks",
                 linkDao.findAllByDeploymentId(OneIdExactBytes.toUtf8Bytes(deploymentId)));
         showWaitingLinks(req, loader, actorSecNo);
+        showUnsentNotices(req, deploymentId);
         return SUCCESS;
     }
 
@@ -182,6 +188,34 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
                     refused.getReason() == OneIdAccountLinkException.Reason.LINK_NOT_FOUND
                             ? "oneid.admin.recovery.unlink.noLink"
                             : "oneid.admin.recovery.unlink.refused");
+        }
+    }
+
+    /** Puts a notice that was given up back in the queue; the next delivery run sends it. */
+    private void retryNotification(HttpServletRequest req, String deploymentId, Integer actorSecNo) {
+        Long outboxId = parsePositiveLong(req.getParameter("outboxId"));
+        Optional<Integer> affectedSecNo = resolveBean(null, OneIdNotificationOutboxService.class)
+                .requeueExhaustedNotification(deploymentId, outboxId);
+        if (affectedSecNo.isEmpty()) {
+            req.setAttribute("oneIdRecoveryErrorKey", "oneid.admin.recovery.notices.ended");
+            return;
+        }
+        String ref = resolveBean(null, OneIdSecurityAuditService.class).record(
+                deploymentId, "ONEID_NOTICE_REQUEUED", "SUCCESS", "ADMIN_RETRY", affectedSecNo.get(), actorSecNo,
+                null, resolveClientIp(req), null, "outboxId=" + outboxId);
+        req.setAttribute("oneIdNoticeQueued", Boolean.TRUE);
+        req.setAttribute("oneIdSupportRef", ref);
+    }
+
+    private void showUnsentNotices(HttpServletRequest req, String deploymentId) {
+        try {
+            req.setAttribute("oneIdUnsentNotices",
+                    resolveBean(null, OneIdNotificationOutboxService.class).findUnsentNotices(deploymentId));
+        } catch (RuntimeException unreadable) {
+            // The other functions of the page do not depend on the notices.
+            logger.warn("ONE ID recovery page could not read the unsent notices: {}",
+                    unreadable.getClass().getSimpleName());
+            req.setAttribute("oneIdUnsentNoticesUnreadable", Boolean.TRUE);
         }
     }
 

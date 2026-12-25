@@ -23,14 +23,20 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdNotificationOutboxDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdNotificationOutbox;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService.UnlinkRequest;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.ReconciliationSummary;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdNotificationOutboxService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdNotificationOutboxService.UnsentNotice;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService.ConfirmationRequest;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService.ConfirmationResult;
@@ -38,10 +44,15 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLink
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,15 +66,18 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -84,12 +98,15 @@ class OneIdAdminRecovery2ActionUnitTest {
 
     private static final String RECOVERY = "_admin.oneid.recovery";
     private static final String DEPLOYMENT = "fake-deployment";
+    private static final Instant NOW = Instant.parse("2026-12-10T15:00:00Z");
 
     private final OneIdProfileRuntimeLoader runtimeLoader = mock(OneIdProfileRuntimeLoader.class);
     private final OneIdAccountLinkDao linkDao = mock(OneIdAccountLinkDao.class);
     private final OneIdAccountLinkService linkService = mock(OneIdAccountLinkService.class);
     private final OneIdLifecycleInvalidationService lifecycleService = mock(OneIdLifecycleInvalidationService.class);
     private final OneIdSupervisedLinkService supervisedLinkService = mock(OneIdSupervisedLinkService.class);
+    private final OneIdNotificationOutboxDao outboxDao = mock(OneIdNotificationOutboxDao.class);
+    private final OneIdSecurityAuditService auditService = mock(OneIdSecurityAuditService.class);
     private final List<OneIdAccountLink> links = List.of(mock(OneIdAccountLink.class));
 
     @BeforeEach
@@ -323,6 +340,124 @@ class OneIdAdminRecovery2ActionUnitTest {
             assertThat(scenario.request.getAttribute("oneIdActiveLinks")).isSameAs(links);
             verifyNoInteractions(linkService);
         }
+    }
+
+    @Test
+    @DisplayName("should put the named unsent notice back in the queue and record who did it")
+    void shouldQueueTheNoticeAgain_whenTheAdministratorAsksForIt() throws Exception {
+        OneIdNotificationOutbox notice = unsentNotice(DEPLOYMENT, OneIdNotificationOutboxService.STATUS_EXHAUSTED);
+        when(outboxDao.find(7L)).thenReturn(notice);
+        when(auditService.record(anyString(), anyString(), anyString(), anyString(), any(), any(), any(), anyString(),
+                any(), anyString())).thenReturn("ONEID-FAKE");
+
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            retry(scenario, "7");
+
+            assertThat(scenario.request.getAttribute("oneIdRecoveryError")).isNull();
+            assertThat(scenario.request.getAttribute("oneIdNoticeQueued")).isEqualTo(Boolean.TRUE);
+            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("ONEID-FAKE");
+        }
+
+        assertThat(notice.getStatus()).isEqualTo(OneIdNotificationOutboxService.STATUS_PENDING);
+        assertThat(notice.getAttemptCount()).isZero();
+        assertThat(notice.getNextRetryAt()).isEqualTo(NOW);
+        verify(outboxDao).merge(notice);
+        verify(auditService).record(DEPLOYMENT, "ONEID_NOTICE_REQUEUED", "SUCCESS", "ADMIN_RETRY", 4107,
+                OneIdActionScenario.SECURITY_NO, null, OneIdActionScenario.REMOTE_ADDR, null, "outboxId=7");
+        verifyNoRecoveryWork();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "sent in the meantime, fake-deployment, SENT, 7",
+            "queued in the meantime, fake-deployment, PENDING, 7",
+            "of another deployment, other-deployment, EXHAUSTED, 7",
+            "that does not exist, fake-deployment, EXHAUSTED, 8",
+            "that is not named, fake-deployment, EXHAUSTED, x"})
+    @DisplayName("should change nothing and say so when the notice is not waiting to be sent again")
+    void shouldChangeNothing_whenTheNoticeIsNotWaiting(String which, String deployment, String status, String id)
+            throws Exception {
+        OneIdNotificationOutbox notice = unsentNotice(deployment, status);
+        when(outboxDao.find(7L)).thenReturn(notice);
+
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            retry(scenario, id);
+
+            assertThat(scenario.request.getAttribute("oneIdNoticeQueued")).isNull();
+            assertThat(scenario.request.getAttribute("oneIdRecoveryErrorKey"))
+                    .isEqualTo("oneid.admin.recovery.notices.ended");
+        }
+
+        assertThat(notice.getStatus()).isEqualTo(status);
+        assertThat(notice.getAttemptCount()).isEqualTo(5);
+        verify(outboxDao, never()).merge(any());
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    @DisplayName("should list the unsent notices of this deployment without the address or the text")
+    void shouldListTheUnsentNotices_forTheRecoveryPage() throws Exception {
+        OneIdNotificationOutbox notice = unsentNotice(DEPLOYMENT, OneIdNotificationOutboxService.STATUS_EXHAUSTED);
+        when(outboxDao.findByDeploymentAndStatus(
+                eq(DEPLOYMENT.getBytes(StandardCharsets.UTF_8)), eq("EXHAUSTED"), anyInt())).thenReturn(List.of(notice));
+
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET");
+                MockedStatic<SpringUtils> beans = noticeBeans()) {
+            scenario.grantOnly(RECOVERY, "w");
+            assertThat(action(scenario).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(scenario.request.getAttribute("oneIdUnsentNotices")).isEqualTo(List.of(new UnsentNotice(
+                    7L, 4107, "ACCOUNT_LINKED", Date.from(NOW.minusSeconds(1800)), Date.from(NOW.minusSeconds(60)))));
+            assertThat(scenario.request.getAttribute("oneIdUnsentNoticesUnreadable")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should still show the page when the notices cannot be read")
+    void shouldShowThePage_whenTheNoticesCannotBeRead() throws Exception {
+        when(outboxDao.findByDeploymentAndStatus(any(), anyString(), anyInt()))
+                .thenThrow(new IllegalStateException("FAKE store failure"));
+
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET");
+                MockedStatic<SpringUtils> beans = noticeBeans()) {
+            scenario.grantOnly(RECOVERY, "w");
+            assertThat(action(scenario).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(scenario.request.getAttribute("oneIdUnsentNoticesUnreadable")).isEqualTo(Boolean.TRUE);
+            assertThat(scenario.request.getAttribute("oneIdActiveLinks")).isEqualTo(links);
+        }
+    }
+
+    private void retry(OneIdActionScenario scenario, String outboxId) throws Exception {
+        scenario.grantOnly(RECOVERY, "w");
+        scenario.request.setParameter("operation", "retryNotification");
+        scenario.request.setParameter("outboxId", outboxId);
+        try (MockedStatic<SpringUtils> beans = noticeBeans()) {
+            assertThat(action(scenario).execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+    }
+
+    /** The real outbox service over a mocked table; the action asks Spring for it. */
+    private MockedStatic<SpringUtils> noticeBeans() {
+        OneIdNotificationOutboxService outbox = new OneIdNotificationOutboxService(
+                outboxDao, mock(OneIdEnvelopeCipher.class), Clock.fixed(NOW, ZoneOffset.UTC));
+        MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class);
+        beans.when(() -> SpringUtils.getBean(OneIdNotificationOutboxService.class)).thenReturn(outbox);
+        beans.when(() -> SpringUtils.getBean(OneIdSecurityAuditService.class)).thenReturn(auditService);
+        return beans;
+    }
+
+    private static OneIdNotificationOutbox unsentNotice(String deployment, String status) {
+        OneIdNotificationOutbox notice = new OneIdNotificationOutbox();
+        notice.setId(7L);
+        notice.setDeploymentId(deployment.getBytes(StandardCharsets.UTF_8));
+        notice.setSecurityNo(4107);
+        notice.setEventType("ACCOUNT_LINKED");
+        notice.setStatus(status);
+        notice.setAttemptCount(5);
+        notice.setCreatedAt(NOW.minusSeconds(1800));
+        notice.setUpdatedAt(NOW.minusSeconds(60));
+        return notice;
     }
 
     @Test

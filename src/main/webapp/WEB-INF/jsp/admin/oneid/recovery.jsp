@@ -54,6 +54,12 @@
             (<code><carlos:encode value="${oneIdSupportRef}" context="html"/></code>)
         </div>
     </c:if>
+    <c:if test="${oneIdNoticeQueued eq true}">
+        <div class="alert alert-success" role="status">
+            <fmt:message key="oneid.admin.recovery.notices.queuedSuccess"/>
+            (<code><carlos:encode value="${oneIdSupportRef}" context="html"/></code>)
+        </div>
+    </c:if>
     <c:if test="${not empty oneIdRecoveryErrorKey}">
         <div class="alert alert-danger" role="alert"><fmt:message key="${oneIdRecoveryErrorKey}"/></div>
     </c:if>
@@ -142,6 +148,48 @@
                 </div>
                 <button type="submit" class="btn btn-danger btn-sm mt-3"><fmt:message key="oneid.admin.recovery.emergencyUnlinkButton"/></button>
             </form>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><fmt:message key="oneid.admin.recovery.notices.heading"/></div>
+        <div class="card-body">
+            <p class="small text-muted"><fmt:message key="oneid.admin.recovery.notices.instructions"/></p>
+            <c:if test="${empty oneIdUnsentNotices}">
+                <p class="mb-0"><fmt:message key="${oneIdUnsentNoticesUnreadable ? 'oneid.admin.recovery.notices.unreadable' : 'oneid.admin.recovery.notices.none'}"/></p>
+            </c:if>
+            <c:if test="${not empty oneIdUnsentNotices}">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col"><fmt:message key="oneid.admin.recovery.notices.accountLabel"/></th>
+                                <th scope="col"><fmt:message key="oneid.admin.recovery.notices.noticeLabel"/></th>
+                                <th scope="col"><fmt:message key="oneid.admin.recovery.notices.createdLabel"/></th>
+                                <th scope="col"><fmt:message key="oneid.admin.recovery.notices.lastTriedLabel"/></th>
+                                <th scope="col"><span class="visually-hidden"><fmt:message key="oneid.admin.recovery.notices.sendButton"/></span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <c:forEach items="${oneIdUnsentNotices}" var="notice">
+                                <tr>
+                                    <td><carlos:encode value="${notice.securityNo}" context="html"/></td>
+                                    <td><fmt:message key="${notice.eventType eq 'ACCOUNT_LINKED' ? 'oneid.admin.recovery.notices.linked' : 'oneid.admin.recovery.notices.unlinked'}"/></td>
+                                    <td><fmt:formatDate value="${notice.createdAt}" type="both" dateStyle="medium" timeStyle="short"/></td>
+                                    <td><fmt:formatDate value="${notice.lastTriedAt}" type="both" dateStyle="medium" timeStyle="short"/></td>
+                                    <td class="text-end">
+                                        <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery">
+                                            <input type="hidden" name="operation" value="retryNotification"/>
+                                            <input type="hidden" name="outboxId" value="<carlos:encode value='${notice.outboxId}' context='htmlAttribute'/>"/>
+                                            <button type="submit" class="btn btn-primary btn-sm"><fmt:message key="oneid.admin.recovery.notices.sendButton"/></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </c:forEach>
+                        </tbody>
+                    </table>
+                </div>
+            </c:if>
         </div>
     </div>
 

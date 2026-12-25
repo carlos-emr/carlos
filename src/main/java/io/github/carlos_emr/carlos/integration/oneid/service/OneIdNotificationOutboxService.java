@@ -32,8 +32,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Transactional account-holder security notification outbox protecting recipient addresses and
@@ -51,6 +54,9 @@ public class OneIdNotificationOutboxService {
 
     /** Maximum automatic delivery attempts before transitioning to {@link #STATUS_EXHAUSTED}. */
     public static final int MAX_AUTOMATIC_ATTEMPTS = 5;
+
+    /** The most unsent notices the recovery page lists at once. */
+    public static final int MAX_UNSENT_NOTICES_LISTED = 100;
 
     /**
      * Delivery adapter invoked by background processing to dispatch decrypted security notices.
@@ -200,20 +206,44 @@ public class OneIdNotificationOutboxService {
     }
 
     /**
+     * A notice nobody received, as the recovery page lists it: whom it is about, never the address
+     * or the text.
+     */
+    public record UnsentNotice(
+            Long outboxId, Integer securityNo, String eventType, Date createdAt, Date lastTriedAt) {
+    }
+
+    /**
+     * Lists the notices whose automatic delivery was given up, the latest first.
+     *
+     * @param deploymentId String server-owned deployment id
+     * @return List&lt;UnsentNotice&gt; at most {@value #MAX_UNSENT_NOTICES_LISTED} notices
+     */
+    @Transactional(readOnly = true)
+    public List<UnsentNotice> findUnsentNotices(String deploymentId) {
+        return outboxDao.findByDeploymentAndStatus(
+                        OneIdExactBytes.toUtf8Bytes(deploymentId), STATUS_EXHAUSTED, MAX_UNSENT_NOTICES_LISTED)
+                .stream()
+                .map(row -> new UnsentNotice(row.getId(), row.getSecurityNo(), row.getEventType(),
+                        Date.from(row.getCreatedAt()), Date.from(row.getUpdatedAt())))
+                .toList();
+    }
+
+    /**
      * Re-queues an {@link #STATUS_EXHAUSTED} notification for immediate retry (gated by
      * {@code _admin.oneid.recovery} at the web action layer).
      *
-     * @param outboxId Long outbox row primary key
-     * @return boolean {@code true} if the row existed and was re-queued
+     * @param deploymentId String server-owned deployment id; a row of another deployment stays as it is
+     * @param outboxId     Long outbox row primary key
+     * @return Optional&lt;Integer&gt; {@code security_no} of the account the notice is about, or empty when
+     *         nothing was re-queued
      */
     @Transactional
-    public boolean requeueExhaustedNotification(Long outboxId) {
-        if (outboxId == null) {
-            return false;
-        }
-        OneIdNotificationOutbox row = outboxDao.find(outboxId);
-        if (row == null || !STATUS_EXHAUSTED.equals(row.getStatus())) {
-            return false;
+    public Optional<Integer> requeueExhaustedNotification(String deploymentId, Long outboxId) {
+        OneIdNotificationOutbox row = outboxId == null ? null : outboxDao.find(outboxId);
+        if (row == null || !STATUS_EXHAUSTED.equals(row.getStatus())
+                || !Arrays.equals(OneIdExactBytes.toUtf8Bytes(deploymentId), row.getDeploymentId())) {
+            return Optional.empty();
         }
         Instant now = clock.instant();
         row.setStatus(STATUS_PENDING);
@@ -222,6 +252,6 @@ public class OneIdNotificationOutboxService {
         row.setLastErrorCode(null);
         row.setUpdatedAt(now);
         outboxDao.merge(row);
-        return true;
+        return Optional.of(row.getSecurityNo());
     }
 }
