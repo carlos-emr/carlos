@@ -147,6 +147,10 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
         assertThat(manager.getGrandTotal(items)).isEqualTo("90.00");
         assertThat(items).extracting("serviceCode", "unit", "lineTotal", "dispLineTotal")
                 .containsExactly(tuple("00110", 1.0, 55.0, "55.00"), tuple("00120", 0.0, 35.0, "35.00"));
+        BillingViewBean receipt = new BillingViewBean();
+        receipt.setBillItem(items);
+        assertThat(receipt.calculateSubtotal()).isEqualTo(90.0);
+        assertThat(receipt.calculateTotal()).isEqualTo(90.0);
     }
 
     /** A WorkSafeBC bill is billed under the fee item of its form, whatever the claim line says. */
