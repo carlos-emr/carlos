@@ -121,6 +121,18 @@ public final class TeleplanClaimFields {
         return StringUtils.isNotBlank(cardType) && !cardType.trim().equals(StringUtils.trimToEmpty(billRegion));
     }
 
+    /**
+     * The insurer code (P100) a claim keeps while the chart names no other insurer. The pay patient,
+     * institutional and WorkSafeBC codes are for BC patients. A province code would send the claim to a plan
+     * the chart no longer names, without a registration number (P102), so the claim becomes a BC claim.
+     *
+     * @param insurerCode the code of the claim, may be {@code null}
+     * @return the code, or an empty string for a BC claim
+     */
+    public static String insurerForBcPatient(String insurerCode) {
+        return StringUtils.equalsAny(insurerCode, "IN", "PP", "WC") ? insurerCode : "";
+    }
+
     /** §2.4.1 P14–P18. Other insurers use the registration in P102 instead. */
     static String patientFields(Billingmaster bm) {
         if (!bm.getOinInsurerCode().isBlank()) {

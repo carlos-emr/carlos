@@ -74,6 +74,12 @@ because it stands under the row of the claim before it.
 Generation stops before publishing any part of the batch and names the invoice
 to correct.
 
+A claim for another insurer sends zeros in place of the BC health number, so
+P102 is the only number that names the patient. Simulation and the claim
+report show `C02:P102` when a claim names an insurer but holds no registration
+number. Reprocessing a claim turns it into a BC claim when the chart no longer
+names another insurer and no longer holds the number the claim was billed with.
+
 WorkSafeBC forms must belong to the patient on the claim. The writer
 checks the chart PHN against any populated form and claim identifiers and
 uses the same P102 in the preview and the file. When a report is required,

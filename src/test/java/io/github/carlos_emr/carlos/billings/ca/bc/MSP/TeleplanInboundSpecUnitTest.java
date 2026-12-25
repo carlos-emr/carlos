@@ -464,6 +464,25 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** §2.4.1 P14 and P102. With another insurer the registration is the only number that names the patient. */
+    @ParameterizedTest(name = "insurer [{0}], registration [{1}]")
+    @CsvSource({"AB,'',true", "AB,,true", "AB,000000000000,true", "AB,null,true", "IN,'',true", "AB,123456789,false",
+            "NT,N1234567,false", "'','',false", "PP,'',false", "WC,'',false"})
+    void shouldReportAMissingRegistration_forBothC02Reports(String insurer, String registration, boolean missing)
+            throws Exception {
+        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        Billingmaster bill = claim();
+        bill.setOinInsurerCode(insurer);
+        bill.setOinRegistrationNo(registration);
+        ResultSet row = mock(ResultSet.class);
+        when(row.getString("oin_insurer_code")).thenReturn(insurer);
+        when(row.getString("oin_registration_no")).thenReturn(registration);
+        CheckBillingData checks = new CheckBillingData();
+        for (String result : List.of(checks.checkC02("123", bill), checks.checkC02("123", row))) {
+            assertThat(result.contains("C02:P102")).isEqualTo(missing);
+        }
+    }
+
     /** §§1.13.2 Y9 and 1.14.4–1.14.5. L and LU are both Ministry examples. */
     @ParameterizedTest
     @CsvSource({"L1005213,true", "LU005213,true", "00000000,true", "'',true", ",true",

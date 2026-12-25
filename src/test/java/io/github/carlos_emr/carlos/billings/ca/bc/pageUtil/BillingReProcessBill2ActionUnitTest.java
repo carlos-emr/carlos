@@ -545,6 +545,80 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         verify(transactions).commit(any());
     }
 
+    /**
+     * Bill Status takes the insurer from the stored claim. Once the chart holds a BC number, the province the
+     * claim named before has no registration for it, so the claim goes out as a BC claim with that number. Pay
+     * patient, institutional and WorkSafeBC codes are for BC patients and stay.
+     */
+    @ParameterizedTest(name = "stored insurer [{0}], card type [{1}]")
+    @CsvSource(nullValues = "NULL", value = {"AB,BC,''", "AB,'',''", "AB,NULL,''", "QC,BC,''", "'',BC,''",
+            "PP,BC,PP", "IN,BC,IN", "WC,'',WC"})
+    void shouldNotKeepAnotherProvincesCode_whenTheChartNamesNoOtherInsurer(
+            String storedInsurer, String cardType, String expected) throws Exception {
+        edit("O");
+        patient.setHcType(cardType);
+        patient.setHin("9411800006");
+        claim.setPhn("0000000000");
+        claim.setClarificationCode("00");
+        claim.setBillAmount("12.50");
+        claim.setServiceDate("20261015");
+        claim.setOinInsurerCode(storedInsurer);
+        claim.setOinRegistrationNo("123456789");
+        when(mockBillingmasterDao.getBillingmaster("41")).thenReturn(claim);
+        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
+        request.removeParameter("billingmasterNo");
+        request.setParameter("billCheck", "7_41");
+        request.setParameter("submitOperation", BillingReProcessBill2Action.SUBMIT_REPROCESS_AND_RESUBMIT);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(claim.getOinInsurerCode()).isEqualTo(expected);
+        assertThat(claim.getPhn()).isEqualTo("9411800006");
+        assertThat(claim.getOinRegistrationNo()).isEmpty();
+        verify(transactions).commit(any());
+    }
+
+    /**
+     * P14 holds zeros on these claims, so the registration is the only number that names the patient. A chart
+     * that lost its card type or its number says nothing against the insurer and the number already billed.
+     */
+    @ParameterizedTest(name = "chart type [{0}], number [{1}], posted insurer [{2}]")
+    @CsvSource(nullValues = "NULL", value = {
+            "AB,NULL,'',AB,123456789", "AB,' ',AB,AB,123456789", "AB,987654321,AB,AB,987654321",
+            "'',123456789,AB,AB,123456789", "NULL,123456789,'',AB,123456789", "NULL,NULL,AB,AB,123456789",
+            "SK,'',AB,SK,''", "'',9411800006,AB,'',''", "'',123456789,PP,PP,''", "BC,123456789,AB,'',''"})
+    void shouldNameTheInsurerAndItsNumberTogether_whenTheChartHasLostOneOfThem(
+            String cardType, String chartNumber, String posted, String insurer, String registration) throws Exception {
+        var action = edit("O");
+        patient.setHcType(cardType);
+        patient.setHin(chartNumber);
+        action.setInsurerCode(posted);
+        claim.setOinInsurerCode("AB");
+        claim.setOinRegistrationNo("123456789");
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
+        assertThat(claim.getOinRegistrationNo()).isEqualTo(registration);
+        assertThat(claim.getPhn()).isEqualTo(registration.isEmpty() && !"SK".equals(insurer)
+                ? chartNumber : "000000000");
+    }
+
+    @Test
+    void shouldNameNoInsurer_whenNeitherTheChartNorTheClaimHoldsANumber() throws Exception {
+        var action = edit("O");
+        patient.setHcType("");
+        action.setInsurerCode("AB");
+        claim.setOinInsurerCode("AB");
+        claim.setOinRegistrationNo("");
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getOinInsurerCode()).isEmpty();
+    }
+
     @ParameterizedTest
     @CsvSource({"true,''", "false,invalid"})
     void shouldOnlyClearAnExistingNote_whenABlankMessageIsSubmitted(boolean existing, String wcbId) throws Exception {
