@@ -226,6 +226,19 @@ class PreventionOperationsTest {
         assertThat(read("dateText", Map.of())).containsExactly("1999");
     }
 
+    @Test
+    void shouldNotInventDayOrCrash_whenPartialDateFormatIsMonthLowercaseOrUnrecognized() throws Exception {
+        chart(prevention(1, "Inf", LocalDate.of(2020, 4, 1), null),
+                prevention(2, "Inf", LocalDate.of(2021, 5, 1), null),
+                prevention(3, "Inf", LocalDate.of(2022, 6, 1), null),
+                prevention(4, "Inf", LocalDate.of(2023, 7, 15), null));
+        when(details.partialDates(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, List.of(1, 2, 3, 4)))
+                .thenReturn(Map.of(1, PartialDate.YEARMONTH, 2, " yyyy-mm ", 3, "INVALID"));
+
+        assertThat(read("date", Map.of())).containsExactly(null, null, null, LocalDate.of(2023, 7, 15));
+        assertThat(read("dateText", Map.of())).containsExactly("2020-04", "2021-05", null, "2023-07-15");
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "-", value = {
         "Immunizations, injection, Inf, X, immunization", "Screenings, injection, Inf, X, -", "Immunizations, PAPMAM, Inf, X, -",

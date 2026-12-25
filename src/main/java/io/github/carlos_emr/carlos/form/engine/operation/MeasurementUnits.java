@@ -36,7 +36,7 @@ final class MeasurementUnits {
     private static final List<List<Pattern>> QUANTITIES = List.of(
             units("kgs?|kilos?|kilogram(?:me)?s?", "g|gms?|gr|gram(?:me)?s?", "mg|milligram(?:me)?s?", "[uµμ]g|mcg|microgram(?:me)?s?", "lbs?|pounds?", "oz|ounces?", "(?<!\\d)st|stones?"),
             // "in" alone is a unit only where nothing follows that it could belong to: "in cm" is not in inches.
-            units("mms?|millimet(?:er|re)s?", "cms?|centimet(?:er|re)s?", "(?<!\\d)m|met(?:er|re)s?", "inch(?:es)?|in(?=\\.?\\s*(?:$|\\(n))", "ft|foot|feet"),
+            units("mms?|millimet(?:er|re)s?", "cms?|centimet(?:er|re)s?", "(?<!\\d)m|met(?:er|re)s?", "inch(?:es)?|in(?=\\.?\\s*(?:$|[)\\],;]|\\(n))", "ft|foot|feet"),
             units("°?c|celsius|centigrade", "°?f|fahrenheit"),
             units("mmol/l", "[uµμ]mol/l", "nmol/l", "pmol/l", "meq/l", "g/l", "g/dl", "mg/l", "mg/dl", "(?:[uµμ]|mc)g/l", "(?:[uµμ]|mc)g/dl", "ng/ml", "mmol/mol", "%|percent"));
 
@@ -44,7 +44,7 @@ final class MeasurementUnits {
     }
 
     private static List<Pattern> units(String... words) {
-        return Stream.of(words).map(unit -> Pattern.compile("(?<!\\p{L})(?:" + unit + ")(?!\\p{L})", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)).toList();
+        return Stream.of(words).map(unit -> Pattern.compile("(?<!\\p{L})(?:" + unit.replace("/", "\\s*/\\s*") + ")(?!\\p{L})", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)).toList();
     }
 
     static boolean isKnown(String unit) {
@@ -66,10 +66,19 @@ final class MeasurementUnits {
         return named.size() == 1 ? named.getFirst() : "";
     }
 
-    /** The {@code mg} of {@code mg/24h} is no unit of its own. */
+    /** The {@code mg} of {@code mg/24h} or {@code mg / 24h} is no unit of its own. */
     private static String alone(Pattern words, String instruction) {
-        return words.matcher(instruction).results().filter(found -> !instruction.startsWith("/", found.end()) && (found.start() == 0 || instruction.charAt(found.start() - 1) != '/'))
+        return words.matcher(instruction).results().filter(found -> !besideSlash(instruction, found.start(), found.end()))
                 .map(MatchResult::group).findFirst().orElse(null);
+    }
+
+    private static boolean besideSlash(String instruction, int start, int end) {
+        int before = start - 1;
+        while (before >= 0 && Character.isWhitespace(instruction.charAt(before))) before--;
+        if (before >= 0 && instruction.charAt(before) == '/') return true;
+        int after = end;
+        while (after < instruction.length() && Character.isWhitespace(instruction.charAt(after))) after++;
+        return after < instruction.length() && instruction.charAt(after) == '/';
     }
 
     /**

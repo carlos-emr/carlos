@@ -53,11 +53,16 @@ class MeasurementUnitsTest {
             cm     | in inches                                | inches
             cm     | feet, inches                             | feet/inches
             cm     | height in                                | in
+            cm     | Height (in)                              | in
+            cm     | Height [in]                              | in
+            cm     | Height (in.)                             | in
             cm     | in (nn)                                  | in
             cm     | metres                                   | metres
             cm     | in mm                                    | mm
             °C     | in F                                     | F
             mmol/L | mg/dL                                    | mg/dL
+            mmol/L | mg / dL                                  | mg / dL
+            mmol/L | mmol / L                                 | none
             umol/L | in mmol/L                                | mmol/L
             umol/L | in µmol/L                                | none
             kg     | in kg or lbs                             | kg/lbs
@@ -79,14 +84,17 @@ class MeasurementUnitsTest {
 
     /** What a laboratory sends is a unit alone, so it can be compared with one of any quantity. */
     @ParameterizedTest
-    @CsvSource({"mmol/L, mg/dL, true", "mmol/L, MMOL/L, false", "mmol/L, mEq/L, true", "mmol/L, ug/dL, true", "ug/L, mcg/L, false", "ug/L, mcg/dL, true", "kg, mmol/L, true", "mmol/L, IU/L, false", "IU/L, mmol/L, false"})
+    @CsvSource({"mmol/L, mg/dL, true", "mmol/L, mg / dL, true", "mmol/L, MMOL/L, false", "mmol/L, mmol / L, false", "mmol/L, mEq/L, true", "mmol/L, ug/dL, true",
+            "ug/L, mcg/L, false", "ug/L, mcg/dL, true", "umol/L, mg / dL, true", "kg, mmol/L, true", "mmol/L, IU/L, false", "IU/L, mmol/L, false"})
     void shouldTellTwoUnitsApart_onlyWhenItKnowsBoth(String question, String laboratory, boolean isOther) {
         assertThat(MeasurementUnits.isOther(question, laboratory)).isEqualTo(isOther);
     }
 
     @ParameterizedTest
-    @CsvSource(nullValues = "none", value = {"in mmol/L (nn.n) Range:1.5-30.0, mmol/L", "in cm (nnn) Range:40-500 Interval:3mo., cm", "in kg, kg", "C(for Celsius), C", "percent Range 20-50, percent",
-            "at 2 cm above navel, cm", "in kg or lbs, none", "in mg/mmol, none", "mg/24h (nnn.n) Range:0-500, none", "(n.nn) Range:0.04-0.20 Target:<0.07 Interval:3-6mo., none", "INR Blood Work, none",
+    @CsvSource(nullValues = "none", value = {"in mmol/L (nn.n) Range:1.5-30.0, mmol/L", "in mmol / L (nn.n) Range:1.5-30.0, mmol / L", "in mg / dL, mg / dL",
+            "in cm (nnn) Range:40-500 Interval:3mo., cm", "Height (in), in", "Height [in], in", "in kg, kg", "C(for Celsius), C", "percent Range 20-50, percent",
+            "at 2 cm above navel, cm", "in kg or lbs, none", "in mg/mmol, none", "in mg / mmol, none", "mg/24h (nnn.n) Range:0-500, none", "mg / 24h (nnn.n) Range:0-500, none",
+            "(n.nn) Range:0.04-0.20 Target:<0.07 Interval:3-6mo., none", "INR Blood Work, none",
             "monitor every 1-3 year, none", "fL Range 82-98, none", "mm/h Range under 20, none", "any, none", "unitless, none", "'', none"})
     void shouldFindTheUnitOfAnInstruction_whenItNamesOne(String instruction, String unit) {
         assertThat(MeasurementUnits.named(instruction)).isEqualTo(unit == null ? "" : unit);
@@ -94,7 +102,7 @@ class MeasurementUnitsTest {
 
     @Test
     void shouldKnowUnits_andNoOtherWords() {
-        assertThat(new String[] {"kg", "KG", "lbs", "cm", "inches", "°C", "mmol/L", "%"}).allMatch(MeasurementUnits::isKnown);
+        assertThat(new String[] {"kg", "KG", "lbs", "cm", "inches", "in", "°C", "mmol/L", "mmol / L", "mg / dL", "%"}).allMatch(MeasurementUnits::isKnown);
         assertThat(new String[] {"in kg", "sitting position", "bpm", "any", " "}).noneMatch(MeasurementUnits::isKnown);
     }
 }

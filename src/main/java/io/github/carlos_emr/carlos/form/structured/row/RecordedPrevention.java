@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.form.engine.operation.StoredPreventionDao;
 import io.github.carlos_emr.carlos.form.engine.operation.StoredPreventionDao.Stored;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
-import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO.Precision;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -67,10 +66,9 @@ public record RecordedPrevention(Stored stored, PreventionDateDTO date) {
         return KNOWN.contains(Objects.toString(stored.refused(), "")) ? stored.refused() : "";
     }
 
-    /** The recorded day, or null when an import did not have all of it. */
+    /** The recorded day, or null when only part of the date is known. */
     public Date day() {
-        boolean imported = stored.extensions().containsKey("cdsDatePrecision");
-        return date.isExact() || !imported && date.getPrecision() != Precision.UNKNOWN ? stored.date() : null;
+        return date.isExact() ? stored.date() : null;
     }
 
     public String dateText() {

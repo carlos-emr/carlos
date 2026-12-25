@@ -102,7 +102,8 @@ class PreventionStatesIntegrationTest {
             stored(chart, 987654403, OperationFixture.PATIENT, "1", "0", "0");
             stored(chart, 987654404, OperationFixture.PATIENT, null, "0", "0");
             stored(chart, 987654405, OperationFixture.PATIENT + 1, "0", "0", "0");
-            for (int id = 987654401; id <= 987654405; id++) {
+            stored(chart, 987654406, OperationFixture.PATIENT, "", "0", "0");
+            for (int id = 987654401; id <= 987654406; id++) {
                 for (var detail : List.of(new Object[] {id, "lot", " FAKE-old "}, new Object[] {id, "lot", " FAKE-" + id + ' '}, new Object[] {id, "providerName", "FAKE Nurse"},
                         new Object[] {id, "empty", " "}, new Object[] {id, null, "FAKE"})) {
                     chart.sql.update("INSERT INTO preventionsExt (prevention_id, keyval, val) VALUES (?, ?, ?)", detail);
@@ -111,27 +112,30 @@ class PreventionStatesIntegrationTest {
             var types = List.of("FAKE-vaccine");
 
             var rows = list(chart).execute(fixture.reading(), Map.of("types", types)).rows();
-            assertThat(rows).hasSize(2);
+            assertThat(rows).extracting(row -> row.get("id")).containsExactly("987654401", "987654402", "987654404", "987654406");
             assertThat(rows.getFirst()).containsExactlyInAnyOrderEntriesOf(Map.of("id", "987654401", "type", "FAKE-vaccine", "status", "unknown", "date", LocalDate.of(2026, 1, 2),
                     "dateText", "2026-01-02", "nextDate", LocalDate.of(2027, 1, 2), "providerNumber", "-1", "provider", "FAKE Nurse", "extension.lot", "FAKE-987654401",
                     "extension.providerName", "FAKE Nurse"));
-            assertThat(rows.getLast()).containsEntry("id", "987654402").containsEntry("status", "given").containsEntry("extension.lot", "FAKE-987654402");
+            assertThat(rows.get(1)).containsEntry("id", "987654402").containsEntry("status", "given").containsEntry("extension.lot", "FAKE-987654402");
 
             var added = fixture.write(append(chart), Map.of("type", "FAKE-vaccine", "unlisted", true, "status", "refused", "provider", "-1", "date", LocalDate.of(2026, 1, 3))).rows()
                     .getFirst().get("id");
-            for (var id : List.of("987654403", "987654404", "987654405", "987654499")) {
+            for (var id : List.of("987654403", "987654405", "987654499")) {
                 OperationFixture.assertRefused(() -> fixture.write(retire(chart), Map.of("id", id, "types", types)), "entry.gone");
             }
-            fixture.write(retire(chart), Map.of("id", "987654401", "types", types));
+            for (var id : List.of("987654401", "987654404", "987654406")) {
+                fixture.write(retire(chart), Map.of("id", id, "types", types));
+            }
             OperationFixture.assertRefused(() -> fixture.write(retire(chart), Map.of("id", "987654401", "types", types)), "entry.gone");
 
             // The next decision of the same save already has to know it.
             assertThat(list(chart).execute(fixture.reading(), Map.of("types", types)).rows()).extracting(row -> row.get("id"), row -> row.get("status"))
                     .containsExactly(tuple("987654402", "given"), tuple(added, "refused"));
             assertThat(chart.sql.queryForList("SELECT CONCAT_WS(' ', id, IFNULL(deleted, 'NULL'), IFNULL(refused, 'NULL'), IFNULL(never, 'NULL'), prevention_date, next_date, "
-                    + "lastUpdateDate > '2026-01-02 08:00:00') FROM preventions WHERE id BETWEEN 987654401 AND 987654405 ORDER BY id", String.class)).containsExactly(
+                    + "lastUpdateDate > '2026-01-02 08:00:00') FROM preventions WHERE id BETWEEN 987654401 AND 987654406 ORDER BY id", String.class)).containsExactly(
                     "987654401 1 NULL NULL 2026-01-02 08:00:00 2027-01-02 1", "987654402 0 0 0 2026-01-02 08:00:00 2027-01-02 0", "987654403 1 0 0 2026-01-02 08:00:00 2027-01-02 0",
-                    "987654404 NULL 0 0 2026-01-02 08:00:00 2027-01-02 0", "987654405 0 0 0 2026-01-02 08:00:00 2027-01-02 0");
+                    "987654404 1 0 0 2026-01-02 08:00:00 2027-01-02 1", "987654405 0 0 0 2026-01-02 08:00:00 2027-01-02 0",
+                    "987654406 1 0 0 2026-01-02 08:00:00 2027-01-02 1");
         }
     }
 

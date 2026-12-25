@@ -35,6 +35,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -55,6 +56,61 @@ class ChartPlotUnitTest {
         file.get("cases").forEach(cases::add);
         assertThat(cases).isNotEmpty();
         return cases.stream().map(each -> DynamicTest.dynamicTest(each.get("name").asText(), () -> check(file, each)));
+    }
+
+    @Test
+    void shouldNotStealWrittenDecimals_fromUnrelatedOperands() {
+        String questions = """
+                {
+                  "first": {"type": "decimal", "text": "First"},
+                  "second": {"type": "decimal", "text": "Second"},
+                  "third": {"type": "decimal", "text": "Third"},
+                  "unit": {"type": "string", "text": "Unit"},
+                  "age": {"type": "decimal", "text": "Age", "group": "visits"},
+                  "weight": {"type": "decimal", "text": "Weight", "group": "visits"}
+                }""";
+        String reports = """
+                {
+                  "plots": {
+                    "p": {
+                      "x": {"min": 0, "max": 10, "from": 100, "to": 300},
+                      "y": {"min": 0, "max": 50, "from": 400, "to": 200},
+                      "series": [
+                        {"points": [
+                          {"x": 5, "y": {"item": "first"}},
+                          {"x": 5, "y": {"div": [3600, {"item": "second"}]}},
+                          {"x": 5, "y": {"sub": [120, {"item": "second"}]}},
+                          {"x": 5, "y": {"mul": [{"item": "third"}, {"item": "second"}]}},
+                          {"x": 5, "y": {"if": [{"eq": [{"item": "second"}, 60]}, {"item": "first"}, {"item": "second"}]}},
+                          {"x": 5, "y": {"first": [{"item": "first"}, {"item": "second"}]}},
+                          {"x": 5, "y": {"mul": [{"item": "second"}, {"if": [{"eq": [{"item": "unit"}, "lb"]}, 0.45359237, 1]}]}}
+                        ]},
+                        {"points": {"from": {"rows": "visits"}, "x": {"var": "row", "field": "age"}, "y": {"var": "row", "field": "weight"}}}
+                      ]
+                    }
+                  },
+                  "reports": {"r": {"title": "FAKE"}}
+                }""";
+        var form = new ReportFixture(questions, reports, Map.of(), folder);
+        Map<String, Object> submitted = Map.of(
+                "first", "60",
+                "second", "60.000",
+                "third", "1",
+                "unit", "kg",
+                "visits", List.of(Map.of("age", "5", "weight", "60.1250")));
+        ReportRequest request = form.request("r", null, submitted);
+        var values = new ReportValues(request);
+        var drawn = new ChartPlot(values, ChartPlot.source(values, "p"), values.context(), new PrintedAnswers(form.plan, request.answers(), Map.of()));
+
+        assertThat(drawn.notDrawn()).extracting(Continuation.Entry::text).containsExactly(
+                "x 5, y 60",
+                "x 5, y 60",
+                "x 5, y 60",
+                "x 5, y 60",
+                "x 5, y 60",
+                "x 5, y 60",
+                "x 5, y 60.000",
+                "x 5, y 60.1250");
     }
 
     private void check(JsonNode file, JsonNode each) {

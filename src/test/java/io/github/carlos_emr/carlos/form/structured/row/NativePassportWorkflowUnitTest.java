@@ -288,6 +288,25 @@ class NativePassportWorkflowUnitTest {
     }
 
     @Test
+    void shouldNotFabricateDayOne_forNonCdsPartialPreventionDates() {
+        var yearOnly = new RecordedPrevention(new Stored(1, "Td", null, Date.valueOf("2024-01-01"), null, "101", "0", "0", Map.of()),
+                PreventionDateDTO.from(Date.valueOf("2024-01-01"), "YYYY"));
+        var yearMonth = new RecordedPrevention(new Stored(2, "HepA", null, Date.valueOf("2024-03-01"), null, "101", "0", "0", Map.of()),
+                PreventionDateDTO.from(Date.valueOf("2024-03-01"), "YYYY-MM"));
+        assertNull(yearOnly.day());
+        assertEquals("2024", yearOnly.dateText());
+        assertNull(yearMonth.day());
+        assertEquals("2024-03", yearMonth.dateText());
+
+        var draft = fresh();
+        var notices = NativePassportWorkflow.populate(draft, 12, true, true, List::of,
+                () -> List.of(yearOnly, yearMonth), NativePassportWorkflowUnitTest::catalogue);
+        assertFalse(notices.isEmpty());
+        assertNull(draft.get("pg1_tdDate1"));
+        assertNull(draft.get("pg1_hepaDate1"));
+    }
+
+    @Test
     void sparseHistoryPreservesLateAnswersEvenWithBlankFirstIndicators() {
         var raw = fresh();
         raw.put("pg2_medName1", "");

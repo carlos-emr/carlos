@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.HashMap;
@@ -28,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -38,9 +40,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class StoredPreventionDao {
     private final NamedParameterJdbcTemplate database;
+    private final Clock clock;
 
+    @Autowired
     public StoredPreventionDao(DataSource source) {
+        this(source, Clock.systemDefaultZone());
+    }
+
+    StoredPreventionDao(DataSource source, Clock clock) {
         database = new NamedParameterJdbcTemplate(source);
+        this.clock = clock;
     }
 
     /**
@@ -61,7 +70,7 @@ public class StoredPreventionDao {
         database.query("""
                 SELECT p.id, p.prevention_type, p.snomedId, p.prevention_date, p.next_date, p.provider_no, p.refused, p.never, e.keyval, e.val
                   FROM preventions p LEFT JOIN preventionsExt e ON e.prevention_id = p.id
-                 WHERE p.demographic_no = :patient AND p.deleted = '0' ORDER BY p.id, e.id""", Map.of("patient", demographicNo), row -> {
+                 WHERE p.demographic_no = :patient AND COALESCE(p.deleted, '') IN ('', '0') ORDER BY p.id, e.id""", Map.of("patient", demographicNo), row -> {
             int id = row.getInt("id");
             if (!found.containsKey(id)) found.put(id, Stored.of(row));
             var key = row.getString("keyval");
@@ -73,7 +82,7 @@ public class StoredPreventionDao {
 
     /** Marks one as deleted and changes nothing else of it. Another reading in the same save sees it at once. */
     boolean retire(int demographicNo, int id) {
-        return database.update("UPDATE preventions SET deleted = '1', lastUpdateDate = :now WHERE id = :id AND demographic_no = :patient AND deleted = '0'",
-                Map.of("now", LocalDateTime.now(), "id", id, "patient", demographicNo)) == 1;
+        return database.update("UPDATE preventions SET deleted = '1', lastUpdateDate = :now WHERE id = :id AND demographic_no = :patient AND COALESCE(deleted, '') IN ('', '0')",
+                Map.of("now", LocalDateTime.now(clock), "id", id, "patient", demographicNo)) == 1;
     }
 }

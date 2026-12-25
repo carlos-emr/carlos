@@ -19,9 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.commn.model.CdsTemporalPrecisionException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalNativeDateDto;
 import java.time.LocalDate;
 import java.util.Date;
+import java.util.Locale;
 
 /**
  * Stored date with what is known of it. Only the year or the month of an event can be known; the stored day is then a
@@ -32,7 +34,13 @@ import java.util.Date;
  */
 record ChartDate(LocalDate day, String text) {
     static ChartDate of(Date stored, String partialFormat) {
-        var known = CdsTemporalNativeDateDto.from(stored, partialFormat);
-        return new ChartDate(known.isExact() ? Row.day(stored) : null, known.getValue());
+        String normalized = partialFormat == null ? null : partialFormat.strip().toUpperCase(Locale.ROOT);
+        try {
+            var known = CdsTemporalNativeDateDto.from(stored, normalized);
+            return new ChartDate(known.isExact() ? Row.day(stored) : null, known.getValue());
+        } catch (CdsTemporalPrecisionException _) {
+            // An unrecognized partial_date format must not crash chart reads or fabricate day 01.
+            return new ChartDate(null, null);
+        }
     }
 }

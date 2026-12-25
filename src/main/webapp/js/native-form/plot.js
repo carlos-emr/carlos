@@ -187,7 +187,8 @@ function recordedText(model, json, place) {
 
 /**
  * Every point of a plot: {series, at, words}, both null when it has no value. Without a place the chart does not cover it,
- * and the words are all that is left of it. A point whose condition does not hold belongs to another chart and is no point here.
+ * and the words are all that is left of it. A point whose condition is false belongs to another chart and is no point here;
+ * one whose condition cannot be decided because of a recorded unusable input is never drawn and is named instead.
  */
 export function pointsOf(view, plot, place) {
     const {model} = view;
@@ -196,17 +197,27 @@ export function pointsOf(view, plot, place) {
         const {points} = series;
         const places = Array.isArray(points) ? points.map(point => [point, place])
             : (model.value(points.from, place) ?? []).map(row => [points, {...place, row: rowOf(row) ?? place.row, variables: {...place.variables, row}}]);
-        return places.filter(([{when}, where]) => model.holds(when, where)).map(([point, where]) => {
+        return places.flatMap(([point, where]) => {
+            let undecidedWhen = false;
+            if (point.when !== undefined) {
+                if (model.lack(point.when, where)) return [];
+                const condition = model.value(point.when, where);
+                if (condition === false) return [];
+                if (condition !== true) {
+                    if (!recordedText(model, point.when, where)) return [];
+                    undecidedWhen = true;
+                }
+            }
             const isLacking = [point.x, point.y].some(source => model.lack(source, where));
             const y = model.value(point.y, where);
-            if (y === null && !recordedText(model, point.y, where)) return {series: index, isLacking, at: null, words: null};
+            if (y === null && !recordedText(model, point.y, where)) return [{series: index, isLacking, at: null, words: null}];
             const values = [number(plot.x, model.value(point.x, where)), number(plot.y, y)];
-            const isCovered = !values.includes(null) && !areas.some(area => inside(values, area));
+            const isCovered = !undecidedWhen && !values.includes(null) && !areas.some(area => inside(values, area));
             const at = isCovered ? [position(plot.x, values[0]), position(plot.y, values[1])] : [null];
             const name = [series.label, point.label].map(label => view.wording(label, where)).filter(Boolean).join(', ');
             const [across, up] = ['x', 'y'].map(axis => [view.wording(plot[axis].label, where),
                 view.textAt(point[axis], where) || recordedText(model, point[axis], where) || say('answer.none')].filter(Boolean).join(' '));
-            return {series: index, isLacking, at: at.includes(null) ? null : at, words: (name ? name + ': ' : '') + across + ', ' + up};
+            return [{series: index, isLacking, at: at.includes(null) ? null : at, words: (name ? name + ': ' : '') + across + ', ' + up}];
         });
     });
 }

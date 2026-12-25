@@ -519,6 +519,23 @@ class MeasurementOperationsTest {
     }
 
     @Test
+    void shouldHoldBackTheNumber_whenParenthesizedInOrSpacedSlashNamesAnotherUnit() throws Exception {
+        chart(reading(1, "HT", "67", "Height (in)", "2026-02-03", "2026-02-03"),
+                reading(2, "BG", "126", "in mg / dL", "2026-02-03", "2026-02-03"),
+                reading(3, "SCR", "1.1", "", "2026-02-03", "2026-02-03"));
+        when(details.getMeasurementsExtListByMeasurementIdList(List.of(1, 2, 3))).thenReturn(List.of(detail(3, "unit", "mg / dL")));
+
+        var result = latest.execute(fixture.reading(), Map.of("types", List.of("HT", "BG", "SCR"),
+                "instructions", List.of("any", "any", "any"), "units", List.of("cm", "mmol/L", "umol/L")));
+        assertThat(result.rows()).extracting(row -> row.get("type"), row -> row.get("value"), row -> row.get("otherUnit"))
+                .containsExactly(tuple("HT", null, "in"), tuple("BG", null, "mg / dL"), tuple("SCR", null, "mg / dL"));
+        assertThat(result.remarks()).containsExactly(
+                Remark.of("measurementOtherUnit", "HT", "in", "cm"),
+                Remark.of("measurementOtherUnit", "BG", "mg / dL", "mmol/L"),
+                Remark.of("measurementOtherUnit", "SCR", "mg / dL", "umol/L"));
+    }
+
+    @Test
     @DisplayName("COR-194: should ask for the unit of the question when any instruction is read")
     void shouldAskForTheUnitOfTheQuestion_whenAnyInstructionIsRead() {
         var asked = List.of("WT", "BP");

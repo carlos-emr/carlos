@@ -315,6 +315,18 @@
       ]}],
       "answers": {"visits": [{"weight": "12 lb"}, {"age": "2", "weight": "7"}]},
       "places": [[null, [200, 372], null, null, null]], "notDrawn": 3, "words": [["5", "?"], ["5", "?"], ["5", "?"]]
+    },
+    {
+      "name": "a point whose condition cannot be decided because of an unusable recorded answer is not drawn and is named",
+      "series": [{"join": true, "points": [{"x": 0, "y": {"item": "first"}}, {"x": 5, "y": {"item": "third"}, "when": {"lt": [{"item": "second"}, 50]}}, {"x": 10, "y": {"item": "third"}}]}],
+      "answers": {"first": "0", "second": "raw:3.4kg", "third": "25"},
+      "places": [[[100, 400], null, [300, 300]]], "notDrawn": 1, "words": [["5", "25"]]
+    },
+    {
+      "name": "a repeating-group row whose condition cannot be decided because of an unusable recorded age is not drawn and is named",
+      "series": [{"points": {"from": {"rows": "visits"}, "x": {"item": "age"}, "y": {"item": "weight"}, "when": {"lt": [{"item": "age"}, 4]}}}],
+      "answers": {"visits": [{"age": "2", "weight": "5"}, {"age": "raw:2mo", "weight": "12"}, {"age": "8", "weight": "10"}, {"weight": "15"}]},
+      "places": [[[140, 380], null]], "notDrawn": 1, "words": [["2mo", "12"]]
     }
   ]
 }
