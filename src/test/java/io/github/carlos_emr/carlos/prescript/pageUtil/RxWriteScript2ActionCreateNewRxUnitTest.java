@@ -455,6 +455,83 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         assertThat(bean.getStashSize()).as("the stash keeps one copy").isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("should draw the card it adds when a re-prescribed copy of the same product is already staged")
+    void shouldDrawAddedCard_whenRenewalOfSameProductIsStaged() throws Exception {
+        String product = "CHILDREN'S BENADRYL ALLERGY LIQUID";
+        RxPrescriptionData.Prescription renewal = renewalOf(77);
+        renewal.setBrandName(product);
+        renewal.setGCN_SEQNO(DRUG_ID);
+        request.setParameter("text", product);
+
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
+                (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph(product)))) {
+            assertThat(action.createNewRx()).isEqualTo("newRx");
+        }
+
+        assertStagedAndDrawn(2);
+    }
+
+    @Test
+    @DisplayName("should draw the custom card it adds when a re-prescribed copy with the same name is already staged")
+    void shouldDrawAddedCustomCard_whenRenewalWithSameNameIsStaged() throws Exception {
+        renewalOf(77).setCustomName("FAKE compounded cream");
+        request.setParameter("name", "FAKE compounded cream");
+
+        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+
+        assertStagedAndDrawn(2);
+    }
+
+    @Test
+    @DisplayName("should say that a custom drug is already staged when its name is entered twice")
+    void shouldLeaveAlreadyStagedKey_whenCustomNameEnteredTwice() throws Exception {
+        request.setParameter("name", "FAKE compounded cream");
+        action.newCustomDrug();
+        assertStagedAndDrawn(1);
+
+        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+
+        assertThat(bean.getStashSize()).isEqualTo(1);
+        assertThat((List<?>) request.getAttribute("listRxDrugs")).isEmpty();
+        assertThat(request.getAttribute(STAGE_ERROR_KEY)).isEqualTo("SearchDrug.msgStageAlreadyStaged");
+    }
+
+    @Test
+    @DisplayName("should stage nothing when the discontinued-before check fails")
+    void shouldStageNothing_whenDiscontinuedCheckThrows() throws Exception {
+        when(mockDrugDao.findByDemographicId(DEMOGRAPHIC_NO)).thenThrow(new IllegalStateException("FAKE lookup failure"));
+        request.setParameter("text", "SYNTHETIC SINGLE");
+
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
+                (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph("SYNTHETIC SINGLE")))) {
+            action.createNewRx();
+        }
+
+        // Save compares the page's cards with the draft: a card the page never drew would block it.
+        assertThat(request.getAttribute(STAGE_ERROR_KEY)).isEqualTo("SearchDrug.msgStageLoadFailed");
+        assertThat(bean.getStashSize()).isZero();
+    }
+
+    /** Stages a copy made to renew the saved drug {@code sourceDrugId}. */
+    private RxPrescriptionData.Prescription renewalOf(int sourceDrugId) {
+        RxPrescriptionData.Prescription renewal = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        renewal.setRandomId(11);
+        renewal.setDrugReferenceId(sourceDrugId);
+        bean.getStashList().add(renewal);
+        return renewal;
+    }
+
+    /** The draft holds {@code size} cards and the page draws exactly the last one, without a notice. */
+    private void assertStagedAndDrawn(int size) {
+        assertThat(bean.getStashSize()).isEqualTo(size);
+        @SuppressWarnings("unchecked")
+        List<RxPrescriptionData.Prescription> drawn =
+                (List<RxPrescriptionData.Prescription>) request.getAttribute("listRxDrugs");
+        assertThat(drawn).containsExactly(bean.getStashItem(size - 1));
+        assertThat(request.getAttribute(STAGE_ERROR_KEY)).isNull();
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
             "en    | That prescription is already staged.",

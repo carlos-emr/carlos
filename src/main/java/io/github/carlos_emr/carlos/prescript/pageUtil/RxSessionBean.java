@@ -286,6 +286,15 @@ public class RxSessionBean implements java.io.Serializable {
     }
 
     /**
+     * Whether another staged card already stands for the same drug as {@code item}, by the rule
+     * {@link #addStashItem} uses. For a card that is about to be renamed; the card itself is recognized
+     * by its key.
+     */
+    synchronized boolean hasOtherSameCard(RxPrescriptionData.Prescription item) {
+        return stash.stream().anyMatch(card -> card.getRandomId() != item.getRandomId() && isSameCard(card, item));
+    }
+
+    /**
      * Custom cards are the same card when their custom names match; catalogue cards when brand
      * name and GCN sequence number match. GCN_SEQNO is a String: {@code ==} compared references, so
      * two stash entries for the same drug built from different requests never matched.

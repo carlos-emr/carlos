@@ -944,6 +944,25 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAcceptCustomName_whenOnlyARenewalOfAnotherDrugHasIt() throws Exception {
+        // A renewal copy and a new card of one name are two cards, as when they are staged.
+        var renewal = card.copyForCalculation();
+        renewal.setRandomId(2);
+        renewal.setDrugReferenceId(card.getDrugReferenceId() + 77);
+        renewal.setCustomName("Existing custom medication");
+        bean.getStashList().add(renewal);
+        request.setParameter("randomId", "1");
+        request.setParameter("customDrugName", "Existing custom medication");
+        request.setParameter("calculationAck", "0");
+
+        assertThat(action.normalDrugSetCustom()).isEqualTo("newRx");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getCustomName()).isEqualTo("Existing custom medication");
+        assertThat(bean.getStashSize()).isEqualTo(2);
+    }
+
+    @Test
     void shouldClearMedicationComponents_whenConvertingCatalogueDrugToCustom() throws Exception {
         card.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]");
         request.setParameter("randomId", "1");

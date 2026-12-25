@@ -103,8 +103,8 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static final String DEFAULT_QUANTITY = "30";
 
     /**
-     * Request attribute holding the bundle key of the notice createNewRx leaves in the staging pane when the picked
-     * item could not be staged. prescribe.jsp shows it in the user's language.
+     * Request attribute holding the bundle key of the notice left in the staging pane when the picked item could not
+     * be staged. prescribe.jsp shows it in the user's language.
      */
     static final String STAGE_ERROR_KEY_ATTRIBUTE = "rxStageErrorKey";
     static final String STAGE_NOT_PRESCRIBABLE_KEY = "SearchDrug.msgStageNotPrescribable";
@@ -815,13 +815,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             RxUtil.setDefaultSpecialQuantityRepeat(rx, DEFAULT_QUANTITY);
             rx = setCustomRxDurationQuantity(rx);
 
-            List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
-
-            if (RxUtil.isRxUniqueInStash(bean, rx)) {
-                listRxDrugs.add(rx);
-            }
-            int rxStashIndex = bean.addStashItem(loggedInInfo, rx);
-            bean.setStashIndex(rxStashIndex);
+            List<RxPrescriptionData.Prescription> listRxDrugs = stageNewCard(request, loggedInInfo, bean, rx);
 
             String today = null;
             Calendar calendar = Calendar.getInstance();
@@ -951,13 +945,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             RxUtil.setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
             rx = setCustomRxDurationQuantity(rx);
 
-            List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
-
-            if (RxUtil.isRxUniqueInStash(bean, rx)) {
-                listRxDrugs.add(rx);
-            }
-            int rxStashIndex = bean.addStashItem(loggedInInfo, rx);
-            bean.setStashIndex(rxStashIndex);
+            List<RxPrescriptionData.Prescription> listRxDrugs = stageNewCard(request, loggedInInfo, bean, rx);
 
             String today = null;
             Calendar calendar = Calendar.getInstance();
@@ -1030,7 +1018,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             customRx.setGCN_SEQNO("0");
             customRx.setRegionalIdentifier("");
             customRx.setAtcCode("");
-            if (!RxUtil.isRxUniqueInStash(bean, customRx)) {
+            if (bean.hasOtherSameCard(customRx)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
@@ -1041,6 +1029,28 @@ public final class RxWriteScript2Action extends ActionSupport {
             return "newRx";
         }
         return reportInvalidDraft();
+    }
+
+    /**
+     * Adds a new card to the draft and says what prescribe.jsp shows for it. The caller holds the bean's
+     * monitor.
+     *
+     * <p>The card is drawn exactly when the draft gained it. {@link RxSessionBean#addStashItem} decides
+     * what counts as the same card (a renewal copy and a new card of one product are two cards); a second,
+     * different rule here left cards in the draft that the page never showed, and Save then refused the
+     * page's cards as stale (#6915). When the draft already had the card, the page says so.
+     *
+     * @return the cards to draw: the new one, or none
+     */
+    static List<RxPrescriptionData.Prescription> stageNewCard(HttpServletRequest request, LoggedInInfo loggedInInfo,
+                                                              RxSessionBean bean, RxPrescriptionData.Prescription rx) {
+        int index = bean.addStashItem(loggedInInfo, rx);
+        bean.setStashIndex(index);
+        if (bean.getStashItem(index) == rx) {
+            return List.of(rx);
+        }
+        request.setAttribute(STAGE_ERROR_KEY_ATTRIBUTE, STAGE_ALREADY_STAGED_KEY);
+        return List.of();
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1239,17 +1249,6 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setAtcCode(atcCode);
             RxUtil.setSpecialQuantityRepeat(rx, defaultQuantity);
             rx = setCustomRxDurationQuantity(rx);
-            List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
-            if (RxUtil.isRxUniqueInStash(bean, rx)) {
-                listRxDrugs.add(rx);
-            } else {
-                // Duplicate of something already staged: the stash de-dupes, but the
-                // pane is re-rendered from listRxDrugs, so leaving it empty blanked the
-                // pane with no explanation. Surface a notice instead of a silent blank.
-                request.setAttribute(STAGE_ERROR_KEY_ATTRIBUTE, STAGE_ALREADY_STAGED_KEY);
-            }
-            int rxStashIndex = bean.addStashItem(loggedInInfo, rx);
-            bean.setStashIndex(rxStashIndex);
             String today = null;
             Calendar calendar = Calendar.getInstance();
             SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
@@ -1262,7 +1261,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRxDate(tod);
             rx.setWrittenDate(tod);
 			rx.setDiscontinuedLatest(RxUtil.checkDiscontinuedBefore(rx)); // check and set if rx was discontinued before.
-            request.setAttribute("listRxDrugs", listRxDrugs);
+            // Last, so that a failure above leaves no card in the draft that the page does not show.
+            request.setAttribute("listRxDrugs", stageNewCard(request, loggedInInfo, bean, rx));
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
             // Fail loud: prescribe.jsp renders this notice in the staging pane rather
