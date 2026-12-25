@@ -356,10 +356,23 @@
                         int mostRecentPatientListSize = Integer.parseInt(CarlosProperties.getInstance().getProperty("MOST_RECENT_PATIENT_LIST_SIZE", "3"));
                         List<Integer> results = oscarLogDao.getRecentDemographicsAccessedByProvider(providerNo, 0, mostRecentPatientListSize, deniedPatients);
                         demoList = new ArrayList<Demographic>();
-                        for (Integer r : results) {
-                            // A patient can disappear after the recent-ID query.
-                            Demographic recentPatient = demographicDao.getDemographicById(r);
-                            if (recentPatient != null) demoList.add(recentPatient);
+                        if (results != null && !results.isEmpty()) {
+                            Map<Integer, Demographic> byId = new HashMap<Integer, Demographic>(results.size() * 2);
+                            // The audit list can be larger than a single demographic lookup allows.
+                            int batchSize = DemographicDao.MAX_SEARCH_RESULT_SIZE;
+                            for (int start = 0; start < results.size(); start += batchSize) {
+                                int end = Math.min(start + batchSize, results.size());
+                                for (Demographic d : demographicDao.getDemographics(results.subList(start, end))) {
+                                    if (d != null && d.getDemographicNo() != null) {
+                                        byId.put(d.getDemographicNo(), d);
+                                    }
+                                }
+                            }
+                            for (Integer r : results) {
+                                // A patient can disappear after the recent-ID query.
+                                Demographic recentPatient = byId.get(r);
+                                if (recentPatient != null) demoList.add(recentPatient);
+                            }
                         }
 
                     } else {
@@ -400,14 +413,42 @@
 
                         }
 
+                    // Batch-load active merge pointers once for the page instead of N per-row getHead() queries.
+                    List<Integer> pageDemoNos = new ArrayList<Integer>(demoList.size());
+                    for (Demographic demo : demoList) {
+                        if (demo.getDemographicNo() != null && !deniedPatients.contains(demo.getDemographicNo())) {
+                            pageDemoNos.add(demo.getDemographicNo());
+                        }
+                    }
+                    Map<Integer, Integer> mergedToByDemo = new HashMap<Integer, Integer>();
+                    if (!pageDemoNos.isEmpty()) {
+                        io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao dmBatchDao =
+                                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class);
+                        for (io.github.carlos_emr.carlos.commn.model.DemographicMerged mergeRow : dmBatchDao.findCurrentByDemographicNos(pageDemoNos)) {
+                            if (mergeRow != null && mergeRow.getDemographicNo() > 0 && mergeRow.getMergedTo() > 0) {
+                                mergedToByDemo.putIfAbsent(mergeRow.getDemographicNo(), mergeRow.getMergedTo());
+                            }
+                        }
+                    }
                     DemographicMerged dmDAO = new DemographicMerged();
+
+                    // Hoist invariant per-role UI privilege checks out of the row loop.
+                    boolean canReadEChart = false;
+                    boolean canReadRx = false;
+                    boolean canReadTickler = false;
+                    boolean canReadCon = false;
+                    %><security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r"><% canReadEChart = true; %></security:oscarSec><%
+                    %><security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r"><% canReadRx = true; %></security:oscarSec><%
+                    %><security:oscarSec roleName="<%=roleName$%>" objectName="_tickler" rights="r"><% canReadTickler = true; %></security:oscarSec><%
+                    %><security:oscarSec roleName="<%=roleName$%>" objectName="_con" rights="r"><% canReadCon = true; %></security:oscarSec><%
 
                     for (Demographic demo : demoList) {
                         if (deniedPatients.contains(demo.getDemographicNo())) continue;
 
 
                         String dem_no = demo.getDemographicNo().toString();
-                        String head = dmDAO.getHead(dem_no);
+                        Integer mergedParent = mergedToByDemo.get(demo.getDemographicNo());
+                        String head = mergedParent == null ? dem_no : dmDAO.getHead(dem_no);
 
                         if (head != null && !head.equals(dem_no)) {
                             //skip non head records
@@ -435,26 +476,24 @@
                     </a></td>
 
                     <!-- Rights -->
-                    <td class="links"><security:oscarSec roleName="<%=roleName$%>"
-                                                         objectName="_eChart" rights="r">
+                    <td class="links"><% if (canReadEChart) { %>
                         <c:set var="__enc_2"><carlos:encode value='<%= StringUtils.noNull(curProvider_no) %>' context="uriComponent"/></c:set>
                         <c:set var="__enc_3"><carlos:encode value='<%= dem_no %>' context="uriComponent"/></c:set>
                         <a class="encounterBtn" title="Encounter" href="javascript:void(0)"
                            onclick="popupEChart(800,1200,'${carlos:forJavaScript(ctx)}/encounter/IncomingEncounter?providerNo=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>&appointmentNo=&demographicNo=<carlos:encode value='${__enc_3}' context="javaScriptAttribute"/>&curProviderNo=&reason=<carlos:encode value='<%= URLEncoder.encode(noteReason, StandardCharsets.UTF_8) %>' context="javaScriptAttribute"/>&encType=&curDate=<%=""+curYear%>-<%=""+curMonth%>-<%=""+curDay%>&appointmentDate=&startTime=&status=');return false;">E</a>
-                    </security:oscarSec> <!-- Rights --> <security:oscarSec roleName="<%=roleName$%>"
-                                                                            objectName="_rx" rights="r">
+                    <% } %> <!-- Rights --> <% if (canReadRx) { %>
 			<c:set var="__enc_4"><carlos:encode value='<%= StringUtils.noNull(demo.getProviderNo()) %>' context="uriComponent"/></c:set>
 			<c:set var="__enc_5"><carlos:encode value='<%= dem_no %>' context="uriComponent"/></c:set>
 			<a class="rxBtn" title="Prescriptions"  href="javascript:void(0)" onclick="popup(800,1200,'${carlos:forJavaScript(ctx)}/rx/choosePatient?providerNo=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&demographicNo=<carlos:encode value='${__enc_5}' context="javaScriptAttribute"/>')">Rx</a>
-			</security:oscarSec>
-			<security:oscarSec roleName="<%=roleName$%>" objectName="_tickler" rights="r">
+			<% } %>
+			<% if (canReadTickler) { %>
 			<c:set var="__enc_6"><carlos:encode value='<%= dem_no %>' context="uriComponent"/></c:set>
 			<a class="ticklerBtn" title="Tickler"  href="javascript:void(0)" onclick="popup(800,1200,'${carlos:forJavaScript(ctx)}/tickler/ViewTicklerMain?demoview=<carlos:encode value='${__enc_6}' context="javaScriptAttribute"/>')">T</a>
-			</security:oscarSec>
-			<security:oscarSec roleName="<%=roleName$%>" objectName="_con" rights="r">
+			<% } %>
+			<% if (canReadCon) { %>
 			<c:set var="__enc_7"><carlos:encode value='<%= dem_no %>' context="uriComponent"/></c:set>
 			<a class="consultBtn" title="Consultation"  href="javascript:void(0)" onclick="popup(800,1200,'${carlos:forJavaScript(ctx)}/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=<carlos:encode value='${__enc_7}' context="javaScriptAttribute"/>')">C</a>
-			</security:oscarSec>
+			<% } %>
 		</td>
 
                     <%

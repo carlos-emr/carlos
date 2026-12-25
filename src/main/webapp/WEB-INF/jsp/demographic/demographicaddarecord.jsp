@@ -49,7 +49,7 @@
 <head>
         <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-xSu44FQMVjJz7TS0OYJXl0iRoDwEe2UoGbWeUZ46CQCBUvhT2aEKZwqznJGe3l0H"></script>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-d5Bc/Xakdh2YiSwq2reuzyx5mMRvlCTa8a5RkvtoRRKCJvG69bNslu5sX18f30P8"></script>
 </head>

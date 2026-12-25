@@ -46,6 +46,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Vector;
 import java.util.stream.Stream;
 import org.apache.struts2.ServletActionContext;
@@ -398,6 +399,13 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     @MethodSource("storedTexts")
     void shouldEncodeMeasurementTypeName_insideItsColumn(String typeName) {
         registerMock(MeasurementGroupStyleDao.class, mock(MeasurementGroupStyleDao.class));
+        var measurementDao = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
+        var latestMeasurement = new io.github.carlos_emr.carlos.commn.model.Measurement();
+        latestMeasurement.setType("FAKE");
+        latestMeasurement.setDataField("42");
+        latestMeasurement.setDateObserved(new Date(1000));
+        when(measurementDao.findLatestByDemographicId(101)).thenReturn(Map.of("FAKE", latestMeasurement));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class, measurementDao);
         var admissions = mock(AdmissionDao.class);
         when(admissions.getCurrentAdmissions(101)).thenReturn(List.of());
         registerMock(AdmissionDao.class, admissions);
@@ -405,10 +413,6 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         var type = new EctMeasurementsDataBean();
         type.setType("FAKE");
         type.setTypeDisplayName(typeName);
-        var latest = new EctMeasurementsDataBean();
-        latest.setType("FAKE");
-        latest.setDataField("42");
-        latest.setDateObservedAsDate(new Date(1000));
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
         when(config.getUniveralFlowsheets()).thenReturn(new ArrayList<>());
         when(config.getFlowsheetsFromDxCodes(any())).thenReturn(new ArrayList<>());
@@ -423,7 +427,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
                      (handler, context) -> when(handler.getActiveCodeListWithCodingSystem()).thenReturn(new Vector<>()));
              var measurements = mockConstruction(EctMeasurementsDataBeanHandler.class,
                      (handler, context) -> when(handler.getMeasurementsDataVector()).thenReturn(
-                             context.arguments().size() == 1 ? new Vector<>(List.of(type)) : new Vector<>(List.of(latest))))) {
+                             new Vector<>(List.of(type))))) {
             flowsheets.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
             assertThat(action.getInfo(bean, request, panel)).isTrue();
         }

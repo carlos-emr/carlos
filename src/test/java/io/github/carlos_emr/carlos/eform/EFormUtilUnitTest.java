@@ -238,4 +238,51 @@ class EFormUtilUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Unsafe SQL detected");
     }
+
+    @Test
+    @DisplayName("should keep only the newest showLatestFormOnly copy per formId and delegate batch id lookup")
+    void shouldSelectLatestShowLatestFormOnlyCopies_inMemoryWithoutExtraQueries() {
+        EFormDataDao dataDao = createAndRegisterMock(EFormDataDao.class);
+
+        EFormData older = new EFormData();
+        older.setId(10);
+        older.setFormId(77);
+        older.setFormDate(new Date(1_000L));
+        older.setFormTime(new Date(1_000L));
+        older.setShowLatestFormOnly(true);
+
+        EFormData newer = new EFormData();
+        newer.setId(11);
+        newer.setFormId(77);
+        newer.setFormDate(new Date(2_000L));
+        newer.setFormTime(new Date(2_000L));
+        newer.setShowLatestFormOnly(true);
+
+        EFormData trailingOlder = new EFormData();
+        trailingOlder.setId(12);
+        trailingOlder.setFormId(77);
+        trailingOlder.setFormDate(new Date(500L));
+        trailingOlder.setFormTime(new Date(500L));
+        trailingOlder.setShowLatestFormOnly(true);
+
+        EFormData normal = new EFormData();
+        normal.setId(13);
+        normal.setFormId(88);
+        normal.setFormDate(new Date(1_000L));
+        normal.setFormTime(new Date(1_000L));
+        normal.setShowLatestFormOnly(false);
+
+        EFormData nullFormId = new EFormData();
+        nullFormId.setId(14);
+        nullFormId.setFormId(null);
+        nullFormId.setShowLatestFormOnly(true);
+
+        when(dataDao.findByDemographicIdCurrent(42, true))
+                .thenReturn(List.of(older, newer, trailingOlder, normal, nullFormId));
+        when(dataDao.findLatestShowLatestFormOnlyIds(42)).thenReturn(java.util.Set.of(11));
+
+        List<EFormData> selected = EFormUtil.listPatientEFormsShowLatestOnly("42");
+        assertThat(selected).containsExactly(newer, normal);
+        assertThat(EFormUtil.findLatestShowLatestFormOnlyIds(42)).containsExactly(11);
+    }
 }

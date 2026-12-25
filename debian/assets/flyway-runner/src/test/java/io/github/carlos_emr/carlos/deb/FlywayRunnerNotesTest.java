@@ -49,10 +49,9 @@ public final class FlywayRunnerNotesTest {
         logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711"));
         logger.warn(FORM_PROCEDURE);
         logger.warn(ALERT_PROCEDURE);
-        for (String name : List.of("carlos_drop_shadow_index_1_0_59_93", "carlos_drop_shadow_index_1_0_59_94",
-                "carlos_drop_hl7_message_dup_1_0_59_95")) {
-            logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", name));
-        }
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_drop_shadow_index_1_0_59_93"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_drop_shadow_index_1_0_59_94"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_drop_hl7_message_dup_1_0_59_95"));
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
@@ -67,6 +66,8 @@ public final class FlywayRunnerNotesTest {
                 "DB: Data truncated for column 'value' (SQL State: 01000 - Error Code: 1265)",
                 "DB: Unknown column 'missing' (SQL State: 42S22 - Error Code: 1054)",
                 PROCEDURE.replace("carlos_cds_provider_index68", "unknown_routine"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_drop_shadow_index_1_0_59_95"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_drop_hl7_message_dup_1_0_59_95_local"),
                 ROSTER_PROCEDURE.replace("roster_lookup", "roster_lookup_clinic"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_drugs_57_clinic"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_favorites_590"),

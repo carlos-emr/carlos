@@ -138,6 +138,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
                 "SELECT d from DemographicExt d where d.demographicNo=?1 and d.key = ?2 order by d.dateCreated DESC, d.id DESC");
         query.setParameter(1, demographicNo);
         query.setParameter(2, key);
+        query.setMaxResults(1);
 
         @SuppressWarnings("unchecked")
         List<DemographicExt> results = query.getResultList();
@@ -183,6 +184,7 @@ public class DemographicExtDaoImpl extends AbstractDaoImpl<DemographicExt> imple
                 "SELECT d from DemographicExt d where d.demographicNo=?1 and d.key = ?2 order by d.dateCreated DESC, d.id DESC");
         query.setParameter(1, demographicNo);
         query.setParameter(2, key);
+        query.setMaxResults(1);
 
         @SuppressWarnings("unchecked")
         List<DemographicExt> results = query.getResultList();
