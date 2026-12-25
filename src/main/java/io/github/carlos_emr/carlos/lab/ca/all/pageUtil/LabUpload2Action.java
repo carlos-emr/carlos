@@ -226,6 +226,13 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
                 } else if (stored == FileUploadCheck.StoreOutcome.ALREADY_RECORDED) {
                     outcome = "uploaded previously";
                     httpCode = HttpServletResponse.SC_CONFLICT;
+                } else if (msgHandler != null && msgHandler.isNotApplied()) {
+                    // The outcome tells the sender that nothing was stored and that the same file is
+                    // still accepted. The status stays 200, as for a filtered lab above: a hospital's
+                    // feed also names patients the clinic never had, and a failure would hold it up.
+                    outcome = "not applied";
+                    audit = msgHandler.getRejectionReason();
+                    httpCode = HttpServletResponse.SC_OK;
                 } else {
                     // A handler may name the rejected part of a batch (fixed text, no PHI). Without
                     // one, the release contract is an empty audit, never null.

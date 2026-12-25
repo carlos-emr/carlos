@@ -52,6 +52,18 @@ public class PhsStarHandler implements MessageHandler {
 
     Logger logger = MiscUtils.getLogger();
 
+    private boolean notApplied;
+
+    @Override
+    public boolean isNotApplied() {
+        return notApplied;
+    }
+
+    @Override
+    public String getRejectionReason() {
+        return notApplied ? "The patient of this message is not on file, so nothing was changed. The file can be sent again." : null;
+    }
+
     @Override
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
@@ -77,6 +89,9 @@ public class PhsStarHandler implements MessageHandler {
             handler.init(sb.toString(), loggedInInfo, ipAddr);
 
             return ("success");
+        } catch (io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandler.PatientNotOnFileException e) {
+            notApplied = true;
+            return null;
         } catch (SecurityException e) {
             logger.error("PHS/STAR document access refused");
             cleanUpload(fileId);

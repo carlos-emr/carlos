@@ -213,6 +213,8 @@
             }
         }
 
+        <fmt:message key="lab.ca.all.testUploader.notApplied" var="notAppliedText"/>
+        <fmt:message key="lab.ca.all.testUploader.notAppliedPatientNotOnFile" var="notAppliedNote"/>
         function addFileNameWithStatus(name, status, note) {
             const fileList = document.getElementById('file-list');
             const fileItem = document.createElement('div');
@@ -241,6 +243,11 @@
                 case "EXISTS":
                     uploadText.textContent = 'Already uploaded';
                     uploadText.classList.add('exists');
+                    break;
+                case "NOT_APPLIED":
+                    uploadText.textContent = "${carlos:forJavaScript(notAppliedText)}";
+                    uploadText.classList.add('failed');
+                    note = "${carlos:forJavaScript(notAppliedNote)}";
                     break;
                 default:
                     uploadText.textContent = 'Invalid lab';

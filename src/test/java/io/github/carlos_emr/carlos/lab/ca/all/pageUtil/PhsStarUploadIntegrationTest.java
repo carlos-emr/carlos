@@ -311,4 +311,41 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
 
         assertThat(temporaryNumber(patient)).isEqualTo("T2" + chartNo);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A08", "A31", "A04"})
+    void shouldApplyTheSameFileLater_whenThePatientWasNotOnFile(String event) throws Exception {
+        String update = adt(event, mrn(), "FAKE-CORRECTED^FAKE-Chart", "19500203|F");
+
+        assertThat(upload("PHS", update)).as("nothing was stored, and it is not said to be").isEqualTo("NOT_APPLIED");
+        assertNothingLeftBehind();
+        assertThat(upload("PHS", update)).as("a second try before the patient is added").isEqualTo("NOT_APPLIED");
+
+        Demographic patient = storedPatient();
+        assertThat(upload("PHS", update)).as("the same file, now that the patient is on file").isEqualTo("COMPLETED");
+        assertThat(chart(patient).getLastName()).isEqualTo("FAKE-CORRECTED");
+        assertThat(upload("PHS", update)).as("an applied file is still remembered").isEqualTo("EXISTS");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"S13", "S14", "S15"})
+    void shouldAcceptTheSameFileAgain_whenItsAppointmentWasNotBookedYet(String event) throws Exception {
+        storedPatient();
+        String change = "MSH|^~\\&|TEST|CLINIC|CARLOS|CLINIC|202610011000||SIU^" + event + "|" + chartNo + "|P|2.4\n"
+                + "SCH|1|FAKE-PLACER~FAKE-BOOKING|||UNIT^FAKE Unit||FAKE review|FUP^Follow up|30|MIN|^^^202612291000\n"
+                + "PID|1||" + mrn() + "||FAKE-STORED^FAKE-Chart||19500203|F||||||||||ACC" + chartNo + "^^^TEST^AN\n";
+
+        assertThat(upload("PHS", change)).as("the change of an appointment nobody has booked").isEqualTo("FAILED");
+        assertNothingLeftBehind();
+        assertThat(upload("PHS", change)).as("the file is not refused as a duplicate").isEqualTo("FAILED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A03", "A04"})
+    void shouldAcceptTheMessage_forAWalkInWithoutABooking(String event) throws Exception {
+        storedPatient();
+
+        assertThat(upload("PHS", adt(event, mrn(), "FAKE-STORED^FAKE-Chart", "19500203|F||||||||||ACC" + chartNo
+                + "^^^TEST^AN"))).isEqualTo("COMPLETED");
+    }
 }

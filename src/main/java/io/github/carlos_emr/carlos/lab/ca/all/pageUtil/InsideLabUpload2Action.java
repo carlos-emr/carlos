@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -89,6 +90,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         COMPLETED,
         FAILED,
         INVALID,
+        NOT_APPLIED,
         EXISTS
     }
 
@@ -227,6 +229,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         }
         String providerNumber = (String) request.getSession().getAttribute("user");
         FileUploadCheck.StoreOutcome stored;
+        AtomicBoolean notApplied = new AtomicBoolean();
         try {
             // The handler stores the lab inside storeIfNew's transaction, with the checksum it links
             // its rows to. A handler that fails or returns null rolls both back, so the file can be
@@ -238,7 +241,9 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
                         MessageHandler msgHandler = HandlerClassFactory.getHandler(fileType);
                         String audit = msgHandler.parse(loggedInInfo, getClass().getSimpleName(), filePath, checksumId,
                                 request.getRemoteAddr());
-                        if (audit == null && msgHandler.getRejectionReason() != null) addActionError(msgHandler.getRejectionReason());
+                        // The page explains a file that was not applied beside its name.
+                        notApplied.set(audit == null && msgHandler.isNotApplied());
+                        if (audit == null && !notApplied.get() && msgHandler.getRejectionReason() != null) addActionError(msgHandler.getRejectionReason());
                         return audit != null;
                     });
         } catch (Exception e) {
@@ -253,7 +258,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             case STORED:
                 return FileStatus.COMPLETED;
             default:
-                return FileStatus.INVALID;
+                return notApplied.get() ? FileStatus.NOT_APPLIED : FileStatus.INVALID;
         }
     }
 

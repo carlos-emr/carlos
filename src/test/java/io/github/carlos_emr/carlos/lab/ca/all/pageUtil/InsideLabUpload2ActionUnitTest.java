@@ -309,6 +309,14 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
                 .contains("noteText.textContent = note;");
     }
 
+    @Test
+    void shouldExplainAFileThatWasNotApplied_onTheUploadPage() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp"));
+        assertThat(page.substring(page.indexOf("case \"NOT_APPLIED\":")).lines().limit(5))
+                .anyMatch(line -> line.contains("uploadText.textContent = \"${carlos:forJavaScript(notAppliedText)}\";"))
+                .anyMatch(line -> line.contains("note = \"${carlos:forJavaScript(notAppliedNote)}\";"));
+    }
+
     /** The file was uploaded twice before; the older upload is the one that keeps later copies out. */
     private void registerFirstUpload(String storedType) throws Exception {
         FileUploadCheckDao uploads = mock(FileUploadCheckDao.class);

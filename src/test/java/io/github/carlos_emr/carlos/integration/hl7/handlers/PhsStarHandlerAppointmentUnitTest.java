@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.integration.hl7.handlers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockStatic;
@@ -17,6 +18,7 @@ import java.text.SimpleDateFormat;
 import java.util.List;
 import java.util.stream.Stream;
 
+import ca.uhn.hl7v2.HL7Exception;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -347,5 +349,30 @@ class PhsStarHandlerAppointmentUnitTest extends CarlosUnitTestBase {
 
         verify(appointmentDao).merge(appointment);
         assertThat(appointment.getStatus()).isEqualTo("E");
+    }
+
+    static Stream<Arguments> versionsWithChangeEvents() {
+        return VERSIONS.stream().flatMap(version -> Stream.of("S13", "S14", "S15").map(event -> Arguments.of(version, event)));
+    }
+
+    @ParameterizedTest(name = "HL7 {0}, {1}")
+    @MethodSource("versionsWithChangeEvents")
+    void shouldFail_whenNoAppointmentMatchesTheChange(String version, String event) {
+        assertThatThrownBy(() -> receive(message(version, event, "FAKE-MRN-731^^^TEST^MR", "")))
+                .isInstanceOf(HL7Exception.class).hasMessageNotContaining("FAKE");
+
+        verify(appointmentDao, never()).merge(any());
+        otherIds.verify(() -> OtherIdManager.searchTable(OtherIdManager.APPOINTMENT, "AN", "FAKE-ACC"));
+    }
+
+    @ParameterizedTest(name = "HL7 {0}, {1}")
+    @MethodSource("versionsWithChangeEvents")
+    void shouldFail_whenTheMatchedAppointmentNoLongerExists(String version, String event) {
+        booked("AN", "FAKE-ACC");
+        when(appointmentDao.find(APPOINTMENT)).thenReturn(null);
+        when(appointmentDao.find(Integer.valueOf(APPOINTMENT))).thenReturn(null);
+
+        assertThatThrownBy(() -> receive(message(version, event, "FAKE-MRN-731^^^TEST^MR", "")))
+                .isInstanceOf(HL7Exception.class);
     }
 }

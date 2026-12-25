@@ -100,6 +100,13 @@ public class PhsStarHandler extends BasePhsStarHandler {
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
 
+    /** An update names a patient who is not on file. Nothing was changed; it can be applied once the patient is added. */
+    public static final class PatientNotOnFileException extends HL7Exception {
+        PatientNotOnFileException() {
+            super("The patient of the message is not on file");
+        }
+    }
+
     public PhsStarHandler() {
         // default
     }
@@ -498,7 +505,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
     /**
      * Reschedule an existing appointment. We match on Temporary Account Number or Account Number.
      *
-     * @throws HL7Exception
+     * @throws HL7Exception also when no appointment matches, so that the file can be sent again after its booking
      */
     public void rescheduleAppointment() throws HL7Exception {
         //find appointment by TAN or AN
@@ -514,15 +521,13 @@ public class PhsStarHandler extends BasePhsStarHandler {
             otherId = OtherIdManager.searchTable(OtherIdManager.APPOINTMENT, "AN", extractPatientAccountNumber().getId());
         }
         if (otherId == null) {
-            logger.warn("Could not find appt to reschedule");
-            return;
+            throw new HL7Exception("Could not find the appointment to reschedule");
         }
 
         Appointment appt = appointmentDao.find(Integer.valueOf(otherId.getTableId()));
 
         if (appt == null) {
-            logger.warn("couldn't load up the appt");
-            return;
+            throw new HL7Exception("Could not load the appointment to reschedule");
         }
 
         Demographic demographic = demographicDao.getClientByDemographicNo(appt.getDemographicNo());
@@ -578,12 +583,17 @@ public class PhsStarHandler extends BasePhsStarHandler {
     }
 
     /**
-     * Update the appointment status.
+     * Update the appointment status, when the message matches an appointment. A patient can arrive and
+     * leave without a booking, so a message that matches none is not a failure.
      *
      * @param newStatus
      * @throws HL7Exception
      */
     public void updateAppointmentStatus(String newStatus) throws HL7Exception {
+        updateAppointmentStatus(newStatus, false);
+    }
+
+    private void updateAppointmentStatus(String newStatus, boolean bookingRequired) throws HL7Exception {
         //find appt by TAN/AN
         PatientId id = this.getTemporaryAccountNumber();
         Map<String, PatientId> ids = this.extractInternalPatientIds();
@@ -603,15 +613,13 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
 
 
-        if (otherId == null) {
-            logger.warn("Could not find appt to reschedule");
-            return;
-        }
-
-        Appointment appt = appointmentDao.find(Integer.parseInt(otherId.getTableId()));
+        Appointment appt = otherId == null ? null : appointmentDao.find(Integer.parseInt(otherId.getTableId()));
 
         if (appt == null) {
-            logger.warn("couldn't load up the appt");
+            if (bookingRequired) {
+                throw new HL7Exception("Could not find the appointment whose status changes");
+            }
+            logger.warn("Could not find the appointment whose status changes");
             return;
         }
 
@@ -836,8 +844,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             if (demographicNo == null) {
-                logger.error("Patient not found!");
-                return;
+                logger.warn("PHS/STAR update not applied: the patient is not on file");
+                throw new PatientNotOnFileException();
             }
             updateDemographic(demographicNo);
             logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
@@ -883,7 +891,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         if (msgType.equals("SIU") && triggerEvent.equals("S15")) {
             logger.info("cancel appointment");
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
-            updateAppointmentStatus("C");
+            updateAppointmentStatus("C", true);
             logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
@@ -892,8 +900,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
         if (msgType.equals("ADT") && triggerEvent.equals("A04")) {
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             if (demographicNo == null) {
-                logger.error("Patient not found!");
-                return;
+                logger.warn("PHS/STAR update not applied: the patient is not on file");
+                throw new PatientNotOnFileException();
             }
             updateDemographic(demographicNo);
             updateAppointmentAccountNumber();
