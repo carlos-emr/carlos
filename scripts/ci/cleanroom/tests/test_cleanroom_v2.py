@@ -542,5 +542,436 @@ class TierBStubGeneratorTest(unittest.TestCase):
         self.assertIn("enum STATUS {\n        N\n    }", plr_stub)
 
 
+class Wave3aCleanroomHardeningTest(unittest.TestCase):
+    def test_p2_70_standalone_and_fallback_phase_c_exact_parity(self):
+        self.assertEqual(seal_relay._STANDALONE_PHASE_C_EXACT, inventory.PHASE_C_EXCLUDED_EXACT)
+        self.assertEqual(verify_provenance._FALLBACK_PHASE_C_EXACT, inventory.PHASE_C_EXCLUDED_EXACT)
+        self.assertEqual(seal_relay._STANDALONE_PHASE_C_PREFIXES, inventory.PHASE_C_EXCLUDED_PREFIXES)
+        self.assertEqual(verify_provenance._FALLBACK_PHASE_C_PREFIXES, inventory.PHASE_C_EXCLUDED_PREFIXES)
+
+    def test_p2_64_trust_roots_schema_version_status_transitions_and_retired_at(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.org"], check=True)
+            tr = repo / "scripts/ci/cleanroom/trust-roots"
+            tr.mkdir(parents=True)
+            r1 = {
+                "sha256": "1" * 64,
+                "status": "active",
+                "enrolledAt": "2026-12-18T00:00:00Z",
+                "allowedStems": ["batch-1"],
+                "allowedPackageDirs": ["track1-pr1"],
+            }
+            r2 = {
+                "sha256": "2" * 64,
+                "status": "retired",
+                "enrolledAt": "2026-12-18T00:00:00Z",
+                "retiredAt": "2026-12-19T00:00:00Z",
+                "allowedStems": ["batch-2"],
+                "allowedPackageDirs": ["track1-pr1"],
+            }
+            roots_file = tr / "rekor-trusted-roots.json"
+
+            def _commit_roots(payload: dict, msg: str) -> str:
+                roots_file.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+                subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", msg], check=True)
+                return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+            base = _commit_roots({"schemaVersion": 1, "enrolledRunKeys": {"r1": r1, "r2": r2}}, "base")
+
+            # Legal transitions: active -> retired (with retiredAt), retired -> revoked
+            ok_head = _commit_roots({
+                "schemaVersion": 1,
+                "enrolledRunKeys": {
+                    "r1": dict(r1, status="retired", retiredAt="2026-12-20T00:00:00Z"),
+                    "r2": dict(r2, status="revoked"),
+                },
+            }, "legal lifecycle transitions")
+            self.assertEqual(verify_provenance.verify_pr_base_immutability(repo, base, ok_head), [])
+
+            # Mutating schemaVersion fails closed
+            bad_schema = _commit_roots({"schemaVersion": 2, "enrolledRunKeys": {"r1": r1, "r2": r2}}, "schema bump")
+            errs_schema = verify_provenance.verify_pr_base_immutability(repo, base, bad_schema)
+            self.assertTrue(any("schemaVersion" in e for e in errs_schema), errs_schema)
+
+            # Un-retiring a retired key (retired -> active) fails closed
+            bad_unretire = _commit_roots({
+                "schemaVersion": 1,
+                "enrolledRunKeys": {"r1": r1, "r2": dict(r2, status="active")},
+            }, "illegal unretire")
+            errs_unretire = verify_provenance.verify_pr_base_immutability(repo, base, bad_unretire)
+            self.assertTrue(any("illegal status transition" in e for e in errs_unretire), errs_unretire)
+
+            # Retiring without retiredAt fails closed
+            bad_no_ret = _commit_roots({
+                "schemaVersion": 1,
+                "enrolledRunKeys": {"r1": dict(r1, status="retired"), "r2": r2},
+            }, "retire without timestamp")
+            errs_no_ret = verify_provenance.verify_pr_base_immutability(repo, base, bad_no_ret)
+            self.assertTrue(any("missing retiredAt" in e for e in errs_no_ret), errs_no_ret)
+
+            # Changing an existing retiredAt fails closed
+            bad_ret_mut = _commit_roots({
+                "schemaVersion": 1,
+                "enrolledRunKeys": {"r1": r1, "r2": dict(r2, retiredAt="2026-12-25T00:00:00Z")},
+            }, "mutate retiredAt")
+            errs_ret_mut = verify_provenance.verify_pr_base_immutability(repo, base, bad_ret_mut)
+            self.assertTrue(any("retiredAt" in e and "mutated" in e for e in errs_ret_mut), errs_ret_mut)
+
+    def test_p2_66_export_session_closes_teardown_traversal_unknown_arg_and_ledger_bypasses(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            clean = root / "clean"
+            dirty = root / "dirty"
+            clean.mkdir()
+            dirty.mkdir()
+            out_gz = root / "out.jsonl.gz"
+            empty_ledger = root / "ledger.jsonl"
+            empty_ledger.write_text("", encoding="utf-8")
+
+            cases = [
+                (
+                    "teardown command substitution",
+                    {"parts": [{"functionCall": {"name": "default_api:run_command", "args": {"CommandLine": f"rm -rf {dirty} $(cat {dirty}/Secret.java)", "Cwd": "/tmp"}}}]},
+                    empty_ledger,
+                ),
+                (
+                    "teardown redirection",
+                    {"parts": [{"functionCall": {"name": "default_api:run_command", "args": {"CommandLine": f"rm -rf {dirty} > /tmp/out", "Cwd": "/tmp"}}}]},
+                    empty_ledger,
+                ),
+                (
+                    "relative shell command to dirty root",
+                    {"parts": [{"functionCall": {"name": "default_api:run_command", "args": {"CommandLine": "cat ../dirty/Secret.java", "Cwd": str(clean)}}}]},
+                    empty_ledger,
+                ),
+                (
+                    "clean_root prefix traversal in grep pattern",
+                    {"parts": [{"functionCall": {"name": "default_api:grep_search", "args": {"SearchPath": str(clean), "Pattern": f"{clean}/../dirty/Secret.java"}}}]},
+                    None,
+                ),
+                (
+                    "unknown dict arg referencing dirty root",
+                    {"parts": [{"functionCall": {"name": "default_api:find_by_name", "args": {"SearchDirectory": str(clean), "targetDir": str(dirty)}}}]},
+                    None,
+                ),
+                (
+                    "shell command without vm_ledger fails closed",
+                    {"parts": [{"functionCall": {"name": "default_api:run_command", "args": {"CommandLine": "echo ok", "Cwd": str(clean)}}}]},
+                    None,
+                ),
+            ]
+            for label, record, ledger in cases:
+                t_file = root / f"case_{label.replace(' ', '_')}.jsonl"
+                t_file.write_text(json.dumps(record) + "\n", encoding="utf-8")
+                res = export_session.audit_and_export(
+                    t_file, out_gz, clean_root=clean, dirty_roots=[dirty], vm_ledger_path=ledger
+                )
+                self.assertFalse(res["ok"], f"{label} unexpectedly passed: {res}")
+
+    def test_p2_68_and_p3_119_package_key_consistency_preflight_retired_and_batch_commit_stats(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = root / "repo"
+            subprocess.run(["git", "-C", str(root), "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.org"], check=True)
+
+            target = repo / "src/Clean.java"
+            target.parent.mkdir(parents=True)
+            target.write_text("class Clean {}\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "base"], check=True)
+            base_sha = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+            tr = root / "trust-roots"
+            (tr / "enrolled-keys").mkdir(parents=True)
+            real_tr = SCRIPTS_CI / "cleanroom" / "trust-roots"
+            real_roots = json.loads((real_tr / "rekor-trusted-roots.json").read_text(encoding="utf-8"))
+            (tr / real_roots["rekor"]["pubkeyFile"]).write_bytes(
+                (real_tr / real_roots["rekor"]["pubkeyFile"]).read_bytes()
+            )
+            (tr / real_roots["tsa"]["rootCaFile"]).write_bytes(
+                (real_tr / real_roots["tsa"]["rootCaFile"]).read_bytes()
+            )
+            k1_bytes = b"KEY1"
+            k2_bytes = b"KEY2"
+            (tr / "enrolled-keys/k1.pem").write_bytes(k1_bytes)
+            (tr / "enrolled-keys/k2.pem").write_bytes(k2_bytes)
+            import hashlib
+            k1_sha = hashlib.sha256(k1_bytes).hexdigest()
+            k2_sha = hashlib.sha256(k2_bytes).hexdigest()
+            roots_json = {
+                "schemaVersion": 1,
+                "rekor": real_roots["rekor"],
+                "tsa": real_roots["tsa"],
+                "enrolledKeysDir": "enrolled-keys",
+                "enrolledRunKeys": {
+                    "k1.pem": {
+                        "sha256": k1_sha,
+                        "status": "retired",
+                        "enrolledAt": 1000,
+                        "retiredAt": 1500,
+                    },
+                    "k2.pem": {
+                        "sha256": k2_sha,
+                        "status": "active",
+                        "enrolledAt": 1000,
+                    },
+                },
+            }
+            (tr / "rekor-trusted-roots.json").write_text(json.dumps(roots_json), encoding="utf-8")
+
+            pkg = repo / "docs/security/cleanroom/test-pkg"
+            seals = pkg / "seals"
+            seals.mkdir(parents=True)
+            target_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+            spec_sha = "b" * 64
+            char_sha = "c" * 64
+            (seals / "batch-1-preflight-subject.sha256").write_text(
+                f"{spec_sha}  cleanroom-specs/batch-1.md\n"
+                f"{char_sha}  src/test/java/io/github/carlos_emr/carlos/cleanroom/MissingCharTest.java\n",
+                encoding="utf-8",
+            )
+            (seals / "batch-1-postflight-subject.sha256").write_text(
+                f"# batchCommit=deadbeef\n{target_sha}  src/Clean.java\n",
+                encoding="utf-8",
+            )
+            for fname in (
+                "batch-1-preflight.sigstore.json", "batch-1-preflight.tsr",
+                "batch-1-postflight.sigstore.json", "batch-1-postflight.tsr",
+            ):
+                (seals / fname).write_text("{}", encoding="utf-8")
+            (pkg / "cleanroom-manifest.json").write_text(
+                json.dumps({"seals": [{"stem": "batch-1"}]}), encoding="utf-8"
+            )
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "add pkg"], check=True)
+
+            # 1) Key mismatch (k1 preflight, k2 postflight) + preflight exceeding retiredAt + malformed batchCommit
+            stats: dict[str, int] = {}
+            with (
+                mock.patch.object(verify_provenance, "verify_rekor_bundle", side_effect=[(1, 1600, "k1.pem"), (2, 1700, "k2.pem")]),
+                mock.patch.object(verify_provenance, "verify_tsr", side_effect=[1600, 1700]),
+            ):
+                errs = verify_provenance.verify_package_dir(pkg, tr, repo_root=repo, stats=stats)
+            self.assertTrue(any("does not match postflight key" in e for e in errs), errs)
+            self.assertTrue(any("preflight timestamp exceeds retiredAt" in e for e in errs), errs)
+            self.assertTrue(any("malformed batchCommit" in e for e in errs), errs)
+            self.assertEqual(stats["unverifiedPreflightSpecs"], 1)
+            self.assertEqual(stats["missingPreflightCharTests"], 1)
+            self.assertEqual(stats["malformedBatchCommits"], 1)
+
+            # 2) Valid 40-hex but unresolvable batchCommit: fails on new PR package, passes historically with stats
+            (seals / "batch-1-postflight-subject.sha256").write_text(
+                f"# batchCommit={'f' * 40}\n{target_sha}  src/Clean.java\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "unresolvable commit"], check=True)
+
+            stats_new: dict[str, int] = {}
+            with (
+                mock.patch.object(verify_provenance, "verify_rekor_bundle", side_effect=[(1, 1200, "k2.pem"), (2, 1300, "k2.pem")]),
+                mock.patch.object(verify_provenance, "verify_tsr", side_effect=[1200, 1300]),
+            ):
+                errs_new = verify_provenance.verify_package_dir(
+                    pkg, tr, repo_root=repo, pr_base_sha=base_sha, head_ref="HEAD", stats=stats_new
+                )
+            self.assertTrue(any("not resolvable in repository" in e for e in errs_new), errs_new)
+            self.assertEqual(stats_new["unresolvableBatchCommits"], 1)
+
+            stats_hist: dict[str, int] = {}
+            with (
+                mock.patch.object(verify_provenance, "verify_rekor_bundle", side_effect=[(1, 1200, "k2.pem"), (2, 1300, "k2.pem")]),
+                mock.patch.object(verify_provenance, "verify_tsr", side_effect=[1200, 1300]),
+            ):
+                errs_hist = verify_provenance.verify_package_dir(
+                    pkg, tr, repo_root=repo, historical_at_introducing_commit=True, stats=stats_hist
+                )
+            self.assertEqual(errs_hist, [], errs_hist)
+            self.assertEqual(stats_hist["unresolvableBatchCommits"], 1)
+            self.assertEqual(stats_hist["unverifiedPreflightSpecs"], 1)
+            self.assertEqual(stats_hist["missingPreflightCharTests"], 1)
+
+    def test_p2_69_p3_113_p3_115_originality_jsp_sql_html_and_not_compared(self):
+        # P2-69: JSP comment apostrophe does not swallow closing %> or following HTML
+        jsp = "<% // don't break here\nint x = 1; %><div>copied</div>"
+        chunks, html = audit_originality._scan_jsp_blocks(jsp)
+        self.assertEqual(len(chunks), 1)
+        self.assertIn("int x = 1;", chunks[0])
+        self.assertEqual(html, "<div>copied</div>")
+
+        # P2-69: JSP escaped %\> stays inside scriptlet
+        chunks_esc, html_esc = audit_originality._scan_jsp_blocks('<% String s = "%\\>"; %><span>ok</span>')
+        self.assertEqual(chunks_esc, [' String s = "%>"; '])
+        self.assertEqual(html_esc, "<span>ok</span>")
+
+        # P2-69: SQL -- comment stripped only in SQL; Java/JS -- operator preserved
+        sql_raw, _ = audit_originality.lex_tokens("-- comment select from\nSELECT '-- keep' FROM tbl", "sql")
+        self.assertEqual(sql_raw, ["SELECT", "'-- keep'", "FROM", "tbl"])
+        java_raw, _ = audit_originality.lex_tokens("for (int i = 10; i--; ) {}", "java")
+        self.assertIn("--", java_raw)
+
+        # P3-113: HTML prose apostrophes never swallow tags between them
+        html_sample = '<p>Patient\'s chart</p><table class="copied"><tr><td>A</td></tr></table><p>Doctor\'s note</p>'
+        h_raw, h_norm = audit_originality.lex_tokens(html_sample, "html")
+        self.assertIn("<table", h_raw)
+        self.assertIn("class", h_raw)
+        self.assertIn('"copied"', h_raw)
+        self.assertIn("<tr", h_norm)
+        self.assertIn("$STR", h_norm)
+
+        # P3-115: Channel without reference streams returns NOT_COMPARED and ok=False; unsupported extensions reported
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            css_file = d / "styles.css"
+            css_file.write_text("\n".join(f".cls{i} {{ color: red; margin: {i}px; }}" for i in range(15)), encoding="utf-8")
+            java_ref = d / "Ref.java"
+            java_ref.write_text("class Ref { int a = 1; }\n", encoding="utf-8")
+            txt_file = d / "notes.txt"
+            txt_file.write_text("ignored text\n", encoding="utf-8")
+            rep = audit_originality.audit_originality([css_file, txt_file], [java_ref])
+            self.assertFalse(rep["ok"])
+            self.assertEqual(rep["notCompared"], 1)
+            self.assertEqual(rep["results"][0]["verdict"], "NOT_COMPARED")
+            self.assertEqual(rep["skippedNewFiles"], [str(txt_file)])
+
+    def test_p3_61_and_p3_63_prepare_cleanroom_tree_guards_and_deterministic_sha(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src_repo = root / "src_repo"
+            src_repo.mkdir()
+            subprocess.run(["git", "-C", str(src_repo), "init", "-q"], check=True)
+            subprocess.run(["git", "-C", str(src_repo), "config", "user.name", "Test"], check=True)
+            subprocess.run(["git", "-C", str(src_repo), "config", "user.email", "t@example.org"], check=True)
+            (src_repo / "src/test/java").mkdir(parents=True)
+            (src_repo / "README.md").write_text("hello\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(src_repo), "add", "-A"], check=True)
+            subprocess.run(
+                ["git", "-C", str(src_repo), "commit", "-q", "-m", "init"],
+                check=True,
+                env={
+                    **subprocess.os.environ,
+                    "GIT_AUTHOR_DATE": "1700000000 +0000",
+                    "GIT_COMMITTER_DATE": "1700000000 +0000",
+                },
+            )
+
+            out_dir = root / "out"
+            out_dir.mkdir()
+            sentinel = out_dir / "keep.txt"
+            sentinel.write_text("keep", encoding="utf-8")
+
+            # P3-63 (#180): missing --specs-dir / file-as-dir raises BEFORE wiping out_dir
+            with self.assertRaises(FileNotFoundError):
+                prepare_cleanroom_tree.prepare_track1_clean_base(
+                    src_repo, out_dir, specs_dir=root / "nonexistent", validate_inventory=False
+                )
+            self.assertTrue(sentinel.is_file())
+
+            not_a_dir = root / "file.md"
+            not_a_dir.write_text("x", encoding="utf-8")
+            with self.assertRaises(NotADirectoryError):
+                prepare_cleanroom_tree.prepare_track1_clean_base(
+                    src_repo, out_dir, char_tests_dir=not_a_dir, validate_inventory=False
+                )
+            self.assertTrue(sentinel.is_file())
+
+            # P3-61: --manifest-out inside source_repo or via symlink fails closed
+            with self.assertRaises(ValueError):
+                prepare_cleanroom_tree.prepare_track1_clean_base(
+                    src_repo, out_dir, manifest_out=src_repo / "README.md", validate_inventory=False
+                )
+            sym_manifest = root / "manifest-link.json"
+            sym_manifest.symlink_to(root / "real-manifest.json")
+            with self.assertRaises(ValueError):
+                prepare_cleanroom_tree.prepare_track1_clean_base(
+                    src_repo, out_dir, manifest_out=sym_manifest, validate_inventory=False
+                )
+
+            # P3-63 (#179): two runs produce byte-identical cleanBaseSha even under caller GIT_AUTHOR_* env overrides
+            out1 = root / "out1"
+            out2 = root / "out2"
+            with (
+                mock.patch.object(prepare_cleanroom_tree, "TRACK1_TARGETS", ()),
+                mock.patch.object(prepare_cleanroom_tree, "apply_partial_excisions", return_value=[]),
+                mock.patch.object(prepare_cleanroom_tree, "NEUTRAL_PLACEHOLDERS", {}),
+                mock.patch.object(prepare_cleanroom_tree, "COMMENT_REDACTION_FILES", ()),
+                mock.patch.object(prepare_cleanroom_tree, "run_tier_c_grep_gate", return_value=[]),
+                mock.patch.object(prepare_cleanroom_tree.compliance, "scan_directory", return_value=[]),
+                mock.patch.dict(
+                    subprocess.os.environ,
+                    {"GIT_AUTHOR_NAME": "Spoofed", "GIT_AUTHOR_DATE": "1800000000 +0000"},
+                ),
+            ):
+                m1 = prepare_cleanroom_tree.prepare_track1_clean_base(src_repo, out1, validate_inventory=False)
+                m2 = prepare_cleanroom_tree.prepare_track1_clean_base(src_repo, out2, validate_inventory=False)
+            self.assertEqual(m1["cleanBaseSha"], m2["cleanBaseSha"])
+            ts = subprocess.check_output(
+                ["git", "-C", str(out1), "show", "-s", "--format=%at:%ct:%an", "HEAD"], text=True
+            ).strip()
+            self.assertEqual(ts, "1700000000:1700000000:CARLOS Clean-Room Builder")
+
+    def test_p3_116_lint_char_tests_expanded_source_scraping_and_reflection(self):
+        with tempfile.TemporaryDirectory() as td:
+            bad = Path(td) / "BadExpandedCharTest.java"
+            bad.write_text(
+                "class BadExpandedCharTest {\n"
+                '  Path a = Paths.get("src", "main", "java", "Foo.java");\n'
+                '  Path b = baseDir.resolve("src/main/webapp/a.jsp");\n'
+                '  File c = new File("src/main/java/Bar.java");\n'
+                "  void f(java.lang.reflect.Field fld) {\n"
+                "    fld.trySetAccessible();\n"
+                '    ReflectionUtils.findField(Object.class, "x");\n'
+                '    FieldUtils.readDeclaredField(this, "x", true);\n'
+                "  }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            errs = lint_char_tests.lint_test_file(bad)
+            for label in (
+                "multiline-paths-get-main-source",
+                "resolve-main-source",
+                "new-file-main-source",
+                "private-reflection-try-set-accessible",
+                "private-reflection-spring-utils",
+                "private-reflection-field-utils",
+            ):
+                self.assertTrue(any(label in e for e in errs), f"missing {label} in {errs}")
+
+            good = Path(td) / "GoodResolveCharTest.java"
+            good.write_text(
+                'class GoodResolveCharTest { Path fixture = tempDir.resolve("sample-hrm.xml"); }\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(lint_char_tests.lint_test_file(good), [])
+
+    def test_p3_118_manifest_path_whitespace_rejected_on_seal_and_preserved_on_parse(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            (repo / "src").mkdir()
+            (repo / "src/A.java ").write_text("class A {}\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                seal_relay.build_subject_manifest(repo, ["src/A.java "], {}, phase="postflight")
+            with self.assertRaises(ValueError):
+                seal_relay.build_subject_manifest(repo, [" src/A.java"], {}, phase="postflight")
+
+        sha = "a" * 64
+        _, mapping = verify_provenance.parse_subject_headers_and_entries(f"{sha}  src/A.java \n")
+        self.assertIn("src/A.java ", mapping)
+        self.assertNotIn("src/A.java", mapping)
+
+        tree_entries, prov_entries = verify_provenance._parse_oneid_subject(
+            f"tree A {sha} src/A.java \nprovenance {sha} docs/spec.md \n",
+            "oneid-test",
+        )
+        self.assertEqual(tree_entries, [("A", sha, "src/A.java ")])
+        self.assertEqual(prov_entries, [(sha, "docs/spec.md ")])
+
+
 if __name__ == "__main__":
     unittest.main()
