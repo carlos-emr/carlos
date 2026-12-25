@@ -424,7 +424,8 @@ passive half.
 ### What the composer removes, and why removal is mandatory
 
 `removeInteractiveEditorContent` strips, matching on both the script URL and the `imagefile=` asset
-name (clinic forms reference these either way):
+name (clinic forms reference these either way). The file name must match exactly, in any case: a
+clinic's own `faxControlTotals.js` is not the fax dialog, and what it fills in belongs in the PDF.
 
 | Removed | Reason |
 |---|---|
@@ -433,7 +434,7 @@ name (clinic forms reference these either way):
 | `printControl.js`, `faxControl.js` | Print/fax dialogs — no meaning in a PDF. |
 | `imageControl.js` | Editor image insertion UI. |
 | `signatureControl` (any URL form) | Signature *capture*. Stored signatures are spliced server-side. |
-| `eform_floating_toolbar` | Save/Print/Download/Fax/Attach toolbar. |
+| `eform_floating_toolbar.js` | Save/Print/Download/Fax/Attach toolbar. |
 | `#edit-controllers`, `.edit-controllers` | The toolbar mount point the form itself renders. |
 
 `APCache.js` is deliberately **kept** — it populates clinical field content, which is why the

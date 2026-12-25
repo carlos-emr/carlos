@@ -541,6 +541,40 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         assertThat(form.grant().allowsAsset(requested)).isTrue();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "faxControlTotals.js", "printController.js", "editControls.js", "editControl3.js",
+            "imageControlHelper.js", "signatureControlled.js", "eform_floating_toolbar_extra.js"})
+    void shouldKeepClinicScript_whenItsNameBeginsLikeLibraryScript(String script, @TempDir Path images)
+            throws IOException {
+        Files.write(images.resolve(script), new byte[] {1});
+
+        Composed form = compose("<!DOCTYPE html><html><head><script src=\"${oscar_image_path}" + script
+                + "\"></script></head><body></body></html>", images);
+
+        assertThat(form.html()).contains("?imagefile=" + script + "\"></script>");
+        assertThat(form.grant().allowsAsset(script)).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "${oscar_javascript_path}eforms/faxControl.js",
+            "${oscar_image_path}faxControl.js",
+            "../library/eforms/printControl.js?v=3",
+            "../share/javascript/eforms/imageControl.js",
+            "${oscar_javascript_path}eforms/signatureControl.jsp",
+            "../library/eforms/signatureControl",
+            "../library/eforms/editControl.js",
+            "${oscar_javascript_path}eforms/editControl2.js",
+            "../eform/eformFloatingToolbar/eform_floating_toolbar.js"})
+    void shouldRemoveLibraryScript_whateverAddressItHas(String address, @TempDir Path images) {
+        Composed form = compose("<!DOCTYPE html><html><head><script src=\"" + address
+                + "\"></script></head><body></body></html>", images);
+
+        assertThat(form.html())
+                .doesNotContainPattern("<script[^>]*(?i:control|eform_floating_toolbar)[^>]*></script>");
+    }
+
     @Test
     void shouldRemoveStampSignatureAndEmitMissingMarker_whenProviderStampAbsent(@TempDir Path tempDir) {
         String html = "<!DOCTYPE html><html><body>"
