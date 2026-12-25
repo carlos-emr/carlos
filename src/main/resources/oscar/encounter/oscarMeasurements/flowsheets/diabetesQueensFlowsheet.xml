@@ -23,6 +23,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <flowsheet name="diab3" ds_rules="diab.drl" is_universal="true" display_name="CDM Indicators">
+    <indicator key="HIGH 1" colour="#E00000" />
     <indicator key="HIGH" colour="#800517" />
     <indicator key="LOW" colour="#800517" />
 

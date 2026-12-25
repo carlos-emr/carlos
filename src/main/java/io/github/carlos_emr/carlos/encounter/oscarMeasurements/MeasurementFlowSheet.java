@@ -1276,12 +1276,17 @@ public class MeasurementFlowSheet {
      * Returns the CSS colour value for a given indicator severity key.
      *
      * @param key String the indicator key (e.g., "HIGH", "LOW")
-     * @return String the CSS colour value, or {@code null} if the key is not found or is {@code null}
+     * @return String the CSS colour value, or {@code null} if the key is not found or is {@code null}.
+     *         A numbered strength ("HIGH 1") without a colour of its own has the colour of the plain one
      */
     public String getIndicatorColour(String key) {
         String ret = null;
         if (key != null) {
             ret = indicatorHash.get(key);
+            if (ret == null) {
+                // Copies made in the flowsheet manager keep the colours their template had at that time.
+                ret = indicatorHash.get(key.replaceFirst(" \\d+$", ""));
+            }
         }
         return ret;
     }

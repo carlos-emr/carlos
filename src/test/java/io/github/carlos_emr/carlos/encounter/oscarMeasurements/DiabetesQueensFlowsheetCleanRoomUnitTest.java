@@ -135,7 +135,8 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
         for (XmlElement indicator : root.getChildren("indicator")) {
             indicators.put(indicator.getAttributeValue("key"), indicator.getAttributeValue("colour"));
         }
-        assertThat(indicators).containsEntry("HIGH", "#800517").containsEntry("LOW", "#800517");
+        assertThat(indicators).containsEntry("HIGH", "#800517").containsEntry("LOW", "#800517")
+                .containsEntry("HIGH 1", "#E00000");
 
         List<String> headerNames = root.getChildren("header").stream()
                 .map(h -> h.getAttributeValue("display_name"))

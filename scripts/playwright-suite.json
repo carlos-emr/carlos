@@ -20829,7 +20829,7 @@
       ],
       "timeoutSec": 180,
       "fixtures": "Owns the synthetic patient and three BP readings; deletes the readings and asserts none remain.",
-      "notes": "#6878: the CDM Indicators (diab3) print with show=outOfRange keeps a HIGH 1 BP reading although diab3 gives HIGH 1 no colour, keeps and colours a HIGH reading, and hides an in-range one."
+      "notes": "#6878: the CDM Indicators (diab3) print with show=outOfRange keeps a HIGH 1 and a HIGH BP reading, each in the colour diab3 gives its flag, and hides an in-range one."
     },
     {
       "name": "edoc-legacy-charset",

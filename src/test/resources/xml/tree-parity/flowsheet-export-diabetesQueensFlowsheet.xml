@@ -1,4 +1,5 @@
 <flowsheet name="diab3" display_name="CDM Indicators" ds_rules="diab.drl" dxcode_triggers="" program_triggers="" is_universal="true">
+  <indicator key="HIGH 1" colour="#E00000" />
   <indicator key="HIGH" colour="#800517" />
   <indicator key="LOW" colour="#800517" />
   <item measurement_type="A1C" display_name="A1C" guideline="Target &lt;= 7.0%" graphable="yes" value_name="A1C">

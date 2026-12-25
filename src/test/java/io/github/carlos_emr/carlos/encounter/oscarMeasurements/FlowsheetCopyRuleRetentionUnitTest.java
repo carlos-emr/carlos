@@ -56,6 +56,8 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
@@ -143,6 +145,55 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         }
         for (String value : new String[]{"139/89", "140/90", "140/80", "120/90", "120/", "/80", "", null}) {
             assertThat(indicationFor(sheet, value)).as(value).isNull();
+        }
+    }
+
+    @Test
+    void shouldColourTheWorstBloodPressures_onTheShippedCdmIndicatorsFlowsheet() throws Exception {
+        createAndRegisterMock(DemographicCustDao.class);
+        var sheet = parse(readShippedFlowsheet("diabetesQueensFlowsheet.xml"));
+
+        assertThat(sheet.getIndicatorColour(indicationFor(sheet, "135/75"))).as("135/75").isEqualTo("#800517");
+        assertThat(sheet.getIndicatorColour(indicationFor(sheet, "165/100"))).as("165/100").isEqualTo("#E00000");
+        assertThat(indicationFor(sheet, "125/75")).as("125/75").isNull();
+    }
+
+    @Test
+    void shouldMarkTheWorstBloodPressures_onAStoredCopyWithoutTheirColour() {
+        createAndRegisterMock(DemographicCustDao.class);
+        var copy = parseStored("<flowsheet name='copied'><indicator key='HIGH' colour='#800517'/>"
+                + "<item measurement_type='BP' ds_rules='diab-BP.drl'/></flowsheet>");
+
+        assertThat(copy.getIndicatorColour(indicationFor(copy, "165/100"))).isEqualTo("#800517");
+        assertThat(copy.getIndicatorColour("LOW")).as("a strength of another kind").isNull();
+        assertThat(copy.getIndicatorColour(null)).isNull();
+    }
+
+    /** A strength without a colour leaves the value unmarked, as if it were in range. */
+    @ParameterizedTest
+    @MethodSource("shippedFlowsheets")
+    void shouldDeclareAColour_forEveryStrengthTheRulesOfAShippedFlowsheetSet(String file) throws Exception {
+        XmlElement root = XmlUtils.createSecureXmlTreeParser()
+                .parse(new StringReader(readShippedFlowsheet(file))).getRootElement();
+        List<String> declared = root.getChildren("indicator").stream()
+                .map(indicator -> indicator.getAttributeValue("key")).toList();
+
+        for (XmlElement item : root.getDescendants("item", XmlNamespace.NONE)) {
+            List<String> strengths = new ArrayList<>();
+            item.getDescendants("rule", XmlNamespace.NONE)
+                    .forEach(rule -> strengths.add(rule.getAttributeValue("indicationColor")));
+            String rulesFile = item.getAttributeValue("ds_rules");
+            if (StringUtils.isNotBlank(rulesFile)) {
+                Matcher set = Pattern.compile("setIndicationColor\\(\"([^\"]+)\"\\)")
+                        .matcher(readShippedFlowsheet("decisionSupport/" + rulesFile));
+                int before = strengths.size();
+                while (set.find()) {
+                    strengths.add(set.group(1));
+                }
+                assertThat(strengths).as("strengths set by %s", rulesFile).hasSizeGreaterThan(before);
+            }
+            assertThat(declared).as("%s of %s", item.getAttributeValue("measurement_type"), file)
+                    .containsAll(strengths);
         }
     }
 

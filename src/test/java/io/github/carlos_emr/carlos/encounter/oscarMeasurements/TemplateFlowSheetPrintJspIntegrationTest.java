@@ -170,7 +170,10 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                 <flowsheet name="fakeprint" display_name="FAKE print sheet">
                   <indicator key="HIGH" colour="orange"/>
                   <item measurement_type="A1C" display_name="A1C" value_name="A1C">
-                    <ruleset><rule indicationColor="HIGH"><condition type="getDataAsDouble" value="&gt; 7"/></rule></ruleset>
+                    <ruleset>
+                      <rule indicationColor="HIGH"><condition type="getDataAsDouble" value="7-9"/></rule>
+                      <rule indicationColor="LOW"><condition type="getDataAsDouble" value="&gt; 9"/></rule>
+                    </ruleset>
                   </item>
                   <item prevention_type="Flu" display_name="Flu vaccine" guideline="FAKE"/>
                 </flowsheet>""").toFile()));
@@ -216,6 +219,9 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         assertThat(a1c(sheet)).containsExactly("8.8", "9.4");
         assertThat(sheet.select("#print-view").text()).startsWith("Out of Range:").doesNotContain("number of values");
         assertThat(sheet.select("#print-view").parents().is(".DoNotPrint")).isFalse();
+        assertThat(sheet.select(".preventionProcedure:contains(8.8) p").attr("style")).contains("orange");
+        assertThat(sheet.select(".preventionProcedure:contains(9.4) p").attr("style"))
+                .as("a marked value is kept when the sheet has no colour for its mark").doesNotContain("background-color");
     }
 
     @Test

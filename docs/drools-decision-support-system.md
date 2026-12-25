@@ -375,6 +375,10 @@ These rules evaluate individual measurement VALUES against clinical thresholds a
 - **"HIGH 1"**: Significantly above target, urgent (red indicator)
 - **"LOW"**: Below expected range (blue indicator)
 
+Each flowsheet names the colour of a strength in an `<indicator key="..." colour="..."/>` element. A sheet must declare
+every strength its rules can set (`FlowsheetCopyRuleRetentionUnitTest` checks the shipped ones). A stored copy that
+declares `HIGH` but not `HIGH 1` shows a `HIGH 1` value in the colour of `HIGH`.
+
 **Referenced by**: `<item ds_rules="...">` attribute on individual measurement items in XML configs.
 
 **Also generated programmatically** by `TargetColour` objects parsed from `<ruleset>/<rule>` elements in flowsheet XML. These generate DRL via `TargetColour.getRuleBaseElement(String)` and are compiled by `MeasurementFlowSheet.loadMeasurementRuleBase(List<TargetColour>)`.

@@ -331,9 +331,9 @@ class DrlCompilationIntegrationTest {
     }
 
     /**
-     * diab-BP.drl flags a reading above target on both components as {@code HIGH 1}, a flag the stock
-     * CDM Indicators flowsheet gives no colour. The out-of-range print must still show such a reading:
-     * {@code flowsheet-print-out-of-range-playwright-checks.js} renders it on the installed print page.
+     * diab-BP.drl flags a reading above target on both components as {@code HIGH 1}. The out-of-range print
+     * must show and colour such a reading: {@code flowsheet-print-out-of-range-playwright-checks.js} renders it
+     * on the installed print page.
      */
     @Test
     void shouldFlagBloodPressureAboveBothTargets_asHighOne() throws Exception {
