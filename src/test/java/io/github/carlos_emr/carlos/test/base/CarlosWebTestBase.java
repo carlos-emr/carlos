@@ -52,8 +52,12 @@ import static org.mockito.Mockito.when;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Base class for testing Struts2 Actions and web controllers.
@@ -80,6 +84,8 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
     // Map to store request parameters
     protected Map<String, String[]> requestParameters;
     private final Map<String, ReplacedSpringBean> replacedSpringBeans = new LinkedHashMap<>();
+    /** For each bean destroyed during this test, the beans that it uses. */
+    private final Map<String, Set<String>> usesOfDestroyedBeans = new LinkedHashMap<>();
 
     @BeforeEach
     public void setUpWeb() {
@@ -172,8 +178,9 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
             if (beanFactory instanceof DefaultListableBeanFactory) {
                 var factory = (DefaultListableBeanFactory) beanFactory;
                 rememberReplacedBean(factory, beanName);
-                factory.destroySingleton(beanName);
+                destroyWithDependents(factory, beanName);
                 factory.registerSingleton(beanName, mockBean);
+                recordUsesAgain(factory, replacedSpringBeans.keySet());
             }
         } catch (Exception e) {
             logger.warn("Could not replace SpringUtils bean: {}", beanClass.getName(), e);
@@ -189,14 +196,16 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
                 for (Map.Entry<String, ReplacedSpringBean> entry : replacedSpringBeans.entrySet()) {
                     String beanName = entry.getKey();
                     ReplacedSpringBean replacedBean = entry.getValue();
-                    factory.destroySingleton(beanName);
+                    destroyWithDependents(factory, beanName);
                     if (!replacedBean.hadBeanDefinition() && replacedBean.originalSingleton() != null) {
                         factory.registerSingleton(beanName, replacedBean.originalSingleton());
                     }
                 }
+                recordUsesAgain(factory, Set.of());
             }
         } finally {
             replacedSpringBeans.clear();
+            usesOfDestroyedBeans.clear();
             ActionContext.clear();
         }
     }
@@ -212,6 +221,41 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
             originalSingleton = factory.getSingleton(beanName);
         }
         replacedSpringBeans.put(beanName, new ReplacedSpringBean(hadBeanDefinition, originalSingleton));
+    }
+
+    /** Destroys a bean and with it every bean that uses it, and remembers what each of them uses. */
+    private void destroyWithDependents(DefaultListableBeanFactory factory, String beanName) {
+        rememberUses(factory, beanName, new HashSet<>());
+        factory.destroySingleton(beanName);
+    }
+
+    private void rememberUses(DefaultListableBeanFactory factory, String beanName, Set<String> seen) {
+        if (!seen.add(beanName)) {
+            return;
+        }
+        usesOfDestroyedBeans.computeIfAbsent(beanName, name -> new LinkedHashSet<>())
+                .addAll(List.of(factory.getDependenciesForBean(beanName)));
+        for (String user : factory.getDependentBeans(beanName)) {
+            rememberUses(factory, user, seen);
+        }
+    }
+
+    /**
+     * Records again which beans the destroyed ones use.
+     *
+     * <p>Spring forgets this when it destroys a bean. It does not write it again when a bean with
+     * {@code @Autowired} fields is built a second time, because the fields are resolved from a cache then. The
+     * next {@code destroySingleton} would leave such a bean alive with the stand-in of a finished test, and all
+     * later tests of the JVM share it.</p>
+     *
+     * @param standIns names of the beans that are replaced at present; a stand-in uses no other bean
+     */
+    private void recordUsesAgain(DefaultListableBeanFactory factory, Set<String> standIns) {
+        usesOfDestroyedBeans.forEach((user, usedBeans) -> {
+            if (!standIns.contains(user)) {
+                usedBeans.forEach(used -> factory.registerDependentBean(used, user));
+            }
+        });
     }
 
     private record ReplacedSpringBean(boolean hadBeanDefinition, Object originalSingleton) {
