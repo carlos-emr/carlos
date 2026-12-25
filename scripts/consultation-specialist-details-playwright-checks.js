@@ -27,16 +27,22 @@
  * getProfessionalSpecialist, puts the answer's annotation in #annotation, and shows the
  * eForm button only for a specialist with an eForm; the button opens that eForm for the
  * patient (eform/efmformadd_data?fid=...). Picking a specialist without either clears the
- * annotation and hides the button. No functional check named getProfessionalSpecialist before
- * (lib/authz-read-routes.js lists it for the authorization read check only).
+ * annotation and hides the button. lib/authz-read-routes.js lists the roles that are refused.
  *
- * Fixtures: an owned eForm, consultation service and two specialists (one with an
+ * The form is used by a login that holds the doctor role alone: consultation rights open the
+ * details without any administration right, and the answer holds no other field of the record.
+ *
+ * Fixtures: an owned doctor login, eForm, consultation service and two specialists (one with an
  * annotation and the eForm, one with neither); all removed by their own keys.
  */
 const h = require('./lib/playwright-harness');
+const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
+const { authzReadFixture } = require('./lib/authz-read-fixture');
+const { signIn } = require('./lib/authz-read-probe');
 
 const DETAILS_ROUTE = '/getProfessionalSpecialist';
+const DETAILS_FIELDS = ['annotation', 'eformId', 'firstName', 'lastName', 'streetAddress'];
 const EFORM_ROUTE = '/eform/efmformadd_data';
 const TEMPLATE_HTML = '<html><body><form><input type="text" name="specialistDetailsFixture"></form></body></html>';
 
@@ -45,15 +51,19 @@ async function workflow(s) {
   // Inspect the rendered mode before seeding shared fixtures. CarlosProperties is
   // server configuration, not a database property row; absence of a picker alone
   // must still fail unless the health-care-team select positively identifies it.
+  const listUrl = `${s.config.baseUrl}/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=${patient}`;
+  const newConsultation = page => page.getByRole('link', { name: /New Consultation/i });
   const list = await s.context.newPage();
   h.wireStrictPage(list, 'patient-consultations', s.recorder);
-  await list.goto(`${s.config.baseUrl}/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=${patient}`);
-  const form = await s.popup(list, list.getByRole('link', { name: /New Consultation/i }), 'specialist-details');
-  await form.waitForLoadState('domcontentloaded');
-  if (await form.locator('select#specialist').count()) {
+  await list.goto(listUrl);
+  const probe = await s.popup(list, newConsultation(list), 'specialist-details');
+  await probe.waitForLoadState('domcontentloaded');
+  if (await probe.locator('select#specialist').count()) {
     throw new h.SkipCheck('ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS renders the health-care-team picker; this check requires the legacy specialist picker');
   }
-  await form.locator('#specialistInput').waitFor();
+  await probe.close();
+  const logins = authzReadFixture({ sql, marker, provider, testUser: s.config.testUser });
+  s.cleanup(() => logins.cleanup());
   let service;
   let eformId;
   const specialists = [];
@@ -86,8 +96,13 @@ async function workflow(s) {
   const [detailedId, plainId] = specialists;
   sql.execute(`INSERT INTO serviceSpecialists(serviceId,specId) VALUES(?,?),(?,?)`, [service, detailedId, service, plainId]);
 
-  // Reload after seeding so the page's specialist data includes the owned rows.
-  await form.reload({ waitUntil: 'domcontentloaded' });
+  // Opened after seeding so the page's specialist data includes the owned rows.
+  h.assert(!logins.rolePrivileges('doctor').some(entry => entry.startsWith('_admin:')), 'The doctor role holds an administration right');
+  const doctor = await signIn(s, logins.addLogin('doctor'));
+  const popup = (page, locator, label) => ui.clickOpensPopup(page, locator,
+    { context: doctor.context, recorder: s.recorder, label, timeout: 20000 });
+  await doctor.page.goto(listUrl);
+  const form = await popup(doctor.page, newConsultation(doctor.page), 'specialist-details-doctor');
   await form.locator('#specialistInput').waitFor();
   await form.waitForFunction(() => typeof allSpecialistsData !== 'undefined' && allSpecialistsData.length > 0);
   await form.waitForLoadState('networkidle');
@@ -106,19 +121,21 @@ async function workflow(s) {
     h.assert(await form.locator('#service').inputValue() === service, 'The service picker did not select the owned service');
   });
 
-  await s.step('picking a consultant loads its annotation and shows its eForm button', async () => {
+  await s.step('picking a consultant as a doctor loads its annotation and shows its eForm button', async () => {
     const details = detailsFor(detailedId);
     await pick('#specialistInput', detailed);
     h.assert(await form.locator('#specialist').inputValue() === detailedId, 'The picker did not select the detailed specialist');
     const answer = await (await details).json();
     h.assert(answer.annotation === annotation && String(answer.eformId) === eformId,
       `getProfessionalSpecialist did not return the owned annotation and eForm: ${JSON.stringify({ annotation: answer.annotation, eformId: answer.eformId })}`);
+    h.assert(JSON.stringify(Object.keys(answer).sort()) === JSON.stringify(DETAILS_FIELDS),
+      `getProfessionalSpecialist returned other fields of the record: ${Object.keys(answer).sort().join(', ')}`);
     await form.waitForFunction(expected => document.getElementById('annotation').value === expected, annotation);
     await eformButton.waitFor({ state: 'visible' });
   });
 
   await s.step('the eForm button opens that eForm for this patient', async () => {
-    const eform = await s.popup(form, eformButton, 'specialist-eform');
+    const eform = await popup(form, eformButton, 'specialist-eform');
     await eform.waitForURL(url => url.pathname.endsWith(EFORM_ROUTE), { timeout: 20000 });
     const url = new URL(eform.url());
     h.assert(url.searchParams.get('fid') === eformId, `The eForm button opened fid=${url.searchParams.get('fid')} instead of the specialist's eForm`);
@@ -136,6 +153,7 @@ async function workflow(s) {
     await form.waitForFunction(() => document.getElementById('annotation').value === '');
     await eformButton.waitFor({ state: 'hidden' });
   });
+  await doctor.context.close();
 }
 
 if (require.main === module) runWorkflow('consultation-specialist-details', workflow, { openMaster: false });

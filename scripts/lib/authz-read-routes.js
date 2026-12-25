@@ -346,7 +346,6 @@ const DENIED = {
     'encounter/oscarMeasurements/SetupGroupList',
     'encounter/oscarMeasurements/SetupStyleSheetList',
     'form/formXmlUpload',
-    'getProfessionalSpecialist',
     'provider/ViewProviderDisplayMyGroup',
     'report/DownloadLetter',
     'report/PreviewLetter',
