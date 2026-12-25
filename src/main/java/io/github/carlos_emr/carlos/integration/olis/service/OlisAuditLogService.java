@@ -213,11 +213,37 @@ public class OlisAuditLogService {
         alert.setCreatedAt(now);
         alert.setAlertType(Objects.requireNonNull(alertType, "alertType").name());
         alert.setSeverity(Objects.requireNonNull(severity, "severity").name());
-        alert.setMessage(truncate(stripControls(message == null ? alertType.name() : message), 255));
+        alert.setMessage(alertText(alertType, message));
         alert.setAcknowledged(false);
         alert.setLastUpdateUser(safeActor);
         alert.setLastUpdateDate(now);
         return alertEventDao.save(alert);
+    }
+
+    /**
+     * Persists an alert unless the same one was raised before, for a trouble that every poll meets again.
+     *
+     * @param alertType OlisAlertEvent.AlertType alert category
+     * @param severity  OlisAlertEvent.Severity alert severity
+     * @param message   String PHI-free alert message (bounded to 255 chars) that names what is in trouble
+     * @param actor     String operator or {@code SYSTEM}
+     * @return boolean {@code true} if this alert is new
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean recordAlertOnce(
+            OlisAlertEvent.AlertType alertType,
+            OlisAlertEvent.Severity severity,
+            String message,
+            String actor) {
+        if (alertEventDao.exists(alertType.name(), alertText(alertType, message))) {
+            return false;
+        }
+        recordAlert(alertType, severity, message, actor);
+        return true;
+    }
+
+    private static String alertText(OlisAlertEvent.AlertType alertType, String message) {
+        return truncate(stripControls(message == null ? alertType.name() : message), 255);
     }
 
     /**

@@ -73,6 +73,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>A query starts at the newest {@code OBR-22} that was received, that moment included, because OLIS stamps
  *       reports with its own clock; when nothing is received the start stays. {@code last_poll_timestamp} holds it
  *       and moves only after every page of a period was stored.</li>
+ *   <li>A target without a start is not polled: it is reported once and waits for an administrator.</li>
  *   <li>A practitioner's query covers at most a month at a time, because OLIS refuses more than 31 days.</li>
  *   <li>A continuation pointer ({@code DSC-1}) is good for ten minutes, so it is never kept for the next run.
  *       When OLIS no longer accepts one, the same query is sent again from its first page.</li>
@@ -101,6 +102,7 @@ public class OlisPollingOrchestrator {
     private static final Set<String> POINTER_REFUSALS =
             Set.of("HL7_APP_ERROR", "HL7_APP_REJECT", "HL7_NOT_ACKNOWLEDGED", "SOAP_FAULT");
 
+    private static final String START_TIME_MISSING = "START_TIME_MISSING";
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     private final OlisFeatureAvailability featureAvailability;
@@ -272,7 +274,7 @@ public class OlisPollingOrchestrator {
                     determineFinalStatus(totals.leaseLost, totals.targetsPolled, totals.targetsFailed);
             String summary = buildRunSummary(finalStatus, totals.leaseLost, totals.lastErrorCategory);
             OlisPollRun completed = finalizeRun(run, finalStatus, totals, summary, safeActor);
-            updateHealthAndEmitAlerts(finalStatus, totals.lastErrorCategory, safeActor);
+            updateConnectionHealth(totals, safeActor);
             return completed;
         } catch (RuntimeException failure) {
             LOGGER.warn("OLIS polling run failed: {}", failure.getClass().getSimpleName());
@@ -297,7 +299,11 @@ public class OlisPollingOrchestrator {
 
             totals.targetsPolled++;
             try {
-                pollSingleTarget(target, totals, leaseOwner, actor);
+                if (target.getLastPollTimestamp() == null) {
+                    reportMissingStart(target, totals, actor);
+                } else {
+                    pollSingleTarget(target, totals, leaseOwner, actor);
+                }
             } catch (LeaseLostException lost) {
                 totals.leaseLost = true;
                 totals.lastErrorCategory = "LEASE_LOST";
@@ -310,6 +316,20 @@ public class OlisPollingOrchestrator {
                 LOGGER.warn("OLIS polling target failed [category={}]: {}",
                         totals.lastErrorCategory, ex.getClass().getSimpleName());
             }
+        }
+    }
+
+    /** OLIS refuses a query without a start time, so such a target waits until an administrator enters one. */
+    private void reportMissingStart(OlisProviderPollState target, RunTotals totals, String actor) {
+        markTargetFailed(target.getId(), START_TIME_MISSING, actor);
+        auditLogService.recordAlertOnce(OlisAlertEvent.AlertType.START_TIME_MISSING, OlisAlertEvent.Severity.WARNING,
+                "OLIS reports of " + target.getLicenseType() + " " + target.getLicenseNumber()
+                        + " are not downloaded: the start time of this polling target is missing.",
+                actor);
+        totals.targetsFailed++;
+        totals.targetsWithoutStart++;
+        if (totals.lastErrorCategory == null) {
+            totals.lastErrorCategory = START_TIME_MISSING;
         }
     }
 
@@ -570,6 +590,17 @@ public class OlisPollingOrchestrator {
         });
     }
 
+    /** Counts the run for the outage alert. Targets without a start time say nothing about the connection. */
+    private void updateConnectionHealth(RunTotals totals, String actor) {
+        int asked = totals.targetsPolled - totals.targetsWithoutStart;
+        if (asked == 0 && totals.targetsWithoutStart > 0 && !totals.leaseLost) {
+            return;
+        }
+        updateHealthAndEmitAlerts(
+                determineFinalStatus(totals.leaseLost, asked, totals.targetsFailed - totals.targetsWithoutStart),
+                totals.lastErrorCategory, actor);
+    }
+
     private void updateHealthAndEmitAlerts(
             OlisPollRun.RunStatus finalStatus, String errorCategory, String actor) {
         Instant now = clock.instant();
@@ -766,6 +797,7 @@ public class OlisPollingOrchestrator {
     private static final class RunTotals {
         private int targetsPolled;
         private int targetsFailed;
+        private int targetsWithoutStart;
         private int reportsReceived;
         private int reportsIngested;
         private int reportsDuplicate;

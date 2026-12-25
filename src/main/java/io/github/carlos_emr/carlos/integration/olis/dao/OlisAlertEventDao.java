@@ -70,6 +70,22 @@ public class OlisAlertEventDao extends AbstractDaoImpl<OlisAlertEvent> {
     }
 
     /**
+     * Tells whether the same alert was raised before, acknowledged or not.
+     *
+     * @param alertType String alert category
+     * @param message   String alert text
+     * @return boolean {@code true} if an alert with this category and text is stored
+     */
+    public boolean exists(String alertType, String message) {
+        return entityManager.createQuery(
+                "SELECT COUNT(a) FROM OlisAlertEvent a WHERE a.alertType = :alertType AND a.message = :message",
+                Long.class)
+                .setParameter("alertType", alertType)
+                .setParameter("message", message)
+                .getSingleResult() > 0;
+    }
+
+    /**
      * Acknowledges an alert event by ID.
      *
      * @param alertId    Long alert primary key

@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollLockDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisTransactionLogDao;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
@@ -334,7 +335,7 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
 
         assertThat(olis.queries).singleElement()
                 .satisfies(query -> assertThat(query.getContinuationPointer()).isNull());
-        assertThat(tx.execute(status -> states.find(target.getId())).getContinuationPointer()).isNull();
+        assertThat(stored(target).getContinuationPointer()).isNull();
     }
 
     @Test
@@ -394,6 +395,44 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         assertThat(startOf(target)).isEqualTo(changed);
     }
 
+    @Test
+    void shouldReportAMissingStartTimeOnce_withoutAskingOlis() {
+        OlisProviderPollState facility = target(OlisProviderPollState.SCOPE_FACILITY_Z06, null);
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-1", START.minusSeconds(60));
+
+        OlisPollRun run = poll();
+        for (int repeat = 0; repeat < 3; repeat++) {
+            clock.forward(Duration.ofMinutes(30));
+            poll();
+        }
+
+        assertThat(run.getStatus()).isEqualTo("PARTIAL");
+        assertThat(run.getErrorCategory()).isEqualTo("START_TIME_MISSING");
+        assertThat(run.getTargetsFailed()).isEqualTo(1);
+        assertThat(olis.queries).extracting(OlisHl7QueryRequest::getProfile).containsOnly(OlisHl7QueryProfile.Z04);
+        assertThat(storedOrders()).as("the other target goes on").containsExactly("FAKE-1");
+        assertThat(stored(facility).getLastRunStatus()).isEqualTo("FAILED");
+        assertThat(stored(facility).getLastErrorCategory()).isEqualTo("START_TIME_MISSING");
+        assertThat(storedAlerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.getAlertType()).isEqualTo("START_TIME_MISSING");
+            assertThat(alert.getMessage()).contains("FAC FAKE-1").contains("start time");
+        });
+        assertThat(failureCount()).as("the connection works").isZero();
+    }
+
+    @Test
+    void shouldNotCallTheConnectionHealthy_whenNoTargetHasAStartTime() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, null);
+
+        assertThat(poll().getStatus()).isEqualTo("FAILED");
+
+        assertThat(olis.queries).isEmpty();
+        OlisConfig health = tx.execute(status -> configs.findSingleton().orElseThrow());
+        assertThat(health.getLastSuccessAt()).isNull();
+        assertThat(health.getLastFailureAt()).isNull();
+    }
+
     private OlisPollRun poll() {
         OlisQueryGateway gateway = mock(OlisQueryGateway.class);
         when(gateway.executeSystemPollQuery(any(), anyString())).thenAnswer(call -> olis.answer(call.getArgument(0)));
@@ -419,8 +458,12 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         });
     }
 
+    private OlisProviderPollState stored(OlisProviderPollState target) {
+        return tx.execute(status -> states.find(target.getId()));
+    }
+
     private Instant startOf(OlisProviderPollState target) {
-        return tx.execute(status -> states.find(target.getId())).getLastPollTimestamp();
+        return stored(target).getLastPollTimestamp();
     }
 
     /** The orders in the inbox, each as often as it was stored. */
@@ -434,6 +477,10 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
                 em.createQuery("select r from OlisPollRun r order by r.id", OlisPollRun.class).getResultList());
     }
 
+    private List<OlisAlertEvent> storedAlerts() {
+        return tx.execute(status -> alerts.findUnacknowledged(200));
+    }
+
     private int failureCount() {
         return tx.execute(status -> configs.findSingleton().orElseThrow().getConsecutiveFailureCount());
     }
@@ -443,6 +490,11 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         @Override
         public OlisAlertEvent save(OlisAlertEvent alert) {
             return tx.execute(status -> alerts.save(alert));
+        }
+
+        @Override
+        public boolean exists(String alertType, String message) {
+            return Boolean.TRUE.equals(tx.execute(status -> alerts.exists(alertType, message)));
         }
     }
 

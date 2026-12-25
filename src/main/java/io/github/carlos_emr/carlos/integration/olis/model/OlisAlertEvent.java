@@ -48,7 +48,8 @@ public class OlisAlertEvent extends AbstractModel<Long> {
         POLL_OUTAGE,
         AUTH_FAILURE,
         TLS_OR_SIGNATURE_ERROR,
-        NOMENCLATURE_STALE
+        NOMENCLATURE_STALE,
+        START_TIME_MISSING
     }
 
     /** Alert severity levels. */
