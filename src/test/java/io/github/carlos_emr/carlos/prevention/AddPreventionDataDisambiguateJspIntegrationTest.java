@@ -670,8 +670,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             Element date = edit.selectFirst("input[name=prevDate]");
             assertThat(date.attr("type")).isEqualTo("date");
             assertThat(date.hasAttr("required")).isTrue();
-            assertThat(date.attr("aria-describedby")).isEqualTo("recordedDate");
-            assertThat(edit.select("#recordedDate").text()).contains("Recorded date: " + recorded + ".");
+            assertThat(date.attr("aria-describedby")).startsWith("recordedDate");
+            assertThat(edit.getElementById(date.attr("aria-describedby")).text()).contains("Recorded date: " + recorded + ".");
         }
     }
 
@@ -693,7 +693,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         Document edit = openRecordedOn("2019-01-01", "YYYY", type, null);
 
         assertThat(FieldNames.of(edit, "textarea[name=comments]")).containsExactly("Comments");
-        assertThat(edit.select("[id=recordedDate]")).hasSize(1);
+        assertThat(edit.select("[id^=recordedDate]")).hasSize(1);
     }
 
     /** The edit form of a saved prevention whose date is known to the precision {@code format} names. */

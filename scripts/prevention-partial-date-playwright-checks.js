@@ -81,7 +81,7 @@ async function workflow(s) {
   const note = recorded => `Recorded date was ${recorded.length === 4 ? 'year-only' : 'year and month only'}: ${recorded}; the exact day is unknown.`;
   /** The editor shows the recorded partial date beside the Date box and a note about it in the comments. */
   const expectRecorded = async (editor, recorded) => {
-    const found = { hint: await editor.locator('#recordedDate').innerText(), comments: await editor.locator('[name="comments"]').inputValue() };
+    const found = { hint: await editor.locator('[id^="recordedDate"]').innerText(), comments: await editor.locator('[name="comments"]').inputValue() };
     assert(found.hint.includes(`Recorded date: ${recorded}.`) && found.comments === note(recorded),
       `The editor of a ${recorded} prevention shows ${JSON.stringify(found)}`);
   };

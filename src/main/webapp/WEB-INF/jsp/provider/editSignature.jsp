@@ -100,31 +100,21 @@
                 <p role="alert"><fmt:message key="provider.editSignature.msgTooLong"/></p>
                 <% } %>
                 <%-- No maxlength: a browser clips a pasted text to it without a word. --%>
-                <%
-                    if (sig.hasSignature(curUser_no)) {
-                %>
-                <label for="signature"><fmt:message key="provider.editSignature.msgEdit"/></label>
+                <% boolean replaces = sig.hasSignature(curUser_no); %>
+                <label for="signature"><% if (replaces) { %><fmt:message key="provider.editSignature.msgEdit"/><% } else { %><fmt:message key="provider.editSignature.msgNew"/><% } %></label>
                 <br>
-                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value='<%= refusedSignature != null ? refusedSignature : sig.getSignature(curUser_no) %>' context="htmlAttribute"/>" />
+                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value='<%= refusedSignature == null && replaces ? sig.getSignature(curUser_no) : refusedSignature %>' context="htmlAttribute"/>" />
                 <br>
-
                 <!-- add by caisi -->
 
                 <!-- add by caisi end-->
-
+                <% if (replaces) { %>
                 <input type="submit"
                        value="<fmt:message key="provider.editSignature.btnUpdate"/>"/>
-                <% } else {%>
-                <label for="signature"><fmt:message key="provider.editSignature.msgNew"/></label>
-                <br>
-                <input type="text" name="signature" id="signature" size="40" value="<carlos:encode value='<%= refusedSignature %>' context="htmlAttribute"/>" /> <%-- NOSONAR Web:S7930 - the page writes either this box or the one above --%>
-                <br>
-                <!-- add by caisi -->
-
-                <!-- add by caisi end-->
+                <% } else { %>
                 <input type="submit"
                        value="<fmt:message key="provider.editSignature.btnSubmit"/>"/>
-                <%}%>
+                <% } %>
             </form></td>
         </tr>
         <tr>

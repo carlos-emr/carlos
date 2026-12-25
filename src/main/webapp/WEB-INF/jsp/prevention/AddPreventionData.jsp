@@ -1232,8 +1232,8 @@
                                     <div class="col-sm-8"><input type="date" class="form-control form-control-sm" name="prevDate"
                                                                                           id="prevDate"
                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
-                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
-                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div> <%-- NOSONAR Web:S7930 - the page writes only one of its layouts, each with one such id --%>
+                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDateH1n1"<% } %>>
+                                    <% if (partialDate) { %><div id="recordedDateH1n1" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1486,8 +1486,8 @@
                                     <div class="col-sm-8"><input type="date" class="form-control form-control-sm" name="prevDate"
                                                                                                           id="prevDate"
                                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
-                                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
-                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div> <%-- NOSONAR Web:S7930 - the page writes only one of its layouts, each with one such id --%>
+                                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDateExam"<% } %>>
+                                    <% if (partialDate) { %><div id="recordedDateExam" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1570,8 +1570,8 @@
                                     <div class="col-sm-8"><input type="date" class="form-control form-control-sm" name="prevDate"
                                                                                           id="prevDate"
                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
-                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
-                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div> <%-- NOSONAR Web:S7930 - the page writes only one of its layouts, each with one such id --%>
+                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDateHistory"<% } %>>
+                                    <% if (partialDate) { %><div id="recordedDateHistory" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>

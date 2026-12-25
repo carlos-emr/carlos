@@ -3227,7 +3227,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String leaveSavedChart(String demoNo) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        String providerNo = loggedInInfo.getLoggedInProviderNo(); // NOSONAR javabugs:S2259 - saveAndExit asked for the signed-in provider before it came here
         HttpSession session = request.getSession();
         // Every answer below leaves the chart. The page asks only when no window it opened still needs its editor.
         if ("true".equals(request.getParameter("releaseEditor"))) {
