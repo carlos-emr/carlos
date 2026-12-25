@@ -117,7 +117,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                         + (closed ? "" : "NOT ")
                         + "(r.revoked = TRUE OR (r.pendingCorrectionAt IS NULL"
                         + " AND (LOWER(r.status) IN ('completed', 'revoked')"
-                        + " OR COALESCE(LOWER(r.taskStatus), '') = 'cancelled')))"
+                        + " OR COALESCE(LOWER(r.taskStatus), '') IN ('cancelled', 'completed'))))"
                         + (demographicNo != null ? " AND r.demographicNo = :demoNo" : "")
                         + (continued ? " AND (r.lastUpdateDate < :changed"
                                 + " OR (r.lastUpdateDate = :changed AND r.id < :afterId))" : "")

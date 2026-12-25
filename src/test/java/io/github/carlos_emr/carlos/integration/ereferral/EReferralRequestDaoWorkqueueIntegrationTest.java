@@ -198,8 +198,10 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     @DisplayName("should list completed and revoked referrals after the open ones when asked for")
     void shouldListClosedAfterOpen_whenClosedAreIncluded() throws Exception {
         for (int i = 0; i < 50; i++) {
-            save("FAKE-open-" + i, 1, i % 2 == 0 ? "rejected" : "on-hold", i);
+            save("FAKE-open-" + i, 1, i % 2 == 0 ? "active" : "on-hold", i % 2 == 0 ? "rejected" : "failed", i);
         }
+        save("FAKE-finished-by-specialist", 1, "active", "Completed", 98);
+        save("FAKE-cancelled-by-specialist", 1, "on-hold", "cancelled", 99);
         save("FAKE-completed", 1, "Completed", 100);
         save("FAKE-revoked", 1, EReferralRequest.STATUS_REVOKED, 101);
         save("FAKE-revoked-by-partner", 1, "revoked", 102);
@@ -210,7 +212,8 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         assertThat(idsOf(first)).hasSize(50).allMatch(id -> id.startsWith("FAKE-open-"));
 
         MockHttpServletRequest second = open(after(first, true));
-        assertThat(idsOf(second)).containsExactly("FAKE-revoked-by-partner", "FAKE-revoked", "FAKE-completed");
+        assertThat(idsOf(second)).containsExactly("FAKE-revoked-by-partner", "FAKE-revoked", "FAKE-completed",
+                "FAKE-cancelled-by-specialist", "FAKE-finished-by-specialist");
         assertThat(idsOf(open(queue()))).hasSize(50).doesNotContainAnyElementsOf(idsOf(second));
     }
 
@@ -320,11 +323,16 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     }
 
     private void save(String serviceRequestId, int demographicNo, String status, int minutes) {
+        save(serviceRequestId, demographicNo, status, null, minutes);
+    }
+
+    private void save(String serviceRequestId, int demographicNo, String status, String taskStatus, int minutes) {
         EReferralRequest row = new EReferralRequest();
         row.setFhirServiceRequestId(serviceRequestId);
         row.setDemographicNo(demographicNo);
         row.setProviderNo("999998");
         row.setStatus(status);
+        row.setTaskStatus(taskStatus);
         row.setRevoked(EReferralRequest.STATUS_REVOKED.equals(status));
         row.setCreatedAt(BASE.plusMinutes(minutes));
         row.setLastUpdateDate(BASE.plusMinutes(minutes));

@@ -47,10 +47,13 @@ partner system sends one.
 
 ## What the workqueue shows
 
-- Open referrals, the last changed first, 50 to a page. A referral is open until it is completed,
-  cancelled by the specialist or revoked, so a rejected one stays on the list. A referral with the
-  mark **Change waiting for a decision** stays on the list until somebody decides, even when it is
-  completed.
+- Two states of each referral. **Status** is what the one who asked says about it, for example
+  `active` or `on-hold`. **Task Status** is what the specialist reported, for example `accepted`,
+  `rejected` or `completed`.
+- Open referrals, the last changed first, 50 to a page. A referral is open until either side reports
+  it as completed, the specialist cancels it or it is revoked, so a rejected one stays on the list.
+  A referral with the mark **Change waiting for a decision** stays on the list until somebody
+  decides, even when it is completed.
 - The patient's name, date of birth and chart number, from the CARLOS chart, on every row. They are
   also at the top of the details page and in the question asked before a referral is revoked. A
   dash stands for a value the chart does not have. Revoking erases the referral, not the chart, so
@@ -84,9 +87,9 @@ in the message is about that person, accepting the change puts their answers int
 its PDF packet.
 
 - **Accept the Change** puts the proposed values and forms into the referral. The status
-  changes only when the page shows a new one. A referral that was finished while the change waited
-  stays finished unless the update itself reports another status than the message before it, and is
-  newer than the Task that finished the referral.
+  changes only when the page shows a new one, which is when the update itself reports another status
+  than the message before it. The Task status never changes, so a referral that the specialist
+  finished while the change waited stays finished.
 - **Keep the Current Values** drops the change.
 
 Neither changes the patient's chart: if the chart is wrong too, correct it there. Neither is
@@ -151,9 +154,9 @@ arrive at `$process-message`.
   `Bundle.timestamp` when a Task has no time. An older one that arrives late is recorded and its
   status is not applied. Appointments go by `Bundle.timestamp` alone, also when a Task comes with
   them: an older report of an appointment does not replace a newer one.
-- **Task and referral status.** A Task with `cancelled`, `failed` or `entered-in-error` is shown as
-  the Task status. The status of the referral stays, and nothing is erased. Only
-  `revoke-service-request` withdraws a referral.
+- **Task and referral status.** The status of a Task is shown as the Task status and never changes
+  the status of the referral. That one follows `ServiceRequest.status` in the messages about the
+  referral. A Task erases nothing; only `revoke-service-request` withdraws a referral.
 - **Messages between clinicians.** When a partner sends a `Communication` again with another text,
   the details page shows the new text and the earlier one. A `Communication` with the id of a
   message written in CARLOS is refused with 409.

@@ -104,7 +104,11 @@
                                     </c:otherwise>
                                 </c:choose>
                             </td>
-                            <td><carlos:encode value="${item.taskStatus}"/></td>
+                            <td>
+                                <c:if test="${not empty item.taskStatus}">
+                                    <span class="badge bg-primary"><carlos:encode value="${item.taskStatus}"/></span>
+                                </c:if>
+                            </td>
                             <td>
                                 <c:url var="detailUrl" value="/ereferral/viewDetail">
                                     <c:param name="serviceRequestId" value="${item.fhirServiceRequestId}"/>

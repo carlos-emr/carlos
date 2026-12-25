@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicat
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
@@ -500,7 +501,8 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(stored().getPayloadJson()).contains("FAKE corrected reason", UNKNOWN_HCN);
         assertThat(stored().getPendingCorrectionJson()).isNull();
         assertThat(stored().getPendingCorrectionAt()).isNull();
-        assertThat(stored().getStatus()).as("the decision is not a status report").isEqualTo("on-hold");
+        assertThat(stored().getTaskStatus()).as("the decision is not a status report").isEqualTo("on-hold");
+        assertThat(stored().getStatus()).isEqualTo("active");
         assertThat(qrDao.findByFhirQrId("fake-qr-2")).isPresent();
         assertThat(messageLogDao.findRecent(100))
                 .as("the partner's own message is not sent back to the partner").hasSize((int) messages);
@@ -518,7 +520,9 @@ class EReferralMessageExchangeIntegrationTest {
 
         assertThat(stored().getPayloadJson()).contains("FAKE second reason");
         assertThat(stored().getTaskStatus()).isEqualTo("completed");
-        assertThat(stored().getStatus()).as("the finished referral is not reopened").isEqualTo("completed");
+        assertThat(stored().getStatus()).isEqualTo("active");
+        assertThat(requestDao.findForWorkqueue(null, true, null, null, 10))
+                .as("the finished referral is not reopened").hasSize(1);
     }
 
     @Test
@@ -582,7 +586,7 @@ class EReferralMessageExchangeIntegrationTest {
 
         assertThat(stored().getPendingCorrectionAt()).isEqualTo(waitingSince);
         assertThat(stored().getPendingCorrectionJson()).contains("FAKE corrected reason");
-        assertThat(stored().getStatus()).isEqualTo("completed");
+        assertThat(stored().getTaskStatus()).isEqualTo("completed");
         assertThat(requestDao.findForWorkqueue(null, false, null, null, 10))
                 .as("a completed referral stays on the open list while a correction waits")
                 .extracting(EReferralRequest::getFhirServiceRequestId).containsExactly(SR);
@@ -1089,12 +1093,12 @@ class EReferralMessageExchangeIntegrationTest {
         String late = receive(taskOf("mh-b", Task.TaskStatus.INPROGRESS, "2027-01-04T11:00:00Z", null));
 
         assertThat(stored().getTaskStatus()).isEqualTo("completed");
-        assertThat(stored().getStatus()).isEqualTo("completed");
         assertThat(replyOf(late).getStatus()).isEqualTo(Task.TaskStatus.COMPLETED);
         assertThat(messageLogDao.findRecent(100)).as("the late message is recorded").hasSize(3);
 
         receive(taskOf("mh-c", Task.TaskStatus.INPROGRESS, "2027-01-04T13:00:00Z", null));
         assertThat(stored().getTaskStatus()).as("a newer message may reopen").isEqualTo("in-progress");
+        assertThat(requestDao.findForWorkqueue(null, false, null, null, 10)).hasSize(1);
     }
 
     @Test
@@ -1136,7 +1140,7 @@ class EReferralMessageExchangeIntegrationTest {
     }
 
     @Test
-    void shouldKeepStatusOfNewerTask_whenAcceptedUpdateIsOlder() throws Exception {
+    void shouldKeepTaskStatus_whenAcceptedUpdateChangesTheRequest() throws Exception {
         receiveReferral();
         ServiceRequest paused = referral("FAKE second reason");
         paused.setStatus(ServiceRequest.ServiceRequestStatus.ONHOLD);
@@ -1145,26 +1149,35 @@ class EReferralMessageExchangeIntegrationTest {
         receive(update);
         receive(taskOf("mh-task", Task.TaskStatus.COMPLETED, "2027-01-04T11:00:00Z", null));
 
-        assertThat(statusShownAsChange()).isEmpty();
+        assertThat(statusShownAsChange()).extracting(ChangedValue::current, ChangedValue::proposed)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("active", "on-hold"));
         assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
 
         assertThat(stored().getPayloadJson()).contains("FAKE second reason");
-        assertThat(stored().getStatus()).isEqualTo("completed");
+        assertThat(stored().getStatus()).as("the one who asked paused the request").isEqualTo("on-hold");
+        assertThat(stored().getTaskStatus()).as("the specialist had finished by then").isEqualTo("completed");
+        assertThat(requestDao.findForWorkqueue(null, true, null, null, 10)).hasSize(1);
     }
 
     @ParameterizedTest
-    @EnumSource(value = Task.TaskStatus.class, names = {"CANCELLED", "FAILED", "ENTEREDINERROR"})
-    void shouldLeaveRequestStatus_whenTaskEndsWithoutResult(Task.TaskStatus status) {
+    @EnumSource(value = Task.TaskStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "NULL")
+    void shouldLeaveRequestStatus_whateverTheTaskReports(Task.TaskStatus status) {
         receiveReferral();
-        report("mh-hold", Task.TaskStatus.ONHOLD);
+        ServiceRequest paused = referral("FAKE first reason");
+        paused.setStatus(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-hold", paused, jane(HCN));
 
-        report("mh-end", status);
+        report("mh-task", status);
 
-        assertThat(stored().getTaskStatus()).isEqualTo(status.toCode());
-        assertThat(stored().getStatus()).as("the request itself is not revoked").isEqualTo("on-hold");
+        assertThat(FhirR4RestResourceMapper.toFhirServiceRequest(stored()).getStatus())
+                .as("the status an application reads belongs to the one who asked")
+                .isEqualTo(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        assertThat(FhirR4RestResourceMapper.toFhirTask(stored()).getStatus()).isEqualTo(status);
+        assertThat(stored().getStatus()).isEqualTo("on-hold");
         assertThat(stored().getPayloadJson()).isNotNull();
-        assertThat(requestDao.findForWorkqueue(null, false, null, null, 10))
-                .hasSize(status == Task.TaskStatus.CANCELLED ? 0 : 1);
+        boolean closed = status == Task.TaskStatus.CANCELLED || status == Task.TaskStatus.COMPLETED;
+        assertThat(requestDao.findForWorkqueue(null, closed, null, null, 10)).hasSize(1);
+        assertThat(requestDao.findForWorkqueue(null, !closed, null, null, 10)).isEmpty();
     }
 
     // ---- messages between the clinicians ---------------------------------------------------------------------------

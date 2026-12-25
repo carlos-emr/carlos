@@ -903,8 +903,8 @@ public class EReferralDirectMessagingService {
         if (overtaken) {
             answer = communicationDao.hasNeedsToBeSeenAnswer(entity.getId()) ? null : answer;
         } else {
+            // The status of the referral belongs to the one who asked. A Task says only how far the performer is.
             entity.setTaskStatus(truncate(task.getStatus().toCode(), MAX_STATUS_LEN));
-            entity.setStatus(truncate(mapReferralStatusFromTask(task.getStatus(), entity.getStatus()), MAX_STATUS_LEN));
             if (reportedAt != null) {
                 entity.setTaskAppliedAt(reportedAt);
             }
@@ -1238,7 +1238,7 @@ public class EReferralDirectMessagingService {
     private static boolean allowsEventInContext(
             List<SmartScopeParser.ParsedScope> parsed, String ctx, EReferralEventCode eventCode) {
         return parsed.stream().filter(s -> ctx.equals(s.context())).anyMatch(s -> switch (eventCode) {
-            // The first routing record and the first Task change the status of the referral like the later ones.
+            // The first routing record and the first Task change the stored referral like the later ones.
             case NOTIFY_UPDATE_SERVICE_REQUEST, NOTIFY_DATA_CORRECTION,
                     NOTIFY_ADD_SERVICE_RECORD, NOTIFY_UPDATE_SERVICE_RECORD,
                     NOTIFY_ADD_PROCESS_REQUEST, NOTIFY_UPDATE_PROCESS_REQUEST -> s.allows("ServiceRequest", 'u');
@@ -2015,20 +2015,6 @@ public class EReferralDirectMessagingService {
 
     private static String withoutTrailingSlash(String url) {
         return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
-    }
-
-    private static String mapReferralStatusFromTask(Task.TaskStatus taskStatus, String currentStatus) {
-        if (taskStatus == null) {
-            return currentStatus;
-        }
-        return switch (taskStatus) {
-            case COMPLETED -> "completed";
-            // They say how the work ended, not whether the request still stands: the Task status shows them.
-            case CANCELLED, FAILED, ENTEREDINERROR -> currentStatus;
-            case REJECTED -> "rejected";
-            case ONHOLD -> "on-hold";
-            default -> "active";
-        };
     }
 
     private static Task.TaskStatus parseTaskStatusOrDefault(String raw, Task.TaskStatus fallback) {

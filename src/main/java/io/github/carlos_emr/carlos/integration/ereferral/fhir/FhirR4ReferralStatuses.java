@@ -20,7 +20,8 @@ import org.hl7.fhir.r4.model.Task.TaskStatus;
  * that a search by status finds a referral under the status it is returned with.
  *
  * <p>The status of a ServiceRequest belongs to the one who asked. What the specialist did with it, a refusal for
- * example, is stored in the same column and is read in the status of the Task.</p>
+ * example, is the status of the Task. Some rows still hold {@code rejected} as the status of the referral. That is no
+ * status a request can have, so such a referral is returned as active.</p>
  *
  * @since 2026-12-25
  */

@@ -125,8 +125,8 @@ public final class EReferralCorrectionLoader {
 
     /**
      * The status of the referral once the waiting message is accepted. Only an update reports one, and only one that
-     * differs from the message before it counts: the referral can have been finished while the message waited. The
-     * status of a Task newer than the message stays as well.
+     * differs from the message before it counts: another message can have changed the status while this one waited.
+     * What the performer reported is the status of the Task, which stays as it is.
      */
     static String statusAfterAccepting(EReferralRequest referral) {
         Bundle proposed = read(referral.getPendingCorrectionJson());
@@ -135,11 +135,7 @@ public final class EReferralCorrectionLoader {
         ServiceRequest.ServiceRequestStatus status = requestIn(proposed, referral.getFhirServiceRequestId()).getStatus();
         boolean reported = update && status != null
                 && status != requestIn(read(referral.getPayloadJson()), referral.getFhirServiceRequestId()).getStatus();
-        LocalDateTime sent = Objects.requireNonNullElse(
-                EReferralDirectMessagingService.timeOf(proposed, referral.getPendingCorrectionAt()),
-                referral.getPendingCorrectionAt());
-        boolean overtaken = referral.getTaskAppliedAt() != null && sent.isBefore(referral.getTaskAppliedAt());
-        return reported && !overtaken ? status.toCode() : referral.getStatus();
+        return reported ? status.toCode() : referral.getStatus();
     }
 
     private static Bundle read(String message) {

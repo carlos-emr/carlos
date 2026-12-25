@@ -89,9 +89,11 @@ public class EReferralRequest extends AbstractModel<Long> {
     @Column(name = "actor_role", nullable = false, length = 32)
     private String actorRole = "REQUESTER";
 
+    /** What the one who asked says about the referral. A report of the performer changes only the Task status. */
     @Column(name = "status", nullable = false, length = 32)
     private String status = "draft";
 
+    /** How far the performer is, for example {@code accepted}, {@code rejected} or {@code completed}. */
     @Column(name = "task_status", length = 32)
     private String taskStatus;
 

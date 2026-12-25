@@ -149,6 +149,21 @@ class EReferralPagesJspIntegrationTest {
         assertThat(cells(html, 2)).startsWith("-", "-", "-");
     }
 
+    @Test
+    @DisplayName("should make what the specialist reported as easy to see in the list as the status of the request")
+    void shouldMarkTheTaskStatus_inTheList() throws Exception {
+        EReferralRequest declined = referral("active");
+        declined.setTaskStatus("rejected <b>");
+        EReferralRequest unanswered = referral("active");
+        unanswered.setTaskStatus(null);
+
+        Document html = queue(Locale.ENGLISH,
+                request -> request.setAttribute("ereferralRequests", List.of(declined, unanswered)));
+
+        assertThat(html.select("tbody tr:eq(0) .badge").eachText()).containsExactly("active", "rejected <b>");
+        assertThat(html.select("tbody tr:eq(1) .badge").eachText()).containsExactly("active");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
     @DisplayName("should name the patient at the top of the details and in the revoke question")
