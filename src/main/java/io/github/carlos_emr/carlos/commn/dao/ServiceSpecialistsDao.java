@@ -38,10 +38,18 @@ import io.github.carlos_emr.carlos.commn.model.ServiceSpecialists;
 public interface ServiceSpecialistsDao extends AbstractDao<ServiceSpecialists> {
     List<ServiceSpecialists> findByServiceId(int serviceId);
 
+    /**
+     * Returns the specialists of one service that a new referral may name: not deleted, and not hidden
+     * from the search in the specialist's own settings.
+     *
+     * @param servId the consultation service
+     * @return List of Object[] tuples of [ServiceSpecialists, ProfessionalSpecialist], by last name
+     */
     List<Object[]> findSpecialists(Integer servId);
 
     /**
-     * Returns all specialists across all services, joined with service metadata.
+     * Returns all specialists across all services in use, joined with service metadata. Deleted
+     * specialists, those hidden from the search, and services that are no longer in use are left out.
      * Each row is an Object[] of [ServiceSpecialists, ProfessionalSpecialist, ConsultationServices].
      * A specialist belonging to multiple services appears once per service.
      *
