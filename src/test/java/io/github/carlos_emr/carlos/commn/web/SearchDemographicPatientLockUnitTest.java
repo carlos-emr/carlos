@@ -150,8 +150,8 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         search();
 
         verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, true);
-        verify(customFields).find((Object) Integer.valueOf(6));
-        verify(customFields).find((Object) Integer.valueOf(8));
+        verify(customFields).findByDemographicNos(argThat(requested ->
+                requested.size() == 2 && requested.contains(6) && requested.contains(8) && !requested.contains(7)));
         verify(customFields, never()).find((Object) Integer.valueOf(7));
         verify(appointments).findNextAppointmentDates(argThat(requested ->
                 requested.size() == 2 && requested.contains(6) && requested.contains(8)));
@@ -168,7 +168,8 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
                 .containsEntry("phone", "PHONE-LOCKED-SEVEN")
                 .containsEntry("address", "ADDRESS-LOCKED-SEVEN")
                 .containsEntry("value", "7");
-        verify(customFields).find((Object) Integer.valueOf(7));
+        verify(customFields).findByDemographicNos(argThat(requested ->
+                requested.size() == 3 && requested.contains(6) && requested.contains(7) && requested.contains(8)));
     }
 
     @Test

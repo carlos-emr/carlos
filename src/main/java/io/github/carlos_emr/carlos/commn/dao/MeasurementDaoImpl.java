@@ -1121,6 +1121,31 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
+    public java.util.Map<String, Measurement> findLatestByDemographicId(Integer demographicId) {
+        if (demographicId == null) {
+            return java.util.Collections.emptyMap();
+        }
+        @SuppressWarnings("unchecked")
+        List<Measurement> rows = entityManager.createNativeQuery(
+                        "SELECT m.* FROM measurements m WHERE m.id IN ("
+                                + "SELECT id FROM ("
+                                + "SELECT id, ROW_NUMBER() OVER ("
+                                + "PARTITION BY type ORDER BY dateObserved DESC, dateEntered DESC, id DESC"
+                                + ") AS rn FROM measurements WHERE demographicNo = :patient"
+                                + ") ranked WHERE rn = 1)",
+                        Measurement.class)
+                .setParameter("patient", demographicId)
+                .getResultList();
+        java.util.Map<String, Measurement> latestByType = new java.util.HashMap<>(rows.size() * 2);
+        for (Measurement m : rows) {
+            if (m != null && m.getType() != null) {
+                latestByType.put(m.getType(), m);
+            }
+        }
+        return latestByType;
+    }
+
+    @Override
     public List<Measurement> findByType(Integer demographicId, String type) {
         String sqlCommand = "select x from Measurement x where x.demographicId = ?1 and x.type = ?2 order by x.dateObserved desc";
 

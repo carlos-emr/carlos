@@ -441,27 +441,30 @@ class EctDisplayPrevention2ActionUnitTest {
                 servlet.when(ServletActionContext::getRequest).thenReturn(request);
                 display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
                 data.when(() -> PreventionData.getPrevention(loggedInInfo, 42)).thenReturn(prevention);
-                data.when(() -> PreventionData.getPreventionData(eq(loggedInInfo), anyString(), eq(42)))
-                        .thenReturn(new ArrayList<>());
-                data.when(() -> PreventionData.getPreventionData(loggedInInfo, "Flu", 42))
-                        .thenReturn(new ArrayList<>(fluHistory));
+                ArrayList<Map<String, Object>> combined = new ArrayList<>();
+                for (Map<String, Object> row : fluHistory) {
+                    Map<String, Object> copy = new HashMap<>(row);
+                    copy.putIfAbsent("type", "Flu");
+                    combined.add(copy);
+                }
                 if (undatedPap) {
                     Map<String, Object> pap = history("918", null);
+                    pap.put("type", "PAP");
                     pap.put("refused", "0");
-                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, "PAP", 42))
-                            .thenReturn(new ArrayList<>(List.of(pap)));
+                    combined.add(pap);
                     data.when(() -> PreventionData.getPreventionKeyValues("918")).thenReturn(new HashMap<>());
                 }
                 var extensions = new HashMap<String, String>();
                 if (fluResult != null) extensions.put("result", fluResult);
                 data.when(() -> PreventionData.getPreventionKeyValues("917")).thenReturn(extensions);
                 if (unavailablePap) {
-                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, "PAP", 42))
+                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42))
                             .thenThrow(new io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException(
                                     new java.io.IOException("synthetic source failure")));
-                }
-                if (papFailure != null) {
-                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, "PAP", 42)).thenThrow(papFailure);
+                } else if (papFailure != null) {
+                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42)).thenThrow(papFailure);
+                } else {
+                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42)).thenReturn(combined);
                 }
 
                 EctDisplayPrevention2Action action = spy(new EctDisplayPrevention2Action(cvcMappingDao));
