@@ -448,6 +448,29 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     @Test
+    void shouldNotFileAReportAgain_whenItsStoredCopyNumberedAnUnnumberedResult() {
+        OlisNormalizedReport report = firstOfTwoReports(String.join("\r",
+                "ORC|RE||FAKE-FILL-1|FAKE-PGN-1",
+                "OBR|1||FAKE-FILL-1|TR10401-9^FAKE Culture^HL79901|||20261219090000||||||||||||||||||F",
+                "OBX|1|ST|664-3^FAKE Gram stain^HL79902||FAKE-GRAM||||||F",
+                "OBX|2|ST|630-4^FAKE Organism^HL79902|1|FAKE-ORGANISM||||||F"));
+        int lab = service.ingestNormalizedReport(report, 501, null, "SYSTEM").labNumber();
+        storeInstead("""
+                MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261222113000||ORU^R01^ORU_R01|OLIS-1a490c8a8057d06b|P|2.5.1
+                PID|1||9999999991^^^^JHN^HN||FAKE-PATIENT^FAKE-A^||19850101|F|||||||||||9999999991HN
+                ORC|RE||FAKE-FILL-1|FAKE-PGN-1||||||||
+                OBR|1||FAKE-FILL-1|TR10401-9^FAKE Culture^HL79901|||20261219090000||||||||||||||||||F|||
+                OBX|1|ST|664-3^FAKE Gram stain^HL79902|1|FAKE-GRAM||||||F|||20261219090000|
+                OBX|2|ST|630-4^FAKE Organism^HL79902|1|FAKE-ORGANISM||||||F|||20261219090000|
+                """);
+
+        OlisIngestionResult again = service.ingestNormalizedReport(report, 501, null, "SYSTEM");
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(lab);
+    }
+
+    @Test
     void shouldRecogniseTheStoredCopy_whenATestHasOnlySomeOfItsResults() {
         String bundle = glucoseBundle("2026-12-17T21:15:00-05:00", "11.8")
                 .replace("\"status\": \"final\"", "\"status\": \"partial\"")
@@ -934,6 +957,25 @@ class OlisInboxIngestionServiceUnitTest {
                     "result": [{"reference": "urn:uuid:obs-1"}]}}
                 ]}
                 """.formatted(report, role, system, number);
+    }
+
+    /** The first of two reports in one HL7 answer. CARLOS cannot store the answer as it came and writes a copy. */
+    private static OlisNormalizedReport firstOfTwoReports(String first) {
+        OlisNormalizedReport report = new OlisHl7v251ResponseParser().parse(String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261222113000||ERP^R09|FAKE-1|P|2.3.1",
+                "PID|1||9999999991^^^^JHN^^^^^^HN||FAKE-PATIENT^FAKE-A||19850101|F",
+                first,
+                "ORC|RE||FAKE-FILL-2|FAKE-PGN-2",
+                "OBR|1||FAKE-FILL-2|TR10101-1^FAKE Panel^HL79901|||20261219090000||||||||||||||||||F",
+                "OBX|1|NM|718-7^FAKE Hemoglobin^HL79902||142|g/L|120-160||||F")).reports().getFirst();
+        assertThat(report.rawHl7Message()).isEmpty();
+        return report;
+    }
+
+    /** Puts what an earlier build stored of the first lab in its place. */
+    private void storeInstead(String earlierCopy) {
+        storedMessages.getFirst().setBase64EncodedeMessage(Base64.getEncoder().encodeToString(
+                earlierCopy.replace('\n', '\r').getBytes(StandardCharsets.UTF_8)));
     }
 
     private List<String> inbox(int lab) {

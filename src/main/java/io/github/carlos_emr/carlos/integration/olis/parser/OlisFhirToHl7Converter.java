@@ -67,7 +67,7 @@ public class OlisFhirToHl7Converter {
 
     private final ZoneId zone;
     private final DateTimeFormatter zonedTime;
-    private final boolean statesReportStatus;
+    private final boolean asEarlierBuilds;
 
     /** Writes times in the time zone of the server, which is the clinic's. */
     public OlisFhirToHl7Converter() {
@@ -76,13 +76,13 @@ public class OlisFhirToHl7Converter {
 
     /** @param clinicZone ZoneId the time zone the clinic's charts are read in */
     public OlisFhirToHl7Converter(ZoneId clinicZone) {
-        this(clinicZone, HL7_DATETIME_WITH_OFFSET, true);
+        this(clinicZone, HL7_DATETIME_WITH_OFFSET, false);
     }
 
-    private OlisFhirToHl7Converter(ZoneId zone, DateTimeFormatter zonedTime, boolean statesReportStatus) {
+    private OlisFhirToHl7Converter(ZoneId zone, DateTimeFormatter zonedTime, boolean asEarlierBuilds) {
         this.zone = Objects.requireNonNull(zone, "zone");
         this.zonedTime = zonedTime;
-        this.statesReportStatus = statesReportStatus;
+        this.asEarlierBuilds = asEarlierBuilds;
     }
 
     /**
@@ -212,7 +212,7 @@ public class OlisFhirToHl7Converter {
 
         // OBR-25 is the status of one request: what OLIS returned can be final while the report still waits.
         // CANCELLED is left out, because it also stands for a final report in which no result could be obtained.
-        if (statesReportStatus && report.reportStatus() != ReportStatus.CANCELLED && !report.reportStatus().toHl7Code()
+        if (!asEarlierBuilds && report.reportStatus() != ReportStatus.CANCELLED && !report.reportStatus().toHl7Code()
                 .equals(OlisHl7v251ResponseParser.statusReadFrom(requests).toHl7Code())) {
             er7.append(OlisHl7v251ResponseParser.REPORT_STATUS_SEGMENT).append("|1|")
                     .append(report.reportStatus().name()).append('\r');
@@ -294,12 +294,15 @@ public class OlisFhirToHl7Converter {
                 }
             }
 
-            // OBX + nested microbiology children flattened with deterministic sub-IDs
+            // OBX + nested microbiology children flattened with deterministic sub-IDs. A result that came
+            // without a number stays without one: an invented number can be that of an organism, whose
+            // sensitivities would then be read as parts of the wrong result.
             List<FlatObservation> flatObservations = new ArrayList<>();
             int topIdx = 0;
             for (ObservationRecord obs : req.observations()) {
                 topIdx++;
-                flattenWithSubIds(obs, firstNonBlank(obs.subId(), String.valueOf(topIdx)), flatObservations);
+                flattenWithSubIds(obs, asEarlierBuilds ? firstNonBlank(obs.subId(), String.valueOf(topIdx)) : obs.subId(),
+                        flatObservations);
             }
 
             for (int obxIdx = 0; obxIdx < flatObservations.size(); obxIdx++) {
@@ -361,15 +364,15 @@ public class OlisFhirToHl7Converter {
     }
 
     /**
-     * Serializes a report with the times and the report status as earlier CARLOS builds wrote them: in UTC
-     * without an offset, and without a status of the whole report. Only for recognising a stored copy from
+     * Serializes a report as earlier CARLOS builds wrote it: with times in UTC without an offset, without a
+     * status of the whole report, and with a number for every result. Only for recognising a stored copy from
      * such a build after both were read back: the chart would show these times late.
      *
      * @param report OlisNormalizedReport report to look for among the stored ones
      * @return String an ER7 message that reads back like the copy an earlier build stored
      */
     public String toHl7v251OruR01AsEarlierBuilds(OlisNormalizedReport report) {
-        return new OlisFhirToHl7Converter(ZoneOffset.UTC, HL7_DATETIME, false).toHl7v251OruR01(report);
+        return new OlisFhirToHl7Converter(ZoneOffset.UTC, HL7_DATETIME, true).toHl7v251OruR01(report);
     }
 
     private static String controlId(String fingerprint) {
