@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
@@ -206,7 +207,6 @@ public class TRUENORTHHandler implements MessageHandler {
             if (subIdent != null)
                 ident = ident + "&" + subIdent;
 
-            logger.debug("returning obx identifier: " + ident);
             return (ident);
         } catch (Exception e) {
             logger.error("error returning obx identifier", e);
@@ -507,7 +507,7 @@ public class TRUENORTHHandler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(getServiceDate());
             age = UtilDateUtilities.calcAgeAtDate(dobDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;

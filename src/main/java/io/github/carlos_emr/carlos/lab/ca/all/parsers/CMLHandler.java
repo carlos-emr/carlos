@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
 import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
@@ -308,7 +309,6 @@ public class CMLHandler implements MessageHandler {
                         currentHeader = getObservationHeader(i, j);
 
                         if (!headers.contains(currentHeader)){
-                            logger.info("Adding header: '"+currentHeader+"' to list");
                             headers.add(currentHeader);
                         }
                     }
@@ -418,7 +418,7 @@ public class CMLHandler implements MessageHandler {
             java.util.Date date = formatter.parse(dob);
             age = UtilDateUtilities.calcAge(date);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;

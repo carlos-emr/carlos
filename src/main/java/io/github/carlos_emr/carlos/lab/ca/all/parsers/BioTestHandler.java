@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
@@ -250,7 +251,6 @@ public class BioTestHandler implements MessageHandler {
             if (subIdent != null)
                 ident = ident + "&" + subIdent;
 
-            logger.info("returning obx identifier: " + ident);
             return (ident);
         } catch (Exception e) {
             logger.error("error returning obx identifier", e);
@@ -568,7 +568,7 @@ public class BioTestHandler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(getServiceDate());
             age = UtilDateUtilities.calcAgeAtDate(dobDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;

@@ -540,7 +540,6 @@ public class EpsilonHandler extends DefaultGenericHandler {
                     }
 
                     if (!headers.contains(currentHeader)) {
-                        logger.info("Adding header: '" + currentHeader + "' to list");
                         headers.add(currentHeader);
                     }
                     //  }

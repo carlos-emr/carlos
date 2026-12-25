@@ -53,6 +53,7 @@ import java.util.Set;
 import java.util.HashSet;
 import java.nio.charset.StandardCharsets;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
@@ -322,7 +323,6 @@ public class GDMLHandler implements MessageHandler {
             Segment obxSeg = ((obrSegMap.get(obrSegKeySet.get(i))).get(j));
             String ident = getString(getComponent(obxSeg, 3, 0, 1));
 
-            logger.debug("returning obx identifier: " + ident);
             return (ident);
         } catch (Exception e) {
             logger.error("error returning obx identifier", e);
@@ -643,7 +643,7 @@ public class GDMLHandler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(getServiceDate());
             age = UtilDateUtilities.calcAgeAtDate(dobDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;

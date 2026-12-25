@@ -89,7 +89,6 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
 
         for (int i = 0; i < getOBRCount(); i++) {
             headerList.add(getOBRName(i));
-            logger.debug("ADDING to header " + getOBRName(i));
         }
         logger.debug("AFTER");
         try {
@@ -603,7 +602,6 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
             day = UtilDateUtilities.justDay(date);
             time = justTime(date);
             serdate = (year + "-" + mon + "-" + day + " " + time);
-            logger.info("serdate = " + serdate);
             return serdate.toString();
         } catch (Exception e) {
             return ("");
@@ -704,7 +702,6 @@ public class HHSEmrDownloadHandler extends DefaultGenericHandler implements Mess
         String docNum;
         try {
             if ((docNum = terser.get("/.Z01-1-1")) != null) {
-                MiscUtils.getLogger().debug("Adding doc Num" + Misc.forwardZero(docNum, 6));
                 nums.add(Misc.forwardZero(docNum, 6));
             } else {
                 return super.getDocNums();

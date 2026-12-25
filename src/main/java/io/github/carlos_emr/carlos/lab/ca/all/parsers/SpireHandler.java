@@ -45,6 +45,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
@@ -651,7 +652,6 @@ public class SpireHandler implements MessageHandler {
                         currentHeader = getObservationHeader(i, j);
 
                         if (!headers.contains(currentHeader)) {
-                            logger.debug("Adding header: '" + currentHeader + "' to list");
                             headers.add(currentHeader);
                         }
                     }
@@ -753,7 +753,7 @@ public class SpireHandler implements MessageHandler {
             java.util.Date date = formatter.parse(dob);
             age = UtilDateUtilities.calcAge(date);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;

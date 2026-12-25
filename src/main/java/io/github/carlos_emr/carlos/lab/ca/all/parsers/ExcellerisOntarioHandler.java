@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
@@ -248,7 +249,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(service);
             age = UtilDateUtilities.calcAgeAtDate(birthDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -947,7 +948,6 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
                 currentHeader = getObservationHeader(i, 0);
                 if (!headers.contains(currentHeader)) {
-                    logger.debug("Adding header: '" + currentHeader + "' to list");
                     headers.add(currentHeader);
                 }
 

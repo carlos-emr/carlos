@@ -57,6 +57,7 @@ import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -967,7 +968,7 @@ public class PATHL7Handler implements MessageHandler {
             }
 
         } catch (ParseException e) {
-            MiscUtils.getLogger().error("Error while parsing date time: " + plain, e);
+            MiscUtils.getLogger().error("Error while parsing date time: {}", LogSafe.exceptionTrace(e));
 
             // Try one more fallback: if it looks like an incomplete time format, try to fix it
             try {
@@ -996,7 +997,7 @@ public class PATHL7Handler implements MessageHandler {
             Date date = stringToDate.parse(plain);
             plain = dateToString.format(date);
         } catch (ParseException e) {
-            MiscUtils.getLogger().error("error while parsing date: " + plain, e);
+            MiscUtils.getLogger().error("error while parsing date: {}", LogSafe.exceptionTrace(e));
         }
         return plain;
     }
