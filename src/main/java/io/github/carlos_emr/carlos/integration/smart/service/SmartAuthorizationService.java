@@ -94,6 +94,9 @@ public class SmartAuthorizationService {
     /** Maximum lifetime of a staged browser consent handle (5 minutes). */
     public static final Duration CONSENT_STAGE_TTL = Duration.ofMinutes(5);
 
+    /** Longest state of an authorization request that is accepted and sent back. */
+    public static final int MAX_STATE_LENGTH = 512;
+
     /** Keeps an authorization code that carries the nonce within the length the token endpoint accepts. */
     private static final int MAX_NONCE_LENGTH = 512;
 
@@ -377,6 +380,31 @@ public class SmartAuthorizationService {
         return Collections.unmodifiableSet(origins);
     }
 
+    /**
+     * Checks that the application may connect and that the address is registered for it, so that every
+     * further answer to the authorization request can go to that address.
+     *
+     * @param clientId    String client identifier of the request
+     * @param redirectUri String redirect address of the request
+     * @throws SmartProtocolException 400 when either is missing or not registered
+     */
+    @Transactional(readOnly = true)
+    public void requireRegisteredCallback(String clientId, String redirectUri) {
+        requireEnabledSmartConfig();
+        clientOfCallback(clientId, redirectUri);
+    }
+
+    private SmartClient clientOfCallback(String clientId, String redirectUri) {
+        SmartClient client = clientDao.findByClientId(clientId)
+                .filter(SmartClient::isEnabled)
+                .orElseThrow(() -> new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client"));
+        if (redirectUri == null || !parseRedirectUris(client.getRedirectUrisJson()).contains(redirectUri)) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "redirect_uri does not match registered URI");
+        }
+        originValidator.validateHttpsUri(redirectUri, "redirect_uri");
+        return client;
+    }
+
     /** The same for a request without a {@code nonce}. */
     @Transactional(readOnly = true)
     public PendingConsent stageAuthorizeRequest(
@@ -408,11 +436,12 @@ public class SmartAuthorizationService {
             String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
         String expectedAud = resolveFhirBaseUrl(config);
+        SmartClient client = clientOfCallback(clientId, redirectUri);
 
         if (!"code".equals(responseType)) {
             throw new SmartProtocolException(400, "unsupported_response_type", "Only response_type=code is supported");
         }
-        if (state == null || state.isBlank() || state.length() > 512) {
+        if (state == null || state.isBlank() || state.length() > MAX_STATE_LENGTH) {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Valid state parameter is required");
         }
         if (nonce != null && nonce.length() > MAX_NONCE_LENGTH) {
@@ -422,16 +451,6 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Invalid aud parameter");
         }
         SmartPkceValidator.validateChallenge(codeChallenge, codeChallengeMethod);
-
-        SmartClient client = clientDao.findByClientId(clientId)
-                .filter(SmartClient::isEnabled)
-                .orElseThrow(() -> new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client"));
-
-        List<String> registeredRedirects = parseRedirectUris(client.getRedirectUrisJson());
-        if (redirectUri == null || !registeredRedirects.contains(redirectUri)) {
-            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "redirect_uri does not match registered URI");
-        }
-        originValidator.validateHttpsUri(redirectUri, "redirect_uri");
 
         List<SmartScopeParser.ParsedScope> validatedScopes =
                 SmartScopeParser.validateAgainstAllowlist(scope, client.getAllowedScopes());

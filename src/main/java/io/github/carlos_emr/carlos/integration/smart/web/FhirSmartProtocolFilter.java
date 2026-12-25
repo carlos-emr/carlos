@@ -216,7 +216,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 requireMethod(request, "GET");
                 JSON.writeValue(body, adminService.exportPublicJwks());
             } else if (AUTHORIZE_PATH.equals(path)) {
-                handleAuthorize(request, response, correlationId);
+                handleAuthorize(request, response, fhirBaseUrl, correlationId);
                 return;
             } else if (TOKEN_PATH.equals(path)) {
                 requireMethod(request, "POST");
@@ -245,7 +245,14 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 throw new SmartProtocolException(404, "not_found", "Unknown FHIR R4 endpoint");
             }
         } catch (SmartProtocolException e) {
-            writeProtocolError(response, body, correlationId, fhirResourceResponse, e);
+            if (e.getHttpStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
+                // RFC 6749 section 5.2: the challenge names the scheme the application tried.
+                response.setHeader("WWW-Authenticate", TOKEN_PATH.equals(path) && triedBasic(request)
+                        ? "Basic realm=\"CARLOS SMART\""
+                        : "Bearer error=\"" + e.getErrorCode() + "\"");
+            }
+            writeErrorBody(response, body, e.getHttpStatus(), e.getErrorCode(), e.getSafeDescription(),
+                    correlationId, fhirResourceResponse);
             contentType = fhirResourceResponse
                     ? "application/fhir+json;charset=UTF-8"
                     : "application/json;charset=UTF-8";
@@ -269,11 +276,12 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         body.writeTo(response.getOutputStream());
     }
 
-    @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "SERVLET_CONTENT_TYPE"},
-            justification = "Redirects strictly to ContainerRequestPath.localPath(request, /smart/consent?request=<opaque-handle>) on same origin; Content-Type is strictly checked against application/x-www-form-urlencoded")
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
+            justification = "Content-Type is strictly checked against application/x-www-form-urlencoded")
     private void handleAuthorize(
             HttpServletRequest request,
             HttpServletResponse response,
+            String fhirBaseUrl,
             String correlationId) {
         String method = request.getMethod();
         if (!"GET".equals(method) && !"POST".equals(method)) {
@@ -325,6 +333,34 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             }
         }
 
+        // Until the application and its address are sure, an error is answered here. After that the
+        // application gets it (RFC 6749 section 4.1.2.1), as it does for a clinician who declines.
+        Map<String, String> callback = recognizedParams(request, Set.of("client_id", "redirect_uri"));
+        String redirectUri = callback.get("redirect_uri");
+        authorizationService.requireRegisteredCallback(callback.get("client_id"), redirectUri);
+        try {
+            stageConsent(request, response, sessionSecurity, correlationId);
+        } catch (SmartProtocolException refused) {
+            SmartCallback.send(response, SmartCallback.withError(redirectUri, refused.getErrorCode(),
+                    refused.getSafeDescription(), returnableState(request), fhirBaseUrl));
+        }
+    }
+
+    /** The state to send back with an error, unless it is missing, repeated or too long to be accepted. */
+    private static String returnableState(HttpServletRequest request) {
+        String[] values = request.getParameterValues("state");
+        return values != null && values.length == 1 && !values[0].isEmpty()
+                && values[0].length() <= SmartAuthorizationService.MAX_STATE_LENGTH ? values[0] : null;
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Redirects to ContainerRequestPath.localPath(request, /smart/consent?request=<opaque-handle>) on the same origin")
+    private void stageConsent(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Security sessionSecurity,
+            String correlationId) {
+        // The address is a fixed path of this application with an opaque handle of its own.
         Map<String, String> params = recognizedParams(request, AUTHORIZE_RECOGNIZED_PARAMS);
         SmartAuthorizationService.PendingConsent staged = authorizationService.stageAuthorizeRequest(
                 params.get("client_id"),
@@ -466,6 +502,11 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         return authorizationHeader.substring(7).trim();
     }
 
+    private static boolean triedBasic(HttpServletRequest request) {
+        String authorization = singleHeader(request, "Authorization");
+        return authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6);
+    }
+
     private static String singleHeader(HttpServletRequest request, String name) {
         List<String> values = Collections.list(request.getHeaders(name));
         return values.size() == 1 ? values.getFirst() : null;
@@ -522,25 +563,6 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         String ctx = request.getContextPath();
         String normalizedCtx = (ctx == null || "/".equals(ctx)) ? "" : ctx;
         return scheme + "://" + host + portPart + normalizedCtx + FHIR_R4_PREFIX;
-    }
-
-    private static void writeProtocolError(
-            HttpServletResponse response,
-            ByteArrayOutputStream body,
-            String correlationId,
-            boolean fhirResourceResponse,
-            SmartProtocolException e) throws IOException {
-        if (e.getHttpStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
-            response.setHeader("WWW-Authenticate", "Bearer error=\"" + e.getErrorCode() + "\"");
-        }
-        writeErrorBody(
-                response,
-                body,
-                e.getHttpStatus(),
-                e.getErrorCode(),
-                e.getSafeDescription(),
-                correlationId,
-                fhirResourceResponse);
     }
 
     private static void writeErrorBody(

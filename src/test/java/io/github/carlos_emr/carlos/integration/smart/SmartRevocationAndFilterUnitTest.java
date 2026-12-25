@@ -190,6 +190,7 @@ class SmartRevocationAndFilterUnitTest {
         MockHttpServletRequest request = authorizeRequest("GET");
         signIn(request);
         request.setParameter("client_id", "FAKE-client");
+        request.setParameter("redirect_uri", "https://partner.example.test/callback");
         request.setParameter("nonce", "FAKE nonce");
 
         authorizeFilter(authSvc).doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
@@ -200,8 +201,9 @@ class SmartRevocationAndFilterUnitTest {
         request.setParameter("nonce", "FAKE one", "FAKE two");
         MockHttpServletResponse repeated = new MockHttpServletResponse();
         authorizeFilter(authSvc).doFilter(request, repeated, mock(FilterChain.class));
-        assertThat(repeated.getStatus()).isEqualTo(400);
-        assertThat(repeated.getContentAsString()).contains("Malformed authorization parameter");
+        assertThat(repeated.getStatus()).isEqualTo(303);
+        assertThat(repeated.getHeader("Location")).startsWith("https://partner.example.test/callback?error=invalid_request&")
+                .contains("Malformed%20authorization%20parameter");
     }
 
     @Test
@@ -276,12 +278,14 @@ class SmartRevocationAndFilterUnitTest {
         when(authSvc.stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
         MockHttpServletRequest request = formPost();
+        request.setParameter("redirect_uri", "https://partner.example.test/callback");
         signIn(request);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         authorizeFilter(authSvc).doFilter(request, response, mock(FilterChain.class));
 
-        assertThat(response.getContentAsString()).contains("FAKE stop");
+        assertThat(response.getHeader("Location")).startsWith("https://partner.example.test/callback?")
+                .contains("FAKE%20stop");
     }
 
     private static MockHttpServletRequest formPost() {

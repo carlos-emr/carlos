@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -43,7 +42,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Objects;
@@ -72,8 +70,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
 
     private static final Logger LOG = LogManager.getLogger(FhirSmartAuthorizeFilter.class);
-    private static final Set<String> CALLBACK_ERRORS = Set.of(
-            "access_denied", "invalid_scope", "unsupported_response_type", "temporarily_unavailable");
 
     private final SmartAuthorizationService authorizationService;
     private final SmartDirectOneIdVerifier directOneIdVerifier;
@@ -187,12 +183,11 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
             SmartBrowser.consume(request.getSession(false), handle);
 
             if (outcome.authorizationCode() != null) {
-                sendRedirect(response, buildCallbackUrl(
-                        outcome.redirectUri(), "code", outcome.authorizationCode(), outcome.state(), fhirIssuer));
+                SmartCallback.send(response, SmartCallback.withCode(
+                        outcome.redirectUri(), outcome.authorizationCode(), outcome.state(), fhirIssuer));
             } else {
-                sendRedirect(response, buildCallbackUrl(
-                        outcome.redirectUri(), "error", safeCallbackError(outcome.errorCode()),
-                        outcome.state(), fhirIssuer));
+                SmartCallback.send(response, SmartCallback.withError(
+                        outcome.redirectUri(), outcome.errorCode(), null, outcome.state(), fhirIssuer));
             }
         } catch (SmartProtocolException failure) {
             response.setStatus(failure.getHttpStatus());
@@ -289,38 +284,12 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
             String state,
             String issuer,
             String errorCode) {
-        String target = buildCallbackUrl(redirectUri, "error", safeCallbackError(errorCode), state, issuer);
+        String target = SmartCallback.withError(redirectUri, errorCode, null, state, issuer);
         if ("GET".equals(request.getMethod()) && SmartBrowser.CONSENT.equals(ContainerRequestPath.of(request))) {
             request.setAttribute("smartDeniedReturn", target);
             return;
         }
-        sendRedirect(response, target);
-    }
-
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
-            justification = "redirectUri was strictly matched against the client's server-registered HTTPS allowlist")
-    private static void sendRedirect(HttpServletResponse response, String target) {
-        response.setHeader("Cache-Control", "no-store");
-        response.setHeader("Referrer-Policy", "no-referrer");
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", target);
-    }
-
-    private static String buildCallbackUrl(
-            String redirectUri, String key, String value, String state, String issuer) {
-        String separator = redirectUri.contains("?") ? "&" : "?";
-        return redirectUri + separator
-                + key + "=" + encodeQuery(value)
-                + "&state=" + encodeQuery(state)
-                + "&iss=" + encodeQuery(issuer);
-    }
-
-    private static String safeCallbackError(String errorCode) {
-        return errorCode != null && CALLBACK_ERRORS.contains(errorCode) ? errorCode : "access_denied";
-    }
-
-    private static String encodeQuery(String value) {
-        return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8).replace("+", "%20");
+        SmartCallback.send(response, target);
     }
 
     private static String formatProviderName(Provider provider) {

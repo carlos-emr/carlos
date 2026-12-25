@@ -42,6 +42,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -66,11 +67,15 @@ import io.github.carlos_emr.carlos.integration.smart.protocol.SmartDiscoveryDocu
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartPkceValidator;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartScopeParser;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
+import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+import jakarta.servlet.FilterChain;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -95,7 +100,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Unit tests for Track 2 Batch 11a SMART-on-FHIR v2.0 Authorization Server protocol, cryptography,
@@ -919,6 +927,146 @@ class SmartAuthorizationServerUnitTest {
                 codeRequest(approvedCode("launch offline_access user/*.cruds"), "fake-jti-long-1"), "corr-long");
 
         assertThat(scopesOf(refresh(issued, everyRecord, "fake-jti-long-2"))).isEqualTo(everyRecord);
+    }
+
+    @ParameterizedTest(name = "{0}={1} -> {2}")
+    @CsvSource({
+        "scope,                 launch user/*.cruds,        invalid_scope",
+        "scope,                 patient/Patient.rs,         invalid_scope",
+        "response_type,         token,                      unsupported_response_type",
+        "code_challenge_method, plain,                      invalid_request",
+        "aud,                   https://other.example.test, invalid_request",
+        "launch,                FAKE-launch-of-yesterday,   invalid_request",
+        "launch,                ,                           invalid_request",
+        "nonce,                 two values,                 invalid_request",
+    })
+    @DisplayName("should send the browser back to the application with the reason when its request is refused")
+    void shouldReturnToApplication_whenRequestIsRefused(String parameter, String value, String error) throws Exception {
+        MockHttpServletRequest request = authorizeRequest(42);
+        if ("two values".equals(value)) {
+            request.setParameter(parameter, "FAKE-1", "FAKE-2");
+        } else {
+            request.setParameter(parameter, value == null ? "" : value);
+        }
+
+        MockHttpServletResponse response = authorize(request);
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getContentAsString()).isEmpty();
+        Map<String, String> answer = answerTo(REDIRECT_URI, response);
+        assertThat(answer).containsEntry("error", error).containsEntry("state", "FAKE state&x=1")
+                .containsEntry("iss", BASE_FHIR_URL).containsOnlyKeys("error", "error_description", "state", "iss");
+        assertThat(answer.get("error_description")).matches("[\\x20-\\x21\\x23-\\x5B\\x5D-\\x7E]+");
+    }
+
+    @Test
+    @DisplayName("should send the browser back when the launch was made for another user or its state is missing")
+    void shouldReturnToApplication_whenUserOrStateIsWrong() throws Exception {
+        assertThat(answerTo(REDIRECT_URI, authorize(authorizeRequest(43))))
+                .containsEntry("error", "access_denied").containsEntry("state", "FAKE state&x=1");
+
+        MockHttpServletRequest withoutState = authorizeRequest(42);
+        withoutState.removeParameter("state");
+        assertThat(answerTo(REDIRECT_URI, authorize(withoutState)))
+                .containsEntry("error", "invalid_request").doesNotContainKey("state");
+
+        MockHttpServletRequest longState = authorizeRequest(42);
+        longState.setParameter("state", "s".repeat(513));
+        assertThat(answerTo(REDIRECT_URI, authorize(longState)))
+                .containsEntry("error", "invalid_request").doesNotContainKey("state");
+
+        when(signingKeyDao.findPrimaryActiveKey()).thenReturn(Optional.empty());
+        assertThat(answerTo(REDIRECT_URI, filter(authorizeRequest(42))))
+                .containsEntry("error", "temporarily_unavailable");
+    }
+
+    @ParameterizedTest(name = "{0}={1}")
+    @CsvSource({
+        "client_id,    FAKE-unknown-client,                      unauthorized_client",
+        "client_id,    ,                                         unauthorized_client",
+        "redirect_uri, https://partner.example.test/smart/other, invalid_request",
+        "redirect_uri, ,                                         invalid_request",
+    })
+    @DisplayName("should never send the browser to an address that is not registered for the application")
+    void shouldAnswerHere_whenCallbackIsNotRegistered(String parameter, String value, String error) throws Exception {
+        MockHttpServletRequest request = authorizeRequest(42);
+        request.setParameter(parameter, value == null ? "" : value);
+        request.setParameter("response_type", "token");
+        request.setParameter("state", "FAKE-1", "FAKE-2");
+
+        MockHttpServletResponse response = authorize(request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getHeader("Location")).isNull();
+        assertThat(response.getContentAsString()).contains("\"" + error + "\"");
+    }
+
+    @Test
+    @DisplayName("should ask for the kind of sign-in that the application tried at the token endpoint")
+    void shouldChallengeWithBasic_whenBasicSignInFails() throws Exception {
+        MockHttpServletRequest basic = tokenRequest();
+        basic.addHeader("Authorization", "Basic " + Base64.getEncoder().encodeToString(
+                "FAKE-client:FAKE-wrong".getBytes(StandardCharsets.UTF_8)));
+        MockHttpServletResponse refused = filter(basic);
+        assertThat(refused.getStatus()).isEqualTo(401);
+        assertThat(refused.getContentAsString()).contains("\"invalid_client\"");
+        assertThat(refused.getHeaders("WWW-Authenticate")).containsExactly("Basic realm=\"CARLOS SMART\"");
+
+        MockHttpServletRequest assertion = tokenRequest();
+        assertion.setParameter("client_assertion", "FAKE");
+        assertThat(filter(assertion).getHeader("WWW-Authenticate")).isEqualTo("Bearer error=\"invalid_client\"");
+    }
+
+    private static MockHttpServletRequest tokenRequest() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/fhir/r4/smart/token");
+        request.setContextPath("/carlos");
+        request.setServletPath("/fhir/r4/smart/token");
+        request.setSecure(true);
+        request.setContentType("application/x-www-form-urlencoded");
+        request.setContent(new byte[1]);
+        request.setParameter("grant_type", "authorization_code");
+        return request;
+    }
+
+    /** A correct request for a launch of login 42, sent in the session of the given login. */
+    private MockHttpServletRequest authorizeRequest(int sessionLogin) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/fhir/r4/smart/authorize");
+        request.setContextPath("/carlos");
+        request.setServletPath("/fhir/r4/smart/authorize");
+        request.setSecure(true);
+        Security security = new Security();
+        security.setSecurityNo(sessionLogin);
+        security.setProviderNo("999998");
+        request.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, security);
+        String launch = launchService.createEhrLaunch(
+                fakeClinician(42, "999998"), 1001, null, null, null, "corr-callback").launchToken();
+        request.setParameters(Map.of("client_id", CLIENT_ID, "redirect_uri", REDIRECT_URI, "response_type", "code",
+                "scope", "openid launch patient/Patient.rs", "state", "FAKE state&x=1", "aud", BASE_FHIR_URL,
+                "launch", launch, "code_challenge", s256Challenge(FAKE_VERIFIER), "code_challenge_method", "S256"));
+        return request;
+    }
+
+    private MockHttpServletResponse authorize(MockHttpServletRequest request) throws Exception {
+        assertThat(filter(authorizeRequest(42)).getHeader("Location"))
+                .as("the correct request").startsWith("/carlos/smart/consent?request=");
+        return filter(request);
+    }
+
+    private MockHttpServletResponse filter(MockHttpServletRequest request) throws Exception {
+        FhirSmartProtocolFilter filter =
+                new FhirSmartProtocolFilter(authService, mock(SmartAdminService.class), List.of(), fixedClock);
+        filter.setMaintenanceFilter(mock(CdsImportMaintenanceFilter.class));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, mock(FilterChain.class));
+        return response;
+    }
+
+    private static Map<String, String> answerTo(String callback, MockHttpServletResponse response) {
+        assertThat(response.getHeader("Location")).startsWith(callback + "?");
+        return java.util.Arrays.stream(java.net.URI.create(response.getHeader("Location")).getRawQuery().split("&"))
+                .map(pair -> pair.split("=", 2))
+                .collect(java.util.stream.Collectors.toMap(pair -> pair[0],
+                        pair -> java.net.URLDecoder.decode(pair[1], StandardCharsets.UTF_8)));
     }
 
     private String approvedCode(String scopes) {
