@@ -159,6 +159,23 @@ class ScheduleEditTemplateJspIntegrationTest {
         assertThat(page.select("[role=alert]")).isEmpty();
     }
 
+    @Test
+    @DisplayName("the list of templates shows a stored name and summary as text, and Edit sends the whole name")
+    void shouldListTemplatesAsText_whateverTheyContain() throws Exception {
+        String name = "FAKE \"5\" <s>&amp;";
+        store(PROVIDER, name);
+        STORED.values().iterator().next().setSummary("FAKE </option><b>\"rest\" &lt;");
+
+        Document page = server.request(PAGE).parameter("providerid", PROVIDER).parameter("providername", "FAKE owner")
+                .render(_ -> { }).assertOk().document();
+
+        assertThat(page.select("s, b")).isEmpty();
+        assertThat(page.select("form[name=addtemplatecode1] select[name=name] option").eachAttr("value"))
+                .containsExactly(name);
+        assertThat(page.select("form[name=addtemplatecode1] select[name=name] option").eachText())
+                .containsExactly(name + " |FAKE </option><b>\"rest\" &lt;");
+    }
+
     private static Document post(String owner, String name, String operation, String summary) throws Exception {
         JspRenderServer.Request request = server.request(PAGE).parameter("providerid", owner)
                 .parameter("providername", "FAKE owner").parameter("name", name).parameter("summary", summary)

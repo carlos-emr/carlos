@@ -181,7 +181,7 @@
                                     for (ScheduleTemplate st : scheduleTemplateDao.findByProviderNo(request.getParameter("providerid"))) {
 
                                 %>
-                                <option value="<%=st.getId().getName()%>"><%=st.getId().getName() + " |" + st.getSummary()%>
+                                <option value="<carlos:encode value='<%= st.getId().getName() %>' context="htmlAttribute"/>"><carlos:encode value='<%= st.getId().getName() + " |" + st.getSummary() %>'/>
                                 </option>
                                 <%
                                     }

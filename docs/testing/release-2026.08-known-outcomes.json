@@ -32,12 +32,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "xss-poison-schedule",
-      "finding": 123,
-      "step": "the walk found no output-encoding defect",
-      "disposition": "required installed retake; blocks release readiness"
-    },
-    {
       "check": "legacy-lab-display-pathnet",
       "finding": 195,
       "step": "PathNet display shows the lab's values and its patient",
@@ -209,6 +203,12 @@
       "finding": 202,
       "step": "OscarDownload (OBEC key) refuses a stored-document file to a login that holds no _edoc",
       "disposition": "Fixed in PR #6960 for #6604/#6883: ObecData stages OBEC files under DOCUMENT_DIR/obec, obec.jsp no longer arms session obecdownload on GET, and OscarDownload enforces _report r, DOCUMENT_DIR/obec containment, OBECE*.TXT naming, and session-issued download tokens unconditionally. Manifest pin retired and retained as an active regression; a fresh installed PASS retake on the release build remains required."
+    },
+    {
+      "check": "xss-poison-schedule",
+      "finding": 123,
+      "step": "the walk found no output-encoding defect",
+      "disposition": "Source fix for #6879: the month view's provider and holiday names were encoded before, Template Setting's names and summaries are encoded now. Manifest pin retired and retained as an active regression. A fresh installed PASS is still required."
     }
   ]
 }
