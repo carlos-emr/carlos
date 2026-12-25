@@ -87,7 +87,7 @@ public class HrmPayloadDecryptor {
             value = {"EI_EXPOSE_REP", "EI_EXPOSE_REP2"},
             justification = "Hands up to 25 MiB from one method to its only caller; a copy would double that")
     // Not copied: the array goes from one method to its only caller, and a report can have 25 MiB.
-    public record DecryptedReport(byte[] xml, String convertedFrom) {
+    public record DecryptedReport(byte[] xml, String convertedFrom) { // NOSONAR java:S6218 - goes from one method to its only caller, never compared or printed
     }
 
     /**

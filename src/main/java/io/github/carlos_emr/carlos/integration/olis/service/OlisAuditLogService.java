@@ -97,7 +97,7 @@ public class OlisAuditLogService {
             long durationMs,
             String errorCategory,
             String diagnosticCode) {
-        return recordTransaction(providerNo, providerNo, demographicNo, transport, queryProfile, outcome, httpStatus,
+        return recordTransaction(providerNo, providerNo, demographicNo, transport, queryProfile, outcome, httpStatus, // NOSONAR java:S2229 - this call already runs in a new transaction of its own
                 xRequestId, xCorrelationId, xGtwyTxId, xLobTxId, consentBlockCode, consentOverrideUsed, resultCount,
                 durationMs, errorCategory, diagnosticCode);
     }
@@ -245,7 +245,7 @@ public class OlisAuditLogService {
         if (alertEventDao.exists(alertType.name(), alertText(alertType, message))) {
             return false;
         }
-        recordAlert(alertType, severity, message, actor);
+        recordAlert(alertType, severity, message, actor); // NOSONAR java:S2229 - this call already runs in a new transaction of its own
         return true;
     }
 

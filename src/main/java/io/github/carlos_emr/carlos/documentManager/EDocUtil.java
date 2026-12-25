@@ -929,7 +929,7 @@ public final class EDocUtil {
      */
     private static String getRefiledDocumentFileName(String documentNo, String documentFileName) {
         String originalName = IncomingDocumentStorageName.displayName(documentFileName);
-        if (originalName.equals(documentFileName) && originalName.length() > 18) {
+        if (originalName.equals(documentFileName) && originalName.length() > 18) { // NOSONAR javabugs:S2259 - displayName returns null only for null, and no caller passes that
             originalName = originalName.substring(14);
         }
         return "R" + documentNo + "_" + originalName;

@@ -55,7 +55,7 @@ public final class HrmUnmatchedProviders {
             return false;
         }
         String left = known.stream().filter(name -> !name.equals(recipient)).collect(Collectors.joining(SEPARATOR));
-        document.setUnmatchedProviders(StringUtils.trimToNull(left));
+        document.setUnmatchedProviders(StringUtils.trimToNull(left)); // NOSONAR javabugs:S2259 - names(null) is empty, so a known recipient has a document
         return true;
     }
 

@@ -1030,7 +1030,7 @@ public class ManageDocument2Action extends ActionSupport {
 
     /** Writes the audit row of one view, filed under the patient the document belongs to. */
     private void logDocumentRead(String docNo) {
-        String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(); // NOSONAR javabugs:S2259 - every caller has refused a request without a login
         CtlDocument link = ctlDocumentDao.getCtrlDocument(Integer.parseInt(docNo));
         if (link != null && link.isDemographicDocument()) {
             LogAction.addLog(provider, LogConst.READ, LogConst.CON_DOCUMENT, docNo, request.getRemoteAddr(), "" + link.getId().getModuleId());

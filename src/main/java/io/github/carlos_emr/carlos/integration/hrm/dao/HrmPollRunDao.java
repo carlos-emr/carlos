@@ -88,7 +88,7 @@ public class HrmPollRunDao extends AbstractDaoImpl<HrmPollRun> {
 
     private long findLastId(String condition) {
         return entityManager.createQuery(
-                        "SELECT r.id FROM HrmPollRun r WHERE " + condition + " ORDER BY r.id DESC", Long.class)
+                        "SELECT r.id FROM HrmPollRun r WHERE " + condition + " ORDER BY r.id DESC", Long.class) // NOSONAR java:S2077 - one of the three fixed conditions above
                 .setMaxResults(1).getResultStream().findFirst().orElse(0L);
     }
 

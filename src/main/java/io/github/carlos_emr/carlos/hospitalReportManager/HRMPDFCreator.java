@@ -210,7 +210,7 @@ public class HRMPDFCreator {
                 if (content == null) {
                     PatientHeading heading = new PatientHeading(pages, hrmReport);
                     // HRM 4.3 (HRM04.03): the clinic's confidentiality statement is on every page.
-                    PdfWriterFactory.newInstanceWithWrappedFooter(pages, file, FontSettings.HELVETICA_10PT)
+                    PdfWriterFactory.newInstanceWithWrappedFooter(pages, file, FontSettings.HELVETICA_10PT) // NOSONAR java:S2095 - closed with the document "pages"
                             .setPageEvent(heading);
                 } else {
                     PdfWriter.getInstance(pages, file);

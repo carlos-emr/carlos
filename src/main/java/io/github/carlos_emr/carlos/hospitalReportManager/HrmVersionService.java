@@ -207,7 +207,7 @@ public class HrmVersionService {
         for (HRMDocument report : reports) {
             StoredVersion version = versions.get(
                     new StoredFile(report.getId(), report.getReportFile()), HrmVersionService::read);
-            if (version == null) unreadable.add(report);
+            if (version == null) unreadable.add(report); // NOSONAR java:S2583 - read returns null for a file that cannot be read
             else keys.put(report, version.key());
         }
         List<HRMDocument> ordered = new ArrayList<>(HrmVersionOrdering.newestFirst(keys.keySet(), keys::get));

@@ -54,7 +54,6 @@ import org.mockito.MockedConstruction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -285,8 +284,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
             new Message("now").linkToProvider(7, 3);
 
-            assertThat(routers.constructed()).allSatisfy(router ->
-                    verify(router, never()).routeMagic(anyInt(), anyString(), anyString()));
+            assertThat(routers.constructed()).isEmpty();
         }
         ArgumentCaptor<ProviderLabRoutingModel> routing = ArgumentCaptor.forClass(ProviderLabRoutingModel.class);
         verify(providerRouting).persist(routing.capture());

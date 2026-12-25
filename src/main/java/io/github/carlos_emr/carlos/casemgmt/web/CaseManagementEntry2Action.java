@@ -2891,7 +2891,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
      */
     private boolean takeLockOnFirstEdit(String patient, long selectedId) {
         HttpSession session = request.getSession();
-        CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) session.getAttribute(
+        CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) session.getAttribute( // NOSONAR javabugs:S2259 - getSession() never returns null
                 ChartProgramContext.formKey(request, patient));
         if (selectedId <= 0 || form == null || !form.isLockPending()) return true;
         CaseManagementNote opened = form.getCaseNote();

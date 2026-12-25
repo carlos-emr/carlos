@@ -250,7 +250,7 @@ public class HrmProviderRoutingService {
 
     private void forgetUnknownRecipients(int hrmDocumentId) {
         HRMDocument report = hrmDocumentDao.find(hrmDocumentId);
-        if (!HrmUnmatchedProviders.names(report).isEmpty()) {
+        if (report != null && !HrmUnmatchedProviders.names(report).isEmpty()) {
             report.setUnmatchedProviders(null);
             hrmDocumentDao.merge(report);
         }

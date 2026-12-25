@@ -122,7 +122,7 @@ public final class EFormAssetResolver {
                 return Optional.empty();
             }
             return Optional.of(new OpenAsset(
-                    Channels.newInputStream(folder.newByteChannel(file, READ_NO_LINK)), attributes.size()));
+                    Channels.newInputStream(folder.newByteChannel(file, READ_NO_LINK)), attributes.size())); // NOSONAR java:S2095 - the OpenAsset closes it, and its caller closes that
         } catch (FileSystemException | InvalidPathException _) {
             // Not there, not a folder, a link or not readable: for the form the file is missing.
             return Optional.empty();

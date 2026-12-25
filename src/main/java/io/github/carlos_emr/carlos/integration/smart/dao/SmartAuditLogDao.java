@@ -55,7 +55,7 @@ public class SmartAuditLogDao extends AbstractDaoImpl<SmartAuditLog> {
         String place = last == null ? ""
                 : " AND a.createdAt <= :lastTime AND (a.createdAt < :lastTime OR a.id < :lastId)";
         TypedQuery<SmartAuditLog> query = entityManager.createQuery(
-                "SELECT a FROM SmartAuditLog a WHERE 1 = 1" + patient + place + " ORDER BY a.createdAt DESC, a.id DESC",
+                "SELECT a FROM SmartAuditLog a WHERE 1 = 1" + patient + place + " ORDER BY a.createdAt DESC, a.id DESC", // NOSONAR java:S2077 - only the fixed texts above; every value is bound
                 SmartAuditLog.class);
         if (demographicNo != null) {
             query.setParameter("demographicNo", demographicNo);

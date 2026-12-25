@@ -1243,7 +1243,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
         List<String> copies = readCopies("fake-sr-form", null, directory);
 
-        assertThat(copies).allSatisfy(copy -> assertThat(copy).doesNotContain(NO_REASON)
+        assertThat(copies).isNotEmpty().allSatisfy(copy -> assertThat(copy).doesNotContain(NO_REASON)
                 .contains("The newest message gives no separate reason for referral.",
                         "A form came with this referral and may give it: see its answers below.",
                         "Clinical Reason", CANARY_QR_ANSWER));

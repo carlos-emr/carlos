@@ -128,7 +128,7 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
      */
     public boolean hasFileFailingSince(Long pollRunId, Long earlierRunId, int times) {
         return entityManager.createQuery(
-                        "SELECT COUNT(i) FROM HrmPollItem i WHERE i.pollRunId = :pollRunId AND " + NEWLY_FAILED
+                        "SELECT COUNT(i) FROM HrmPollItem i WHERE i.pollRunId = :pollRunId AND " + NEWLY_FAILED // NOSONAR java:S2077 - only fixed texts of this class; every value is bound
                                 + " AND (SELECT COUNT(f) FROM HrmPollItem f"
                                 + " WHERE f.remoteFilenameSha256 = i.remoteFilenameSha256"
                                 + " AND " + notStored("f") + ") >= :times", Long.class)
@@ -148,7 +148,7 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
      */
     public long countRunsWithNewFailure(long afterRunId, long untilRunId, long earlierRunId) {
         return entityManager.createQuery(
-                        "SELECT COUNT(DISTINCT i.pollRunId) FROM HrmPollItem i WHERE i.pollRunId > :afterRunId"
+                        "SELECT COUNT(DISTINCT i.pollRunId) FROM HrmPollItem i WHERE i.pollRunId > :afterRunId" // NOSONAR java:S2077 - only fixed texts of this class; every value is bound
                                 + " AND i.pollRunId <= :untilRunId AND " + NEWLY_FAILED, Long.class)
                 .setParameter("afterRunId", afterRunId)
                 .setParameter("untilRunId", untilRunId)
@@ -209,7 +209,7 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
 
     private int release(String condition, Consumer<TypedQuery<?>> binder, String requestedBy, Instant now) {
         TypedQuery<Tuple> query = entityManager.createQuery(
-                "SELECT i.remoteFilenameSha256 AS filenameHash, MAX(i.pollRunId) AS lastRunId FROM HrmPollItem i "
+                "SELECT i.remoteFilenameSha256 AS filenameHash, MAX(i.pollRunId) AS lastRunId FROM HrmPollItem i " // NOSONAR java:S2077 - only fixed texts of this class; every value is bound
                         + "WHERE " + QUARANTINED + condition
                         + "GROUP BY i.remoteFilenameSha256",
                 Tuple.class);

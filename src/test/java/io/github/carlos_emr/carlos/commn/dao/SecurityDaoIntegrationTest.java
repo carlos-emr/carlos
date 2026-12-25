@@ -141,6 +141,19 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
     @Test
     @Tag("update")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldBlockTheAttempt_whenTheLoginWasDeletedMeanwhile() {
+        var transaction = new TransactionTemplate(transactionManager);
+        Security login = transaction.execute(status -> createSecurity("955105", "mfa-deleted", "current"));
+        transaction.executeWithoutResult(status ->
+                entityManager.remove(entityManager.find(Security.class, login.getId())));
+
+        assertThat(securityDao.recordMfaAttempt(login, 42L)).isEqualTo(MfaAttempt.BLOCKED);
+        assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 42L)).isEqualTo(MfaAttempt.BLOCKED);
+    }
+
+    @Test
+    @Tag("update")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldTakeTheCodeOfALoginWithAPendingReset_onlyWhenTheResetIsSavedInTheSameStep() {
         var transaction = new TransactionTemplate(transactionManager);
         Security login = transaction.execute(status -> {

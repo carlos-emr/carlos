@@ -342,7 +342,7 @@ public class ContextManagementService {
         if (result.outcome() == CmsEventResult.Outcome.ACKNOWLEDGED) {
             openPatients.asMap().replace(hubTopic, opening, opening.acknowledged());
         } else if (certainlyNotOpened(result)) {
-            if (before == null) {
+            if (before == null) { // NOSONAR java:S2583 - put returns null when no patient was open
                 openPatients.asMap().remove(hubTopic, opening);
             } else {
                 openPatients.asMap().replace(hubTopic, opening, before);

@@ -234,7 +234,7 @@ public class OneIdJwksCacheService {
     private void awaitTurn(ReentrantLock lock) {
         boolean acquired = false;
         try {
-            acquired = lock.tryLock(maxWaitForRefresh.toMillis(), TimeUnit.MILLISECONDS);
+            acquired = lock.tryLock(maxWaitForRefresh.toMillis(), TimeUnit.MILLISECONDS); // NOSONAR java:S2222 - the caller, refreshSingleFlight, unlocks it in its finally
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

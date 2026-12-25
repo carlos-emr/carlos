@@ -1014,7 +1014,7 @@ class CdsImportLedgerControlUnitTest {
         ledger.cancel("run");
         assertThat(ledger.cancelledReleaseRequested("run")).isTrue();
         ledger.maintenanceReleaseReconciled("run", 7);
-        assertThat(recorded).allMatch(CdsImportDiagnostic::isResolved);
+        assertThat(recorded).isNotEmpty().allMatch(CdsImportDiagnostic::isResolved);
         assertThat(ledger.maintenanceReleasePending("run")).isFalse();
     }
 
@@ -1032,7 +1032,7 @@ class CdsImportLedgerControlUnitTest {
         assertThat(ledger.cancelledReleaseRequested("run")).isFalse();
         assertThat(ledger.maintenanceReleaseRetryRequested("run")).isFalse();
         assertThat(ledger.maintenanceReleasePending("run")).isFalse();
-        assertThat(recorded).allMatch(CdsImportDiagnostic::isResolved);
+        assertThat(recorded).isNotEmpty().allMatch(CdsImportDiagnostic::isResolved);
         assertThat(run.getSafeErrorCode()).isNull();
         assertThat(run.getReportState()).isEqualTo("PENDING");
         assertThat(ledger.summary("run"))

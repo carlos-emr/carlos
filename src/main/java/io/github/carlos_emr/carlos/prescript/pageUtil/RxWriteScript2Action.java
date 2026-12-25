@@ -741,7 +741,7 @@ public final class RxWriteScript2Action extends ActionSupport {
     private String defaultQuantity() {
         String quantity = null;
         try {
-            String provider = (String) request.getSession().getAttribute("user");
+            String provider = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
             if (provider != null) {
                 UserProperty prop = SpringUtils.getBean(UserPropertyDAO.class)
                         .getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);

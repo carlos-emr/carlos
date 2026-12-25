@@ -168,6 +168,6 @@ public final class HrmVersionOrdering {
 
     private static String field(String messageUniqueId, int index) {
         String[] fields = messageUniqueId == null ? new String[0] : messageUniqueId.split("\\^", -1);
-        return fields.length > index ? fields[index].trim() : "";
+        return fields.length > index ? fields[index].trim() : ""; // NOSONAR javabugs:S6466 - the length is checked in this line; both indexes are constants
     }
 }

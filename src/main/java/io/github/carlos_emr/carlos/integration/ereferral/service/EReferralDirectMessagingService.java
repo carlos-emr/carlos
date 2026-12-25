@@ -1994,7 +1994,7 @@ public class EReferralDirectMessagingService {
         if (id == null || id.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, errorCategory,
-                    resource.getClass().getSimpleName() + ".id is required");
+                    resource.getClass().getSimpleName() + ".id is required"); // NOSONAR javabugs:S2259 - the callers pass resources they have found in the bundle
         }
         if (id.length() > MAX_ID_LEN) {
             throw new EReferralMessageValidationException(

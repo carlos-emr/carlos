@@ -277,7 +277,7 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
         String error;
         if (resolveBean(providerDao, ProviderDao.class).getProvider(providerNo) == null) {
             error = "providerUnknown";
-        } else if (OneIdExactBytes.toUtf8Bytes(uaoUpi).length > MAX_UAO_UPI_BYTES) {
+        } else if (OneIdExactBytes.toUtf8Bytes(uaoUpi).length > MAX_UAO_UPI_BYTES) { // NOSONAR javabugs:S2259 - execute refuses a missing identifier before this
             error = "uaoUpiTooLong";
         } else if (friendlyName.length() > MAX_FRIENDLY_NAME_LENGTH) {
             error = "friendlyNameTooLong";

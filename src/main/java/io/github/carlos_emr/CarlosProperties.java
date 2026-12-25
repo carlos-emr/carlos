@@ -339,7 +339,7 @@ public class CarlosProperties extends Properties {
                 // tells the two apart, and Startup must know. The lock is released before the channel.
                 try (FileChannel channel = FileChannel.open(propertyFile.toPath(), StandardOpenOption.READ);
                      FileLock _ = channel.lock(0, Long.MAX_VALUE, true)) {
-                    incoming.load(Channels.newInputStream(channel));
+                    incoming.load(Channels.newInputStream(channel)); // NOSONAR java:S2095 - reads from the channel, which the try closes
                 } catch (FileSystemException e) {
                     if (e instanceof NoSuchFileException || hasNoFolder(propertyFile)) {
                         throw (FileNotFoundException) new FileNotFoundException(url).initCause(e);

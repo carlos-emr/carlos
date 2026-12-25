@@ -213,7 +213,7 @@ public class Download2Action extends ActionSupport {
 
     private ArrayList<String> shownUntilFinished(String key) {
         ArrayList<String> texts = new ArrayList<>();
-        if (request.getSession().getAttribute(key) instanceof List<?> kept) {
+        if (request.getSession().getAttribute(key) instanceof List<?> kept) { // NOSONAR javabugs:S2259 - getSession() never returns null
             kept.forEach(text -> texts.add((String) text));
         }
         return texts;

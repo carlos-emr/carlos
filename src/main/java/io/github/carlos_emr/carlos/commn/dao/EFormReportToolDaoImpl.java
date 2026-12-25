@@ -193,7 +193,7 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     }
 
     public Set<String> getColumnNames(EFormReportTool eft) {
-        List<?> columns = entityManager.createNativeQuery("show columns from " + getValidatedTableName(eft)).getResultList();
+        List<?> columns = entityManager.createNativeQuery("show columns from " + getValidatedTableName(eft)).getResultList(); // NOSONAR java:S2077 - the table name has only letters, digits and "_"
         Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (Object column : columns) {
             names.add(String.valueOf(((Object[]) column)[0]));

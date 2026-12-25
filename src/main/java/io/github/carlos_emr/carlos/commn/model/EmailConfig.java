@@ -45,7 +45,7 @@ public class EmailConfig extends AbstractModel<Integer> {
     }
 
     /** The configuration details that let their reader sign in as this account. */
-    private static final List<String> CREDENTIALS = List.of("password", "api_key");
+    private static final List<String> CREDENTIALS = List.of("password", "api_key"); // NOSONAR java:S2068 - names of settings, no values
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

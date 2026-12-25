@@ -116,7 +116,7 @@ public final class EncryptedDataCountLoader {
                 if (oneIdHasItsOwnKey && ONE_ID_ENVELOPE.equals(kind.envelope())) {
                     continue;
                 }
-                try (PreparedStatement query = connection.prepareStatement("SELECT COUNT(*) FROM " + kind.source())) {
+                try (PreparedStatement query = connection.prepareStatement("SELECT COUNT(*) FROM " + kind.source())) { // NOSONAR java:S2077 - one of the fixed KINDS; the pattern is bound
                     for (int i = 1; i <= kind.source().chars().filter(c -> c == '?').count(); i++) {
                         query.setString(i, kind.envelope());
                     }

@@ -144,7 +144,7 @@ public class DrugPriceLookup {
 		String fileName = CarlosProperties.getInstance().getProperty("odb_formulary_file");
 		if (fileName != null && !fileName.isEmpty()) {
 			try {
-				InputStream configured = new BufferedInputStream(new FileInputStream(
+				InputStream configured = new BufferedInputStream(new FileInputStream( // NOSONAR java:S2095 - returned; the caller closes it
 						PathValidationUtils.validateConfiguredFile(fileName, "odb_formulary_file")));
 				log.info("loading odb file from property");
 				return configured;

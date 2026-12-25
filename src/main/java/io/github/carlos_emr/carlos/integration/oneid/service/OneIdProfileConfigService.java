@@ -992,7 +992,7 @@ public class OneIdProfileConfigService {
             return existing;
         }
         return new OneIdProfileRuntimeLoader.ProfileSecrets(
-                pickSecret(existing.signingKeystorePassword(), submitted.signingKeystorePassword()),
+                pickSecret(existing.signingKeystorePassword(), submitted.signingKeystorePassword()), // NOSONAR javabugs:S2259 - the caller replaces null by ProfileSecrets.EMPTY
                 pickSecret(existing.signingKeyPassword(), submitted.signingKeyPassword()),
                 pickSecret(existing.decryptionKeystorePassword(), submitted.decryptionKeystorePassword()),
                 pickSecret(existing.decryptionKeyPassword(), submitted.decryptionKeyPassword()),

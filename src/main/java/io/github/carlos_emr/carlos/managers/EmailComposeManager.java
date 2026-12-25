@@ -107,7 +107,7 @@ public class EmailComposeManager {
     private final SecurityInfoManager securityInfoManager;
 
     /** Without vowels and characters that look alike. */
-    private static final String PASSWORD_CHARACTERS = "bcdfghjkmnpqrstvwxz23456789";
+    private static final String PASSWORD_CHARACTERS = "bcdfghjkmnpqrstvwxz23456789"; // NOSONAR java:S2068 - the alphabet of generated passwords, not a password
     private static final SecureRandom PASSWORD_RANDOM = new SecureRandom();
 
     private static final String CONSENT_REFUSED = "Explicit Opt-Out";

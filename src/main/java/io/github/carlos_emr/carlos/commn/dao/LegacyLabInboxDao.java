@@ -315,7 +315,7 @@ public class LegacyLabInboxDao {
 
         private Query query(String select, String tail) {
             // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- constants of Source and this class only; every value is bound below.
-            Query query = entityManager.createNativeQuery(select + " FROM providerLabRouting plr " + source.tables + charts
+            Query query = entityManager.createNativeQuery(select + " FROM providerLabRouting plr " + source.tables + charts // NOSONAR java:S2077 - only constants of Source and this class; every value is bound
                     + "WHERE " + String.join(" AND ", conditions) + tail);
             values.forEach(query::setParameter);
             return query;

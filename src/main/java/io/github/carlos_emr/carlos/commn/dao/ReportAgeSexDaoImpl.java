@@ -109,7 +109,7 @@ public class ReportAgeSexDaoImpl extends AbstractDaoImpl<ReportAgeSex> implement
         String sql = ACTIVE_PATIENTS + rosterCondition + "and x.sex like :sex and x.age >= :minAge and x.age <= :maxAge"
                 + (joinedFrom == null ? "" : " and x.dateJoined >= :joinedFrom")
                 + (joinedTo == null ? "" : " and x.dateJoined <= :joinedTo");
-        Query query = entityManager.createQuery(sql);
+        Query query = entityManager.createQuery(sql); // NOSONAR java:S2077 - only fixed texts of this class; every value is bound
         query.setParameter("roster", roster);
         query.setParameter("sex", sex);
         query.setParameter("providerNo", providerNo);
@@ -132,7 +132,7 @@ public class ReportAgeSexDaoImpl extends AbstractDaoImpl<ReportAgeSex> implement
 
     private Long countWithoutDateJoined(String rosterCondition, String roster, String providerNo) {
         // The report's age limits, so that both figures speak of the same patients.
-        Query query = entityManager.createQuery(ACTIVE_PATIENTS + rosterCondition
+        Query query = entityManager.createQuery(ACTIVE_PATIENTS + rosterCondition // NOSONAR java:S2077 - only fixed texts of this class; every value is bound
                 + "and x.age >= 0 and x.age <= 200 and x.dateJoined is null");
         query.setParameter("roster", roster);
         query.setParameter("providerNo", providerNo);

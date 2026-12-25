@@ -218,7 +218,7 @@ class OneIdTokenCleanupQueueDaoRevokedGrantIntegrationTest extends CarlosTestBas
             assertThat(reloaded.getRefreshTokenStatus()).isEqualTo(row.getRefreshTokenStatus());
             assertThat(reloaded.getUpdatedAt()).isEqualTo(later);
         });
-        assertThat(kept).allSatisfy(row -> {
+        assertThat(kept).isNotEmpty().allSatisfy(row -> {
             OneIdTokenCleanupQueue reloaded = queueDao.find(row.getId());
             assertThat(reloaded.getEncryptedAccessToken()).isNotNull();
             assertThat(reloaded.getEncryptedRefreshToken()).isNotNull();

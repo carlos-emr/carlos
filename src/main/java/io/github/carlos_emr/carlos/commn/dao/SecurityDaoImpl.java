@@ -167,7 +167,7 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
         String secret = expected.getMfaSecret();
         String provider = expected.getProviderNo();
         Security current = lockSecurity(expected.getId());
-        if (!mayAnswer.test(current) || !current.isUsingMfa()
+        if (current == null || !mayAnswer.test(current) || !current.isUsingMfa()
                 || !Objects.equals(password, current.getPassword())
                 || !Objects.equals(secret, current.getMfaSecret())
                 || !Objects.equals(provider, current.getProviderNo())) {

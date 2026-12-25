@@ -93,7 +93,7 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
 
         try (ExecutorService requests = Executors.newFixedThreadPool(4)) {
             List<Future<Void>> changes = requests.invokeAll(List.of(withdraw, withdraw, rotate, rotate));
-            assertThat(changes).allSatisfy(change -> assertThat(change).succeedsWithin(Duration.ZERO));
+            assertThat(changes).hasSize(4).allSatisfy(change -> assertThat(change).succeedsWithin(Duration.ZERO));
         }
 
         List<PublishedKey> published = service.listSigningKeys(administrator);

@@ -48,7 +48,7 @@ class CarlosWebTestBaseBeanRestoreIntegrationTest extends CarlosWebTestBase {
 
             assertThat(accessCheckOfTheTicklerManager()).as("after test %d", round)
                     .isNotSameAs(mockSecurityInfoManager)
-                    .isSameAs(applicationContext.getBean("securityInfoManager"));
+                    .isSameAs(applicationContext.getBean("securityInfoManager", SecurityInfoManager.class));
             replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         }
     }
@@ -66,11 +66,11 @@ class CarlosWebTestBaseBeanRestoreIntegrationTest extends CarlosWebTestBase {
         assertThat(accessCheckOfTheTicklerManager()).isSameAs(mockSecurityInfoManager);
         restoreSpringUtilsBeans();
 
-        assertThat(accessCheckOfTheTicklerManager()).isSameAs(applicationContext.getBean("securityInfoManager"));
+        assertThat(accessCheckOfTheTicklerManager()).isSameAs(applicationContext.getBean("securityInfoManager", SecurityInfoManager.class));
     }
 
-    private Object accessCheckOfTheTicklerManager() {
+    private SecurityInfoManager accessCheckOfTheTicklerManager() {
         Object ticklerManager = AopTestUtils.getTargetObject(applicationContext.getBean(TicklerManager.class));
-        return ReflectionTestUtils.getField(ticklerManager, "securityInfoManager");
+        return (SecurityInfoManager) ReflectionTestUtils.getField(ticklerManager, "securityInfoManager");
     }
 }

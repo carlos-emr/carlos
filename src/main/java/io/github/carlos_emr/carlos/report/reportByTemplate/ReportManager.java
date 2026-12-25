@@ -653,7 +653,7 @@ public class ReportManager {
 
     /** The elements of a report whose text is run as SQL. */
     private static List<XmlElement> statements(XmlElement report) {
-        List<XmlElement> statements = new ArrayList<>(report.getChildren("query"));
+        List<XmlElement> statements = new ArrayList<>(report.getChildren("query")); // NOSONAR javabugs:S2259 - the callers pass an element of the parsed file
         report.getChildren("param").forEach(param -> statements.addAll(param.getChildren("param-query")));
         return statements;
     }

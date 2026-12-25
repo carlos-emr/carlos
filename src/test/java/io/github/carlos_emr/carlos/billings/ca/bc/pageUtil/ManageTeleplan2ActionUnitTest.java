@@ -1180,7 +1180,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
             assertThat(postAs("999998", "999998", method)).isEqualTo(ActionSupport.SUCCESS);
             assertThat(api.constructed()).isEmpty();
-            assertThat(userPassDao.constructed()).allSatisfy(dao -> verifyNoInteractions(dao));
+            assertThat(userPassDao.constructed()).isEmpty();
         }
         assertThat(request.getAttribute("error")).isEqualTo(method.equals("setUserName")
                 ? "Enter both the Teleplan user name and the password. Nothing was saved."

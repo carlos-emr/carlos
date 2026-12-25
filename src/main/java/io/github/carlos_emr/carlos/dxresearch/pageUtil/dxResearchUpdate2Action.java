@@ -154,7 +154,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
      */
     private LocalDate firstDay(String submitted) {
         String day = partialDateDao.getFullDate(submitted);
-        if (!day.matches("[1-9]\\d{3}-\\d{1,2}-\\d{1,2}")) {
+        if (!day.matches("[1-9]\\d{3}-\\d{1,2}-\\d{1,2}")) { // NOSONAR javabugs:S2259 - getFullDate returns null only for null
             return null;
         }
         try {
