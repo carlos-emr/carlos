@@ -78,7 +78,7 @@
 
     Parameters:
         @param segmentID   String the document ID to display
-        @param demoName    String optional patient name hint (overridden from DB if linked)
+        @param demoName    String optional patient name hint (overridden from DB if linked, ignored if not)
         @param inQueue     String optional queue indicator flag
         @param inWindow    String if "true", renders full HTML page wrapper (html/head/body)
 
@@ -215,7 +215,7 @@
             mrpProviderName = " (MRP: " + mrpProviderName + ")";
         }
     } else {
-      demoName = EDocUtil.getProviderName(providerNo);
+        demoName = "";
     }
     LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_DOCUMENT, documentNo, request.getRemoteAddr(),demographicID);
     String docId = curdoc.getDocId();
@@ -597,7 +597,7 @@
             <td class="pdfAssignmentToolsColumn" style="vertical-align: top;">
                 <fieldset>
                     <legend><fmt:message key="inboxmanager.document.PatientMsg"/><span
-                            id="assignedPId_<%=docId%>"><carlos:encode value='${demoName}' context="html"/></span></legend>
+                            id="assignedPId_<%=docId%>"><% if (isLinkedToDemographic) { %><carlos:encode value='${demoName}' context="html"/><% } else { %><fmt:message key="inboxmanager.document.PatientNotAssigned"/><% } %></span></legend>
                     <table>
                         <tr>
                             <td><fmt:message key="inboxmanager.document.DocumentUploaded"/></td>

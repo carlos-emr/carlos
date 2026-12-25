@@ -35,6 +35,7 @@ function fixture(host = 'inbox') {
         };
         add('documentId', id); add('method', host === 'multipage' ? 'documentUpdate' : 'documentUpdateAjax');
         add('demog', '77', 'hidden', 'demofind' + id);
+        add('demofindName', 'FAKE-Patient, Pat', 'hidden', 'demofindName' + id);
         add('observationDate', '2026-01-20', 'text'); add('documentDescription', 'Original draft', 'text');
         add('saved', 'true', 'hidden', 'saved' + id);
         add('save', 'Save', 'submit', 'save' + id);
@@ -42,6 +43,7 @@ function fixture(host = 'inbox') {
         form.querySelector = () => null;
         form.querySelectorAll = () => form.elements.filter(el => ['button', 'submit', 'reset'].includes(el.type));
         node('SPAN', 'saveSucessMsg_' + id).style.display = '';
+        node('SPAN', 'assignedPId_' + id).textContent = 'Not assigned';
         node('INPUT', 'autocompletedemo' + id).value = 'Selected patient';
         node('BUTTON', 'msgBtn_' + id);
         node('DIV', 'labdoc_' + id);
@@ -223,6 +225,12 @@ test('network loss and double clicks never dispatch a second mutation', async ()
 test('confirmed metadata-only provider response has no invented patient navigation', async () => {
     const f = fixture(); f.save(); await f.answer(0, {body: {...committed, patientId: null}});
     assert.equal(f.nodes.get('saved42').value, 'true'); assert.equal(f.calls.length, 0);
+});
+test('queue: the heading names the patient once the document is filed, because Pending Docs does not load the viewer again', async () => {
+    const f = fixture('queue'), heading = f.nodes.get('assignedPId_42');
+    f.save(); await f.answer(0, {status: 403, body: refused}); assert.equal(heading.textContent, 'Not assigned');
+    f.save(); await f.answer(1, {body: {...committed, patientId: null}}); assert.equal(heading.textContent, 'Not assigned');
+    f.save(); await f.answer(2); assert.equal(heading.textContent, 'FAKE-Patient, Pat');
 });
 for (const change of ['patient', 'description', 'token', 'replaced form', 'pagehide']) {
     test('late acceptance cannot update a changed ' + change, async () => {

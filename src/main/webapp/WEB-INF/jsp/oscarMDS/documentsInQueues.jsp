@@ -2165,6 +2165,10 @@
             if (!checkObservationDate(eleId)) return false;
             return window.CarlosDocumentMetadata.save(eleId, function (json, num) {
                 var patientId = json.patientId;
+                var heading = document.getElementById('assignedPId_' + num);
+                var patientName = document.getElementById('demofindName' + num);
+                // This page keeps the open viewer, whose heading still says that the document is not assigned.
+                if (patientId !== null && heading && patientName && patientName.value) heading.textContent = patientName.value;
                 if (patientId !== null && addDocToPatient(num, patientId) && updatePatientDocLabNav(num, patientId)) {
                     var input = document.getElementById('autocompletedemo' + num);
                     if (input) input.disabled = true;
