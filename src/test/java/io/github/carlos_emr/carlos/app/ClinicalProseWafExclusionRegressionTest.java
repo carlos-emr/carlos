@@ -302,6 +302,8 @@ class ClinicalProseWafExclusionRegressionTest {
         Stream.of(rule.split("\n"))
                 .map(String::trim)
                 .filter(line -> line.startsWith("ctl:"))
+                // A password is no prose: no rule reads it at all (CredentialFormWafExclusionRegressionTest).
+                .filter(line -> !line.startsWith("ctl:ruleRemoveTargetByTag=OWASP_CRS;ARGS:emailPDFPassword\""))
                 .forEach(line -> {
                     // A target is one literal argument name (the hand-written rules also carry the
                     // bracketed search[value]); the class is exact, so the match cannot backtrack.
