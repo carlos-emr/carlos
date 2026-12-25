@@ -16,7 +16,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import java.util.List;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +28,30 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("fast")
 class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {
+            "2026-12-30, none, 2026-12-30, '', ''",
+            "2026-12-30, 14:05:00, 2026-12-30, 2, 5",
+            "none, 14:05:00, '', '', ''",
+            "none, none, '', '', ''"})
+    void shouldShowTheStoredAppointment_withAsMuchAsIsKnown(String date, String time, String shownDate, String hour,
+            String minute) {
+        createAndRegisterMock(ConsultationManager.class);
+        when(createAndRegisterMock(DemographicManager.class).getDemographic(any(), eq(42))).thenReturn(mock(Demographic.class));
+        createAndRegisterMock(ProviderDao.class);
+        var consult = new ConsultationRequest();
+        consult.setDemographicId(42);
+        consult.setAppointmentDate(date == null ? null : java.sql.Date.valueOf(date));
+        consult.setAppointmentTime(time == null ? null : java.sql.Time.valueOf(time));
+        var form = new EctConsultationFormRequest2Form();
+
+        EctViewRequest2Action.fillStoredValues(mock(LoggedInInfo.class), form, consult, List.of());
+
+        assertThat(form.getAppointmentDate()).isEqualTo(shownDate);
+        assertThat(java.util.Objects.toString(form.getAppointmentHour(), "")).isEqualTo(hour);
+        assertThat(java.util.Objects.toString(form.getAppointmentMinute(), "")).isEqualTo(minute);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRenderAbsentFieldsAsBlank_withoutChangingPopulatedValues(boolean absent) {

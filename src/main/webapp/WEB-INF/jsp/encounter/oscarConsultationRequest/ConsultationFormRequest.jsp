@@ -1954,7 +1954,7 @@
             var hasApptTime = document.EctConsultationFormRequest2Form.appointmentHour.value !== '' &&
                 document.EctConsultationFormRequest2Form.appointmentMinute.value !== '';
 
-            if (apptDate.length > 0 && !hasApptTime) {
+            if (apptDate.length > 0 && !hasApptTime && apptDate !== dateStoredWithoutTime) {
                 alert('Please enter appointment time. You cannot choose appointment date only.');
                 HideSpin();
                 return false;
@@ -2491,6 +2491,9 @@ if (userAgent != null) {
             document.getElementById('appointmentPm').value = pm;
         }
 
+        // An imported request can hold an appointment date and no time. Saving it must keep that date.
+        var dateStoredWithoutTime = null;
+
         function initAppointmentTimeDisplay() {
             var hour = document.getElementById('appointmentHour').value;
             var minute = document.getElementById('appointmentMinute').value;
@@ -2502,6 +2505,8 @@ if (userAgent != null) {
                 else if (pm === 'AM' && h === 12) h = 0;
                 var timeStr = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
                 document.getElementById('appointmentTimeDisplay').value = timeStr;
+            } else {
+                dateStoredWithoutTime = document.getElementById('appointmentDate').defaultValue;
             }
         }
     </script>

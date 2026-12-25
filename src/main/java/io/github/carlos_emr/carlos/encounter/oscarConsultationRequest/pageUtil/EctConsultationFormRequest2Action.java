@@ -500,12 +500,16 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         if (StringUtils.isNotBlank(this.getAppointmentDate())) {
             date = DateUtils.parseDateStrictly(this.getAppointmentDate(), format);
             consult.setAppointmentDate(date);
-            try {
-                date = DateUtils.setHours(date, Integer.valueOf(appointmentHour));
-                date = DateUtils.setMinutes(date, Integer.valueOf(this.getAppointmentMinute()));
-                consult.setAppointmentTime(date);
-            } catch (NumberFormatException nfEx) {
-                MiscUtils.getLogger().error("Invalid Time ({})", nfEx.getClass().getSimpleName());
+            if (appointmentHour.isEmpty() || this.getAppointmentMinute().isEmpty()) {
+                consult.setAppointmentTime(null);
+            } else {
+                try {
+                    date = DateUtils.setHours(date, Integer.valueOf(appointmentHour));
+                    date = DateUtils.setMinutes(date, Integer.valueOf(this.getAppointmentMinute()));
+                    consult.setAppointmentTime(date);
+                } catch (NumberFormatException nfEx) {
+                    MiscUtils.getLogger().error("Invalid Time ({})", nfEx.getClass().getSimpleName());
+                }
             }
         } else {
             consult.setAppointmentDate(null);
@@ -641,7 +645,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         String appointmentPm = this.getAppointmentPm();
 
 
-        if (appointmentPm.equals("PM") && Integer.parseInt(appointmentHour) < 12) {
+        if (!appointmentHour.isEmpty() && appointmentPm.equals("PM") && Integer.parseInt(appointmentHour) < 12) {
             appointmentHour = Integer.toString(Integer.parseInt(appointmentHour) + 12);
         } else if (appointmentHour.equals("12") && appointmentPm.equals("AM")) {
             appointmentHour = "0";

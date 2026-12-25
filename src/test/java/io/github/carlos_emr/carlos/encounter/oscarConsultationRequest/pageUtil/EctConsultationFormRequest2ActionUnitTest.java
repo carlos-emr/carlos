@@ -1059,6 +1059,27 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(existing.getFollowUpDate()).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"'', '', ''", "'', '', AM", "'', '', PM", "9, '', AM"})
+    @DisplayName("keeps an appointment date without a time, and never the time that was cleared")
+    void shouldStoreTheDateWithoutATime_whenTheTimeIsPostedBlank(String hour, String minute, String half) throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setAppointmentDate(java.sql.Date.valueOf("2026-12-30"));
+        existing.setAppointmentTime(java.sql.Time.valueOf("14:05:00"));
+        openEditForm(existing);
+        action.setAppointmentDate("2026-12-30");
+        action.setAppointmentHour(hour);
+        action.setAppointmentMinute(minute);
+        action.setAppointmentPm(half);
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getAppointmentDate())
+                .isEqualTo(org.apache.commons.lang3.time.DateUtils.parseDateStrictly("2026-12-30", "yyyy-MM-dd"));
+        assertThat(existing.getAppointmentTime()).isNull();
+    }
+
     /** A client that does not post the field at all is not asking to clear it. */
     @Test
     @DisplayName("keeps the stored follow-up date when the update does not post the field")

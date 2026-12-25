@@ -90,10 +90,8 @@ public class EctViewRequest2Action extends ActionSupport {
         Date date1 = consult.getAppointmentDate();
         Date date2 = consult.getAppointmentTime();
 
-        if (date1 == null || date2 == null) {
-            thisForm.setAppointmentDate("");
-        } else {
-            thisForm.setAppointmentDate(DateFormatUtils.ISO_DATE_FORMAT.format(date1));
+        thisForm.setAppointmentDate(date1 == null ? "" : DateFormatUtils.ISO_DATE_FORMAT.format(date1));
+        if (date1 != null && date2 != null) {
             cal.setTime(date2);
 
             int hour = cal.get(Calendar.HOUR_OF_DAY);
