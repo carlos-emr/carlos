@@ -2,6 +2,8 @@
 
 
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+    SPDX-License-Identifier: GPL-3.0-or-later
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
@@ -282,7 +284,7 @@
         <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
         <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
         <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-aWG0Ap38OjcdfuRyIgM/7ETOWZY5OBpNWxiQ5V/uQR5BwW1UKRA3CBFsLBCEnki5"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-dLkjR0UobXQcNjShpn0R0u7P8q80I1qF+F0VRJaoelwUlxf39HwkxQG9q6txxKqH"
                 data-context-path="${carlos:forHtmlAttribute(ctx)}"
                 data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
                 data-provider="${carlos:forHtmlAttribute(providerNo)}"
