@@ -2,14 +2,17 @@
 (function (config) {
     "use strict";
 
+    const manageFaxesSearchFailed = config.searchFailed;
     const manageFaxesExtensionNotice = config.extensionNotice;
     const manageFaxesResendPrompt = config.resendPrompt;
     const manageFaxesResendFailed = config.resendFailed;
+    const manageFaxesResendUnconfirmed = config.resendUnconfirmed;
     const manageFaxesFaxNumbersInvalid = config.faxNumbersInvalid;
     const manageFaxesCancelConfirm = config.cancelConfirm;
     const manageFaxesLocalCancelConfirm = config.localCancelConfirm;
     const manageFaxesCancelFailed = config.cancelFailed;
     const manageFaxesCompleteConfirm = config.completeConfirm;
+    const manageFaxesCompleteUnconfirmed = config.completeUnconfirmed;
     const manageFaxesResentLabel = config.resentLabel;
     const manageFaxesErrorLabel = config.errorLabel;
     const manageFaxesResentStatusLabel = config.resentStatusLabel;
@@ -74,6 +77,10 @@
 
             post.done(function (resultdata) {
                 $("#results").empty().append($.parseHTML(resultdata));
+            }).fail(function () {
+                // Rows of an earlier search would be read as the answer to this one.
+                $("#results").empty().append(
+                    $("<div />").addClass("alert alert-danger").attr("role", "alert").text(manageFaxesSearchFailed));
             }).always(function () {
                 HideSpin(true);
             });
@@ -81,6 +88,13 @@
             return false;
         });
     });
+
+    // The server may have done the work although its answer was lost. The buttons stay off until the
+    // reloaded list, or the notice that it failed to load, replaces them.
+    function reportUnconfirmed(message) {
+        alert(message);
+        $("#reportForm").trigger("submit");
+    }
 
     function getPageCount(id, callback) {
         var url = config.contextPath + "/admin/ManageFaxes?method=getPageCount&jobId=" + id;
@@ -179,6 +193,9 @@
                         alert(data.message || manageFaxesResendFailed);
                         if (data.messageKey) resend(id, faxNumber, status, answer);
                     }
+                },
+                error: function () {
+                    reportUnconfirmed(manageFaxesResendUnconfirmed);
                 }
             });
             break;
@@ -268,6 +285,9 @@
                 $(".btn-link").prop("disabled", false);
                 $("#complete_" + id).remove();
                 $('#' + status).text(manageFaxesResolvedStatusLabel);
+            },
+            error: function () {
+                reportUnconfirmed(manageFaxesCompleteUnconfirmed);
             }
         });
     }

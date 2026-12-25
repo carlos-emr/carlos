@@ -110,3 +110,80 @@ test('moving to another name in the open patient list does not search for the pa
   assert.equal(await faxes.box.inputValue(), 'FAKE-Beta, Bob');
   assert.equal(await faxes.search(), '');
 });
+
+const row = `<table id="content"><tbody><tr><td id="status0">ERROR</td><td>
+  <div data-job-id="7003" data-status="status0">
+    <button class="btn btn-link" type="button" data-fax-action="view">view</button>
+    <button class="btn btn-link" id="resend_7003" type="button" data-fax-action="resend" data-destination="555-555-0123">resend</button>
+    <button class="btn btn-link" id="complete_7003" type="button" data-fax-action="complete">resolve</button>
+  </div></td></tr></tbody></table>`;
+const failures = [['refuses the request', { status: 403, body: 'Forbidden' }], ['breaks down', { status: 500, body: '' }],
+  ['cannot be reached', 'unreachable']];
+
+for (const [failure, reply] of failures) {
+  test(`a fax search says that it failed when the server ${failure}`, async t => {
+    let working = true;
+    const faxes = await openPage(t, () => working ? { contentType: 'text/html', body: row } : reply);
+    await faxes.search();
+    assert.equal(await faxes.page.locator('#results tr').count(), 1);
+    working = false;
+    await faxes.search();
+    // Rows of the search before would be read as the answer to this one.
+    assert.equal(await faxes.page.locator('#results tr').count(), 0);
+    assert.equal(await faxes.page.locator('#results [role=alert]').innerText(), 'searchFailed');
+    working = true;
+    await faxes.search();
+    assert.equal(await faxes.page.locator('#results [role=alert]').count(), 0);
+    assert.equal(await faxes.page.locator('#results tr').count(), 1);
+  });
+
+  for (const [action, button, method, message, prompt] of [
+    ['resend', '#resend_7003', 'ResendFax', 'resendUnconfirmed', 'resendPrompt'],
+    ['resolve', '#complete_7003', 'SetCompleted', 'completeUnconfirmed', 'completeConfirm'],
+  ]) test(`a ${action} is reported as unconfirmed and the list is loaded again when the server ${failure}`, async t => {
+    let enabledWhileReloading;
+    const faxes = await openPage(t, form => form.method === method ? reply : { contentType: 'text/html', body: row });
+    await faxes.search();
+    await faxes.page.evaluate(() => {
+      const post = $.post;
+      $.post = function () {
+        window.enabledWhileReloading = $('#results button:enabled').length;
+        return post.apply(this, arguments);
+      };
+    });
+    await faxes.page.locator(button).click();
+    await faxes.page.waitForFunction(() => $.active === 0);
+    assert.deepEqual(faxes.dialogs, [prompt, message]);
+    assert.deepEqual(faxes.requests.map(form => form.method), ['fetchFaxStatus', method, 'fetchFaxStatus']);
+    enabledWhileReloading = await faxes.page.evaluate(() => window.enabledWhileReloading);
+    assert.equal(enabledWhileReloading, 0, 'The old buttons must stay off, because the fax may be queued already');
+    assert.equal(await faxes.page.locator('#results button:enabled').count(), 3);
+  });
+}
+
+test('the old buttons are gone when the list cannot be loaded again after a failed resend', async t => {
+  let first = true;
+  const faxes = await openPage(t, () => {
+    if (!first) return 'unreachable';
+    first = false;
+    return { contentType: 'text/html', body: row };
+  });
+  await faxes.search();
+  await faxes.page.locator('#resend_7003').click();
+  await faxes.page.locator('#results [role=alert]').waitFor({ timeout: 5000 });
+  assert.equal(await faxes.page.locator('#results button').count(), 0);
+  assert.equal(faxes.requests.filter(form => form.method === 'ResendFax').length, 1);
+});
+
+test('an accepted resend and an accepted resolve change the row and load nothing again', async t => {
+  for (const [button, label] of [['#resend_7003', 'resentStatusLabel'], ['#complete_7003', 'resolvedStatusLabel']]) {
+    const faxes = await openPage(t, form => form.method === 'fetchFaxStatus' ? { contentType: 'text/html', body: row }
+      : form.method === 'ResendFax' ? { json: { success: true } } : { status: 200, body: '' });
+    await faxes.search();
+    await faxes.page.locator(button).click();
+    await faxes.page.waitForFunction(() => $.active === 0);
+    assert.equal(await faxes.page.locator('#status0').innerText(), label);
+    assert.equal(faxes.requests.length, 2);
+    assert.equal(faxes.dialogs.length, 1);
+  }
+});

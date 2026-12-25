@@ -77,29 +77,35 @@
     <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
     <script type="text/javascript" src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js" integrity="sha384-0DtMdCQCFL8O5lXJYl4eGBuRsCtqCfnkUr/L//e5gjGSBLG5U2ITNQ4YJq1pD1mE"></script>
 
+    <fmt:message key="admin.manageFaxes.searchFailed" var="manageFaxesSearchFailedText"/>
     <fmt:message key="admin.manageFaxes.resendPrompt" var="manageFaxesResendPromptText"/>
     <fmt:message key="phone.faxExtensionNotDialled" var="manageFaxesExtensionText"/>
     <fmt:message key="admin.manageFaxes.resendFailed" var="manageFaxesResendFailedText"/>
+    <fmt:message key="admin.manageFaxes.resendUnconfirmed" var="manageFaxesResendUnconfirmedText"/>
     <fmt:message key="admin.manageFaxes.faxNumbersInvalid" var="manageFaxesFaxNumbersInvalidText"/>
     <fmt:message key="admin.manageFaxes.cancelConfirm" var="manageFaxesCancelConfirmText"/>
     <fmt:message key="admin.manageFaxes.localCancelConfirm" var="manageFaxesLocalCancelConfirmText"/>
     <fmt:message key="admin.manageFaxes.cancelFailed" var="manageFaxesCancelFailedText"/>
     <fmt:message key="admin.manageFaxes.completeConfirm" var="manageFaxesCompleteConfirmText"/>
+    <fmt:message key="admin.manageFaxes.completeUnconfirmed" var="manageFaxesCompleteUnconfirmedText"/>
     <fmt:message key="admin.manageFaxes.resentLabel" var="manageFaxesResentLabelText"/>
     <fmt:message key="admin.manageFaxes.errorLabel" var="manageFaxesErrorLabelText"/>
     <fmt:message key="admin.manageFaxes.status.RESENT" var="manageFaxesResentStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.CANCELLED" var="manageFaxesCancelledStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.RESOLVED" var="manageFaxesResolvedStatusLabelText"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-KG5NrvJTF+dFa5lJvosMQKlm+LD1AnE9AFhQTR6tF/Lz8Mn9LH2iCVfajPefNRZy"
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-H583f1vj+EI/AZZhvTUp1uAtIO2vL98xjLV5nFbUHxlRYahg8mTnVsRbkJ9FtRFy"
             data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+            data-search-failed="${carlos:forHtmlAttribute(manageFaxesSearchFailedText)}"
             data-extension-notice="${carlos:forHtmlAttribute(manageFaxesExtensionText)}"
             data-resend-prompt="${carlos:forHtmlAttribute(manageFaxesResendPromptText)}"
             data-resend-failed="${carlos:forHtmlAttribute(manageFaxesResendFailedText)}"
+            data-resend-unconfirmed="${carlos:forHtmlAttribute(manageFaxesResendUnconfirmedText)}"
             data-fax-numbers-invalid="${carlos:forHtmlAttribute(manageFaxesFaxNumbersInvalidText)}"
             data-cancel-confirm="${carlos:forHtmlAttribute(manageFaxesCancelConfirmText)}"
             data-local-cancel-confirm="${carlos:forHtmlAttribute(manageFaxesLocalCancelConfirmText)}"
             data-cancel-failed="${carlos:forHtmlAttribute(manageFaxesCancelFailedText)}"
             data-complete-confirm="${carlos:forHtmlAttribute(manageFaxesCompleteConfirmText)}"
+            data-complete-unconfirmed="${carlos:forHtmlAttribute(manageFaxesCompleteUnconfirmedText)}"
             data-resent-label="${carlos:forHtmlAttribute(manageFaxesResentLabelText)}"
             data-error-label="${carlos:forHtmlAttribute(manageFaxesErrorLabelText)}"
             data-resent-status-label="${carlos:forHtmlAttribute(manageFaxesResentStatusLabelText)}"

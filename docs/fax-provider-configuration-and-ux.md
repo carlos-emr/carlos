@@ -104,6 +104,8 @@ browser check for this page is `scripts/fax-configure-playwright-checks.js`
 - Fax configuration view/edit requires `_admin.fax` with write rights (`w`).
 - Manage Faxes queue operations (cancel/resend/resolve) require `_admin.fax` write; the status
   search (`fetchFaxStatus`) requires `_admin.fax` read.
+  When the answer to a resend or a resolve does not arrive, the page says that the result is not
+  known and lists the faxes again before another attempt: the first one may have gone out.
 - Scheduler controls (status display + restart) are separately gated by `_admin.fax.restart`.
 - Clinician send/receive uses `_fax`.
 
