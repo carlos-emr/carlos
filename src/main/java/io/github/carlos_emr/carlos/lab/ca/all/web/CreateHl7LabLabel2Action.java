@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.Hl7LabLabelService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
@@ -159,7 +160,7 @@ public class CreateHl7LabLabel2Action extends ActionSupport {
             }
         } catch (RuntimeException e) {
             logger.error("Failed persisting HL7 lab label for lab {}: {}",
-                    labNo, e.getClass().getSimpleName());
+                    LogSafe.sanitizeObject(labNo), e.getClass().getSimpleName());
             if (ajax) {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, SAVE_FAILED_ERROR);
                 return NONE;

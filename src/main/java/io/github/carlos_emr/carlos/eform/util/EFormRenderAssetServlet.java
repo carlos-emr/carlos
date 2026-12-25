@@ -154,6 +154,7 @@ public final class EFormRenderAssetServlet extends HttpServlet {
             setAssetHeaders(response, resolvedType.get(), validatedFileName);
 
             // Step 6: Direct file-open sink alongside PathValidationUtils validation
+            // nosemgrep: semgrep.carlos.httpservlet-path-traversal -- assetFile is the file that DisplayImage2Action.getImageFile confined to the image folder, from a validated single name
             try (InputStream stream = Files.newInputStream(assetFile.toPath())) {
                 stream.transferTo(response.getOutputStream());
             }

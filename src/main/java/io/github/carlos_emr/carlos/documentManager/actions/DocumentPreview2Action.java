@@ -297,7 +297,7 @@ public class DocumentPreview2Action extends ActionSupport {
             Path docPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.DOC, eDocId);
             generateResponse(response, docPDFPath);
         } catch (PDFGenerationException e) {
-            logger.error("Error occurred while rendering eDoc {}: {}", eDocId, LogSafe.exceptionTrace(e));
+            logger.error("Error occurred while rendering eDoc {}: {}", LogSafe.sanitizeObject(eDocId), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.EDOC_RENDER_FAILED);
         }
     }
@@ -362,7 +362,7 @@ public class DocumentPreview2Action extends ActionSupport {
                 return;
             }
             // The renderer writes this message for the administrator, without patient data.
-            logger.error("Error occurred while rendering eForm {}. {} {}", eFormId,
+            logger.error("Error occurred while rendering eForm {}. {} {}", LogSafe.sanitizeObject(eFormId),
                     LogSafe.sanitize(e.getMessage(), 500), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.EFORM_RENDER_FAILED);
         }
@@ -419,7 +419,7 @@ public class DocumentPreview2Action extends ActionSupport {
             Path hrmPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.HRM, hrmId);
             generateResponse(response, hrmPDFPath);
         } catch (PDFGenerationException e) {
-            logger.error("Error occurred while rendering HRM report {}: {}", hrmId, LogSafe.exceptionTrace(e));
+            logger.error("Error occurred while rendering HRM report {}: {}", LogSafe.sanitizeObject(hrmId), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.HRM_RENDER_FAILED);
         }
     }
@@ -464,7 +464,7 @@ public class DocumentPreview2Action extends ActionSupport {
             Path labPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.LAB, segmentId);
             generateResponse(response, labPDFPath);
         } catch (PDFGenerationException e) {
-            logger.error("Error occurred while rendering Lab {}: {}", segmentId, LogSafe.exceptionTrace(e));
+            logger.error("Error occurred while rendering Lab {}: {}", LogSafe.sanitizeObject(segmentId), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.LAB_RENDER_FAILED);
         }
     }
@@ -504,7 +504,7 @@ public class DocumentPreview2Action extends ActionSupport {
             Path formPDFPath = documentAttachmentManager.renderDocument(request, response, DocumentType.FORM);
             generateResponse(response, formPDFPath);
         } catch (PDFGenerationException e) {
-            logger.error("Error occurred while rendering Form {}: {}", formId, LogSafe.exceptionTrace(e));
+            logger.error("Error occurred while rendering Form {}: {}", LogSafe.sanitizeObject(formId), LogSafe.exceptionTrace(e));
             generateResponse(response, PreviewError.FORM_RENDER_FAILED);
         }
     }

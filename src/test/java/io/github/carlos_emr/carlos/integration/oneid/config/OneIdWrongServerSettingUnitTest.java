@@ -53,6 +53,7 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
 import org.springframework.web.filter.DelegatingFilterProxy;
 
 import java.lang.reflect.Executable;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,7 +165,7 @@ class OneIdWrongServerSettingUnitTest {
 
     @Test
     @DisplayName("should run the clean-up and the referral retries when the settings are right")
-    void shouldRunTheSchedulers_whenTheSettingsAreRight() {
+    void shouldRunTheSchedulers_whenTheSettingsAreRight() throws InterruptedException {
         try (LogCapture logs = LogCapture.forLogger(INTEGRATION)) {
             GenericWebApplicationContext carlos = shipped();
             try (carlos) {
@@ -178,7 +179,7 @@ class OneIdWrongServerSettingUnitTest {
                         .isNotEqualTo("ONEID_ENFORCEMENT_UNAVAILABLE");
             }
         }
-        assertThat(threads("carlos-oneid-cleanup")).isZero();
+        assertThatThreadsEnd("carlos-oneid-cleanup");
     }
 
     private static void start(GenericWebApplicationContext carlos) {
@@ -238,6 +239,16 @@ class OneIdWrongServerSettingUnitTest {
         } catch (ClassNotFoundException missing) {
             throw new IllegalStateException(missing);
         }
+    }
+
+    /** The server only interrupts its threads when it closes; each ends a moment later. */
+    private static void assertThatThreadsEnd(String name) throws InterruptedException {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (name.equals(thread.getName())) {
+                thread.join(Duration.ofSeconds(10));
+            }
+        }
+        assertThat(threads(name)).isZero();
     }
 
     private static long threads(String name) {
