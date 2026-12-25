@@ -104,6 +104,8 @@ public class LogConst {
     public static final String CON_DHDR = "dhdr";
     /** Ontario Laboratories Information System: a report printed or imported, or an OLIS log page read. */
     public static final String CON_OLIS = "olis";
+    /** An eReferral or eConsult opened, printed or answered, or refused; contentId is its FHIR id. */
+    public static final String CON_EREFERRAL = "ereferral";
     public static final String CON_ALLERGY = "allergy";
     public static final String CON_PREVENTION = "prevention";
     public static final String CON_MEASUREMENT = "measurement";

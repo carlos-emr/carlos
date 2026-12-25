@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -142,6 +143,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.DETAILS, "_con");
             throw new SecurityException("missing required sec object (_con)");
         }
         if (!availability.isOntarioBillingRegion()) {
@@ -167,6 +169,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
                 && !SmartPrivileges.hasPatientChartAccess(
                         securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+            EReferralAccessAudit.chartClosed(
+                    loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.DETAILS);
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
@@ -198,6 +202,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         showForms(request, qrs);
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
+        EReferralAccessAudit.done(loggedInInfo, LogConst.READ, entity, EReferralAccessAudit.DETAILS);
         return SUCCESS;
     }
 

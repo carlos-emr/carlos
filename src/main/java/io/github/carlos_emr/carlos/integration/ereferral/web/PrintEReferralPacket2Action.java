@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinic
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader.ClinicalDetails;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -130,6 +131,7 @@ public class PrintEReferralPacket2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.PDF_PACKET, "_con");
             throw new SecurityException("missing required sec object (_con)");
         }
         if (!availability.isOntarioBillingRegion()) {
@@ -150,9 +152,12 @@ public class PrintEReferralPacket2Action extends ActionSupport {
         if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
                 && !SmartPrivileges.hasPatientChartAccess(
                         securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+            EReferralAccessAudit.chartClosed(
+                    loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.PDF_PACKET);
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (entity.isRevoked()) {
+            EReferralAccessAudit.revoked(loggedInInfo, entity, EReferralAccessAudit.PDF_PACKET);
             response.sendError(HttpServletResponse.SC_GONE);
             return NONE;
         }
@@ -173,6 +178,7 @@ public class PrintEReferralPacket2Action extends ActionSupport {
 
         // No attachments: the ones that wait for Ocean name only the patient and can belong to another referral.
         byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, details, answers, communications, List.of());
+        EReferralAccessAudit.done(loggedInInfo, LogConst.READ, entity, EReferralAccessAudit.PDF_PACKET);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/pdf");
         response.setHeader("X-Content-Type-Options", "nosniff");

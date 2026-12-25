@@ -19,6 +19,11 @@ CARLOS shows no links to them.
 | Settings | Administration > Ontario SMART & eReferral > eReferral / eConsult Settings | `_admin.ereferral` |
 | Partner applications and keys | Administration > Ontario SMART & eReferral > SMART-on-FHIR Clients & Keys | `_admin.smart` |
 
+CARLOS records in the audit log (table `log`, content `ereferral`) who opened the workqueue or a
+referral, printed a PDF or wrote a message, with the patient and the referral id. A request that is
+refused, because of a missing right or because the referral was revoked, is recorded as well. The
+workqueue gives one entry for each page shown, which names the referrals on it.
+
 ## Where referrals are created
 
 CARLOS has no form of its own that creates a referral in this workqueue. An entry appears when a

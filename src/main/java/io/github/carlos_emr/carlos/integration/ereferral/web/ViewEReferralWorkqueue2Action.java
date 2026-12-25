@@ -134,6 +134,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
+            EReferralAccessAudit.noRight(loggedInInfo, null, EReferralAccessAudit.WORKQUEUE, "_con");
             throw new SecurityException("missing required sec object (_con)");
         }
         if (!availability.isOntarioBillingRegion()) {
@@ -157,6 +158,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
 
         int demoId = parsePositiveInt(demographicNo);
         if (demoId > 0 && !SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demoId)) {
+            EReferralAccessAudit.chartClosed(loggedInInfo, null, demoId, EReferralAccessAudit.WORKQUEUE);
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
@@ -173,6 +175,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         request.setAttribute("ereferralNextAfter", page.next() != null ? page.next().toString() : null);
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
+        EReferralAccessAudit.listed(loggedInInfo, demoId > 0 ? demoId : null, page.rows());
         return SUCCESS;
     }
 
