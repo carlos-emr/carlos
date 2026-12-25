@@ -148,6 +148,7 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRevokeOnlyAfterCommit_whenAForcedResetSucceeds() {
         Security updated = actor.getLoggedInSecurity();
+        when(securityDao.findForUpdate(99)).thenReturn(updated);
         when(securityDao.resetPasswordIfCurrent(99, "current", "FAKE-hash")).thenReturn(updated);
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -178,7 +179,9 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSkipAllGrantDeletion_whenForcedResetHasBecomeStale() {
         assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
-        verifyNoInteractions(soapTokens, accessTokens, requestTokens, sessions);
+        when(securityDao.findForUpdate(99)).thenReturn(actor.getLoggedInSecurity());
+        assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
+        verifyNoInteractions(soapTokens, accessTokens, requestTokens, sessions, securityArchives);
     }
 
     @Test

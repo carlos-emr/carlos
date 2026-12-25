@@ -38,6 +38,8 @@ public final class PasswordPolicy {
     private static final int DEFAULT_POLICY_PIN_MIN_LENGTH = 4;
     /** Default for {@code password_min_groups} when the property is absent or malformed. */
     private static final int DEFAULT_POLICY_MIN_GROUPS = 3;
+    /** Default for {@code password.pastPasswordsToNotUse} when the property is absent or malformed: rule off. */
+    private static final int DEFAULT_POLICY_PAST_PASSWORDS = 0;
     /** Default for {@code password_group_lower_chars} when the property is absent. */
     private static final String DEFAULT_POLICY_LOWER_CHARS = "abcdefghijklmnopqrstuvwxyz";
     /** Default for {@code password_group_upper_chars} when the property is absent. */
@@ -132,6 +134,18 @@ public final class PasswordPolicy {
                     "password.policy.violation.msgDigits", "pin_policy_min_length");
         }
         return new Validation(null, 0, null, null);
+    }
+
+    /**
+     * How many earlier passwords of a login the clinic forbids ({@code password.pastPasswordsToNotUse}).
+     * An unusable value reads as the shipped default: it must not stop everybody who has to choose a
+     * new password from signing in.
+     * @param properties clinic configuration
+     * @return number of replaced passwords to compare with; 0 when the rule is off
+     */
+    public static int passwordsToRemember(CarlosProperties properties) {
+        return intProperty(properties, "password.pastPasswordsToNotUse", DEFAULT_POLICY_PAST_PASSWORDS, 0,
+                Integer.MAX_VALUE);
     }
 
     /**

@@ -445,6 +445,50 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should keep credential token and save nothing when the clinic's history rule forbids the new password")
+    void shouldKeepCredentialToken_whenNewPasswordWasUsedBefore() throws Exception {
+        String token = cacheCredentials();
+        when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
+        when(securityManager.checkPasswordAgainstPrevious(VALID_PASSWORD, "999998")).thenReturn(true);
+        Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
+        assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
+                .isEqualTo(Login2Action.message(request,
+                        "provider.providerchangepassword.errorNewPasswordUsedBefore"));
+        assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "new_password_used_before"));
+        verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+        LoginCredentialCache.getInstance().invalidate(token);
+    }
+
+    @Test
+    @DisplayName("should keep credential token and save nothing when the password history cannot be read")
+    void shouldKeepCredentialToken_whenPasswordHistoryCannotBeRead() throws Exception {
+        String token = cacheCredentials();
+        when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
+        when(securityManager.checkPasswordAgainstPrevious(VALID_PASSWORD, "999998"))
+                .thenThrow(new RuntimeException("FAKE-history-failure"));
+        Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
+        assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
+                .isEqualTo(Login2Action.message(request, "login.errorResetPersistence"));
+        assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "password_history_unavailable"));
+        verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+        LoginCredentialCache.getInstance().invalidate(token);
+    }
+
+    @Test
     @DisplayName("should reject weak direct POST password server side and keep retry token")
     void shouldRejectWeakDirectPostPasswordServerSide_andKeepRetryToken() throws Exception {
         String token = cacheCredentials();

@@ -1774,6 +1774,7 @@ public final class Login2Action extends ActionSupport {
      *   <li>New password and confirmation password match each other</li>
      *   <li>New password is different from old password (unless IGNORE_PASSWORD_REQUIREMENTS is true)</li>
      *   <li>New password satisfies the configured password complexity policy</li>
+     *   <li>New password is none of the earlier ones the clinic forbids (password.pastPasswordsToNotUse)</li>
      * </ol>
      *
      * <p>The method returns a display-safe error message if validation fails, or an empty string if
@@ -1811,6 +1812,19 @@ public final class Login2Action extends ActionSupport {
         PasswordPolicyResult policyResult = validatePasswordPolicy(newPassword);
         if (!policyResult.isValid()) {
             auditForcedPasswordResetFailure(login, policyResult.auditReason());
+            return policyResult.errorMessage();
+        }
+
+        // The clinic's rule against earlier passwords (password.pastPasswordsToNotUse), as on the
+        // Change Password page. When the history cannot be read, nothing is saved.
+        try {
+            if (securityManager.checkPasswordAgainstPrevious(newPassword, login.getProviderNo())) {
+                return rejectForcedPasswordReset(login, "new_password_used_before",
+                        "provider.providerchangepassword.errorNewPasswordUsedBefore");
+            }
+        } catch (RuntimeException e) {
+            logger.error("Unable to check the password history for a forced password reset", e);
+            return rejectForcedPasswordReset(login, "password_history_unavailable", "login.errorResetPersistence");
         }
         return policyResult.errorMessage();
     }

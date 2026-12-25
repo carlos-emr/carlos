@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.SecurityArchive;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.mobile.MobileAdministrationService;
@@ -252,13 +253,21 @@ public class AccountAccessRevocationService {
         return new Revoked(revokedSessions, grants.soapTokens(), grants.oauthTokens());
     }
 
-    /** Saves a forced password reset and removes its persisted grants atomically. */
+    /** Saves a forced password reset, archives the replaced login row and removes its persisted grants atomically. */
     @Transactional
     public boolean resetPasswordAndRevoke(Integer securityNo, String version, String passwordHash) {
+        Security stored = securityDao.findForUpdate(securityNo);
+        if (stored == null) {
+            return false;
+        }
+        // Copied before the reset changes the row, saved only once the reset is accepted: a stale
+        // attempt replaces nothing and must not fill up the password history.
+        SecurityArchive replaced = new SecurityArchive(stored);
         Security updated = securityDao.resetPasswordIfCurrent(securityNo, version, passwordHash);
         if (updated == null) {
             return false;
         }
+        securityArchives.persist(replaced);
         revokeAfterCommit(null, updated.getId(), updated.getProviderNo(), updated.getProviderNo(),
                 Reason.PASSWORD_CHANGED, null, null);
         return true;

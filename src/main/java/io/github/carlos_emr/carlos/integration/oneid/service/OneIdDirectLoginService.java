@@ -726,6 +726,9 @@ public class OneIdDirectLoginService {
                             io.github.carlos_emr.CarlosProperties.getInstance()).messageKey() != null) {
                 return new DirectLoginOutcome(OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "PASSWORD_POLICY_VIOLATION", null);
             }
+            if (repeatsEarlierPassword(submission, security)) {
+                return new DirectLoginOutcome(OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "NEW_PASSWORD_USED_BEFORE", null);
+            }
             // The login state and password hash the current password was just checked against.
             passwordResetVersion = SecurityEditVersion.forPasswordReset(security);
         } else if (reqs.localPassword()) {
@@ -1065,6 +1068,14 @@ public class OneIdDirectLoginService {
                 ? OutcomeStatus.PENDING_FACILITY
                 : OutcomeStatus.COMPLETED;
         return new DirectLoginOutcome(status, outcome, null, ref);
+    }
+
+    /** The two rules of the native forced reset: not the current password, and none the clinic's history rule forbids. */
+    private boolean repeatsEarlierPassword(ChallengeSubmission submission, Security security) {
+        boolean currentAllowed = Boolean.parseBoolean(io.github.carlos_emr.CarlosProperties.getInstance()
+                .getProperty("IGNORE_PASSWORD_REQUIREMENTS"));
+        return (!currentAllowed && Objects.equals(submission.newPassword(), submission.localPassword()))
+                || securityManager.checkPasswordAgainstPrevious(submission.newPassword(), security.getProviderNo());
     }
 
     /**

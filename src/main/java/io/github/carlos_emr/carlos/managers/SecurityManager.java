@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Propagation;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PasswordPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import io.github.carlos_emr.CarlosProperties;
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 
 import java.util.Date;
 import java.util.List;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
 public class SecurityManager {
@@ -138,19 +138,14 @@ public class SecurityManager {
         LogAction.addLogSynchronous(actor, "SecurityManager.updateSecurityRecord", "id=" + current.getId());
     }
 
-    @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
-            justification = "\"0\" is a policy threshold sentinel (zero past passwords to check), "
-                    + "not a credential; compared against the pastPasswordsToNotUse config property")
-    // "0" = policy threshold, not a password — prevents false positive on method name containing "password"
     public boolean checkPasswordAgainstPrevious(String newPassword, String providerNo) {
         //check previous passwords policy if the password is being changed
-        String previousPasswordPolicy = CarlosProperties.getInstance().getProperty("password.pastPasswordsToNotUse", "0");
+        int numToGoBack = PasswordPolicy.passwordsToRemember(CarlosProperties.getInstance());
         try {
             Security dbSecurity = securityDao.getByProviderNo(providerNo);
 
-			if (!"0".equals(previousPasswordPolicy) && !this.matchesPassword(newPassword, dbSecurity.getPassword())) {
+			if (numToGoBack > 0 && !this.matchesPassword(newPassword, dbSecurity.getPassword())) {
 
-                int numToGoBack = Integer.parseInt(previousPasswordPolicy);
                 List<String> archives = securityArchiveDao.findPreviousPasswordsByProviderNo(providerNo, numToGoBack);
 
                 boolean foundItInPast = false;

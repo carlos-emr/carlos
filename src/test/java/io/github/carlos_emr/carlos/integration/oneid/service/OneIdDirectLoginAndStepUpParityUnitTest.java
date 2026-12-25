@@ -1100,6 +1100,30 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should keep the challenge open and save nothing when the new password was used before")
+    void shouldKeepChallengeOpen_whenTheNewPasswordWasUsedBefore() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            forcedResetSecurity();
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(securityManager.checkPasswordAgainstPrevious(NEW_PASSWORD, "999996")).thenReturn(true);
+            // The current password again: the history check leaves that comparison to its callers.
+            for (String refused : List.of(NEW_PASSWORD, "GoodPass1!")) {
+                OneIdDirectLoginService.DirectLoginOutcome outcome = submitProof(revocationAwareService(),
+                        preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                        resetProof(refused), "127.0.0.1");
+
+                assertThat(outcome.status()).as(refused)
+                        .isEqualTo(OneIdDirectLoginService.OutcomeStatus.RETRYABLE_PROOF_ERROR);
+                assertThat(outcome.reasonCode()).isEqualTo("NEW_PASSWORD_USED_BEFORE");
+            }
+            assertThat(grant.getStatus()).isEqualTo(OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF);
+            verify(revocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+        }
+    }
+
     /** Marks the fixture login 404 for a forced password reset and returns it. */
     /** As the challenge page's action does it: reserve the check, submit the answer, release. */
     private static OneIdDirectLoginService.DirectLoginOutcome submitProof(
