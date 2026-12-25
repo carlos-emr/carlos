@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.PathnetLabTest;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.OBR;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.OBX;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.ORC;
@@ -38,12 +39,14 @@ import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.PIDContainer;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -235,6 +238,65 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
         provider("fp5053", "FAKE-ZZZ", "76502", "1");
         assertThat(recipients(upload("5052999906", "19800115", "FAKE5052", "76502^FAKE", "")))
                 .containsExactly("fp5053");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FAKE5052,FAKE5052", "FAKE5052-1-1,FAKE5052", "'',''"})
+    void shouldFillTheLabPage_whenReportIsOpened(String filler, String accession) throws Exception {
+        upload("5052999907", "19700301", "OTHER-1-1");
+        Hl7Pid pid = upload("5052999908", "19800115", filler, "76501^FAKE^ONE", "76502^FAKE^TWO");
+
+        PathnetLabTest lab = new PathnetLabTest();
+        lab.populateLab(Integer.toString(pid.getMessageId()));
+
+        assertThat(lab.isReportFound()).isTrue();
+        assertThat(lab.pName).isEqualTo("O'BRIEN NAME");
+        assertThat(lab.pHealthNum).isEqualTo("5052999908");
+        assertThat(lab.pDOB).isEqualTo("1980-01-15");
+        assertThat(lab.getAge()).isEqualTo(UtilDateUtilities.calcAge(java.sql.Date.valueOf("1980-01-15")));
+        assertThat(lab.patientLocation).isEqualTo("PATHNET");
+        assertThat(lab.accessionNum).isEqualTo(accession);
+        assertThat(lab.status).isEqualTo("F");
+        assertThat(lab.docNum).isEqualTo("76501");
+        assertThat(lab.docName).isEqualTo("FAKE ONE");
+        assertThat(lab.ccedDocs).isEqualTo("FAKE TWO");
+        assertThat(lab.getResults(lab.pid)).singleElement().satisfies(group -> {
+            assertThat(group.groupName).isEqualTo("CH");
+            assertThat(group.getLabResults()).singleElement().satisfies(result -> {
+                assertThat(result.testName).isEqualTo("Glucose");
+                assertThat(result.result).isEqualTo("5.2");
+            });
+        });
+        assertThat(lab.isLoadFailed()).isFalse();
+    }
+
+    @Test
+    void shouldShowReportAsPartial_whenOnlySomeOrdersAreFinal() throws Exception {
+        Hl7Pid pid = upload("5052999909", "19800115");
+        Hl7Obr pending = obrs.findByPid(pid.getId()).get(0);
+        pending.setResultStatus("P");
+        em.flush();
+        em.clear();
+        Hl7Obr last = obrs.findByPid(pid.getId()).get(0);
+        em.detach(last);
+        last.setId(null);
+        last.setResultStatus("F");
+        obrs.persist(last);
+        em.flush();
+
+        PathnetLabTest lab = new PathnetLabTest();
+        lab.populateLab(Integer.toString(pid.getMessageId()));
+
+        assertThat(lab.status).isEqualTo("P");
+    }
+
+    @Test
+    void shouldSayReportWasNotFound_whenLabHasNoPatientRecord() {
+        PathnetLabTest lab = new PathnetLabTest();
+        lab.populateLab("505299");
+
+        assertThat(lab.isReportFound()).isFalse();
+        assertThat(lab.getResults(lab.pid)).isEmpty();
     }
 
     @ParameterizedTest

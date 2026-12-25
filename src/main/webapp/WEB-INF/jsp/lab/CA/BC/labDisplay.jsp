@@ -56,6 +56,8 @@
 
     PathnetLabTest lab = new PathnetLabTest();
     lab.populateLab(request.getParameter("segmentID"));
+    // Read before the toolbar is written: a failure here must show above the report.
+    ArrayList groupLabs = lab.getResults(lab.pid);
 
     String AbnFlag = "";
 %>
@@ -148,7 +150,7 @@
                                 type="hidden" name="status" value="A"/> <input type="hidden"
                                                                                name="comment" value=""/> <input
                                 type="hidden" name="labType"
-                                value="BCP"/> <% if (request.getParameter("providerNo") != null /*&& ! mDSSegmentData.getAcknowledgedStatus(request.getParameter("providerNo")) */) { %>
+                                value="BCP"/> <% if (request.getParameter("providerNo") != null && lab.isReportFound() /*&& ! mDSSegmentData.getAcknowledgedStatus(request.getParameter("providerNo")) */) { %>
                             <input type="submit"
                                    value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
                                    onclick="return getComment();"> <% } %> <input type="button"
@@ -176,6 +178,16 @@
                                     demographicNo="<%=lab.getDemographicNo()%>"/></i></span></td>
                     </tr>
                 </table>
+                <% if (!lab.isReportFound() || lab.isLoadFailed()) { %>
+                <%-- An empty or partly read report must not look like a report without results. --%>
+                <div class="FieldData" role="alert" style="color:#a00000; font-weight:bold;">
+                    <% if (lab.isReportFound()) { %>
+                    <fmt:message key="oscarMDS.segmentDisplay.msgLoadFailed"/>
+                    <% } else { %>
+                    <fmt:message key="oscarMDS.segmentDisplay.msgReportEmpty"/>
+                    <% } %>
+                </div>
+                <% } %>
                 <table width="100%" border="1" cellspacing="0" cellpadding="3"
                        bgcolor="#9999CC" bordercolordark="#bfcbe3">
                     <%
@@ -470,7 +482,6 @@ href="${pageContext.request.contextPath}/oscarMDS/SearchPatient?labType=BCP&amp;
                     int linenum = 0;
                     String highlight = "#E0E0FF";
 
-                    ArrayList groupLabs = lab.getResults(lab.pid);
                     for (i = 0; i < groupLabs.size(); i++) {
                         linenum = 0;
                         PathnetLabTest.GroupResults gResults = (PathnetLabTest.GroupResults) groupLabs.get(i);
@@ -600,7 +611,7 @@ href="${pageContext.request.contextPath}/oscarMDS/SearchPatient?labType=BCP&amp;
                        class="MainTableBottomRowRightColumn" bgcolor="#003399">
                     <tr>
                         <td align="left" width="50%">
-                            <% if (request.getParameter("providerNo") != null /*&& ! mDSSegmentData.getAcknowledgedStatus(request.getParameter("providerNo")) */) { %>
+                            <% if (request.getParameter("providerNo") != null && lab.isReportFound() /*&& ! mDSSegmentData.getAcknowledgedStatus(request.getParameter("providerNo")) */) { %>
                             <input type="submit"
                                    value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
                                    onclick="getComment()"> <% } %> <input type="button"
