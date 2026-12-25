@@ -67,7 +67,7 @@ class InboxManagerImplUnitTest {
         var link = new QueueDocumentLink();
         link.setDocId(52);
         link.setQueueId(defaultQueue ? Queue.DEFAULT_QUEUE_ID : 6);
-        when(queues.getQueueDocLinks()).thenReturn(List.of(link));
+        when(queues.findQueueLinksByDocumentIds(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(link));
         when(documents.isSentToProvider("52", providerNo)).thenReturn(true);
         try (var spring = mockStatic(SpringUtils.class);
              var labs = mockConstruction(CommonLabResultData.class);
@@ -98,7 +98,7 @@ class InboxManagerImplUnitTest {
         query.setView(InboxManager.ALL);
         when(user.getLoggedInProviderNo()).thenReturn("74");
         when(roles.getUserRoles("74")).thenReturn(List.of());
-        when(queues.getQueueDocLinks()).thenReturn(List.of());
+        when(queues.findQueueLinksByDocumentIds(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of());
         when(documents.isSentToProvider("42", "74")).thenReturn(true);
 
         try (var spring = mockStatic(SpringUtils.class)) {
@@ -169,7 +169,7 @@ class InboxManagerImplUnitTest {
         var linkDefaultUnassigned = new QueueDocumentLink();
         linkDefaultUnassigned.setDocId(65);
         linkDefaultUnassigned.setQueueId(io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID);
-        when(queues.getQueueDocLinks()).thenReturn(List.of(
+        when(queues.findQueueLinksByDocumentIds(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(
                 linkAllowed, linkDenied, linkValidProviderAllowed, linkUnassignedDenied,
                 linkDirectProviderInDeniedQueue, linkDefaultUnassigned));
         when(documents.isSentToProvider(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("74")))

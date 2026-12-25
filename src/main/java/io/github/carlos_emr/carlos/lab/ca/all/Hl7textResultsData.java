@@ -110,6 +110,18 @@ public class Hl7textResultsData {
         return SpringUtils.getBean(MeasurementMapDao.class);
     }
 
+    private static PatientLabRoutingDao currentPatientLabRoutingDao() {
+        try {
+            PatientLabRoutingDao bean = SpringUtils.getBean(PatientLabRoutingDao.class);
+            if (bean != null) {
+                return bean;
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to static field when SpringUtils is not populated in unit tests.
+        }
+        return patientLabRoutingDao;
+    }
+
     /**
      * Parses a handler-formatted observation time, accepting a missing seconds, minutes or time
      * component so a result observed in the past is never re-dated to the moment it was filed
@@ -722,13 +734,14 @@ public class Hl7textResultsData {
         String ret = "";
         int monthsBetween = 0;
 
-        Hl7TextMessage hl7Msg = currentMessageDao().find(Integer.parseInt(lab_no));
-        if (hl7Msg != null && "CLS".equals(hl7Msg.getType())) {
+        int requestedLabNo = Integer.parseInt(lab_no);
+        String msgType = currentMessageDao().findTypeById(requestedLabNo);
+        if ("CLS".equals(msgType)) {
             return getMatchingLabs_CLS(lab_no, includeReport, sourceMatches);
         }
 
-        boolean gdml = hl7Msg != null && "GDML".equals(hl7Msg.getType());
-        if (gdml || hl7Msg != null && "ExcellerisON".equals(hl7Msg.getType())) {
+        boolean gdml = "GDML".equals(msgType);
+        if (gdml || "ExcellerisON".equals(msgType)) {
             sourceMatches = sourceMatches.and((candidate, selected) -> {
                 if (candidate.getLabNumber() == selected.getLabNumber()) return true;
                 if (!Objects.equals(selected.getSendingFacility(), candidate.getSendingFacility())) return false;
@@ -751,7 +764,7 @@ public class Hl7textResultsData {
                 return patient.isPresent() && patient.equals(routedPatient(candidate.getLabNumber()));
             });
         }
-        boolean cml = hl7Msg != null && "CML".equals(hl7Msg.getType());
+        boolean cml = "CML".equals(msgType);
         java.util.Map<Integer, io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler> cmlVersions = new java.util.LinkedHashMap<>();
         java.util.Set<Integer> seenVersions = new java.util.HashSet<>();
 
@@ -781,8 +794,7 @@ public class Hl7textResultsData {
             if (monthsBetween < 4 && sourceMatches.test(a, b) && includeReport.test(labNo)) {
                 if (cml) {
                     if (!seenVersions.add(labNo)) continue;
-                    Hl7TextMessage version = labNo == Integer.parseInt(lab_no)
-                            ? hl7Msg : currentMessageDao().find(labNo);
+                    Hl7TextMessage version = currentMessageDao().find(labNo);
                     if (version == null) throw new IncompleteCmlVersionChainException("A CML version has no stored source message");
                     if ("CML".equals(version.getType())) {
                         MessageHandler parser = Factory.getHandler(version);
@@ -1016,6 +1028,23 @@ public class Hl7textResultsData {
             routings = hl7TxtInfoDao.findByDemographicId(ConversionUtils.fromIntString(demographicNo));
         }
 
+        java.util.Map<Integer, Integer> firstDemoByLabNo = Collections.emptyMap();
+        if (demographicNo == null && !routings.isEmpty()) {
+            List<Integer> labNos = new ArrayList<>(routings.size());
+            for (Object[] o : routings) {
+                Hl7TextInfo hl7 = (Hl7TextInfo) o[0];
+                if (hl7 != null) {
+                    labNos.add(hl7.getLabNumber());
+                }
+            }
+            java.util.Map<Integer, Integer> loaded =
+                    currentPatientLabRoutingDao().findFirstDemographicNosByLabTypeAndLabNos(
+                            LabResultData.HL7TEXT, labNos);
+            if (loaded != null) {
+                firstDemoByLabNo = loaded;
+            }
+        }
+
         for (Object[] o : routings) {
             Hl7TextInfo hl7 = (Hl7TextInfo) o[0];
             //PatientLabRouting p = (PatientLabRouting) o[1];
@@ -1026,19 +1055,10 @@ public class Hl7textResultsData {
 
             //if the demographic number is null find a matching demo
             if (demographicNo == null) {
-                //check if any demographic is linked to this lab
-                if (lbData.isMatchedToPatient()) {
-                    //get matched demographic no
-                    List<PatientLabRouting> lst = patientLabRoutingDao.findByLabNoAndLabType(Integer.parseInt(lbData.segmentID), lbData.labType);
-
-                    if (!lst.isEmpty()) {
-                        lbData.setLabPatientId("" + lst.get(0).getDemographicNo());
-                    } else {
-                        lbData.setLabPatientId("-1");
-                    }
-                } else {
-                    lbData.setLabPatientId("-1");
-                }
+                Integer demoNo = firstDemoByLabNo.get(hl7.getLabNumber());
+                boolean matched = (demoNo != null && demoNo.intValue() != 0);
+                lbData.isMatchedToPatient = matched;
+                lbData.setLabPatientId(matched ? demoNo.toString() : "-1");
             } else {
                 lbData.setLabPatientId(demographicNo);
             }
@@ -1236,6 +1256,28 @@ public class Hl7textResultsData {
             lbData.discipline = discipline;
             lbData.finalResultsCount = ConversionUtils.fromIntString(final_result_count);
             labResults.add(lbData);
+        }
+
+        if (!labResults.isEmpty()) {
+            List<Integer> labNos = new ArrayList<>(labResults.size());
+            for (LabResultData item : labResults) {
+                Integer parsedLabNo = ConversionUtils.fromIntString(item.segmentID);
+                if (parsedLabNo != null) {
+                    labNos.add(parsedLabNo);
+                }
+            }
+            if (!labNos.isEmpty()) {
+                java.util.Map<Integer, Integer> firstDemoByLabNo =
+                        currentPatientLabRoutingDao().findFirstDemographicNosByLabTypeAndLabNos(
+                                LabResultData.HL7TEXT, labNos);
+                if (firstDemoByLabNo != null) {
+                    for (LabResultData item : labResults) {
+                        Integer parsedLabNo = ConversionUtils.fromIntString(item.segmentID);
+                        Integer demoNo = parsedLabNo == null ? null : firstDemoByLabNo.get(parsedLabNo);
+                        item.isMatchedToPatient = (demoNo != null && demoNo.intValue() != 0);
+                    }
+                }
+            }
         }
 
         return labResults;

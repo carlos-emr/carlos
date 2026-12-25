@@ -24,7 +24,6 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
-import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.NativeQueryValues;
@@ -199,7 +198,9 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             StringBuilder sql = new StringBuilder(
                     "SELECT plr.lab_no, MAX(plr.status), ctl.module_id, "
                             + "d.last_name, d.first_name, d.hin, d.sex, "
-                            + "MAX(").append(activeDateCol).append(") "
+                            + "MAX(").append(activeDateCol).append("), "
+                    + "doc.document_no, doc.status, doc.abnormal, doc.observationdate, "
+                    + "doc.contentdatetime, doc.updatedatetime, doc.doctype, doc.docdesc "
                     + "FROM providerLabRouting plr "
                     + "LEFT JOIN document doc ON doc.document_no = plr.lab_no "
                     + "LEFT JOIN ("
@@ -260,7 +261,10 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
                 params.put("acknowledgedSince", new Timestamp(acknowledgedSince.getTime()));
             }
 
-            sql.append(" GROUP BY plr.lab_no, ctl.module_id, d.last_name, d.first_name, d.hin, d.sex ORDER BY MAX(")
+            sql.append(" GROUP BY plr.lab_no, ctl.module_id, d.last_name, d.first_name, d.hin, d.sex, "
+                    + "doc.document_no, doc.status, doc.abnormal, doc.observationdate, "
+                    + "doc.contentdatetime, doc.updatedatetime, doc.doctype, doc.docdesc "
+                    + "ORDER BY MAX(")
                     .append(activeDateCol)
                     .append(") DESC, plr.lab_no DESC");
 
@@ -290,7 +294,6 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             boolean unscopedPatient,
             String normalizedProvider,
             boolean useReceivedCreated) {
-        DocumentDao docDao = resolveDocumentDao();
         List<LabResultData> items = new ArrayList<>(rows.size());
         int omittedRows = 0;
 
@@ -300,12 +303,13 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
                 omittedRows++;
                 continue;
             }
-            Document document = docDao.find(documentNo);
-            if (document == null) {
+            // Use the joined primary key to detect missing document rows (distinct from nullable display columns).
+            if (row[8] == null) {
                 omittedRows++;
                 continue;
             }
-            if (document.getStatus() == 'D') {
+            String docStatus = NativeQueryValues.asString(row[9]);
+            if ("D".equals(docStatus)) {
                 // Concurrently soft-deleted documents are skipped without inflating omittedRows.
                 continue;
             }
@@ -316,6 +320,13 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             String firstName = NativeQueryValues.asString(row[4]);
             String hin = NativeQueryValues.asString(row[5]);
             String sex = NativeQueryValues.asString(row[6]);
+
+            boolean abnormal = asBoolean(row[10]);
+            Date observationDate = asDate(row[11]);
+            Date contentDateTime = asDate(row[12]);
+            Date updateDateTime = asDate(row[13]);
+            String docType = NativeQueryValues.asString(row[14]);
+            String docDesc = NativeQueryValues.asString(row[15]);
 
             LabResultData item = new LabResultData(LabResultData.DOCUMENT);
             item.labType = LabResultData.DOCUMENT;
@@ -346,13 +357,13 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             item.finalRes = true;
             item.cancelledReport = false;
             item.finalResultsCount = 0;
-            item.abn = document.isAbnormal();
-            item.resultStatus = document.isAbnormal() ? "A" : "N";
+            item.abn = abnormal;
+            item.resultStatus = abnormal ? "A" : "N";
 
-            applyDocumentDates(item, document, useReceivedCreated);
-            item.discipline = blankToNull(document.getDoctype());
-            item.description = blankToNull(document.getDocdesc());
-            item.lastUpdateDate = formatDateOnly(document.getUpdatedatetime());
+            applyDocumentDates(item, observationDate, contentDateTime, updateDateTime, useReceivedCreated);
+            item.discipline = blankToNull(docType);
+            item.description = blankToNull(docDesc);
+            item.lastUpdateDate = formatDateOnly(updateDateTime);
 
             items.add(item);
         }
@@ -361,11 +372,11 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
     }
 
     private static void applyDocumentDates(
-            LabResultData item, Document document, boolean useReceivedCreated) {
-        Date observationDate = document.getObservationdate();
-        Date contentDateTime = document.getContentdatetime();
-        Date updateDateTime = document.getUpdatedatetime();
-
+            LabResultData item,
+            Date observationDate,
+            Date contentDateTime,
+            Date updateDateTime,
+            boolean useReceivedCreated) {
         Date chosenDate = null;
         String formatted = null;
         if (useReceivedCreated) {
@@ -397,6 +408,39 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
         }
     }
 
+    private static boolean asBoolean(Object raw) {
+        if (raw == null) {
+            return false;
+        }
+        if (raw instanceof Boolean bool) {
+            return bool.booleanValue();
+        }
+        if (raw instanceof Number number) {
+            return number.intValue() != 0;
+        }
+        String text = raw.toString().trim();
+        return "1".equals(text) || "true".equalsIgnoreCase(text);
+    }
+
+    private static Date asDate(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Date date) {
+            return date;
+        }
+        if (raw instanceof java.time.LocalDate localDate) {
+            return java.sql.Date.valueOf(localDate);
+        }
+        if (raw instanceof java.time.LocalDateTime localDateTime) {
+            return Timestamp.valueOf(localDateTime);
+        }
+        if (raw instanceof Instant instant) {
+            return Timestamp.from(instant);
+        }
+        return null;
+    }
+
     private boolean isReceivedCreatedDateMode() {
         SystemPreferencesDao prefsDao = resolveSystemPreferencesDao();
         if (prefsDao == null) {
@@ -405,13 +449,6 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
         SystemPreferences pref = prefsDao.findPreferenceByName(
                 SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType);
         return pref != null && "receivedCreated".equals(pref.getValue());
-    }
-
-    private DocumentDao resolveDocumentDao() {
-        if (documentDao != null) {
-            return documentDao;
-        }
-        return SpringUtils.getBean(DocumentDao.class);
     }
 
     private SystemPreferencesDao resolveSystemPreferencesDao() {

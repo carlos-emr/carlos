@@ -414,9 +414,20 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("client in program {}", current - start);
         start = current;
 
-        request.setAttribute("casemgmt_demoName", getDemoName(demoNo));
-        request.setAttribute("casemgmt_demoAge", getDemoAge(demoNo));
-        request.setAttribute("casemgmt_demoDOB", getDemoDOB(demoNo));
+        if (demographicDao != null) {
+            Demographic demo = demographicDao.getClientByDemographicNo(Integer.valueOf(demoNo));
+            String demoName = demo == null ? ""
+                    : (StringUtils.defaultString(demo.getFirstName()) + " " + StringUtils.defaultString(demo.getLastName())).trim();
+            String demoAge = demo == null ? "" : demo.getAge();
+            String demoDob = demo == null ? "" : demo.getFormattedDob();
+            request.setAttribute("casemgmt_demoName", demoName);
+            request.setAttribute("casemgmt_demoAge", demoAge);
+            request.setAttribute("casemgmt_demoDOB", demoDob);
+        } else {
+            request.setAttribute("casemgmt_demoName", getDemoName(demoNo));
+            request.setAttribute("casemgmt_demoAge", getDemoAge(demoNo));
+            request.setAttribute("casemgmt_demoDOB", getDemoDOB(demoNo));
+        }
         request.setAttribute("demographicNo", demoNo);
 
         logger.debug("client Image?");
@@ -638,8 +649,10 @@ public class CaseManagementView2Action extends ActionSupport {
 
         caseManagementMgr.getEditors(localNotes);
 
+        Map<Long, List<CaseManagementIssue>> issuesByNoteId = loadTimelineIssues(localNotes);
         for (CaseManagementNote noteTemp : localNotes)
-            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp));
+            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp,
+                    issuesByNoteId.getOrDefault(noteTemp.getId(), Collections.emptyList())));
         logger.debug("FETCHED {} NOTES in time : {}", localNotes.size(), System.currentTimeMillis() - startTime);
 
         // deal with group notes
@@ -795,8 +808,10 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("Pop notes with editors {}", System.currentTimeMillis() - startTime);
 
         ArrayList<NoteDisplay> notesToDisplay = new ArrayList<NoteDisplay>();
+        Map<Long, List<CaseManagementIssue>> issuesByNoteId = loadTimelineIssues(notes);
         for (CaseManagementNote noteTemp : notes) {
-            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp));
+            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp,
+                    issuesByNoteId.getOrDefault(noteTemp.getId(), Collections.emptyList())));
         }
 
         if (request.getParameter("offset") == null || request.getParameter("offset").equalsIgnoreCase("0")) {
@@ -871,6 +886,23 @@ public class CaseManagementView2Action extends ActionSupport {
         }
     }
 
+    private Map<Long, List<CaseManagementIssue>> loadTimelineIssues(Collection<CaseManagementNote> notes) {
+        if (notes == null || notes.isEmpty() || caseManagementNoteDao == null) {
+            return Collections.emptyMap();
+        }
+        List<Long> noteIds = new ArrayList<>(notes.size());
+        for (CaseManagementNote note : notes) {
+            if (note != null && note.getId() != null) {
+                noteIds.add(note.getId());
+            }
+        }
+        if (noteIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, List<CaseManagementIssue>> found = caseManagementNoteDao.getTimelineIssues(noteIds);
+        return found == null ? Collections.emptyMap() : found;
+    }
+
     private List<CaseManagementNote> applyRoleFilter(List<CaseManagementNote> notes, String[] roleId) {
 
         // if no filter return everything
@@ -895,11 +927,22 @@ public class CaseManagementView2Action extends ActionSupport {
         boolean none = (Arrays.binarySearch(issueId, "n") >= 0) ? true : false;
 
         List<CaseManagementNote> filteredNotes = new ArrayList<CaseManagementNote>();
+        List<Integer> noteIds = new ArrayList<>(notes.size());
+        for (CaseManagementNote note : notes) {
+            if (note != null && note.getId() != null) {
+                noteIds.add(note.getId().intValue());
+            }
+        }
+        Map<Integer, List<CaseManagementIssue>> issuesByNoteId = noteIds.isEmpty()
+                ? Collections.emptyMap()
+                : cmeIssueNotesDao.getNoteIssuesByNoteIds(noteIds);
 
         for (Iterator<CaseManagementNote> iter = notes.listIterator(); iter.hasNext(); ) {
             CaseManagementNote note = iter.next();
-            List<CaseManagementIssue> issues = cmeIssueNotesDao.getNoteIssues((Integer.valueOf(note.getId().toString())));
-            if (issues.size() == 0 && none) {
+            List<CaseManagementIssue> issues = (note != null && note.getId() != null && issuesByNoteId != null)
+                    ? issuesByNoteId.getOrDefault(note.getId().intValue(), Collections.emptyList())
+                    : Collections.emptyList();
+            if (issues.isEmpty() && none) {
                 filteredNotes.add(note);
             } else {
                 for (CaseManagementIssue issue : issues) {
@@ -1255,11 +1298,16 @@ public class CaseManagementView2Action extends ActionSupport {
         notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
         this.caseManagementMgr.getEditors(notes);
 
-        List<CaseManagementNoteExt> lcme = new ArrayList<CaseManagementNoteExt>();
+        List<Long> noteIds = new ArrayList<>(notes.size());
         for (Object obj : notes) {
             CaseManagementNote cmn = (CaseManagementNote) obj;
-            lcme.addAll(caseManagementMgr.getExtByNote(cmn.getId()));
+            if (cmn != null && cmn.getId() != null) {
+                noteIds.add(cmn.getId());
+            }
         }
+        List<CaseManagementNoteExt> lcme = noteIds.isEmpty()
+                ? new ArrayList<CaseManagementNoteExt>()
+                : caseManagementMgr.getExtByNotes(noteIds);
         request.setAttribute("NoteExts", lcme);
         request.setAttribute("Notes", notes);
 

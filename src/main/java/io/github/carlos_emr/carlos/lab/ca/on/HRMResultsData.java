@@ -212,19 +212,46 @@ public class HRMResultsData {
             uniqueRoutesByDocId.putIfAbsent(route.getHrmDocumentId(), route);
         }
 
-        Map<HrmVersionService.ReportGroup, List<CandidateInboxEntry>> grouped = new LinkedHashMap<>();
+        if (uniqueRoutesByDocId.isEmpty()) {
+            return Collections.emptyList();
+        }
 
-        for (Map.Entry<Integer, HRMDocumentToProvider> entry : uniqueRoutesByDocId.entrySet()) {
-            Integer docId = entry.getKey();
-            HRMDocumentToProvider route = entry.getValue();
-
-            List<HRMDocumentToDemographic> links = toDemoDao.findByHrmDocumentId(docId);
-            // Enforce patient-level access BEFORE demographic loading or XML parsing.
-            if (!accessFilter.test(links)) {
-                continue;
+        Map<Integer, List<HRMDocumentToDemographic>> linksByDocId = new java.util.HashMap<>();
+        List<HRMDocumentToDemographic> allLinks = toDemoDao.findByHrmDocumentIds(uniqueRoutesByDocId.keySet());
+        if (allLinks != null) {
+            for (HRMDocumentToDemographic link : allLinks) {
+                if (link != null && link.getHrmDocumentId() != null) {
+                    linksByDocId.computeIfAbsent(link.getHrmDocumentId(), ignored -> new ArrayList<>()).add(link);
+                }
             }
+        }
 
-            HRMDocument doc = findDocumentById(documentDao, docId);
+        List<Integer> authorizedDocIds = new ArrayList<>();
+        for (Integer docId : uniqueRoutesByDocId.keySet()) {
+            List<HRMDocumentToDemographic> links = linksByDocId.getOrDefault(docId, Collections.emptyList());
+            // Enforce patient-level access BEFORE document/demographic loading or XML parsing.
+            if (accessFilter.test(links)) {
+                authorizedDocIds.add(docId);
+            }
+        }
+        if (authorizedDocIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<Integer, HRMDocument> docsById = new java.util.HashMap<>();
+        List<HRMDocument> batchDocs = documentDao.findByIds(authorizedDocIds);
+        if (batchDocs != null) {
+            for (HRMDocument doc : batchDocs) {
+                if (doc != null && doc.getId() != null) {
+                    docsById.put(doc.getId(), doc);
+                }
+            }
+        }
+
+        List<ParsedInboxEntry> parsedEntries = new ArrayList<>(authorizedDocIds.size());
+        java.util.LinkedHashSet<Integer> linkedPatientIds = new java.util.LinkedHashSet<>();
+        for (Integer docId : authorizedDocIds) {
+            HRMDocument doc = docsById.get(docId);
             if (doc == null) {
                 continue;
             }
@@ -232,14 +259,38 @@ public class HRMResultsData {
             if (report == null) {
                 continue;
             }
+            List<HRMDocumentToDemographic> links = linksByDocId.getOrDefault(docId, Collections.emptyList());
+            Integer firstDemoId = findFirstLinkedPatientId(links);
+            if (firstDemoId != null) {
+                linkedPatientIds.add(firstDemoId);
+            }
+            parsedEntries.add(new ParsedInboxEntry(
+                    docId, uniqueRoutesByDocId.get(docId), doc, report, links, firstDemoId));
+        }
 
-            Demographic linkedPatient = loadFirstLinkedPatient(loggedInInfo, demographicManager, links);
-            LabResultData mappedRow = mapToLabResultData(doc, route, report, linkedPatient);
+        Map<Integer, Demographic> demographicsById = new java.util.HashMap<>();
+        if (!linkedPatientIds.isEmpty()) {
+            List<Demographic> loadedPatients =
+                    demographicManager.getDemographics(loggedInInfo, new ArrayList<>(linkedPatientIds));
+            if (loadedPatients != null) {
+                for (Demographic patient : loadedPatients) {
+                    if (patient != null && patient.getDemographicNo() != null) {
+                        demographicsById.put(patient.getDemographicNo(), patient);
+                    }
+                }
+            }
+        }
+
+        Map<HrmVersionService.ReportGroup, List<CandidateInboxEntry>> grouped = new LinkedHashMap<>();
+        for (ParsedInboxEntry entry : parsedEntries) {
+            Demographic linkedPatient =
+                    entry.firstDemographicNo() == null ? null : demographicsById.get(entry.firstDemographicNo());
+            LabResultData mappedRow = mapToLabResultData(entry.doc(), entry.route(), entry.report(), linkedPatient);
             HrmVersionService.ReportGroup group =
-                    HrmVersionService.ReportGroup.forLinks(report, links, docId.intValue());
+                    HrmVersionService.ReportGroup.forLinks(entry.report(), entry.links(), entry.docId().intValue());
 
             grouped.computeIfAbsent(group, ignored -> new ArrayList<>())
-                    .add(new CandidateInboxEntry(docId, report, mappedRow));
+                    .add(new CandidateInboxEntry(entry.docId(), entry.report(), mappedRow));
         }
 
         List<LabResultData> finalResults = new ArrayList<>(grouped.size());
@@ -297,6 +348,15 @@ public class HRMResultsData {
     }
 
     private record CandidateInboxEntry(Integer docId, HRMReport report, LabResultData row) {
+    }
+
+    private record ParsedInboxEntry(
+            Integer docId,
+            HRMDocumentToProvider route,
+            HRMDocument doc,
+            HRMReport report,
+            List<HRMDocumentToDemographic> links,
+            Integer firstDemographicNo) {
     }
 
     private static LabResultData mapToLabResultData(
@@ -359,16 +419,13 @@ public class HRMResultsData {
         return reportClass == null ? "" : reportClass.trim();
     }
 
-    private static Demographic loadFirstLinkedPatient(
-            LoggedInInfo loggedInInfo,
-            DemographicManager demographicManager,
-            List<HRMDocumentToDemographic> links) {
+    private static Integer findFirstLinkedPatientId(List<HRMDocumentToDemographic> links) {
         if (links == null || links.isEmpty()) {
             return null;
         }
         for (HRMDocumentToDemographic link : links) {
             if (link != null && link.getDemographicNo() != null && link.getDemographicNo().intValue() > 0) {
-                return demographicManager.getDemographic(loggedInInfo, link.getDemographicNo());
+                return link.getDemographicNo();
             }
         }
         return null;

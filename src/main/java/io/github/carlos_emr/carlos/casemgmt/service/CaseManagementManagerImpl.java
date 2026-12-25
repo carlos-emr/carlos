@@ -170,12 +170,30 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     // and stores this list in the corresponding note.
     @Override
     public void getEditors(Collection<CaseManagementNote> notes) {
-        List<Provider> providers;
+        if (notes == null || notes.isEmpty()) {
+            return;
+        }
+        List<CaseManagementNote> persisted = new ArrayList<>();
+        List<CaseManagementNote> transientNotes = new ArrayList<>();
         for (CaseManagementNote note : notes) {
-            providers = caseManagementNoteDAO.getEditors(note);
-            if (providers == null)
-                providers = new ArrayList<Provider>();
-            note.setEditors(providers);
+            if (note == null) {
+                continue;
+            }
+            if (note.getId() != null) {
+                persisted.add(note);
+            } else {
+                transientNotes.add(note);
+            }
+        }
+        if (!persisted.isEmpty()) {
+            Map<Long, List<Provider>> editorsById = caseManagementNoteDAO.getTimelineEditors(persisted);
+            for (CaseManagementNote note : persisted) {
+                List<Provider> providers = editorsById != null ? editorsById.get(note.getId()) : null;
+                note.setEditors(providers != null ? providers : new ArrayList<Provider>());
+            }
+        }
+        for (CaseManagementNote note : transientNotes) {
+            getEditors(note);
         }
     }
 
@@ -562,6 +580,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public List<CaseManagementNoteExt> getExtByNote(Long noteId) {
         return this.caseManagementNoteExtDAO.getExtByNote(noteId);
+    }
+
+    @Override
+    public List<CaseManagementNoteExt> getExtByNotes(Collection<Long> noteIds) {
+        return this.caseManagementNoteExtDAO.getExtByNotes(noteIds);
     }
 
     @Override
@@ -1420,9 +1443,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
 
             // global default role access
-            String accessName = "read " + noteRoleName + " notes";
-            if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                add = true;
+            if (!add) {
+                String accessName = "read " + noteRoleName + " notes";
+                if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
+                    add = true;
+                }
             }
 
             // did it pass the test?
@@ -1553,9 +1578,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
 
             // global default role access
-            String accessName = "read " + noteRoleName + " notes";
-            if (RoleCache.hasAccess(accessName, role.getId())) {
-                add = true;
+            if (!add) {
+                String accessName = "read " + noteRoleName + " notes";
+                if (RoleCache.hasAccess(accessName, role.getId())) {
+                    add = true;
+                }
             }
 
             // did it pass the test?
@@ -1786,29 +1813,35 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
 
             // global default role access
-            String accessName = WRITE_PREFIX + issueRole + ISSUES_SUFFIX;
-            if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                add = true;
+            if (!add) {
+                String accessName = WRITE_PREFIX + issueRole + ISSUES_SUFFIX;
+                if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
+                    add = true;
+                }
             }
 
             pa = null;
             // read
-            pa = programAccessMap.get("read " + issueRole + ISSUES_SUFFIX);
-            if (pa != null) {
-                if (pa.isAllRoles() || isRoleIncludedInAccess(pa, role)) {
-                    // filteredIssues.add(cmIssue);
-                    add = true;
-                }
-            } else {
-                if (issueRole.equalsIgnoreCase(role.getRoleName())) {
-                    // default
-                    add = true;
+            if (!add) {
+                pa = programAccessMap.get("read " + issueRole + ISSUES_SUFFIX);
+                if (pa != null) {
+                    if (pa.isAllRoles() || isRoleIncludedInAccess(pa, role)) {
+                        // filteredIssues.add(cmIssue);
+                        add = true;
+                    }
+                } else {
+                    if (issueRole.equalsIgnoreCase(role.getRoleName())) {
+                        // default
+                        add = true;
+                    }
                 }
             }
             // global default role access
-            accessName = "read " + issueRole + ISSUES_SUFFIX;
-            if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                add = true;
+            if (!add) {
+                String accessName = "read " + issueRole + ISSUES_SUFFIX;
+                if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
+                    add = true;
+                }
             }
 
             // apply defaults

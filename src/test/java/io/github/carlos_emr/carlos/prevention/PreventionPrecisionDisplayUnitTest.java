@@ -70,7 +70,8 @@ class PreventionPrecisionDisplayUnitTest extends CarlosUnitTestBase {
     void shouldRetainListAndPrintRecords_whenTimingIsUncertain() {
         when(preventions.findByTypeAndDemoNo("Td", 7)).thenReturn(List.of(
                 record(41, "2019-01-01"), record(42, null), record(43, "2019-01-01")));
-        when(dates.getFormat(4, 41, 7)).thenReturn("YYYY");
+        when(dates.findFormatsByTableFieldAndIds(org.mockito.ArgumentMatchers.eq(4), org.mockito.ArgumentMatchers.eq(7), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Map.of(41, "YYYY"));
         var rows = PreventionData.listForCheckedPatient("Td", 7, Date.valueOf("2000-01-01"));
         assertThat(rows).hasSize(3);
         assertThat(rows.get(0)).containsEntry("prevention_date", "2019")
@@ -90,7 +91,8 @@ class PreventionPrecisionDisplayUnitTest extends CarlosUnitTestBase {
         var nativeRecord = record(41, "2019-01-01");
         nativeRecord.getPreventionExts().clear();
         when(preventions.findByTypeAndDemoNo("Td", 7)).thenReturn(List.of(nativeRecord));
-        when(dates.getFormat(4, 41, 7)).thenReturn("YYYY");
+        when(dates.findFormatsByTableFieldAndIds(org.mockito.ArgumentMatchers.eq(4), org.mockito.ArgumentMatchers.eq(7), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Map.of(41, "YYYY"));
         var rows = PreventionData.listForCheckedPatient("Td", 7, Date.valueOf("2000-01-01"));
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row).containsEntry("prevention_date", "2019")

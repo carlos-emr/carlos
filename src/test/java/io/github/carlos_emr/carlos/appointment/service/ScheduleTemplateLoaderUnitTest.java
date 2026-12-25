@@ -61,10 +61,12 @@ class ScheduleTemplateLoaderUnitTest {
     void shouldCountAndRenderTheSameAppointmentRows_inTheDayAndWeekJsp() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp"));
         assertThat(jsp.indexOf("if (nProvider != me) continue;")).isPositive()
-                .isLessThan(jsp.indexOf("appointmentDao.findByProvidersAndDateRange("));
-        assertThat(jsp).containsOnlyOnce("appointmentDao.findByProvidersAndDateRange(")
+                .isLessThan(jsp.indexOf("preloadedSchedule.appointments("));
+        assertThat(jsp).containsOnlyOnce("legacyScheduleDayPreloader.preload(")
+                .containsOnlyOnce("preloadedSchedule.appointments(")
                 .containsOnlyOnce("scheduleTemplateCodeDao.findAll()")
                 .contains("for (Appointment appointment : appointments)", "Iterator<Appointment> it = appointments.iterator()")
+                .doesNotContain("appointmentDao.findByProvidersAndDateRange(")
                 .doesNotContain("scheduleDateDao.search_appttimecode(");
     }
 }

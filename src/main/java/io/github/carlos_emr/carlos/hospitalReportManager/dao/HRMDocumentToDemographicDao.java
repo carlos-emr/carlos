@@ -104,6 +104,35 @@ public class HRMDocumentToDemographicDao extends AbstractDaoImpl<HRMDocumentToDe
     }
 
     /**
+     * Batch-loads all patient links for the given {@code hrmDocumentIds}, ordered deterministically
+     * by {@code hrmDocumentId ASC, id ASC}.
+     *
+     * @param hrmDocumentIds Collection of HRM document IDs
+     * @return List of {@link HRMDocumentToDemographic} rows
+     */
+    public List<HRMDocumentToDemographic> findByHrmDocumentIds(Collection<Integer> hrmDocumentIds) {
+        if (hrmDocumentIds == null || hrmDocumentIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Integer> distinctIds = hrmDocumentIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<HRMDocumentToDemographic> results = new java.util.ArrayList<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            TypedQuery<HRMDocumentToDemographic> query = entityManager.createQuery(
+                    "SELECT dd FROM HRMDocumentToDemographic dd "
+                            + "WHERE dd.hrmDocumentId IN :ids ORDER BY dd.hrmDocumentId ASC, dd.id ASC",
+                    HRMDocumentToDemographic.class);
+            query.setParameter("ids", batch);
+            results.addAll(query.getResultList());
+        }
+        return results;
+    }
+
+    /**
      * Legacy string-parameter overload retained for backward compatibility with callers
      * passing numeric document IDs as strings. Parses to {@link Integer} before querying.
      *

@@ -118,6 +118,33 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
     }
 
     /**
+     * Batch-loads {@link HRMDocument} entities for the given primary keys, chunked to avoid
+     * oversized {@code IN} clauses.
+     *
+     * @param ids java.util.Collection of HRM document primary keys
+     * @return List of matching {@link HRMDocument} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findByIds(java.util.Collection<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Integer> distinctIds = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<HRMDocument> results = new java.util.ArrayList<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            TypedQuery<HRMDocument> query = entityManager.createQuery(
+                    "SELECT d FROM HRMDocument d WHERE d.id IN :ids ORDER BY d.id ASC", HRMDocument.class);
+            query.setParameter("ids", batch);
+            results.addAll(query.getResultList());
+        }
+        return results;
+    }
+
+    /**
      * Loads an {@link HRMDocument} while acquiring a {@link LockModeType#PESSIMISTIC_WRITE} row lock.
      *
      * @param id int HRM document ID

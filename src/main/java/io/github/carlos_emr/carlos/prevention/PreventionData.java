@@ -98,6 +98,29 @@ public class PreventionData {
                 : partialDateDao.getFormat(PartialDate.PREVENTION, prevention.getId(), PartialDate.PREVENTION_PREVENTIONDATE));
     }
 
+    private static Map<Integer, String> formatsOf(List<Prevention> preventions) {
+        if (preventions == null || preventions.isEmpty()) {
+            return Map.of();
+        }
+        List<Integer> ids = new ArrayList<>(preventions.size());
+        for (Prevention prevention : preventions) {
+            if (prevention != null && prevention.getId() != null) {
+                ids.add(prevention.getId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, String> found = partialDateDao.findFormatsByTableFieldAndIds(
+                PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, ids);
+        return found == null ? Map.of() : found;
+    }
+
+    private static PreventionDateDTO dateOf(Prevention prevention, Map<Integer, String> formats) {
+        return PreventionDateDTO.from(prevention.getPreventionDate(),
+                prevention.getId() == null ? null : formats.get(prevention.getId()));
+    }
+
     /** Legacy authorized patient boundary; population SQL does not gate unrelated charts. */
     public static void requireExactDates(Integer demographicNo) {
         if (demographicNo != null && preventionDao.hasUncertainPreventionDates(demographicNo)) throw new PreventionDatePrecisionException();
@@ -437,7 +460,18 @@ public class PreventionData {
     /** Legacy clinical calculations require exact imported timing and preserve native Date semantics. */
     public static List<Prevention> getExactPrevention(LoggedInInfo loggedInInfo, String preventionType, Integer demographicId) {
         List<Prevention> records = getPrevention(loggedInInfo, preventionType, demographicId);
-        for (Prevention record : records) if (record.isCdsImported()) dateOf(record).requireExact();
+        List<Prevention> imported = new ArrayList<>();
+        for (Prevention record : records) {
+            if (record.isCdsImported()) {
+                imported.add(record);
+            }
+        }
+        if (!imported.isEmpty()) {
+            Map<Integer, String> formats = formatsOf(imported);
+            for (Prevention record : imported) {
+                dateOf(record, formats).requireExact();
+            }
+        }
         return records;
     }
 
@@ -518,6 +552,7 @@ public class PreventionData {
             List<Prevention> preventions = preventionType == null
                     ? preventionDao.findNotDeletedByDemographicId(demographicId)
                     : findHistory(preventionType, demographicId, clinical);
+            Map<Integer, String> partialDateFormats = formatsOf(preventions);
             for (Prevention prevention : preventions) {
                 Map<String, Object> h = new HashMap<String, Object>();
                 h.put("id", prevention.getId().toString());
@@ -534,7 +569,7 @@ public class PreventionData {
                 }
 
 
-                PreventionDateDTO date = dateOf(prevention);
+                PreventionDateDTO date = dateOf(prevention, partialDateFormats);
                 Date pDate = !prevention.isCdsImported() || date.isExact() ? prevention.getPreventionDate() : null;
                 String d1 = date.isExact() ? UtilDateUtilities.DateToString(pDate, "yyyy-MM-dd HH:mm")
                         : date.getOriginalValue() == null ? "Unknown" : date.getOriginalValue();
@@ -610,8 +645,9 @@ public class PreventionData {
         // must still be the newest dose for next-date and never-again checks.
         var records = new ArrayList<>(dao.findActiveByDemoId(demoNo));
         records.sort(OLDEST_FIRST);
+        Map<Integer, String> partialDateFormats = formatsOf(records);
         for (Prevention pp : records) {
-            PreventionItem pi = new PreventionItem(pp, dateOf(pp));
+            PreventionItem pi = new PreventionItem(pp, dateOf(pp, partialDateFormats));
             String confirmed = config.confirmedType(pp.getPreventionType(), pp.getSnomedId());
             // Index one transient item without changing the saved type or counting a dose twice.
             if (confirmed != null) pi.name = confirmed;

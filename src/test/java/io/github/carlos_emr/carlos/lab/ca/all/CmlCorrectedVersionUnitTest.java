@@ -110,6 +110,7 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
                 Hl7TextMessage message = new Hl7TextMessage();
                 org.springframework.test.util.ReflectionTestUtils.setField(message, "id", id);
                 message.setType("CML");
+                when(messages.findTypeById(id)).thenReturn("CML");
                 when(messages.find(id)).thenReturn(message);
                 String observed = Map.of(11, original, 12, correction, 13, older).get(id)
                         .getObrDate().replaceAll("[- :]", "");
@@ -129,10 +130,8 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldPreserveLegacyVersionOrder_forNonCmlSources(boolean reversed) {
-        var selected = new Hl7TextMessage();
-        selected.setType("GDML");
         var messages = (Hl7TextMessageDao) mockedBeans.get(Hl7TextMessageDao.class);
-        when(messages.find(12)).thenReturn(selected);
+        when(messages.findTypeById(12)).thenReturn("GDML");
         Hl7TextInfo older = info(11, "2026-03-10 08:00:00", 1);
         Hl7TextInfo current = info(12, "2026-03-10 12:00:00", 1);
         var routings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
@@ -154,6 +153,7 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
                     .thenReturn(List.of(new PatientLabRouting(11, PatientLabRoutingDao.HL7, 102)));
             assertThat(Hl7textResultsData.getMatchingLabs("12")).isEqualTo("12");
             parsers.verifyNoInteractions();
+            verify(messages, never()).find(anyInt());
         }
     }
 
@@ -183,6 +183,7 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
                 var message = new Hl7TextMessage();
                 org.springframework.test.util.ReflectionTestUtils.setField(message, "id", version.getKey());
                 message.setType("CML");
+                when(messages.findTypeById(version.getKey())).thenReturn("CML");
                 when(messages.find(version.getKey().intValue())).thenReturn(message);
                 var handler = source("F", version.getValue(), version.getKey() == 11 ? "" : version.getValue());
                 if (version.getKey() == 11) assertThat(handler.getRevisionTimestamp(0, 0)).isEmpty();
@@ -208,6 +209,7 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         Hl7TextInfo selectedInfo = info(12, "2026-03-10 12:00:00", 0);
         Hl7TextInfo oldInfo = info(11, "2026-03-10 08:00:00", 1);
         var messages = (Hl7TextMessageDao) mockedBeans.get(Hl7TextMessageDao.class);
+        when(messages.findTypeById(12)).thenReturn("CML");
         when(messages.find(12)).thenReturn(selected);
         when(messages.find(11)).thenReturn(missing ? null : previous);
         var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);

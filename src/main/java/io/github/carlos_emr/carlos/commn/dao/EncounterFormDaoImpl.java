@@ -115,6 +115,27 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     }
 
     @Override
+    // S2077: requireTable validates the only variable identifier; the patient value is bound.
+    @SuppressWarnings("java:S2077")
+    public HistoryRow findShortcutLatestPatientHistory(String table, String demographicNo) {
+        String trusted = requireTable(table);
+        if ("form".equals(trusted)) {
+            throw new IllegalArgumentException("Legacy form table does not support formEdited shortcut ordering");
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createNativeQuery(
+                "SELECT ID,demographic_no,CAST(formCreated AS DATE),formEdited FROM " + trusted
+                        + " WHERE demographic_no=?1"
+                        + " ORDER BY CASE WHEN formEdited IS NULL THEN 1 ELSE 0 END, formEdited DESC, ID DESC",
+                Object[].class)
+                .setParameter(1, demographicNo).setMaxResults(1).getResultList();
+        if (rows.isEmpty()) return null;
+        Object[] row = rows.get(0);
+        return new HistoryRow(((Number) row[0]).intValue(), ((Number) row[1]).intValue(),
+                NativeQueryValues.asDate(row[2]), NativeQueryValues.asDate(row[3]));
+    }
+
+    @Override
     public Map<String, String> findPatientRecord(String table, int id, int demographicNo) {
         String trusted = requireTable(table);
         return entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {

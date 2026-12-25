@@ -160,6 +160,14 @@ public interface CaseManagementManager {
 
     public List<CaseManagementNoteExt> getExtByNote(Long noteId);
 
+    /**
+     * Batch-loads all extensions for multiple notes, ordered by {@code id DESC}.
+     *
+     * @param noteIds Collection&lt;Long&gt; note identifiers
+     * @return List&lt;CaseManagementNoteExt&gt; matching extension rows ordered by {@code id DESC}
+     */
+    public List<CaseManagementNoteExt> getExtByNotes(Collection<Long> noteIds);
+
     public List getExtByKeyVal(String keyVal);
 
     public List getExtByValue(String keyVal, String value);

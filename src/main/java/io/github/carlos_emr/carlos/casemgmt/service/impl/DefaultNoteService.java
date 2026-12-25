@@ -591,12 +591,21 @@ public class DefaultNoteService implements NoteService {
         List<EChartNoteEntry> filteredNotes = new ArrayList<EChartNoteEntry>();
 
         if (issueId.contains("n")) {
+            List<Integer> candidateIds = new ArrayList<>(notes.size());
+            for (EChartNoteEntry e : notes) {
+                Integer id = safeToInt(e.getId());
+                if (id != null) {
+                    candidateIds.add(id);
+                }
+            }
+            Map<Integer, List<CaseManagementIssue>> issuesByNoteId = candidateIds.isEmpty()
+                    ? Collections.emptyMap()
+                    : cmeIssueNotesDao.getNoteIssuesByNoteIds(candidateIds);
             for (EChartNoteEntry e : notes) {
                 Integer id = safeToInt(e.getId());
                 if (id == null) continue;
-                List<CaseManagementIssue> issues = cmeIssueNotesDao
-                        .getNoteIssues(id);
-                if (issues.size() == 0) {
+                List<CaseManagementIssue> issues = issuesByNoteId != null ? issuesByNoteId.get(id) : null;
+                if (issues == null || issues.isEmpty()) {
                     filteredNotes.add(e);
                 }
             }
@@ -607,13 +616,14 @@ public class DefaultNoteService implements NoteService {
 
         // Integer
         if (noteIds != null) {
+            Set<Integer> noteIdSet = new HashSet<>(noteIds);
             for (EChartNoteEntry note : notes) {
                 if (!note.getType().equals("local_note")) {
                     filteredNotes.add(note);
                     continue;
                 }
                 Integer tmp = ((Long) note.getId()).intValue();
-                if (noteIds.contains(tmp)) {
+                if (noteIdSet.contains(tmp)) {
                     filteredNotes.add(note);
                 }
             }

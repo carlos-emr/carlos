@@ -98,10 +98,22 @@ public class QueueDocumentLinkDaoImpl extends AbstractDaoImpl<QueueDocumentLink>
 
     @Override
     public List<QueueDocumentLink> findQueueLinksByDocumentIds(Collection<Integer> documentIds) {
-        if (documentIds.isEmpty()) return List.of();
-        return entityManager.createQuery("""
-                select q from QueueDocumentLink q where q.docId in :documentIds
-                """, QueueDocumentLink.class).setParameter("documentIds", documentIds).getResultList();
+        if (documentIds == null || documentIds.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> distinctIds = documentIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return List.of();
+        }
+        List<QueueDocumentLink> results = new java.util.ArrayList<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            results.addAll(entityManager.createQuery("""
+                    select q from QueueDocumentLink q where q.docId in :documentIds order by q.id asc
+                    """, QueueDocumentLink.class).setParameter("documentIds", batch).getResultList());
+        }
+        return results;
     }
 
     @Override

@@ -393,9 +393,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
-        message.setType("CLS");
-        when(messages.find(20)).thenReturn(message);
+        when(messages.findTypeById(20)).thenReturn("CLS");
         var selected = infoOf(20, "GTT-1");
         selected.setHealthNumber("9123456781AB");
         var sibling = infoOf(21, "GTT-1");
@@ -438,21 +436,20 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        var clsMessage = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
-        clsMessage.setType("CLS");
-        when(messages.find(20)).thenReturn(clsMessage);
+        when(messages.findTypeById(20)).thenReturn("CLS");
         when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.Collections.singletonList(
                 new Object[]{infoOf(20, "F1"), infoOf(20, "F1")}));
         when(infos.findByFillerOrderNumber("F1")).thenReturn(java.util.List.of(infoOf(20, "F1")));
 
-        // A CLS report is routed to the CLS reader after the stored message is read from SpringUtils.
+        // A CLS report is routed to the CLS reader after the stored message type is read from SpringUtils.
         String chain = Hl7textResultsData.getMatchingLabs("20");
         // What this test is about: the chain is exactly the report 20, read from the registered DAOs.
         assertThat(new java.util.TreeSet<>(java.util.Arrays.asList(chain.split(",")))).containsExactly("20");
         // KNOWN ISSUE (existing behaviour, not fixed here): the same repeat as in the CLS case above.
         assertThat(chain).isEqualTo("20,20");
         verifyNoInteractions(staleInfo);
-        verify(messages).find(20);
+        verify(messages).findTypeById(20);
+        verify(messages, never()).find(anyInt());
     }
 
     @Test
@@ -465,9 +462,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20");
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
-        message.setType("CLS");
-        when(messages.find(20)).thenReturn(message);
+        when(messages.findTypeById(20)).thenReturn("CLS");
         assertThat(Hl7textResultsData.getMatchingLabs("20", version -> false)).isEmpty();
     }
 

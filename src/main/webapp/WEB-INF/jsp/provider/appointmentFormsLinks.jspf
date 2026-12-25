@@ -53,23 +53,53 @@
 	boolean skipFormsAndEforms = "true".equals(request.getParameter("skipFormsAndEforms"));
 	if (providerPreference!=null)
 	{
-		// Load provider and demographic for quick link placeholder substitution
-		DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-		ProviderDao providerDAO = SpringUtils.getBean(ProviderDao.class);
+		Collection<ProviderPreference.QuickLink> quickLinks = providerPreference.getAppointmentScreenQuickLinks();
+		boolean needsDemographic = false;
+		boolean needsProvider = false;
+		if (quickLinks != null && !quickLinks.isEmpty()) {
+			for (ProviderPreference.QuickLink quickLinkCheck : quickLinks) {
+				String checkUrl = quickLinkCheck.getUrl();
+				if (checkUrl != null) {
+					if (checkUrl.contains("${demographicHin}") || checkUrl.contains("${demographicVer}")) {
+						needsDemographic = true;
+					}
+					if (checkUrl.contains("${providerOhip}")) {
+						needsProvider = true;
+					}
+				}
+			}
+		}
 
 		Demographic demographic = null;
-		if (demographic_no != null && !demographic_no.isEmpty()) {
-			try {
-				demographic = demographicDao.getDemographic(demographic_no);
-			} catch (Exception e) {
-				// demographic_no invalid or not found — leave demographic null
-				org.apache.commons.logging.LogFactory.getLog("appointmentFormsLinks").debug("Could not load demographic: " + demographic_no, e);
+		if (needsDemographic && demographic_no != null && !demographic_no.isEmpty()) {
+			Object preloadedAttr = request.getAttribute("preloadedDemographic");
+			if (preloadedAttr instanceof Demographic) {
+				Demographic preloadedDemo = (Demographic) preloadedAttr;
+				if (preloadedDemo.getDemographicNo() != null
+						&& preloadedDemo.getDemographicNo().toString().equals(demographic_no)) {
+					demographic = preloadedDemo;
+				}
+			}
+			if (demographic == null) {
+				try {
+					DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
+					demographic = demographicDao.getDemographic(demographic_no);
+				} catch (Exception e) {
+					// demographic_no invalid or not found — leave demographic null
+					org.apache.commons.logging.LogFactory.getLog("appointmentFormsLinks").debug("Could not load demographic", e);
+				}
 			}
 		}
 
 		Provider provider = null;
-		if (providerPreference.getProviderNo() != null) {
-			provider = providerDAO.getProvider(providerPreference.getProviderNo());
+		if (needsProvider && providerPreference.getProviderNo() != null) {
+			Provider loggedInProvider = loggedInInfo3 != null ? loggedInInfo3.getLoggedInProvider() : null;
+			if (loggedInProvider != null && java.util.Objects.equals(loggedInProvider.getProviderNo(), providerPreference.getProviderNo())) {
+				provider = loggedInProvider;
+			} else {
+				ProviderDao providerDAO = SpringUtils.getBean(ProviderDao.class);
+				provider = providerDAO.getProvider(providerPreference.getProviderNo());
+			}
 		}
 
 		if (!skipFormsAndEforms) {
@@ -108,7 +138,7 @@
 			}
 		}
 
-		Collection<ProviderPreference.QuickLink> quickLinks=providerPreference.getAppointmentScreenQuickLinks();
+		if (quickLinks != null) {
 		for (ProviderPreference.QuickLink quickLink : quickLinks)
 		{
 			String trimmedLinkName = AppointmentProviderAdminDayUIBean.getLengthLimitedLinkName(loggedInInfo3, quickLink.getName());
@@ -143,6 +173,7 @@
 				|<a href=# onClick='popupPage2("<carlos:encode value='<%= url %>' context="javaScriptAttribute"/>")' title='<carlos:encode value='<%= quickLink.getName() %>' context="htmlAttribute"/>'><carlos:encode value='<%= trimmedLinkName %>' context="html"/></a>
 				<%
 			}
+		}
 		}
 	}
 %>

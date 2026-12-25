@@ -295,9 +295,33 @@ public class EctFormData {
      * @return the row the latest shortcut opens, or {@code null} when the patient has none
      */
     public static PatientForm getShortcutLatestPatientForm(String demoNo, String table) {
-        return getPatientFormsAsArrayList(demoNo, null, table).stream()
-                .min(PatientForm.SHORTCUT_LATEST_COMPARATOR)
-                .orElse(null);
+        String trimmedTable = StringUtils.trimToNull(table);
+        if (GROWTH_FORM_TABLE.equals(trimmedTable) || "form".equals(trimmedTable)) {
+            return getPatientFormsAsArrayList(demoNo, null, table).stream()
+                    .min(PatientForm.SHORTCUT_LATEST_COMPARATOR)
+                    .orElse(null);
+        }
+        String trustedTable = validateFormTable(table);
+        if (trustedTable == null) {
+            return null;
+        }
+        Integer demographicNo = parseDemographicNo(demoNo);
+        if (demographicNo == null) {
+            return null;
+        }
+        EncounterFormDao.HistoryRow row;
+        try {
+            row = encounterFormDao().findShortcutLatestPatientHistory(trustedTable, Integer.toString(demographicNo));
+        } catch (io.github.carlos_emr.carlos.commn.dao.UnknownEncounterFormTableException _) {
+            logger.warn("Rejected unregistered encounter form table: {}", LogSafe.sanitize(trustedTable));
+            return null;
+        }
+        if (row == null) {
+            return null;
+        }
+        PatientForm form = new PatientForm(null, row.id(), row.demographicNo(), row.created(), row.edited());
+        form.setTable(trustedTable);
+        return form;
     }
 
     public static PatientForm[] getPatientFormsFromLocalAndRemote(LoggedInInfo loggedInInfo, String demoNo, String table, Boolean sortByEdited) {

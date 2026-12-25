@@ -100,4 +100,31 @@ public class HRMCategoryDao extends AbstractDaoImpl<HRMCategory> {
         List<HRMCategory> results = query.getResultList();
         return results.isEmpty() ? null : results.get(0);
     }
+
+    /**
+     * Batch-loads {@link HRMCategory} records for the given primary keys, chunked to avoid
+     * oversized {@code IN} clauses.
+     *
+     * @param ids java.util.Collection of category primary keys
+     * @return List of matching {@link HRMCategory} rows ordered by {@code id ASC}
+     */
+    public List<HRMCategory> findByIds(java.util.Collection<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        List<Integer> distinctIds = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        List<HRMCategory> results = new java.util.ArrayList<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            TypedQuery<HRMCategory> query = entityManager.createQuery(
+                    "SELECT c FROM HRMCategory c WHERE c.id IN :ids ORDER BY c.id ASC", HRMCategory.class);
+            query.setParameter("ids", batch);
+            results.addAll(query.getResultList());
+        }
+        return results;
+    }
 }
