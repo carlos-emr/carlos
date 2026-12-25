@@ -73,18 +73,19 @@
 				-- GET ALL CURRENT PAP ENTRIES FROM PREVENTIONS
 				LEFT JOIN ( 
 					SELECT p.demographic_no, p.id, p.prevention_date, p.refused
-					FROM preventions p	
-					JOIN (
+					FROM (
+						-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 						-- A declined repeat does not supersede an earlier result or exclusion.
-						SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
+						SELECT demographic_no, id, prevention_date, refused,
+							ROW_NUMBER() OVER ( PARTITION BY demographic_no
+								ORDER BY CASE WHEN refused = 1 THEN 1 ELSE 0 END, prevention_date DESC, id DESC ) AS recency
 						FROM preventions
 						WHERE prevention_type LIKE ${prevention}
 						AND demographic_no > 0
 						AND deleted = 0
 						AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
-						GROUP BY demographic_no
-					)p2
-					ON(p2.id2 = p.id)
+					) p
+					WHERE p.recency = 1
 				) PAP
 				ON (d.demographic_no = PAP.demographic_no
 					AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), PAP.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age})
@@ -216,17 +217,18 @@
 			-- GET ALL PAP ENTRIES FROM PREVENTIONS
 			LEFT JOIN ( 
 				SELECT p.demographic_no, p.id, p.prevention_date, p.refused
-				FROM preventions p	
-				JOIN (
+				FROM (
+					-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 					-- A declined repeat does not supersede an earlier result or exclusion.
-					SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
+					SELECT demographic_no, id, prevention_date, refused,
+						ROW_NUMBER() OVER ( PARTITION BY demographic_no
+							ORDER BY CASE WHEN refused = 1 THEN 1 ELSE 0 END, prevention_date DESC, id DESC ) AS recency
 					FROM preventions
 					WHERE prevention_type LIKE ${prevention}
 					AND deleted = 0
 					AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
-					GROUP BY demographic_no
-				)p2
-				ON(p2.id2 = p.id)
+				) p
+				WHERE p.recency = 1
 			) PAP
 			-- only attach this PAP if the patient was older than 21 at
 			-- exam time.

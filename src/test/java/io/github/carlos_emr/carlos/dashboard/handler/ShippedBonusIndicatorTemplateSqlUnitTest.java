@@ -199,13 +199,14 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({
-            "breast_cancer_bonus.xml, prevention",
-            "cervical_cancer_bonus.xml, prevention",
-            "colorectal_cancer_bonus.xml, colonoscopy",
-            "colorectal_cancer_bonus.xml, preventionfobt"
+            "breast_cancer_bonus.xml, prevention, MAM",
+            "cervical_cancer_bonus.xml, prevention, PAP",
+            "colorectal_cancer_bonus.xml, colonoscopy, COLO",
+            "colorectal_cancer_bonus.xml, preventionfobt, FOBT"
     })
     @DisplayName("should keep a completed screening when a patient later declines a repeat")
-    void shouldKeepCompletedScreening_whenRepeatIsRefused(String template, String parameter) throws Exception {
+    void shouldKeepCompletedScreening_whenRepeatIsRefused(String template, String parameter, String alias)
+            throws Exception {
         IndicatorTemplateXML xml = load(template);
         String placeholder = "${" + parameter + "}";
         try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL", "sa", "");
@@ -221,15 +222,16 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
                     (10, 105, 0, '2022-01-01'), (11, 105, 1, '2026-02-01')
                     """);
             for (String query : List.of(xml.getIndicatorQuery(), xml.getDrilldownQuery())) {
-                String normalized = collapse(query);
+                String normalized = collapse(query.replaceAll("(?m)--[^\\r\\n]*", ""));
                 int typeFilter = normalized.indexOf(placeholder, normalized.indexOf("FROM preventions p"));
                 assertThat(typeFilter).as("type filter for %s", parameter).isNotNegative();
-                int start = normalized.lastIndexOf("SELECT ", typeFilter);
-                int end = normalized.indexOf(")p2", typeFilter);
+                String join = "LEFT JOIN ( ";
+                int start = normalized.lastIndexOf(join, typeFilter) + join.length();
+                int end = normalized.indexOf(") " + alias + " ", typeFilter);
                 String sql = normalized.substring(start, end).replace(placeholder, "'SCREEN'")
                         .replace("DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH )", "DATE '2023-10-01'")
                         .replace("${upperLimit.date}", "DATE '2026-03-31'");
-                try (var rows = statement.executeQuery(sql + " ORDER BY demographic_no")) {
+                try (var rows = statement.executeQuery("SELECT id FROM (" + sql + ") ORDER BY demographic_no")) {
                     // A refusal alone remains visible. A later explicit exclusion or completion takes precedence.
                     for (int expectedId : List.of(1, 3, 5, 8, 11)) {
                         assertThat(rows.next()).isTrue();

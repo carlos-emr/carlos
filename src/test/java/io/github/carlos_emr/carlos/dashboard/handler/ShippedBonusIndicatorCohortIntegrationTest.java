@@ -34,6 +34,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
@@ -232,6 +233,49 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         });
     }
 
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, MAM, Last MAM Date",
+            "cervical_cancer_bonus.xml, PAP, Last Date",
+            "colorectal_cancer_bonus.xml, FOBT, Prevention Date",
+            "colorectal_cancer_bonus.xml, COLONOSCOPY, Prevention Date"
+    })
+    @DisplayName("should use the most recent screening, not the one entered last")
+    void shouldUseMostRecentScreening_whenOlderOneIsEnteredLater(String template, String type, String dateColumn)
+            throws Exception {
+        int backdated = patient("FAKE-older-entered-later");
+        prevention(backdated, type, "2026-01-20", COMPLETED);
+        prevention(backdated, type, "2023-12-01", COMPLETED_EXTERNALLY);
+        // The last word on this patient is the test, although the older exclusion was typed in after it.
+        int noLongerIneligible = patient("FAKE-older-exclusion");
+        prevention(noLongerIneligible, type, "2026-01-20", COMPLETED);
+        prevention(noLongerIneligible, type, "2023-12-01", INELIGIBLE);
+        int sameDay = patient("FAKE-same-day");
+        prevention(sameDay, type, "2026-01-20", INELIGIBLE);
+        prevention(sameDay, type, "2026-01-20", COMPLETED);
+
+        Summary counts = summary(template);
+        Map<String, String> dates = column(template, dateColumn);
+        Map<String, String> statuses = column(template, "Status");
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(counts).isEqualTo(new Summary(3, 0));
+            softly.assertThat(dates.values()).containsOnly("01-20-2026").hasSize(3);
+            softly.assertThat(statuses.values()).containsOnly("Eligible").hasSize(3);
+        });
+    }
+
+    @Test
+    @DisplayName("should use the most recent stool test result among the measurements")
+    void shouldUseMostRecentMeasurement_whenOlderOneIsEnteredLater() throws Exception {
+        int patient = patient("FAKE-lab-results");
+        measurement(patient, "FOBTLAB", "2026-01-20");
+        measurement(patient, "FOBTLAB", "2023-12-01");
+
+        assertThat(summary("colorectal_cancer_bonus.xml")).isEqualTo(new Summary(1, 0));
+        assertThat(column("colorectal_cancer_bonus.xml", "Prevention Date"))
+                .isEqualTo(Map.of("FAKE-lab-results", "01-20-2026"));
+    }
+
     private static final String COMPLETED = "0";
     private static final String DECLINED = "1";
     private static final String INELIGIBLE = "2";
@@ -374,6 +418,11 @@ class ShippedBonusIndicatorCohortIntegrationTest {
     private void prevention(int patient, String type, String date, String refused) throws SQLException {
         update("INSERT INTO preventions (demographic_no, prevention_type, prevention_date, refused) VALUES (?, ?, ?, ?)",
                 patient, type, date + " 09:30:00", refused);
+    }
+
+    private void measurement(int patient, String type, String date) throws SQLException {
+        update("INSERT INTO measurements (demographicNo, type, dateObserved) VALUES (?, ?, ?)",
+                patient, type, date + " 09:30:00");
     }
 
     private void diagnosis(int patient, String code) throws SQLException {

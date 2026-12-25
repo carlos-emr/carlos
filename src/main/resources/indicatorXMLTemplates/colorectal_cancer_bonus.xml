@@ -80,18 +80,19 @@
 				-- LOOK FOR CURRENT COLONOSCOPY
 				LEFT JOIN ( 
 					SELECT p.demographic_no, p.id, p.prevention_date, p.refused
-					FROM preventions p	
-					JOIN (
+					FROM (
+						-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 						-- A declined repeat does not supersede an earlier result or exclusion.
-						SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
+						SELECT demographic_no, id, prevention_date, refused,
+							ROW_NUMBER() OVER ( PARTITION BY demographic_no
+								ORDER BY CASE WHEN refused = 1 THEN 1 ELSE 0 END, prevention_date DESC, id DESC ) AS recency
 						FROM preventions
 						WHERE prevention_type = ${colonoscopy}
 						AND demographic_no > 0
 						AND deleted = 0
 						AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
-						GROUP BY demographic_no
-					)p2
-					ON(p2.id2 = p.id)
+					) p
+					WHERE p.recency = 1
 				) COLO
 				ON (d.demographic_no = COLO.demographic_no 
 					AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), COLO.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age} )
@@ -100,18 +101,19 @@
 				-- LOOK FOR FOBT RESULTS
 				LEFT JOIN ( 
 					SELECT p.demographic_no, p.id, p.prevention_date, p.refused
-					FROM preventions p	
-					JOIN (
+					FROM (
+						-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 						-- A declined repeat does not supersede an earlier result or exclusion.
-						SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
+						SELECT demographic_no, id, prevention_date, refused,
+							ROW_NUMBER() OVER ( PARTITION BY demographic_no
+								ORDER BY CASE WHEN refused = 1 THEN 1 ELSE 0 END, prevention_date DESC, id DESC ) AS recency
 						FROM preventions
 						WHERE prevention_type = ${preventionfobt}
 						AND demographic_no > 0
 						AND deleted = 0
 						AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
-						GROUP BY demographic_no
-					)p2
-					ON(p2.id2 = p.id)
+					) p
+					WHERE p.recency = 1
 				) FOBT
 				ON (d.demographic_no = FOBT.demographic_no 
 					AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), FOBT.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age} )
@@ -120,9 +122,9 @@
 				-- LOOK FOR FOBT IN MEASUREMENTS.
 				LEFT JOIN (
 					SELECT m1.id, m1.demographicNo, m1.dateObserved
-					FROM measurements m1
-					INNER JOIN (
-						SELECT MAX(id) AS id
+					FROM (
+						SELECT m.id, m.demographicNo, m.dateObserved,
+							ROW_NUMBER() OVER ( PARTITION BY m.demographicNo ORDER BY m.dateObserved DESC, m.id DESC ) AS recency
 						FROM measurements m
 							JOIN (
 								SELECT MAX(`name`) AS 'name' 
@@ -133,9 +135,8 @@
 						ON (mm.`name` = m.type)
 						WHERE DATE(m.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
 						AND m.demographicNo > 0 
-						GROUP BY m.demographicNo
-					) m2
-					ON (m1.id = m2.id)
+					) m1
+					WHERE m1.recency = 1
 				) FOBTM
 				ON (d.demographic_no = FOBTM.demographicNo
 					AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), DATE(FOBTM.dateObserved) ) / 365.25 ) ) >= ${lowerLimit.age} )
@@ -358,18 +359,19 @@
 			-- LOOK FOR CURRENT COLONOSCOPY
 			LEFT JOIN ( 
 				SELECT p.demographic_no, p.id, p.prevention_date, p.refused
-				FROM preventions p	
-				JOIN (
+				FROM (
+					-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 					-- A declined repeat does not supersede an earlier result or exclusion.
-					SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
+					SELECT demographic_no, id, prevention_date, refused,
+						ROW_NUMBER() OVER ( PARTITION BY demographic_no
+							ORDER BY CASE WHEN refused = 1 THEN 1 ELSE 0 END, prevention_date DESC, id DESC ) AS recency
 					FROM preventions
 					WHERE prevention_type = ${colonoscopy}
 					AND demographic_no > 0
 					AND deleted = 0
 					AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
-					GROUP BY demographic_no
-				)p2
-				ON(p2.id2 = p.id)
+				) p
+				WHERE p.recency = 1
 			) COLO
 			ON (d.demographic_no = COLO.demographic_no 
 				AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), COLO.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age} )
@@ -378,18 +380,19 @@
 			-- LOOK FOR FOBT RESULTS
 			LEFT JOIN ( 
 				SELECT p.demographic_no, p.id, p.prevention_date, p.refused
-				FROM preventions p	
-				JOIN (
+				FROM (
+					-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 					-- A declined repeat does not supersede an earlier result or exclusion.
-					SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
+					SELECT demographic_no, id, prevention_date, refused,
+						ROW_NUMBER() OVER ( PARTITION BY demographic_no
+							ORDER BY CASE WHEN refused = 1 THEN 1 ELSE 0 END, prevention_date DESC, id DESC ) AS recency
 					FROM preventions
 					WHERE prevention_type = ${preventionfobt}
 					AND demographic_no > 0
 					AND deleted = 0
 					AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
-					GROUP BY demographic_no
-				)p2
-				ON(p2.id2 = p.id)
+				) p
+				WHERE p.recency = 1
 			) FOBT
 			ON (d.demographic_no = FOBT.demographic_no 
 				AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), FOBT.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age} )
@@ -398,9 +401,9 @@
 			-- LOOK FOR FOBT IN MEASUREMENTS.
 			LEFT JOIN (
 				SELECT m1.id, m1.demographicNo, m1.dateObserved
-				FROM measurements m1
-				INNER JOIN (
-					SELECT MAX(id) AS id
+				FROM (
+					SELECT m.id, m.demographicNo, m.dateObserved,
+						ROW_NUMBER() OVER ( PARTITION BY m.demographicNo ORDER BY m.dateObserved DESC, m.id DESC ) AS recency
 					FROM measurements m
 						JOIN (
 							SELECT MAX(`name`) AS 'name' 
@@ -411,9 +414,8 @@
 					ON (mm.`name` = m.type)
 					WHERE DATE(m.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
 					AND m.demographicNo > 0 
-					GROUP BY m.demographicNo
-				) m2
-				ON (m1.id = m2.id)
+				) m1
+				WHERE m1.recency = 1
 			) FOBTM
 			ON (d.demographic_no = FOBTM.demographicNo
 				AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), DATE(FOBTM.dateObserved) ) / 365.25 ) ) >= ${lowerLimit.age} )
