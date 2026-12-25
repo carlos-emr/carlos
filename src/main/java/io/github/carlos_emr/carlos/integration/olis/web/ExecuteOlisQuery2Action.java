@@ -289,7 +289,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 Instant.now());
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("ok", result.isCompleted());
+        body.put("ok", result.isCompleted() || result.isTruncated());
         body.put("transport", "FHIR_R4");
         body.put("format", "FHIR");
         body.put("outcome", result.outcome().name());
@@ -307,16 +307,14 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         body.put("pcoiFrameOrigins", consentCoordinator.allowedFrameOrigins());
         body.put("supportRef", result.supportRef());
         body.put("truncated", result.isTruncated());
-        if (!result.isCompleted()) {
-            body.put("errorCode", result.errorCategory() != null ? result.errorCategory() : result.outcome().name());
-            if (result.isTruncated()) {
-                body.put("message", "OLIS query reached the maximum page/record limit; narrow the date range to retrieve complete results.");
-            } else {
-                body.put("message", "OLIS query did not complete (" + result.outcome().name() + ").");
-            }
-        } else if (result.isTruncated()) {
-            // Some results are withheld too, so the page shows the list and offers the consent step.
+        // The page shows the reports that arrived in every case, so the message has to say when they are not all.
+        if (result.isTruncated()) {
             body.put("message", LocaleUtils.getMessage(request, "olis.search.results.shortened"));
+        } else if (!result.isCompleted()) {
+            body.put("errorCode", result.errorCategory() != null ? result.errorCategory() : result.outcome().name());
+            body.put("message", reports.isEmpty()
+                    ? "OLIS query did not complete (" + result.outcome().name() + ")."
+                    : LocaleUtils.getMessage(request, "olis.search.results.stopped"));
         }
         body.put("reports", toReportDtos(reports, patient));
 

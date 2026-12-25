@@ -18,8 +18,9 @@ const PAGE = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/olis/search.jsp'), '
 const VIEWLET = 'https://viewlet.example.test';
 const LANGUAGES = ['en', 'es', 'fr', 'pl', 'pt_BR'];
 const WORDS = ['collected', 'issued', 'discipline', 'status', 'specimen', 'ordered-by', 'attending', 'admitting',
-    'copied-to', 'all', 'patient', 'matched', 'unmatched', 'not-stated', 'shown', 'none-match',
+    'copied-to', 'all', 'patient', 'matched', 'unmatched', 'not-stated', 'shown', 'none-match', 'searching',
     ...['a', 'c', 'e', 'f', 'i', 'o', 'p', 'x'].map((code) => `status-${code}`)];
+const PAGE_TEXTS = ['no-answer', 'import-unknown'];
 const TEXTS = ['cancelled', 'failed', 'partly', 'none', 'not-recorded'];
 
 class FakeElement {
@@ -27,7 +28,6 @@ class FakeElement {
         this.attributes = {...attributes};
         this.value = value;
         this.src = '';
-        this.textContent = '';
         this.className = '';
         this.options = [];
         this.children = [];
@@ -36,6 +36,8 @@ class FakeElement {
         this.classList = {add: (name) => classes.add(name), remove: (name) => classes.delete(name),
             contains: (name) => classes.has(name)};
     }
+    get textContent() { return this.children.map((child) => child.textContent).join(''); }
+    set textContent(text) { this.children = text === '' ? [] : [{textContent: text, text: () => [text]}]; }
     get firstChild() { return this.children[0] || null; }
     removeChild(child) { this.children = this.children.filter((kept) => kept !== child); }
     appendChild(child) { this.children.push(child); return child; }
@@ -45,7 +47,7 @@ class FakeElement {
     fire(type, event = {}) {
         (this.listeners[type] || []).forEach((listener) => listener({preventDefault() {}, ...event}));
     }
-    text() { return [this.textContent, ...this.children.flatMap((child) => child.text())].filter(Boolean); }
+    text() { return this.children.flatMap((child) => child.text()); }
 }
 
 /** The search page as far as the script needs it; answers maps an action to its replies, the last one repeated. */
@@ -57,7 +59,9 @@ function searchPage(answers = {}) {
             'data-consent-context-url': '/carlos/olis/consentContext',
             'data-viewlet-attempt-url': '/carlos/olis/viewletAttempt',
             'data-viewlet-outcome-url': '/carlos/olis/viewletOutcome',
+            'data-import-url': '/carlos/olis/import',
             ...Object.fromEntries(TEXTS.map((name) => [`data-consent-${name}`, `FAKE ${name}`])),
+            ...Object.fromEntries(PAGE_TEXTS.map((name) => [`data-${name}`, `FAKE ${name}`])),
         }),
         olisTransport: new FakeElement({}, 'FHIR_R4'),
         olisDemographicNo: new FakeElement({}, '1001'),
@@ -68,9 +72,13 @@ function searchPage(answers = {}) {
         'olisFilterPractitioner', 'olisFilterLab', 'olisFilterPatient', 'olisResultTools', 'olisShownCount',
         'olisQueryForm', 'olisConsentPanel', 'olisConsentNotice', 'olisStatusBanner',
         'olisConsentContinueBtn', 'olisConsentRefuseBtn', 'olisConsentCancelBtn', 'olisPcoiFrameContainer',
-        'olisPcoiFrame', 'olisResultsContainer', 'olisImportBtn', 'olisPrintPdfBtn']) {
+        'olisPcoiFrame', 'olisResultsContainer', 'olisImportBtn', 'olisPrintPdfBtn', 'olisReauthBanner',
+        'olisPdfPostForm', 'olisPdfDemographicNo', 'olisPdfResultHandle', 'olisPdfFormat']) {
         elements[id] = new FakeElement();
     }
+    elements.olisResultsContainer.textContent = 'FAKE search first';
+    elements.olisPdfPostForm.printed = [];
+    elements.olisPdfPostForm.submit = () => elements.olisPdfPostForm.printed.push(elements.olisPdfResultHandle.value);
     elements.olisPcoiFrame.contentWindow = {name: 'the consent window'};
     const document = {readyState: 'complete', getElementById: (id) => elements[id] || null,
         querySelector: () => null, createElement: () => new FakeElement()};
@@ -85,13 +93,18 @@ function searchPage(answers = {}) {
             if (body instanceof Error) {
                 throw body;
             }
+            if (body.errorPage) {
+                return {status: body.errorPage, json: () => Promise.reject(new SyntaxError('FAKE page, not JSON'))};
+            }
             return {status: 200, json: () => Promise.resolve(body)};
         });
     }});
     vm.runInNewContext(SOURCE, {window, document, URLSearchParams});
     return {
         elements, window,
-        press: (id) => elements[id].fire(id === 'olisQueryForm' ? 'submit' : 'click'),
+        // As in a browser, a button that is switched off gets no click.
+        press: (id) => (elements[id].disabled
+            ? undefined : elements[id].fire(id === 'olisQueryForm' ? 'submit' : 'click')),
         sentTo: (action) => sent.filter((request) => request.action === action),
         settled: () => new Promise((resolve) => setImmediate(resolve)),
         shown: () => elements.olisResultsContainer.text(),
@@ -444,7 +457,7 @@ test('a repeated search that fails keeps the word about the consent step', async
 });
 
 test('has the texts in every language of the page', () => {
-    for (const name of [...TEXTS.map((text) => `consent-${text}`), ...WORDS]) {
+    for (const name of [...TEXTS.map((text) => `consent-${text}`), ...PAGE_TEXTS, ...WORDS]) {
         const key = new RegExp(`data-${name}="<fmt:message key="([\\w.]+)"/>"`).exec(PAGE)?.[1];
         assert.ok(key, `the page gives the script the text ${name}`);
         for (const language of LANGUAGES) {
@@ -474,7 +487,7 @@ for (const [override, button, ended] of [[true, 'olisConsentRefuseBtn', true], [
     });
 }
 
-test('a search that fails does not hide that the results still shown came under an override', async () => {
+test('a refusal after a search that failed leaves import off', async () => {
     const page = await pageWithViewletOpen(
         {ok: true, finalOutcome: 'OVERRIDE_REPORTED', retrySearch: true, overrideGranted: true},
         [{ok: true, reports: [HEMATOLOGY], resultHandle: 'FAKE-handle', blocked320: true}, {ok: false}]);
@@ -487,3 +500,123 @@ test('a search that fails does not hide that the results still shown came under 
 
     assert.equal(page.elements.olisImportBtn.disabled, true);
 });
+
+/** The search page with the results of one search on it, and what the next searches will be answered. */
+async function pageWithResults(...nextAnswers) {
+    const page = searchPage({query: [{ok: true, reports: [HEMATOLOGY], resultHandle: 'FAKE-handle', blocked320: true},
+        ...nextAnswers]});
+    page.press('olisQueryForm');
+    await page.settled();
+    assert.ok(page.shown().includes('FAKE CBC'));
+    assert.deepEqual(buttons(page), [false, false]);
+    page.elements.olisDemographicNo.value = '1002';
+    return page;
+}
+
+const buttons = (page) => [page.elements.olisImportBtn.disabled, page.elements.olisPrintPdfBtn.disabled];
+
+/** Nothing of the earlier search can be read, imported, printed or overridden any more. */
+function assertForgotten(page, shown) {
+    assert.deepEqual(page.shown(), [shown]);
+    assert.deepEqual(buttons(page), [true, true]);
+    assert.ok(page.elements.olisResultTools.classList.contains('d-none'));
+    assert.ok(page.elements.olisConsentPanel.classList.contains('d-none'));
+    page.press('olisImportBtn');
+    page.press('olisPrintPdfBtn');
+    assert.deepEqual([page.sentTo('import').length, page.elements.olisPdfPostForm.printed.length], [0, 0]);
+}
+
+test('a new search takes the earlier results away before it is answered', async () => {
+    const page = await pageWithResults(new Promise(() => {}));
+
+    page.press('olisQueryForm');
+    await page.settled();
+
+    assertForgotten(page, '[searching]');
+});
+
+for (const [name, answered, said] of [
+    ['is refused', {ok: false, message: 'FAKE search failed', reports: []}, 'FAKE search failed'],
+    ['gets no answer', new Error('FAKE connection lost'), 'FAKE no-answer'],
+    ['gets an error page', {errorPage: 502}, 'FAKE no-answer (HTTP 502)']]) {
+    test(`a search that ${name} says so and leaves no earlier results`, async () => {
+        const page = await pageWithResults(answered);
+
+        page.press('olisQueryForm');
+        await page.settled();
+
+        assert.equal(banner(page).textContent, said);
+        assert.match(banner(page).className, /alert-danger/);
+        assertForgotten(page, 'FAKE search first');
+    });
+}
+
+test('a search that needs a new ONE ID sign-in leaves no earlier results', async () => {
+    const page = await pageWithResults({ok: false, reauthRequired: true, reports: [CHEMISTRY]});
+
+    page.press('olisQueryForm');
+    await page.settled();
+
+    assert.ok(!page.elements.olisReauthBanner.classList.contains('d-none'));
+    assertForgotten(page, 'FAKE search first');
+});
+
+test('the reports of a search that broke off are shown and said to be a part', async () => {
+    const page = await pageWithResults(
+        {ok: false, message: 'FAKE only a part', reports: [CHEMISTRY], resultHandle: 'FAKE-part'});
+
+    page.press('olisQueryForm');
+    await page.settled();
+
+    assert.ok(page.shown().includes('FAKE Potassium'));
+    assert.ok(!page.shown().includes('FAKE CBC'));
+    assert.equal(banner(page).textContent, 'FAKE only a part');
+    assert.match(banner(page).className, /alert-danger/);
+    assert.deepEqual(buttons(page), [false, false]);
+});
+
+test('an answer that is overtaken by a later search is dropped', async () => {
+    let answerFirst;
+    const page = searchPage({query: [new Promise((resolve) => { answerFirst = resolve; }),
+        {ok: true, reports: [CHEMISTRY], resultHandle: 'FAKE-second'}]});
+    page.press('olisQueryForm');
+    page.press('olisQueryForm');
+    await page.settled();
+
+    answerFirst({ok: true, reports: [HEMATOLOGY], resultHandle: 'FAKE-first'});
+    await page.settled();
+
+    assert.ok(page.shown().includes('FAKE Potassium'));
+    assert.ok(!page.shown().includes('FAKE CBC'));
+    page.press('olisPrintPdfBtn');
+    assert.deepEqual(page.elements.olisPdfPostForm.printed, ['FAKE-second']);
+});
+
+for (const [button, action] of [['olisConsentContinueBtn', 'consentContext'],
+    ['olisConsentRefuseBtn', 'consentDecision'], ['olisConsentCancelBtn', 'consentDecision']]) {
+    test(`${button} says when it gets no answer`, async () => {
+        const page = searchPage({[action]: [new Error('FAKE connection lost')]});
+
+        page.press(button);
+        await page.settled();
+
+        assert.equal(banner(page).textContent, 'FAKE no-answer');
+        assert.match(banner(page).className, /alert-danger/);
+    });
+}
+
+for (const [name, answered] of [['no answer', new Error('FAKE connection lost')], ['an error page', {errorPage: 500}]]) {
+    test(`an import that gets ${name} says that its outcome is unknown`, async () => {
+        const page = searchPage({query: [{ok: true, reports: [HEMATOLOGY], resultHandle: 'FAKE-handle'}],
+            import: [answered]});
+        page.press('olisQueryForm');
+        await page.settled();
+
+        page.press('olisImportBtn');
+        await page.settled();
+
+        assert.equal(banner(page).textContent, 'FAKE import-unknown');
+        assert.match(banner(page).className, /alert-danger/);
+        assert.ok(page.shown().includes('FAKE CBC'));
+    });
+}

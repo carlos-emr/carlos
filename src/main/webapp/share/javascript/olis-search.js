@@ -43,6 +43,8 @@
         pcoiOrigin: '',
         viewletPatient: '',
         contextAttempt: 0,
+        searchAttempt: 0,
+        noSearchText: '',
         rows: []
     };
 
@@ -75,6 +77,21 @@
                 && url.charAt(0) === '/' && url.indexOf('//') !== 0;
     }
 
+    /** A text of the page in the user's language. */
+    function pageText(name) {
+        return el('olisSearchApp').getAttribute('data-' + name) || '';
+    }
+
+    /** Stands in for an answer that did not come, or that is an error page and not an answer. */
+    function noAnswer(httpStatus) {
+        return {
+            ok: false,
+            noAnswer: true,
+            message: pageText('no-answer') + (httpStatus ? ' (HTTP ' + httpStatus + ')' : '')
+        };
+    }
+
+    /** Always comes back with an answer, so that no lost request can end in silence. */
     function postForm(url, params, keepalive) {
         var body = new URLSearchParams();
         Object.keys(params).forEach(function (k) {
@@ -105,8 +122,10 @@
             keepalive: !!keepalive
         }).then(function (resp) {
             return resp.json().catch(function () {
-                return { ok: false, errorCode: 'HTTP_' + resp.status, message: 'HTTP ' + resp.status };
+                return noAnswer(resp.status);
             });
+        }, function () {
+            return noAnswer();
         });
     }
 
@@ -117,6 +136,10 @@
         }
         banner.className = 'alert alert-' + level;
         banner.textContent = message;
+        // The results and the consent window are lower on the page than the banner.
+        if (banner.scrollIntoView) {
+            banner.scrollIntoView({ block: 'nearest' });
+        }
     }
 
     /** Says which results are new in the chart and which CARLOS already had. */
@@ -135,7 +158,7 @@
             messages.push('Imported OLIS result into chart and inbox (Lab #' + added + ').');
         }
         if (stored) {
-            messages.push((el('olisSearchApp').getAttribute('data-already-stored') || '').replace('{0}', stored));
+            messages.push(pageText('already-stored').replace('{0}', stored));
         }
         showStatus(added || !stored ? 'success' : 'info', messages.join(' '));
     }
@@ -479,19 +502,27 @@
         }
     }
 
-    function renderReports(reports) {
+    /** Puts one line in the place of the results. */
+    function showInsteadOfResults(text) {
         var container = el('olisResultsContainer');
-        if (!container) {
-            return;
+        if (container) {
+            clearChildren(container);
+            container.appendChild(createTextNodeElement('p', 'mb-0 text-body-secondary', text));
         }
-        state.rows = toRows(reports || []);
+    }
+
+    function keepRows(reports) {
+        state.rows = toRows(reports);
         var tools = el('olisResultTools');
         if (tools) {
             tools.classList[state.rows.length > 0 ? 'remove' : 'add']('d-none');
         }
+    }
+
+    function renderReports(reports) {
+        keepRows(reports);
         if (state.rows.length === 0) {
-            clearChildren(container);
-            container.appendChild(createTextNodeElement('p', 'mb-0 text-body-secondary', 'No OLIS laboratory reports matched your query.'));
+            showInsteadOfResults('No OLIS laboratory reports matched your query.');
             return;
         }
         resetFilters();
@@ -590,14 +621,19 @@
         var pcoiFrame = el('olisPcoiFrame');
         var transportSelect = el('olisTransport');
 
-        /** Tells the server how the consent step ended, which is what has it close the patient. */
+        if (el('olisResultsContainer')) {
+            state.noSearchText = (el('olisResultsContainer').textContent || '').trim();
+        }
+
+        /**
+         * Tells the server how the consent step ended, which is what has it close the patient. A lost report is not
+         * shown to the user: the server closes this patient before it opens another.
+         */
         function reportEnding(patient, ending, keepalive) {
             return postForm(root.getAttribute('data-viewlet-outcome-url'), {
                 demographicNo: patient,
                 ending: ending
-            }, keepalive).catch(function () {
-                // Nothing to tell the user: the server closes this patient before it opens another.
-            });
+            }, keepalive);
         }
 
         function closeViewlet() {
@@ -670,19 +706,36 @@
         }
         syncTransportControls();
 
-        /** Tells how the consent step ended. The consent window sits below the banner, so scroll back to it. */
-        function showConsentStepEnd(level, text) {
-            showStatus(level, text);
-            var banner = el('olisStatusBanner');
-            if (banner && banner.scrollIntoView) {
-                banner.scrollIntoView({ block: 'nearest' });
+        /** Import and print work on the results that the page shows, or not at all. */
+        function holdResults(resultHandle) {
+            state.lastResultHandle = resultHandle;
+            [importBtn, pdfBtn].forEach(function (button) {
+                if (button) {
+                    button.disabled = !resultHandle;
+                }
+            });
+        }
+
+        /** What the page holds belongs to the search before. Under new search values it would pass for their answer. */
+        function forgetEarlierSearch() {
+            holdResults('');
+            keepRows([]);
+            showInsteadOfResults(word('searching'));
+            state.overrideApplied = false;
+            state.lastTransactionLogId = '';
+            state.lastBlockType = '';
+            if (consentPanel) {
+                consentPanel.classList.add('d-none');
             }
         }
 
         /** A notice about the consent step stays on the page while the search is repeated. */
         function executeQuery(overrideApplied, notice) {
+            state.searchAttempt += 1;
+            var attempt = state.searchAttempt;
+            forgetEarlierSearch();
             if (notice) {
-                showConsentStepEnd(notice.level, notice.text);
+                showStatus(notice.level, notice.text);
             } else {
                 hideStatus();
             }
@@ -710,33 +763,32 @@
             };
 
             postForm(root.getAttribute('data-query-url'), params).then(function (data) {
+                if (attempt !== state.searchAttempt) {
+                    return;
+                }
                 if (data.reauthRequired) {
+                    showInsteadOfResults(state.noSearchText);
                     if (reauthBanner) {
                         reauthBanner.classList.remove('d-none');
                     }
                     return;
                 }
-                if (!data.ok) {
-                    showStatus('danger', (notice ? notice.text + ' ' : '')
+                var reports = data.reports || [];
+                // The message says whether the search failed or the list below is only a part of what OLIS has.
+                if (!data.ok || data.truncated) {
+                    showStatus(data.ok ? 'warning' : 'danger', (notice ? notice.text + ' ' : '')
                             + (data.message || data.errorCode || 'OLIS query failed.'));
+                }
+                if (!data.ok && reports.length === 0) {
+                    showInsteadOfResults(state.noSearchText);
                     return;
                 }
 
                 state.lastFormat = data.format || (data.transport === 'HL7_SOAP' ? 'HL7' : 'FHIR');
-                state.lastResultHandle = data.resultHandle || '';
                 state.overrideApplied = !!overrideApplied;
                 state.lastTransactionLogId = data.transactionLogId ? String(data.transactionLogId) : '';
-                renderReports(data.reports || []);
-                if (data.truncated) {
-                    showStatus('warning', (notice ? notice.text + ' ' : '') + data.message);
-                }
-
-                if (importBtn) {
-                    importBtn.disabled = !state.lastResultHandle;
-                }
-                if (pdfBtn) {
-                    pdfBtn.disabled = !state.lastResultHandle;
-                }
+                renderReports(reports);
+                holdResults(data.resultHandle || '');
 
                 if (data.blocked320 || data.blocked920) {
                     if (consentPanel && consentNotice) {
@@ -920,18 +972,20 @@
                 utility: answer.utility,
                 dropped: answer.dropped || ''
             }, true).then(function (resp) {
+                if (resp.noAnswer) {
+                    showStatus('danger', pageText('consent-not-recorded'));
+                    return;
+                }
                 if (!resp.ok) {
-                    showConsentStepEnd('danger', resp.message || resp.errorCode || 'Unable to record PCOI viewlet outcome.');
+                    showStatus('danger', resp.message || resp.errorCode || 'Unable to record PCOI viewlet outcome.');
                     return;
                 }
                 var notice = consentStepNotice(resp.finalOutcome, answer);
                 if (resp.retrySearch) {
                     executeQuery(!!resp.overrideGranted, notice);
                 } else if (notice) {
-                    showConsentStepEnd(notice.level, notice.text);
+                    showStatus(notice.level, notice.text);
                 }
-            }, function () {
-                showConsentStepEnd('danger', root.getAttribute('data-consent-not-recorded') || '');
             }).finally(function () {
                 if (continueBtn) {
                     continueBtn.disabled = false;
@@ -947,6 +1001,9 @@
                 }).then(function (resp) {
                     if (resp.ok) {
                         showImported(resp.imported || []);
+                    } else if (resp.noAnswer) {
+                        // Reports are stored one by one, so any number of them can be in the chart by now.
+                        showStatus('danger', pageText('import-unknown'));
                     } else {
                         showStatus('danger', resp.message || resp.errorCode || 'Import failed.');
                     }

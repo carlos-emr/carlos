@@ -581,6 +581,38 @@ class OlisWebActionsUnitTest {
                 .startsWith("This list is not complete");
     }
 
+    /** The search was cut off or broke off after some reports had arrived. They are shown, and what is missing is said. */
+    @ParameterizedTest
+    @CsvSource({
+        "TRUNCATED, RESULT_TRUNCATED, true, olis.search.results.shortened, This list is not complete. OLIS has more",
+        "TIMEOUT, TIMEOUT, false, olis.search.results.stopped, This list is not complete. The search stopped"})
+    void shouldSendWhatArrived_whenTheSearchIsIncomplete(OlisTransactionLog.Outcome outcome, String category,
+            boolean ok, String messageKey, String words) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Demographic patient = fakePatient();
+        when(demographicDao.getDemographicById(1001)).thenReturn(patient);
+        Bundle firstPage = FhirContext.forR4Cached().newJsonParser().parseResource(Bundle.class, Files.readString(
+                Path.of("src/test/resources/olis/conformance/fhir-chemistry-final.json")));
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(new OlisFhirQueryResult(
+                outcome, 200, List.of(), List.of(firstPage), OlisFhirConsentDetector.ConsentDetectionResult.NONE,
+                "FAKE-REQ-005", "FAKE-CORR-005", "FAKE-GTWY-005", "FAKE-LOB-005", "FAKE-SUP-005",
+                false, category, null, 1, 0, 12L, 92L));
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("startDate", "2026-01-01");
+
+        assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
+
+        JsonNode reply = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(reply.path("ok").asBoolean()).isEqualTo(ok);
+        assertThat(reply.path("outcome").asText()).isEqualTo(outcome.name());
+        assertThat(reply.path("message").asText())
+                .isEqualTo(LocaleUtils.getMessage(request, messageKey)).startsWith(words);
+        assertThat(reply.path("reports")).hasSize(1);
+        assertThat(reply.path("resultHandle").asText()).isNotBlank();
+    }
+
     /** What OLIS answers when it has nothing for the search. */
     private static OlisFhirQueryResult emptyAnswer() {
         return new OlisFhirQueryResult(
