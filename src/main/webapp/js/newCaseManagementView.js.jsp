@@ -51,6 +51,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
 <fmt:message key="encounter.cppDateError.msg" var="cppDateErrorText"/>
+<fmt:message key="encounter.noteFieldsLoadError.msg" var="noteFieldsLoadErrorText"/>
 <fmt:message key="encounter.groupNote.replaceCopies.msg" var="groupNoteReplaceText"/>
 <fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
 <fmt:message var="noteSavingLabel" key="web.record.details.saving"/>
@@ -3390,7 +3391,7 @@ function updateCPPNote() {
         $(divId).className += " note-edit";
         //cache existing signature so we can recreate it if ajax call aborted
         sigCache = $(divId).innerHTML;
-        ajaxUpdateIssues('edit', divId);
+        ajaxUpdateIssues('edit', divId, null, null, noteFieldsLoadError);
 
         $(txt).style.height = "auto";
 
@@ -4333,6 +4334,7 @@ function updateCPPNote() {
     var issueSaveError;
     var cppSaveError;
     var cppDateError = "${carlos:forJavaScriptBlock(cppDateErrorText)}";
+    var noteFieldsLoadError = "${carlos:forJavaScriptBlock(noteFieldsLoadErrorText)}";
     var groupNoteReplaceMsg = "${carlos:forJavaScriptBlock(groupNoteReplaceText)}";
     var chartLoadError;
     var issueUpdatesPending = 0;
@@ -4497,6 +4499,17 @@ function updateCPPNote() {
         return false;
     }
 
+    /**
+     * Loads the date, encounter type and issues of the open note again when their request failed. The same request opens
+     * the note on the server, which refuses every draft of a note it has not opened.
+     */
+    function reloadMissingNoteFields() {
+        var editor = $(caseNote);
+        // A request that is still waited for opens the note when the server gets to it.
+        if (!issueUpdateFailed || issueUpdatesPending > 0 || !editor || !editor.parentNode) return;
+        ajaxUpdateIssues('edit', 'sig' + editor.parentNode.id.substr(1), true, null, issueSaveError, null, true);
+    }
+
     function setNoteIssueControlsBusy(busy) {
         if ($("issueAutocomplete")) $("issueAutocomplete").disabled = busy;
         if ($("asgnIssues")) $("asgnIssues").disabled = busy;
@@ -4562,11 +4575,16 @@ function updateCPPNote() {
         };
     }
 
-    function ajaxUpdateIssues(method, div, preserveSelections, complete, failureMessage, mutation) {
+    // quiet: the draft timer asks, and the user has been told that the fields are missing.
+    function ajaxUpdateIssues(method, div, preserveSelections, complete, failureMessage, mutation, quiet) {
         // Mutations refresh the current editor; opening a different note must not
         // inherit the previous note's selections. Explicit edit refreshes opt in.
         if (preserveSelections == null) preserveSelections = method !== 'edit';
         failureMessage = failureMessage || updateIssueError;
+        function reportFailure(message) {
+            // A Save or another note that waits for this request goes no further, so its user is always told.
+            if (!quiet || queuedNoteSave) alert(message);
+        }
         if (noteSwitchSavePending) {
             if (complete) complete(false);
             alert(noteSavingMessage);
@@ -4635,26 +4653,37 @@ function updateCPPNote() {
                     // the checklist from the persisted note and may reorder its indexes.
                     onSuccess: function (request) {
                         if (method === 'edit' && !preserveSelections && frm.elements?.encounterDraftId) {
-                            advanceDraftEditor(frm);
-                            var draftId = request?.getResponseHeader?.('X-Carlos-Encounter-Draft-Id');
-                            frm.elements.encounterDraftId.value = /^[1-9]\d*$/.test(draftId || '') ? draftId : '';
+                            var typedMeanwhile = acknowledgedDrafts.get($(caseNote));
+                            if (typedMeanwhile) {
+                                // Text typed before this answer came is stored already and stays this editor's draft.
+                                // It is sent once more: opening a new note can clear the patient's draft on the
+                                // server, and the line that shows a stored draft comes with this answer.
+                                typedMeanwhile.needsRetry = true;
+                            } else {
+                                advanceDraftEditor(frm);
+                                var draftId = request?.getResponseHeader?.('X-Carlos-Encounter-Draft-Id');
+                                frm.elements.encounterDraftId.value = /^[1-9]\d*$/.test(draftId || '') ? draftId : '';
+                            }
                         }
                         if (!preserveSelections) return;
                         try {
-                            originalDate = origObservationDate;
+                            // Without the fields, the remembered date is still that of the note open before.
+                            originalDate = $("observationDate") ? origObservationDate : undefined;
                             issuesChanged = noteIssuesChanged;
                             var choices = noteIssueChoices(frm);
                             editorFields = choices.fields;
                             selectedIssues = new Map(choices.issues);
                         } catch (e) {
                             captured = false;
-                            alert(failureMessage);
+                            reportFailure(failureMessage);
                         }
                     },
                     // onComplete runs after the updater installs the new issue fields.
                     onComplete: function (response) {
                         try {
-                            if (captured && response.updateSucceeded === true && response.status >= 200 && response.status < 300) {
+                            // A sign-in page is answered with 200 too, and brings none of the note's fields.
+                            var fieldsLoaded = method !== 'edit' || !!$("observationDate");
+                            if (captured && fieldsLoaded && response.updateSucceeded === true && response.status >= 200 && response.status < 300) {
                                 var openedEditor = caseNote;
                                 if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
                                 if (submitted && caseNote !== openedEditor) {
@@ -4697,28 +4726,28 @@ function updateCPPNote() {
                                         }
                                         control.value = field.value;
                                     });
-                                    origObservationDate = originalDate;
+                                    if (originalDate !== undefined) origObservationDate = originalDate;
                                     noteIssuesChanged = issuesChanged;
                                 }
                                 // The editor is on the saved revision. The side panels load without a time limit.
                                 resumeAutosave();
                                 onIssueUpdate(refreshed);
                             } else {
-                                if (captured && response.status >= 200 && response.status < 300) alert(failureMessage);
+                                if (captured && response.status >= 200 && response.status < 300) reportFailure(failureMessage);
                                 refreshed(false);
                             }
                         } catch (e) {
+                            reportFailure(failureMessage);
                             refreshed(false);
-                            alert(failureMessage);
                         }
                     },
                     onFailure: function (response) {
-                        alert(response.status + " " + failureMessage);
+                        reportFailure(response.status + " " + failureMessage);
                     }
                 });
             } catch (e) {
+                reportFailure(failureMessage);
                 refreshed(false);
-                alert(failureMessage);
             }
         });
         runNextIssueRefresh();
@@ -4971,7 +5000,7 @@ function updateCPPNote() {
             Element.observe(caseNote, 'click', getActiveText);
 
             origCaseNote = $F(caseNote);
-            ajaxUpdateIssues("edit", safeSigId);
+            ajaxUpdateIssues("edit", safeSigId, null, null, noteFieldsLoadError);
 
             //AutoCompleter for Issues
             <%--var issueURL = "/CaseManagementEntry?method=issueList&demographicNo=" + demographicNo + "&providerNo=" + providerNo;--%>
@@ -5080,8 +5109,13 @@ function autoSave() {
     }
     function autosaveFailed(req, unexpectedResponse) {
         if (!currentEditor()) return;
-        if (req.status == 409 && !unexpectedResponse
-                && req.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
+        var refused = req.status == 409 && !unexpectedResponse;
+        var lockLost = refused && req.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true";
+        // The request that brings a note's fields also opens the note on the server, and locks a new one. While the
+        // fields are missing the server may not have handled it, and then refuses the draft without this editor having
+        // lost anything. A saved note was locked before its editor opened: named as lost, that lock is lost.
+        var notOpened = refused && !$("observationDate") && (nId == 0 || !lockLost);
+        if (lockLost && !notOpened) {
             if (!resentAfterLateRelease && autosaveRefusalMayBeLateRelease(editorNoteId(), lateWhenSent)) {
                 // A late release of the note's lock may have removed it: it is checked again, and the next turn
                 // sends the draft, which is still unsaved. Once: that send's own refusal is the lock lost.
@@ -5109,6 +5143,7 @@ function autoSave() {
             console.error("CaseManagement autoSave failed", req.status,
                 unexpectedResponse ? "Unexpected autosave response" : req.statusText);
         }
+        if (notOpened) reloadMissingNoteFields();
     }
     function autosaveComplete() {
         if (autoSaveOperation === operation) {
@@ -5221,7 +5256,9 @@ function autoSave() {
         var draftChanged = acknowledged && acknowledged.noteId === String(nId)
             ? acknowledged.needsRetry || acknowledged.text !== editor.value
             : origCaseNote !== editor.value;
-        if (draftChanged || origObservationDate != $("observationDate").value) {
+        // The date comes with the note's other fields, after the editor, and may not come at all.
+        var observationDate = $("observationDate");
+        if (draftChanged || (observationDate && origObservationDate != observationDate.value)) {
             autoSave();
         }
 

@@ -14,7 +14,9 @@ assert.ok(start > 0 && end > start);
 
 function harness() {
   const updates = []; const panels = []; const alerts = [];
-  const fields = { unresolvedIssues: {}, newIssueId: { value: '42' }, issueAutocomplete: { value: 'fixture' } };
+  // The date field stands for the fields that every answered edit request brings.
+  const fields = { unresolvedIssues: {}, newIssueId: { value: '42' }, issueAutocomplete: { value: 'fixture' },
+    observationDate: { value: 'date' } };
   const context = {
     caseNote: 'editor1', noteEditRequest: 0, demographicNo: '123', ctx: '/carlos', chartContext: '', savingNoteError: 'save failed',
     document: { forms: { caseManagementEntryForm: { method: {}, ajax: {} } } },

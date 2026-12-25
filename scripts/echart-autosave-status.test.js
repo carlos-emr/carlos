@@ -461,6 +461,52 @@ test('periodic backup replaces an acknowledged nonempty draft when the clinician
   assert.equal(h.context.origCaseNote, '', 'draft acknowledgments must not alter explicit-save tracking');
 });
 
+test('drafts go on while the fields of an opened note have not come, and after they came late', () => {
+  const h = modern();
+  const date = h.elements.observationDate;
+  delete h.elements.observationDate;
+  h.context.origObservationDate = 'the date of the note before this one';
+  h.editor.value = 'saved';
+  h.context.backup();
+  assert.equal(h.requests.length, 0, 'nothing is typed yet');
+  assert.equal(h.timers.length, 1);
+
+  h.editor.value = 'FAKE text typed after the first turn';
+  h.timers.shift()();
+  assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), 'FAKE text typed after the first turn');
+  h.requests[0].options.onSuccess(ack()); h.requests[0].options.onComplete();
+  h.timers.shift()();
+  assert.equal(h.requests.length, 1, 'a stored text is not sent again');
+
+  h.elements.observationDate = date;
+  h.context.origObservationDate = date.value;
+  h.timers.shift()();
+  assert.equal(h.requests.length, 1);
+  date.value = 'yesterday';
+  h.timers.shift()();
+  assert.equal(h.requests.length, 2, 'a changed date is still noticed');
+  assert.equal(h.timers.length, 1);
+});
+
+for (const [note, noteId, lost] of [['a saved', '501', true], ['a new', '0', false]]) {
+  test(`while the fields of ${note} note are missing, a refusal that names a lost lock ${lost ? 'counts' : 'is only a draft to send again'}`, () => {
+    const h = modern();
+    delete h.elements.observationDate;
+    h.context.document.forms.caseManagementEntryForm.noteId.value = noteId;
+    let reloads = 0;
+    h.context.reloadMissingNoteFields = () => { reloads++; };
+    h.context.backup();
+    h.requests[0].options.onFailure({
+      status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null
+    });
+    h.requests[0].options.onComplete();
+    assert.equal(h.context.lostNoteLock, lost);
+    assert.equal(reloads, lost ? 0 : 1);
+    h.timers.shift()();
+    assert.equal(h.requests.length, lost ? 1 : 2);
+  });
+}
+
 test('periodic backup remembers the submitted text when the editor changes before the response arrives', () => {
   const h = modern(); h.context.origCaseNote = '';
   h.editor.value = 'In-flight text'; h.context.backup();

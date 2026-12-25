@@ -68,6 +68,15 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   revision, so the other editor looks again for the note they asked for. One that got in first
   ends the save before it writes anything, and the editor is told as for any displaced window.
   Draft saves use the same check (`replaceTmpSaveWithOwnedLock`).
+- **The request for a note's fields opens the note.** The page asks for the date, encounter type and
+  issues of the note it opens with `method=edit`. That request also selects the note on the server
+  and takes the lock of a new note, so the server refuses every draft of the note until it has
+  handled it. For a new note that refusal can even say that the lock is lost, because the lock of
+  the new note before was given back. While the fields are missing, the page therefore does not take
+  a refused draft for a lost lock: it waits for the answer or, when the request failed, loads the
+  fields again without another message (`reloadMissingNoteFields`), and the next turn sends the
+  draft. The lock of a saved note is taken before its editor opens, so there a refusal that says the
+  lock is lost still counts. `scripts/echart-note-fields-load.test.js` covers this.
 - **A lock row is never written whole.** Renewing, moving a note to another window of the same
   provider (`moveToSession`) and advancing to a saved revision are single conditional
   `UPDATE`s that name the provider and session the row was read with, like `claimIdle`. A

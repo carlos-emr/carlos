@@ -128,7 +128,9 @@ function chartPage(draftId) {
     <script src="/js/newCaseManagementView.js.jsp"></script></head>
     <body><div id="notCPP">${chartNotesPanel(draftId)}</div>${historyBox()}
     <script>var appointmentNo = '0', unsavedNoteWarning = 'FAKE unsaved note warning', msgDraftSaved = 'Draft Saved',
-      fullChartMsg = 'View Full Chart', quickChartMsg = 'View Quick Chart';
+      fullChartMsg = 'View Full Chart', quickChartMsg = 'View Quick Chart',
+      issueSaveError = ${JSON.stringify(messages['encounter.issueSaveError.msg'])},
+      noteLockLostError = ${JSON.stringify(messages['encounter.noteLockLostError.msg'])};
     'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').forEach((name, index) => { month[index] = name; });
     ${/function assembleMainChartParams[\s\S]*?\n}/.exec(layoutScript)[0]}</script>
     <script src="/js/encounterControls.js"></script><script src="/js/chartNotes.js"></script></body></html>`;

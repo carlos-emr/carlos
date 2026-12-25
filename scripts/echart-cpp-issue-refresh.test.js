@@ -19,6 +19,8 @@ function harness(checked = [true], issueChange = '') {
     reloadUrl: { value: '/reload' }, containerDiv: { value: 'cpp.socialHistory' },
     issueChange: { get value() { return changeValue; }, set value(value) { changeValue = String(value); } },
     channel: { style: {} }, showEditNote: { style: {} },
+    // Stands for the fields of the open note, which every answered edit request brings.
+    observationDate: { value: 'original date' },
     'cpp.socialHistory': { id: 'cpp.socialHistory', update: text => { fields.cppText = text; } },
     unresolvedIssues: { id: 'unresolvedIssues', children: [], querySelector: () => null, appendChild(child) { this.children.push(child); }, update: text => { fields.issuesText = text; } },
   };
