@@ -127,6 +127,12 @@ public class ProviderProperty2Action extends ActionSupport {
     /** Shared, thread-safe ObjectMapper (safe after configuration). */
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    /**
+     * Characters {@code property.value} can hold. The packaged database runs without strict SQL mode and would cut
+     * a longer value without an error.
+     */
+    private static final int PROPERTY_VALUE_LENGTH = 4000;
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -2758,6 +2764,8 @@ public class ProviderProperty2Action extends ActionSupport {
      * Validation:
      *     - Uses Jackson ObjectMapper.readTree() to parse JSON
      *     - If non-empty JSON fails parsing, returns "error" status
+     *     - If the JSON does not fit the database column, returns "tooLong" status: cut JSON is
+     *       unreadable, so storing part of it would lose every macro
      *     - Empty strings bypass validation (valid state = no macros)
      *
      * Storage:
@@ -2774,7 +2782,8 @@ public class ProviderProperty2Action extends ActionSupport {
      *     1. Extract logged-in provider and verify WRITE privilege
      *     2. Get macro JSON from form submission
      *     3. Validate JSON structure (if non-empty)
-     *     4. On validation error: set status="error" and return to form
+     *     4. On validation error: set status="error" or "tooLong", keep the submitted JSON
+     *        for the page and return to form
      *     5. On success: persist to database, set status="success"
      *     6. Return to setLabMacroPrefs.jsp with status message
      *
@@ -2824,6 +2833,15 @@ public class ProviderProperty2Action extends ActionSupport {
                 request.setAttribute("submittedJSON", prefs);
                 return "genLabMacroPrefs";
             }
+        }
+
+        int length = prefs.codePointCount(0, prefs.length());
+        if (length > PROPERTY_VALUE_LENGTH) {
+            request.setAttribute("status", "tooLong");
+            request.setAttribute("submittedJSON", prefs);
+            request.setAttribute("labMacroLength", length);
+            request.setAttribute("labMacroMaxLength", PROPERTY_VALUE_LENGTH);
+            return "genLabMacroPrefs";
         }
 
         // ================================================================

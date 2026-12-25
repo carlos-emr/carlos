@@ -84,8 +84,11 @@
 
     Status Handling:
         - "success": Displayed when macros successfully saved
-        - "error": Displayed when submitted JSON fails validation
-        - Parse errors during page load show alert-danger with instruction to use raw JSON editor
+        - "error": Displayed when submitted JSON fails validation; it is offered again in the raw editor
+        - "tooLong": Displayed when the submitted macros do not fit the database column; nothing was saved
+          and the submitted macros are offered again, in the form or, if they are no list, in the raw editor
+        - Parse errors during page load show alert-danger and open the raw JSON editor, because saving the
+          form would replace the unreadable text with an empty list
 
     Issue History:
         - 2019-07-06: Original feature implementation
@@ -97,7 +100,6 @@
 
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@page import="java.util.*" %>
-<%@page import="org.apache.commons.lang3.StringUtils"%>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider"%>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao"%>
@@ -335,11 +337,21 @@ function toggleMe(el){
 // Display success or error messages based on action result.
 // - "success": Macros were successfully saved
 // - "error": Submitted JSON failed validation
+// - "tooLong": Submitted JSON is longer than the database column
 String status = (String) request.getAttribute("status");
 
 // Check if the server preserved submitted JSON on validation error.
-// Used to: (1) auto-show raw editor with user's input, (2) suppress stale form fields.
+// Used to offer the user's input again instead of what is stored.
 String submittedJSON = (String) request.getAttribute("submittedJSON");
+
+// The macros of the form rows: what was submitted when it only was too long, otherwise what is stored.
+// Invalid submitted JSON has no rows; it is corrected in the raw editor.
+String storedJSON = (up != null && up.getValue() != null) ? up.getValue() : "";
+String formJSON = submittedJSON == null ? storedJSON : ("tooLong".equals(status) ? submittedJSON : "");
+
+// The raw editor is what a save sends while it is open, so it is open whenever the form rows do not
+// show the whole text.
+boolean rawEditorOpen = submittedJSON != null && formJSON.isEmpty();
 
 if ("success".equals(status)) {
 %>
@@ -349,21 +361,23 @@ if ("success".equals(status)) {
 %>
     <div class="alert alert-danger"><fmt:message key="provider.labMacroPrefs.msgSaveError" /></div>
 <%
+} else if ("tooLong".equals(status)) {
+%>
+    <div class="alert alert-danger"><fmt:message key="provider.labMacroPrefs.msgTooLong"><fmt:param value="${requestScope.labMacroLength}"/><fmt:param value="${requestScope.labMacroMaxLength}"/></fmt:message></div>
+<%
 }
 
 // ============================================================================
 // MACRO RENDERING LOOP
 // ============================================================================
-// Load and display existing macros from the database. If no macros exist,
-// this block is skipped and only the "new" macro form is shown.
+// Display the macros chosen above. If there are none, this block is skipped and only
+// the "new" macro form is shown.
 // If JSON parsing fails, an error message is displayed to the user.
-// On validation error (submittedJSON present), suppress form fields to avoid
-// showing stale database data that contradicts the raw editor content.
-if (submittedJSON == null && up != null && !StringUtils.isEmpty(up.getValue())) {
+if (!formJSON.isEmpty()) {
     try {
-        // Parse the stored JSON string into a JsonNode tree for inspection.
+        // Parse the JSON string into a JsonNode tree for inspection.
         // The macro JSON is an array of macro objects.
-        JsonNode macros = mapper.readTree(up.getValue());
+        JsonNode macros = mapper.readTree(formJSON);
         if (macros != null && macros.isArray()) {
             // Counter for form element IDs. Each macro gets unique IDs based on this index.
             int x = 0;
@@ -443,8 +457,11 @@ if (submittedJSON == null && up != null && !StringUtils.isEmpty(up.getValue())) 
 <%
                 x++;
             }
+        } else {
+            rawEditorOpen = true;
         }
     } catch (IOException e) {
+        rawEditorOpen = true;
         MiscUtils.getLogger().error("Invalid JSON for lab macros", e);
 %>
     <div class="alert alert-danger"><fmt:message key="provider.labMacroPrefs.msgParseError" /></div>
@@ -490,11 +507,10 @@ if (submittedJSON == null && up != null && !StringUtils.isEmpty(up.getValue())) 
 </div>
 
 <%
-// If the server returned submitted JSON (on validation error), show that instead of
+// If the server returned submitted JSON, show that instead of
 // the database value so the user can see and correct what they submitted.
-String rawJsonValue = (submittedJSON != null) ? submittedJSON : ((up != null && up.getValue() != null) ? up.getValue() : "");
-// Auto-show raw JSON editor on validation error so user can fix their input.
-String rawPanelStyle = (submittedJSON != null) ? "display:block;" : "display:none;";
+String rawJsonValue = (submittedJSON != null) ? submittedJSON : storedJSON;
+String rawPanelStyle = rawEditorOpen ? "display:block;" : "display:none;";
 %>
 <div class="mb-3 row" style="<%=rawPanelStyle%>" id="raw">
     <textarea name="labMacroJSON.value" id="macroJSON" style="width:80%;height:80%" rows="25"><carlos:encode value='<%= rawJsonValue %>' context="html"/></textarea>
