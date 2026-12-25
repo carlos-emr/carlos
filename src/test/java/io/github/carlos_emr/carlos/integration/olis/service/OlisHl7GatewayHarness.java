@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -62,10 +63,13 @@ public final class OlisHl7GatewayHarness {
     public final OlisConsentOverrideCoordinator coordinator;
     public final OlisQueryGateway gateway;
 
+    private Instant now = NOW;
     private Function<OlisSoapRequest, OlisSoapResponse> olis = _ -> answered(reply("AA", "NF", null, 0));
 
     public OlisHl7GatewayHarness() {
-        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(_ -> now);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         when(availability.isAvailable()).thenReturn(true);
         when(availability.isHl7TransportOffered()).thenReturn(true);
         when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
@@ -104,7 +108,7 @@ public final class OlisHl7GatewayHarness {
                 mock(PcoiViewletMessageParser.class), audit);
         gateway = new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
                 new OlisHl7QueryBuilder(clock), transport, audit, coordinator, rights, providers,
-                new OlisHl7v251ResponseParser());
+                new OlisHl7v251ResponseParser(), clock);
     }
 
     public void olisAnswers(Function<OlisSoapRequest, OlisSoapResponse> answer) {
@@ -113,6 +117,10 @@ public final class OlisHl7GatewayHarness {
 
     public void olisAnswers(String payload) {
         olis = _ -> answered(payload);
+    }
+
+    public void pass(Duration time) {
+        now = now.plus(time);
     }
 
     public static OlisSoapResponse answered(String payload) {
@@ -156,6 +164,15 @@ public final class OlisHl7GatewayHarness {
             reply.append(order("FAKE-ORDER-" + order));
         }
         return reply.toString();
+    }
+
+    /** One part of a longer answer, with the pointer to the next part unless this is the last one. */
+    public static String part(int firstOrder, int lastOrder, String pointer) {
+        StringBuilder part = new StringBuilder(reply("AA", "OK", null, 0));
+        for (int order = firstOrder; order <= lastOrder; order++) {
+            part.append(order("FAKE-ORDER-" + order));
+        }
+        return pointer == null ? part.toString() : part.append("DSC|").append(pointer).append('\r').toString();
     }
 
     public static String order(String number) {

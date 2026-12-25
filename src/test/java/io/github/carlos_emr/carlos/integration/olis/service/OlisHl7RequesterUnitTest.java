@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,7 +69,8 @@ class OlisHl7RequesterUnitTest {
         when(transport.send(any(), any())).thenReturn(new OlisSoapResponse(true, 200, null, "MSH|FAKE", null, null, 5L));
         gateway = new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
                 new OlisHl7QueryBuilder(), transport, mock(OlisAuditLogService.class),
-                mock(OlisConsentOverrideCoordinator.class), rights, providerDao, new OlisHl7v251ResponseParser());
+                mock(OlisConsentOverrideCoordinator.class), rights, providerDao, new OlisHl7v251ResponseParser(),
+                Clock.systemUTC());
     }
 
     @Test

@@ -125,6 +125,24 @@ public final class OlisFailureCause {
                 : named(TRANSPORT_ERROR, "SOAP_DISPATCH_FAILED", failure);
     }
 
+    /**
+     * Names the text for a clinician whose search failed. The administrator gets more words and the code in the log.
+     *
+     * @param category String category of a failed exchange or of an answer that could not be used
+     * @return String key of the message resources
+     */
+    public static String messageKey(String category) {
+        return switch (category == null ? "" : category) {
+            case TIMEOUT, CONNECTION_CLOSED -> "olis.search.failure.noAnswer";
+            case HOST_UNKNOWN, TRANSPORT_ERROR, HTTP_ERROR -> "olis.search.failure.noConnection";
+            case CERTIFICATE_EXPIRED, CERTIFICATE_REFUSED, TLS_OR_SIGNATURE_ERROR -> "olis.search.failure.certificate";
+            case REPLY_NOT_SIGNED, REPLY_ALTERED, REPLY_SIGNER_UNKNOWN, REPLY_SIGNER_EXPIRED,
+                    REPLY_TRANSACTION_MISMATCH -> "olis.search.failure.notTrusted";
+            case RESPONSE_TOO_LARGE -> "olis.search.failure.tooLarge";
+            default -> "olis.search.failure.unusable";
+        };
+    }
+
     /** The status of an answer that the SOAP library did not hand on, or {@code null} when no server answered. */
     static Integer httpStatusOf(Throwable failure) {
         HTTPException http = find(failure, HTTPException.class);

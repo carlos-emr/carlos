@@ -158,6 +158,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="providerDao"/>
         <constructor-arg ref="olisHl7v251ResponseParser"/>
+        <constructor-arg ref="olisClock"/>
     </bean>
 
     <bean id="olisFhirBundleParser"

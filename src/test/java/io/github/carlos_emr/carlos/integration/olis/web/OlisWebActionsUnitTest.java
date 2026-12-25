@@ -87,9 +87,9 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponsePa
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.pdf.OlisLabPdfComposer;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7SearchResult;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollingOrchestrator;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
-import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchContext;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
@@ -440,7 +440,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), consentCoordinator, codeLists());
+                new OlisFhirBundleParser(), consentCoordinator, codeLists());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -727,8 +727,7 @@ class OlisWebActionsUnitTest {
     private ExecuteOlisQuery2Action queryAction(OlisFeatureAvailability availability, OlisQueryGateway gateway) {
         return new ExecuteOlisQuery2Action(
                 securityInfoManager, availability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
-                mock(OlisConsentOverrideCoordinator.class), codeLists());
+                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists());
     }
 
     @Test
@@ -763,7 +762,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), mock(OlisConsentOverrideCoordinator.class),
+                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class),
                 codeLists());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -1333,8 +1332,9 @@ class OlisWebActionsUnitTest {
                 "ZBX|2|2|Y|N");
 
         OlisQueryGateway gateway = mock(OlisQueryGateway.class);
-        when(gateway.executeHl7ClinicianQuery(any(), any())).thenReturn(
-                new OlisSoapResponse(true, 200, "FAKE-TX-1", rspK11, null, null, 25L, 404L));
+        when(gateway.executeHl7ClinicianQuery(any(), any())).thenReturn(new OlisHl7SearchResult(
+                OlisHl7SearchResult.Completion.COMPLETE, new OlisHl7v251ResponseParser().parse(rspK11).reports(),
+                List.of(), false, null, List.of(), 404L));
 
         OlisConsentOverrideCoordinator coordinator = mock(OlisConsentOverrideCoordinator.class);
         when(coordinator.allowedFrameOrigins()).thenReturn(List.of("https://pcoi.example.invalid"));
@@ -1347,7 +1347,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action queryAction = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), coordinator, codeLists());
+                new OlisFhirBundleParser(), coordinator, codeLists());
 
         assertThat(queryAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1587,8 +1587,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
-                mock(OlisConsentOverrideCoordinator.class), codeLists());
+                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

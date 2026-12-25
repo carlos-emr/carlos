@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7SearchResult;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -269,21 +270,23 @@ class OlisPublishedReplyUnitTest {
     @Test
     void shouldAskAndRead_throughTheWholeExchange() throws Exception {
         OlisAuditLogService audit = mock(OlisAuditLogService.class);
-        OlisSoapResponse answered = search(audit, (id, message) -> signed(id, content(message.replace(TRANSACTION, id)),
-                olisSigner));
+        OlisHl7SearchResult answered = search(audit, (id, message) -> signed(id,
+                content(message.replace(TRANSACTION, id)), olisSigner));
 
-        assertThat(new OlisHl7v251ResponseParser().parse(answered.hl7ResponsePayload()).reports()).hasSize(1);
+        assertThat(answered.completion()).isEqualTo(OlisHl7SearchResult.Completion.COMPLETE);
+        assertThat(answered.reports()).hasSize(1);
         verifyLogged(audit, OlisTransactionLog.Outcome.SUCCESS, null, null);
     }
 
     @Test
     void shouldLogTheRefusalWithItsCategory_forAnAnswerOfAStranger() throws Exception {
         OlisAuditLogService audit = mock(OlisAuditLogService.class);
-        OlisSoapResponse answered = search(audit, (id, message) -> signed(id, content(message.replace(TRANSACTION, id)),
-                OlisTestCertificates.authority("FAKE stranger")));
+        OlisHl7SearchResult answered = search(audit, (id, message) -> signed(id,
+                content(message.replace(TRANSACTION, id)), OlisTestCertificates.authority("FAKE stranger")));
 
-        assertThat(answered.success()).isFalse();
-        assertThat(answered.hl7ResponsePayload()).isNull();
+        assertThat(answered.completion()).isEqualTo(OlisHl7SearchResult.Completion.STOPPED);
+        assertThat(answered.errorCategory()).isEqualTo("REPLY_SIGNER_UNKNOWN");
+        assertThat(answered.reports()).isEmpty();
         verifyLogged(audit, OlisTransactionLog.Outcome.SERVER_ERROR,
                 "REPLY_SIGNER_UNKNOWN", "SIGNER_CERTIFICATE_REFUSED");
     }
@@ -296,7 +299,8 @@ class OlisPublishedReplyUnitTest {
     }
 
     /** Asks as a clinician. The answer is made from the transaction ID and the printed message. */
-    private static OlisSoapResponse search(OlisAuditLogService audit, BinaryOperator<String> answer) throws Exception {
+    private static OlisHl7SearchResult search(OlisAuditLogService audit, BinaryOperator<String> answer)
+            throws Exception {
         OlisFeatureAvailability availability = mock(OlisFeatureAvailability.class);
         when(availability.isAvailable()).thenReturn(true);
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
@@ -322,7 +326,7 @@ class OlisPublishedReplyUnitTest {
             return new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
                     new OlisHl7QueryBuilder(), OlisHttpsStandIn.client(Clock.systemUTC()), audit,
                     mock(OlisConsentOverrideCoordinator.class), rights, mock(ProviderDao.class),
-                    new OlisHl7v251ResponseParser())
+                    new OlisHl7v251ResponseParser(), Clock.systemUTC())
                     .executeHl7ClinicianQuery(login, OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z01)
                             .demographicNo(7).patientHin("0000000003").patientDob(LocalDate.of(1951, 11, 14))
                             .patientSex("F").startTimestamp(NOW.minus(Duration.ofDays(30))).endTimestamp(NOW).build());

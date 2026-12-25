@@ -13,14 +13,25 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
-import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7GatewayHarness;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -29,6 +40,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -45,7 +57,7 @@ class OlisHl7SearchUnitTest {
     private final OlisNomenclatureLoaderService codeLists = mock(OlisNomenclatureLoaderService.class);
     private final Demographic chart = new Demographic();
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/olis/query");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
@@ -67,14 +79,222 @@ class OlisHl7SearchUnitTest {
         request.setParameter("transport", "HL7_SOAP");
         request.setParameter("startDate", "2026-12-01");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(true), OlisHl7GatewayHarness.login());
-        ActionContext.of(new java.util.HashMap<>()).bind();
+        ActionContext.of(new HashMap<>()).bind();
         ServletActionContext.setRequest(request);
-        ServletActionContext.setResponse(response);
     }
 
     @AfterEach
     void tearDown() {
         ActionContext.clear();
+    }
+
+    /** "Nothing found" and "not carried out" are different answers, and only OLIS knows why it did not (OLIS05.01). */
+    @ParameterizedTest(name = "{0} {1} {2}")
+    @CsvSource(nullValues = "-", value = {
+            "AE, AE, 109,     HL7_APP_ERROR,        FAKE-TEXT (109)",
+            "AR, AR, 401~904, HL7_APP_REJECT,       FAKE-TEXT (401); FAKE-TEXT (904)",
+            "AA, AE, 324,     HL7_APP_ERROR,        FAKE-TEXT (324)",
+            "AE, AE, 320~404, HL7_APP_ERROR,        FAKE-TEXT (404)",
+            "AR, AR, -,       HL7_APP_REJECT,       gave no reason",
+            "AA, -,  -,       HL7_NOT_ACKNOWLEDGED, not as expected"})
+    void shouldSayWhatOlisReported_whenOlisDidNotCarryOutTheSearch(String acknowledgement, String queryStatus,
+            String codes, String category, String words) throws Exception {
+        olis.olisAnswers(OlisHl7GatewayHarness.reply(acknowledgement, queryStatus, codes, 0));
+
+        JsonNode shown = search();
+
+        assertThat(shown.get("ok").asBoolean()).isFalse();
+        assertThat(shown.get("errorCode").asText()).isEqualTo(category);
+        assertThat(shown.get("message").asText()).contains(words);
+        assertThat(shown.get("reports")).isEmpty();
+        assertThat(shown.path("resultHandle").asText("")).isEmpty();
+        assertThat(shown.get("transactionLogId").asLong()).isEqualTo(401L);
+    }
+
+    @Test
+    void shouldShowTheErrorAsText_andKeepItOutOfTheLog() throws Exception {
+        olis.olisAnswers(OlisHl7GatewayHarness.reply("AE", "AE", "109", 0)
+                .replace("FAKE-TEXT", "<b>FAKE\\T\\1</b> is not valid"));
+
+        try (LogCapture page = LogCapture.forLogger(ExecuteOlisQuery2Action.class);
+                LogCapture gateway = LogCapture.forLogger(OlisQueryGateway.class)) {
+            assertThat(search().get("message").asText()).contains("<b>FAKE&1</b> is not valid (109)");
+            assertThat(page.messages()).noneMatch(line -> line.contains("FAKE"));
+            assertThat(gateway.messages()).noneMatch(line -> line.contains("FAKE"));
+        }
+        assertThat(response.getContentAsString()).doesNotContain("<b>");
+    }
+
+    @Test
+    void shouldTellThatNothingWasFound_withoutAnyError() throws Exception {
+        JsonNode shown = search();
+
+        assertThat(shown.get("ok").asBoolean()).isTrue();
+        assertThat(shown.has("message")).isFalse();
+        assertThat(shown.path("truncated").asBoolean()).isFalse();
+    }
+
+    /** The page asks for consent only when the search counts as answered. */
+    @Test
+    void shouldOfferTheOverride_whenOnlyConsentKeepsResultsBack() throws Exception {
+        olis.olisAnswers(OlisHl7GatewayHarness.reply("AE", "NF", "920", 0));
+
+        JsonNode shown = search();
+
+        assertThat(shown.get("ok").asBoolean()).isTrue();
+        assertThat(shown.get("blocked920").asBoolean()).isTrue();
+        assertThat(shown.get("consentNotices")).hasSize(1);
+    }
+
+    /** The published example: 250 orders, at most 100 in one answer (Interface Specification R01.33, rule 30119). */
+    @Test
+    void shouldAskForTheRest_whenOlisSendsAPart() throws Exception {
+        olis.olisAnswers(query -> {
+            olis.pass(Duration.ofMinutes(4));
+            return OlisHl7GatewayHarness.answered(switch (olis.sent.size()) {
+                case 1 -> OlisHl7GatewayHarness.part(1, 100, "FAKE-NEXT-1");
+                case 2 -> OlisHl7GatewayHarness.part(101, 200, "FAKE-NEXT-2");
+                // OLIS repeats an order that was changed in the meantime.
+                default -> OlisHl7GatewayHarness.part(200, 250, null);
+            });
+        });
+        override("PATIENT_EXPRESS", "FAKE reason");
+
+        JsonNode shown = search();
+
+        assertThat(shown.get("ok").asBoolean()).isTrue();
+        assertThat(shown.path("truncated").asBoolean()).isFalse();
+        assertThat(shown.get("reports")).hasSize(250)
+                .allSatisfy(report -> assertThat(report.get("overrideApplied").asBoolean()).isTrue());
+        assertThat(olis.sent).hasSize(3);
+        assertThat(olis.sent.get(0)).doesNotContain("DSC|");
+        assertThat(olis.sent.get(1)).endsWith("DSC|FAKE-NEXT-1\r");
+        assertThat(olis.sent.get(2)).endsWith("DSC|FAKE-NEXT-2\r");
+        assertThat(olis.sent.stream().map(query -> segment(query, "SPR").replaceFirst("^SPR\\|[^|]*", "")).distinct())
+                .as("the original parameters in every part").hasSize(1);
+        assertThat(olis.overrides).as("one override for the search, with the first part").singleElement()
+                .satisfies(row -> assertThat(row.getTransactionLogId()).isEqualTo(401L));
+        assertThat(olis.transactions).extracting(OlisTransactionLog::getResultCount).containsExactly(100, 100, 51);
+        assertThat(shown.get("transactionLogId").asLong()).isEqualTo(401L);
+    }
+
+    @Test
+    void shouldSayThatTheListIsShortened_afterTwentyParts() throws Exception {
+        olis.olisAnswers(_ -> OlisHl7GatewayHarness.answered(OlisHl7GatewayHarness.part(
+                olis.sent.size(), olis.sent.size(), "FAKE-NEXT-" + olis.sent.size())));
+
+        assertShortened(search(), 20);
+    }
+
+    /** After ten minutes OLIS may have forgotten the rest (rule 30119). */
+    @Test
+    void shouldSayThatTheListIsShortened_afterTenMinutes() throws Exception {
+        olis.olisAnswers(_ -> {
+            olis.pass(Duration.ofMinutes(5));
+            return OlisHl7GatewayHarness.answered(OlisHl7GatewayHarness.part(
+                    olis.sent.size(), olis.sent.size(), "FAKE-NEXT-" + olis.sent.size()));
+        });
+
+        assertShortened(search(), 3);
+    }
+
+    @Test
+    void shouldNotAskAgain_forAPartThatWasSent() throws Exception {
+        olis.olisAnswers(_ -> OlisHl7GatewayHarness.answered(
+                OlisHl7GatewayHarness.part(olis.sent.size(), olis.sent.size(), "FAKE-SAME")));
+
+        assertShortened(search(), 2);
+    }
+
+    private void assertShortened(JsonNode shown, int parts) {
+        assertThat(olis.sent).hasSize(parts);
+        assertThat(shown.get("ok").asBoolean()).isTrue();
+        assertThat(shown.get("truncated").asBoolean()).isTrue();
+        assertThat(shown.get("message").asText()).startsWith("This list is not complete.");
+        assertThat(shown.get("reports")).hasSize(parts);
+        assertThat(stored(shown).incomplete()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"refused", "unreadable", "silent"})
+    void shouldShowWhatArrived_whenALaterPartFails(String failure) throws Exception {
+        olis.olisAnswers(_ -> {
+            if (olis.sent.size() == 1) {
+                return OlisHl7GatewayHarness.answered(OlisHl7GatewayHarness.part(1, 2, "FAKE-NEXT"));
+            }
+            return switch (failure) {
+                case "refused" -> OlisHl7GatewayHarness.answered(
+                        OlisHl7GatewayHarness.reply("AE", "AE", "206", 0));
+                case "unreadable" -> OlisHl7GatewayHarness.answered("FAKE");
+                default -> throw new OlisTransportException("TIMEOUT", "NO_ANSWER_IN_TIME", "FAKE");
+            };
+        });
+
+        JsonNode shown = search();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(shown.get("ok").asBoolean()).isFalse();
+        assertThat(shown.get("message").asText()).contains("The search stopped before OLIS had sent everything.");
+        assertThat(shown.get("reports")).hasSize(2);
+        assertThat(stored(shown).incomplete()).isTrue();
+        assertThat(olis.transactions).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "TIMEOUT,              did not answer",
+            "CONNECTION_CLOSED,    did not answer",
+            "HOST_UNKNOWN,         could not connect",
+            "TRANSPORT_ERROR,      could not connect",
+            "CERTIFICATE_EXPIRED,  certificate",
+            "CERTIFICATE_REFUSED,  certificate",
+            "REPLY_ALTERED,        cannot confirm",
+            "REPLY_SIGNER_UNKNOWN, cannot confirm"})
+    void shouldNameTheCause_whenTheExchangeFails(String category, String words) throws Exception {
+        olis.olisAnswers(_ -> {
+            throw new OlisTransportException(category, "FAKE_CODE", "FAKE");
+        });
+
+        JsonNode shown = search();
+
+        assertThat(response.getStatus()).isEqualTo(502);
+        assertThat(shown.get("ok").asBoolean()).isFalse();
+        assertThat(shown.get("errorCode").asText()).isEqualTo(category);
+        assertThat(shown.get("message").asText()).contains(words).doesNotContain("FAKE");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "HTTP_ERROR,              could not connect",
+            "SOAP_FAULT,              not as expected",
+            "SOAP_RESPONSE_TOO_LARGE, shorter period"})
+    void shouldNameTheCause_whenAServerAnswersWithoutResults(String category, String words) throws Exception {
+        olis.olisAnswers(_ -> new OlisSoapResponse(false, 500, null, null, "FAKE_CODE", category, 5L));
+
+        JsonNode shown = search();
+
+        assertThat(shown.get("ok").asBoolean()).isFalse();
+        assertThat(shown.get("errorCode").asText()).isEqualTo(category);
+        assertThat(shown.get("message").asText()).contains(words).doesNotContain("FAKE");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldNameEveryCause_inEveryLanguage(String tag) throws Exception {
+        request.addPreferredLocale(Locale.forLanguageTag(tag));
+        Set<String> texts = new HashSet<>();
+        for (String category : List.of("TIMEOUT", "TRANSPORT_ERROR", "CERTIFICATE_EXPIRED", "REPLY_ALTERED",
+                "SOAP_RESPONSE_TOO_LARGE", "SOAP_FAULT")) {
+            olis.olisAnswers(_ -> new OlisSoapResponse(false, 500, null, null, "FAKE_CODE", category, 5L));
+            texts.add(search().get("message").asText());
+        }
+        olis.olisAnswers(OlisHl7GatewayHarness.reply("AR", "AR", null, 0));
+        texts.add(search().get("message").asText());
+        olis.olisAnswers(OlisHl7GatewayHarness.reply("AR", "AR", "401", 0));
+        String refused = search().get("message").asText();
+
+        assertThat(texts).hasSize(7).allMatch(text -> text.contains("OLIS")).noneMatch(text -> text.contains("???"));
+        assertThat(refused).endsWith("FAKE-TEXT (401)").doesNotContain("???", "{0}");
     }
 
     @Test
@@ -112,9 +332,20 @@ class OlisHl7SearchUnitTest {
         request.setParameter("consentReason", reason);
     }
 
+    private static String segment(String message, String name) {
+        return message.lines().filter(line -> line.startsWith(name + "|")).findFirst().orElseThrow();
+    }
+
+    private OlisSearchSessionStore.StoredSearchResult stored(JsonNode shown) {
+        return OlisSearchSessionStore.lookupResult(request.getSession(false), shown.get("resultHandle").asText(),
+                "101", 7, Instant.now()).orElseThrow();
+    }
+
     private JsonNode search() throws Exception {
+        response = new MockHttpServletResponse();
+        ServletActionContext.setResponse(response);
         new ExecuteOlisQuery2Action(olis.rights, olis.availability, settings, charts, olis.gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), olis.coordinator, codeLists).execute();
+                new OlisFhirBundleParser(), olis.coordinator, codeLists).execute();
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 }

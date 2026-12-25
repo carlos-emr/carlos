@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
-import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
@@ -48,8 +47,10 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7SearchResult;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisHl7SearchResult.Completion;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
-import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisFailureCause;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -72,6 +73,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
@@ -99,7 +101,6 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
     private final transient DemographicDao demographicDao;
     private final transient OlisQueryGateway queryGateway;
     private final transient OlisFhirBundleParser fhirBundleParser;
-    private final transient OlisHl7v251ResponseParser hl7ResponseParser;
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
     private final transient OlisNomenclatureLoaderService nomenclatureService;
 
@@ -112,7 +113,6 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
      * @param demographicDao      DemographicDao patient chart DAO
      * @param queryGateway        OlisQueryGateway dual-transport OLIS query gateway
      * @param fhirBundleParser    OlisFhirBundleParser FHIR R4 bundle parser
-     * @param hl7ResponseParser   OlisHl7v251ResponseParser HL7 response parser
      * @param consentCoordinator  OlisConsentOverrideCoordinator PCOI/CMS consent coordinator
      * @param nomenclatureService OlisNomenclatureLoaderService the clinic's copy of the provincial code lists
      */
@@ -123,7 +123,6 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             DemographicDao demographicDao,
             OlisQueryGateway queryGateway,
             OlisFhirBundleParser fhirBundleParser,
-            OlisHl7v251ResponseParser hl7ResponseParser,
             OlisConsentOverrideCoordinator consentCoordinator,
             OlisNomenclatureLoaderService nomenclatureService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
@@ -132,7 +131,6 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
         this.queryGateway = Objects.requireNonNull(queryGateway, "queryGateway");
         this.fhirBundleParser = Objects.requireNonNull(fhirBundleParser, "fhirBundleParser");
-        this.hl7ResponseParser = Objects.requireNonNull(hl7ResponseParser, "hl7ResponseParser");
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
         this.nomenclatureService = Objects.requireNonNull(nomenclatureService, "nomenclatureService");
     }
@@ -344,18 +342,23 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             throw incomplete;
         }
 
-        OlisSoapResponse soapResp = queryGateway.executeHl7ClinicianQuery(loggedInInfo, query);
-        List<OlisNormalizedReport> reports = List.of();
-        List<ConsentWarning> warnings = List.of();
-        if (soapResp.success() && soapResp.hl7ResponsePayload() != null && !soapResp.hl7ResponsePayload().isBlank()) {
-            OlisHl7v251ResponseParser.OlisHl7ParseResult parsed = hl7ResponseParser.parse(soapResp.hl7ResponsePayload());
-            List<OlisNormalizedReport> sanitized = new ArrayList<>(parsed.reports().size());
-            for (OlisNormalizedReport r : parsed.reports()) {
-                sanitized.add(inlineOverride ? r.withOverrideApplied(true) : r.withOverrideApplied(false));
-            }
-            reports = sanitized;
-            warnings = parsed.consentWarnings();
+        OlisHl7SearchResult result;
+        try {
+            result = queryGateway.executeHl7ClinicianQuery(loggedInInfo, query);
+        } catch (OlisTransportException failed) {
+            LOGGER.warn("OLIS query transport error: category={}", failed.getErrorCategory());
+            Map<String, Object> error = new LinkedHashMap<>();
+            error.put("ok", false);
+            error.put("errorCode", failed.getErrorCategory());
+            error.put("message", LocaleUtils.getMessage(request, OlisFailureCause.messageKey(failed.getErrorCategory())));
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_GATEWAY, error);
+            return;
         }
+        boolean truncated = result.completion() == Completion.SHORTENED;
+        boolean stopped = result.completion() == Completion.STOPPED;
+        List<OlisNormalizedReport> reports = result.reports().stream()
+                .map(report -> report.withOverrideApplied(result.overrideAccepted())).toList();
+        List<ConsentWarning> warnings = result.consentWarnings();
 
         boolean blocked920 = false;
         boolean blocked320 = false;
@@ -384,29 +387,46 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 demographicNo,
                 OlisTransactionLog.Transport.HL7_SOAP,
                 reports,
-                inlineOverride,
-                false,
+                result.overrideAccepted(),
+                truncated || stopped,
                 Instant.now());
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("ok", soapResp.success());
+        body.put("ok", !stopped);
         body.put("transport", "HL7_SOAP");
         body.put("format", "HL7");
         body.put("profile", profile.name());
-        body.put("transactionLogId", soapResp.transactionLogId());
+        body.put("transactionLogId", result.transactionLogId());
         body.put("resultHandle", resultHandle);
-        body.put("faultCategory", soapResp.faultCategory());
+        body.put("truncated", truncated);
         body.put("blocked320", blocked320);
         body.put("blocked920", blocked920);
         body.put("consentNotices", notices);
         body.put("consentWarnings", warnings);
-        if (!soapResp.success()) {
-            body.put("errorCode", soapResp.faultCategory() != null ? soapResp.faultCategory() : "SOAP_FAULT");
-            body.put("message", "OLIS HL7 query returned a transport or SOAP fault.");
+        if (truncated) {
+            body.put("message", LocaleUtils.getMessage(request, "olis.search.results.shortened"));
+        } else if (stopped) {
+            body.put("errorCode", result.errorCategory());
+            body.put("message", reports.isEmpty()
+                    ? causeOf(request, result) : LocaleUtils.getMessage(request, "olis.search.results.stopped"));
         }
         body.put("reports", toReportDtos(reports, patient));
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
+    }
+
+    /** What OLIS itself says about a refusal is shown word for word; it can repeat a value of the query. */
+    private static String causeOf(HttpServletRequest request, OlisHl7SearchResult result) {
+        if (!result.refused()) {
+            return LocaleUtils.getMessage(request, OlisFailureCause.messageKey(result.errorCategory()));
+        }
+        if (result.errors().isEmpty()) {
+            return LocaleUtils.getMessage(request, "olis.search.failure.refusedWithoutReason");
+        }
+        String reported = result.errors().stream()
+                .map(error -> error.text().isEmpty() ? error.code() : error.text() + " (" + error.code() + ")")
+                .collect(Collectors.joining("; "));
+        return LocaleUtils.getMessage(request, "olis.search.failure.refused") + " " + reported;
     }
 
     private OlisHl7QueryRequest hl7QueryOf(

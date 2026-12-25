@@ -100,11 +100,26 @@ public class OlisHl7v251ResponseParser {
     private final OlisNomenclatureLoaderService nomenclatureService;
 
     /**
+     * An error or warning in the words of OLIS. The text can repeat a value of the query, so it is for the person who
+     * asked and never for a log.
+     *
+     * @param code String {@code ERR-1.4.1}
+     * @param text String {@code ERR-1.4.2}, empty if OLIS gives none
+     */
+    public record ReportedError(String code, String text) {
+
+        @Override
+        public String toString() {
+            return "ReportedError[code=" + code + "]";
+        }
+    }
+
+    /**
      * Aggregated result of parsing an OLIS {@code ERP^Znn} or {@code ORU^R01} payload.
      *
      * @param acknowledgementCode String {@code MSA-1} acknowledgement code (e.g. {@code AA}, {@code AE})
      * @param queryResponseStatus String {@code QAK-2} status (e.g. {@code OK}, {@code NF}, {@code AE})
-     * @param errorCodes          List&lt;String&gt; non-PHI error/warning codes from {@code ERR} segments
+     * @param errors              List&lt;ReportedError&gt; errors and warnings from {@code ERR} segments, each once
      * @param consentWarnings     List&lt;ConsentWarning&gt; OLIS {@code 320}/{@code 920} consent warnings
      * @param continuationPointer String {@code DSC-1} continuation pointer for multi-page polling (nullable)
      * @param reports             List&lt;OlisNormalizedReport&gt; normalized reports parsed from the message
@@ -113,7 +128,7 @@ public class OlisHl7v251ResponseParser {
     public record OlisHl7ParseResult(
             String acknowledgementCode,
             String queryResponseStatus,
-            List<String> errorCodes,
+            List<ReportedError> errors,
             List<ConsentWarning> consentWarnings,
             String continuationPointer,
             List<OlisNormalizedReport> reports,
@@ -123,10 +138,19 @@ public class OlisHl7v251ResponseParser {
         public OlisHl7ParseResult {
             acknowledgementCode = acknowledgementCode == null ? "" : acknowledgementCode;
             queryResponseStatus = queryResponseStatus == null ? "" : queryResponseStatus;
-            errorCodes = errorCodes == null ? List.of() : List.copyOf(errorCodes);
+            errors = errors == null ? List.of() : List.copyOf(errors);
             consentWarnings = consentWarnings == null ? List.of() : List.copyOf(consentWarnings);
             reports = reports == null ? List.of() : List.copyOf(reports);
             obxSegments = obxSegments == null ? List.of() : List.copyOf(obxSegments);
+        }
+
+        /**
+         * Lists the codes of the errors and warnings.
+         *
+         * @return List&lt;String&gt; non-PHI codes in the order of the message, each once
+         */
+        public List<String> errorCodes() {
+            return errors.stream().map(ReportedError::code).distinct().toList();
         }
     }
 
@@ -199,7 +223,7 @@ public class OlisHl7v251ResponseParser {
         String dscPointer = null;
         String mshTimestamp = "";
         OrganizationInfo mshSendingFacility = null;
-        Set<String> errorCodes = new LinkedHashSet<>();
+        Set<ReportedError> errors = new LinkedHashSet<>();
         Set<String> consentWarningCodes = new LinkedHashSet<>();
         List<ConsentWarning> envelopeWarnings = new ArrayList<>();
         OlisHl7Layout layout = OlisHl7Layout.PUBLISHED;
@@ -237,7 +261,7 @@ public class OlisHl7v251ResponseParser {
                     currentContext = "HEADER";
                 }
                 case "ERR" -> {
-                    extractErrCodes(fields, errorCodes, consentWarningCodes, envelopeWarnings);
+                    extractErrors(fields, errors, consentWarningCodes, envelopeWarnings);
                     currentContext = "HEADER";
                 }
                 case "DSC" -> {
@@ -397,7 +421,7 @@ public class OlisHl7v251ResponseParser {
         return new OlisHl7ParseResult(
                 msaCode,
                 qakStatus,
-                new ArrayList<>(errorCodes),
+                new ArrayList<>(errors),
                 allWarnings,
                 dscPointer,
                 reports,
@@ -878,30 +902,32 @@ public class OlisHl7v251ResponseParser {
     }
 
     /**
-     * OLIS repeats {@code ERR-1} for each error, warning and notice and gives the code in {@code ERR-1.4.1}.
+     * OLIS repeats {@code ERR-1} for each error, warning and notice, with its code in {@code ERR-1.4.1} and its text
+     * in {@code ERR-1.4.2}.
      * HL7 2.5.1 has the codes in {@code ERR-3} and {@code ERR-5}, which count only when {@code ERR-1} has none.
      */
-    private static void extractErrCodes(
+    private static void extractErrors(
             String[] fields,
-            Set<String> errorCodes,
+            Set<ReportedError> errors,
             Set<String> consentWarningCodes,
             List<ConsentWarning> warnings) {
         Set<String> codes = new LinkedHashSet<>();
         for (String error : field(fields, 1).split("~", -1)) {
-            String code = component(component(error.split("\\^", -1), 3).split("&", -1), 0).trim();
+            String[] parts = component(error.split("\\^", -1), 3).split("&", -1);
+            String code = component(parts, 0).trim();
             if (SAFE_CODE_TOKEN.matcher(code).matches()) {
                 codes.add(code);
+                errors.add(new ReportedError(code, OlisHl7EscapeCodec.unescape(component(parts, 1), false).trim()));
             }
         }
         if (codes.isEmpty()) {
             for (int position : new int[]{3, 5}) {
                 String code = component(field(fields, position).split("\\^", -1), 0).trim();
-                if (SAFE_CODE_TOKEN.matcher(code).matches()) {
-                    codes.add(code);
+                if (SAFE_CODE_TOKEN.matcher(code).matches() && codes.add(code)) {
+                    errors.add(new ReportedError(code, ""));
                 }
             }
         }
-        errorCodes.addAll(codes);
         if (codes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)
                 && consentWarningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
             warnings.add(new ConsentWarning(

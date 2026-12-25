@@ -15,6 +15,8 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationExcepti
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes.ConsentBasis;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -168,6 +170,34 @@ class OlisHl7PublishedQueryUnitTest {
 
         assertThat(next.subList(0, 3)).isEqualTo(first);
         assertThat(next.getLast()).isEqualTo("DSC|129fd2f2-c655-515f-b339-6dbdfa87a073");
+    }
+
+    /** OLIS answers for the next part only what the query asks with it. */
+    @Test
+    void shouldKeepEveryDetailOfTheQuery_forTheNextPart() throws Exception {
+        OlisHl7QueryRequest first = patient("0000000002", "F", LocalDate.of(1987, 2, 18), "2009-05-06T09:56:26-04:00")
+                .demographicNo(7).patientMrn("FAKE-MRN", "2.16.840.1.113883.3.59.1:4004")
+                .patientName("FAKE-LAST", "FAKE-FIRST").patientSecondName("FAKE-SECOND")
+                .placerGroupNumber("FAKE-GROUP").placerGroupAuthority("2.16.840.1.113883.3.59.1:4005")
+                .practitioner("900001", "MDL").forProvider("101")
+                .destinationLabLicense("2.16.840.1.113883.3.59.1:5028").facilityId("2.16.840.1.113883.3.59.1:4006")
+                .endTimestamp(at("2009-05-20T12:22:12-04:00"))
+                .requestCodes(List.of("TR10101-1")).resultCodes(List.of("718-7")).maxQuantity(50)
+                .inlineConsentOverride("900002", "DDSL", "Q", ConsentBasis.SDM_EXPRESS, "FAKE reason")
+                .substituteDecisionMaker("FAKE-SDM-FIRST", "FAKE-SDM-LAST")
+                .build();
+
+        OlisHl7QueryRequest next = first.continuedAt("FAKE-NEXT");
+
+        assertThat(next.getContinuationPointer()).isEqualTo("FAKE-NEXT");
+        for (Field field : OlisHl7QueryRequest.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || "continuationPointer".equals(field.getName())) {
+                continue;
+            }
+            field.setAccessible(true);
+            assertThat(field.get(first)).as(field.getName() + " is given").isNotNull();
+            assertThat(field.get(next)).as(field.getName()).isEqualTo(field.get(first));
+        }
     }
 
     @Test

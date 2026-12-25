@@ -87,7 +87,7 @@ class OlisTransactionLogRequesterIntegrationTest extends CarlosTestBase {
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         gateway = new OlisQueryGateway(new OlisFeatureAvailability(() -> "ON"), configDao, vault,
                 mock(OlisFhirQueryClient.class), new OlisHl7QueryBuilder(CLOCK), transport, audit,
-                mock(OlisConsentOverrideCoordinator.class), rights, providers, new OlisHl7v251ResponseParser());
+                mock(OlisConsentOverrideCoordinator.class), rights, providers, new OlisHl7v251ResponseParser(), CLOCK);
         for (String number : List.of("100001", "100003", "100004", "999998")) {
             when(providers.getProvider(number)).thenReturn(provider(number));
         }

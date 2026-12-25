@@ -119,6 +119,16 @@ public final class OlisHl7QueryRequest {
         return new Builder(profile);
     }
 
+    /**
+     * Asks for the next part of an answer: OLIS wants the original query with all its parameters again.
+     *
+     * @param pointer String pointer that OLIS sent with the part before
+     * @return OlisHl7QueryRequest the same query with the pointer
+     */
+    public OlisHl7QueryRequest continuedAt(String pointer) {
+        return new Builder(this).continuationPointer(pointer).build();
+    }
+
     private void validateByProfile() {
         if (startTimestamp != null && endTimestamp != null && endTimestamp.isBefore(startTimestamp)) {
             throw new OlisValidationException("HL7 query end timestamp must not precede start timestamp");
@@ -404,6 +414,39 @@ public final class OlisHl7QueryRequest {
 
         private Builder(OlisHl7QueryProfile profile) {
             this.profile = Objects.requireNonNull(profile, "profile");
+        }
+
+        private Builder(OlisHl7QueryRequest original) {
+            this.profile = original.profile;
+            this.demographicNo = original.demographicNo;
+            this.patientHin = original.patientHin;
+            this.patientMrn = original.patientMrn;
+            this.patientMrnAssigningAuthority = original.patientMrnAssigningAuthority;
+            this.patientDob = original.patientDob;
+            this.patientSex = original.patientSex;
+            this.patientLastName = original.patientLastName;
+            this.patientFirstName = original.patientFirstName;
+            this.patientSecondName = original.patientSecondName;
+            this.placerGroupNumber = original.placerGroupNumber;
+            this.placerGroupAuthority = original.placerGroupAuthority;
+            this.practitionerLicenseNumber = original.practitionerLicenseNumber;
+            this.practitionerLicenseType = original.practitionerLicenseType;
+            this.providerNo = original.providerNo;
+            this.destinationLabLicense = original.destinationLabLicense;
+            this.facilityId = original.facilityId;
+            this.startTimestamp = original.startTimestamp;
+            this.endTimestamp = original.endTimestamp;
+            this.requestCodes = original.requestCodes;
+            this.resultCodes = original.resultCodes;
+            this.maxQuantity = original.maxQuantity;
+            this.consentOverrideActive = original.consentOverrideActive;
+            this.overridingPractitionerLicense = original.overridingPractitionerLicense;
+            this.overridingPractitionerLicenseType = original.overridingPractitionerLicenseType;
+            this.consentBlockIndicator = original.consentBlockIndicator;
+            this.consentBasis = original.consentBasis;
+            this.consentOverrideReason = original.consentOverrideReason;
+            this.substituteFirstName = original.substituteFirstName;
+            this.substituteLastName = original.substituteLastName;
         }
 
         public Builder demographicNo(Integer demographicNo) {

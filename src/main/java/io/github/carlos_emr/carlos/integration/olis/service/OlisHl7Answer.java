@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.integration.olis.service;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog.Hl7Result;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser.OlisHl7ParseResult;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser.ReportedError;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.util.List;
 
@@ -33,6 +34,9 @@ record OlisHl7Answer(
         String consentBlockCode,
         Hl7Result overrideResult) {
 
+    static final String REJECTED = "HL7_APP_REJECT";
+    static final String ERROR = "HL7_APP_ERROR";
+
     /** OLIS had a fault of its own while it handled the query. */
     private static final String HOST_PROCESSING_ERROR = "999";
 
@@ -41,6 +45,11 @@ record OlisHl7Answer(
 
     private static final List<String> CONSENT_CODES = List.of(
             PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE, PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
+
+    /** Lists what OLIS reports besides a consent block, which has a notice of its own. */
+    static List<ReportedError> errorsOf(OlisHl7ParseResult reply) {
+        return reply.errors().stream().filter(error -> !CONSENT_CODES.contains(error.code())).toList();
+    }
 
     static OlisHl7Answer of(OlisHl7ParseResult reply) {
         List<String> codes = reply.errorCodes();
@@ -54,7 +63,7 @@ record OlisHl7Answer(
             return new OlisHl7Answer(false,
                     code == null || HOST_PROCESSING_ERROR.equals(code)
                             ? OlisTransactionLog.Outcome.SERVER_ERROR : OlisTransactionLog.Outcome.CLIENT_ERROR,
-                    "AR".equals(refusal) ? "HL7_APP_REJECT" : "HL7_APP_ERROR", code == null ? refusal : code, block,
+                    "AR".equals(refusal) ? REJECTED : ERROR, code == null ? refusal : code, block,
                     Hl7Result.HL7_REJECTED);
         }
         if (refusal == null && !isAnswered(reply.acknowledgementCode(), reply.queryResponseStatus())) {

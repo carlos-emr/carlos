@@ -164,7 +164,7 @@ class OlisConnectionFailureAuditUnitTest {
         when(vault.loadDecryptedSoapCredentials()).thenReturn(settings);
         return new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
                 new OlisHl7QueryBuilder(), transport, audit, overrides, rights, providers,
-                new OlisHl7v251ResponseParser());
+                new OlisHl7v251ResponseParser(), Clock.systemUTC());
     }
 
     private static Provider doctor() {
