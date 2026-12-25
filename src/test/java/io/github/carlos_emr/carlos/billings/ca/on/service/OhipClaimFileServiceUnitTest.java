@@ -61,6 +61,9 @@ import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONHeaderDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONDiskName;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFilename;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
@@ -1013,6 +1016,83 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getCurrentClaimHeader().getClinic()).isEmpty();
         assertThat(service.getHtmlCode()).contains("<td bgcolor='FFFFFF'>");
         verify(siteDao, never()).getByLocation(any());
+    }
+
+    /** One rule for both previews: a claim that stops or endangers the real file must not show "Pass". */
+    @ParameterizedTest(name = "multisites: {0}")
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldPassTheSimulation_whenEveryClaimIsComplete(boolean multisites) throws Exception {
+        var preview = simulate(multisites, List.of("DOE", "JANE", "1980-01-01", "1234567890", "AB", "ON", "2"), "123456");
+
+        assertThat(org.jsoup.Jsoup.parse(preview.bodyMarkup()).text()).contains("Pass").doesNotContain("FAIL");
+        assertThat(preview.errorCount()).isZero();
+        assertThat(preview.recordCount()).isEqualTo(2);
+    }
+
+    @ParameterizedTest(name = "multisites: {0}")
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldFailTheSimulation_whenPatientsHaveNoDateOfBirth(boolean multisites) throws Exception {
+        var preview = simulate(multisites, List.of("DOE", "JANE", "null", "1234567890", "AB", "ON", "2"), "123456");
+
+        assertThat(org.jsoup.Jsoup.parse(preview.bodyMarkup()).text())
+                .contains("FAIL", "Header1: Date of birth missing or invalid! - 12345678", "invalid! - 12345679")
+                .doesNotContain("Pass", "Batch Header");
+        assertThat(preview.errorCount()).isEqualTo(2);
+    }
+
+    @ParameterizedTest(name = "multisites: {0}")
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldFailTheSimulation_whenServicesNeedALocationCode(boolean multisites) throws Exception {
+        when(billingServiceDao.codeRequiresSLI("A001A")).thenReturn(true);
+
+        var preview = simulate(multisites, List.of("DOE", "JANE", "1980-01-01", "1234567890", "AB", "ON", "2"), "123456");
+
+        assertThat(org.jsoup.Jsoup.parse(preview.bodyMarkup()).text())
+                .contains("FAIL", "Service code 'A001A' requires an SLI code.").doesNotContain("Pass");
+        assertThat(preview.errorCount()).isEqualTo(2);
+    }
+
+    @ParameterizedTest(name = "multisites: {0}")
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldFailTheSimulation_whenProviderBillingNumberIsWrong(boolean multisites) throws Exception {
+        var preview = simulate(multisites, List.of("DOE", "JANE", "1980-01-01", "1234567890", "AB", "ON", "2"), "1234");
+
+        assertThat(org.jsoup.Jsoup.parse(preview.bodyMarkup()).text()).contains("FAIL", "The billing code (1234)").doesNotContain("Pass");
+        assertThat(preview.errorCount()).isPositive();
+    }
+
+    /** Runs the simulation page's report for two claims of one patient. */
+    private BillingOhipSimulationViewModel.SimulationPreview simulate(
+            boolean multisites, List<String> chart, String ohipNo) throws Exception {
+        BillingONCHeader1 second = hcpHeader();
+        setEntityId(second, 12345679);
+        BillingONItem secondItem = hcpItem();
+        secondItem.setCh1Id(12345679);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        stubPatient123(loggedInInfo, chart);
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), any(), any(DateRange.class)))
+                .thenReturn(List.of(hcpHeader(), second));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678, 12345679)))
+                .thenReturn(List.of(hcpItem(), secondItem));
+        var provider = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto();
+        provider.setOhipNo(ohipNo);
+        provider.setBillingGroupNo("0000");
+        provider.setSpecialtyCode("00");
+        when(lookupService.getProviderObj("999998")).thenReturn(provider);
+        BillingReviewLoader reviews = mock(BillingReviewLoader.class);
+        when(reviews.getProviderBillingStr()).thenReturn(List.of(
+                new io.github.carlos_emr.carlos.billings.ca.on.dto.ProviderDropdownEntry(
+                        "999998", "FAKE", "Doctor", ohipNo, "0000", "00")));
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("submit", "Create Report");
+        request.setParameter("providers", "999998");
+        request.setParameter("xml_appointment_date", "2026-04-30");
+        try (var settings = org.mockito.Mockito.mockStatic(IsPropertiesOn.class)) {
+            settings.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
+            return new BillingOhipSimulationViewModelAssembler(reviews, lookupService, this::newWriter)
+                    .assemble(request, loggedInInfo, false, false, false).getPreview();
+        }
     }
 
     /** Claim 12345679, every item of it deleted or settled, listed before claim 12345678 and its one item. */

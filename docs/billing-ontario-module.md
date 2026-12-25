@@ -509,6 +509,10 @@ them when changing the code around them.
   claim would go out as RMB, and the RMB claim would write a Header 2 of the
   wrong length, which is fatal for the whole provider file. The claim is named
   on the generation report and keeps its status; the rest of the file is written.
+- **Both simulation reports give the same verdict.** The single-site and the
+  multi-site report show Pass only when `OhipClaimFileService` recorded neither
+  an ordinary nor a fatal error (`buildVerdictTable`). Both check the provider's
+  billing fields and the service location code (SLI) that some services need.
 - **A site that no longer exists does not stop the site-grouped file.** A
   claim stores its site by name, and a site can be renamed afterwards. The
   site-grouped file colours each claim's row from its site; a claim whose site
