@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
-import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStoredRequest;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import java.time.ZoneOffset;
 import java.util.Date;
@@ -198,22 +197,11 @@ public final class FhirR4RestResourceMapper {
         if (req.isRevoked()) {
             throw new IllegalStateException("Revoked ServiceRequest must not be projected");
         }
-        ServiceRequest sr = new ServiceRequest();
+        ServiceRequest sr = FhirR4ServiceRequestComposer.compose(req);
         sr.setId(req.getFhirServiceRequestId());
-        sr.setIntent(ServiceRequest.ServiceRequestIntent.ORDER);
         sr.setStatus(parseServiceRequestStatus(req.getStatus()));
         if (req.getPlacerIdentifier() != null && !req.getPlacerIdentifier().isBlank()) {
             sr.addIdentifier(new Identifier().setValue(req.getPlacerIdentifier()));
-        }
-        EReferralStoredRequest.read(req).request().getCategory().forEach(category -> sr.addCategory(category.copy()));
-        if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
-            sr.setSubject(new Reference("Patient/" + req.getDemographicNo()));
-        }
-        if (req.getProviderNo() != null && !req.getProviderNo().isBlank()) {
-            sr.setRequester(new Reference("Practitioner/" + req.getProviderNo()));
-        }
-        if (req.getCreatedAt() != null) {
-            sr.setAuthoredOn(Date.from(req.getCreatedAt().toInstant(ZoneOffset.UTC)));
         }
         return sr;
     }
