@@ -27,6 +27,9 @@ const newFormMarkup = {
   // Submits newForm by name only: the server adds no fallback input, only the form default.
   named: '<input type="hidden" id="namedNewForm" name="newForm" value="False">',
 };
+const OLD_PROTOTYPE = `<script>${fs.readFileSync(path.join(__dirname, 'fixtures/eform/old-prototype-imitation.js'), 'utf8')}</script>`;
+const WITHOUT_ITERATOR_TO_ARRAY = '<script>if (window.Iterator) delete window.Iterator.prototype.toArray;</script>';
+let formLibrary = ''; // a script of the form's own, in the head as forms load them
 const fixture = (owned = false, withList = false, newFormVariant = '', subjectVariant = '') => `<!doctype html><html><head>
 <script src="/library/jquery/jquery-3.7.1.min.js"></script>
 <script src="/share/javascript/carlosPhoneInput.js"></script>
@@ -34,6 +37,7 @@ const fixture = (owned = false, withList = false, newFormVariant = '', subjectVa
 <script src="/library/eforms/faxControl.js"></script>
 <script src="/library/eforms/faxControl.js"></script>
 <script src="/js/faxRecipientAutocomplete.js"></script>
+${formLibrary}
 <link rel="stylesheet" href="/eform/eformFloatingToolbar/bootstrap-eform-scoped.min.css">
 <link rel="stylesheet" href="/eform/eformFloatingToolbar/eform_floating_toolbar_custom.css">
 </head><body><form name="saveEForm" action="/eform/addEForm" method="post"${newFormVariant === 'named' ? ' data-carlos-newform-default="true"' : ''}>
@@ -199,6 +203,22 @@ const server = http.createServer((req, res) => {
         if (name === 'carlos-data-uri' || name === 'carlos-image-link') continue;
         assert.ok(!/^data:image\/(?:png|jpeg|gif|webp|jsignature);/.test(value), `${label}: ${name} still posts a data URI`);
       }
+    }
+    // A form whose library replaced built-in methods and Element still saves its text, signatures, boxes and lists.
+    async function saveWithOldPrototype(label, library) {
+      formLibrary = library;
+      await open();
+      formLibrary = '';
+      const png = await addSignaturePads();
+      await leaveBoxesAndLists();
+      assert.equal(await page.evaluate(() => Array.from([1], () => 2)[0] === 1 && JSON.stringify([]) === '"[]"'
+        && !(document.body instanceof Element)), true, `${label}: the form's library is in effect`);
+      await page.locator('#remoteSubmitButton').click();
+      await page.waitForURL('**/eform/addEForm');
+      assert.equal(requests.length, 1, label);
+      assertCarriedSignatures(requests[0], png, label);
+      assertBoxesAndListsReported(requests[0], label);
+      assert.ok(requests[0].getAll('carlos-image-link').some(value => JSON.parse(value).value === png), label);
     }
     for (const owned of [false,true]) {
       await open(owned);
@@ -918,6 +938,8 @@ const server = http.createServer((req, res) => {
       assert.equal(requests.length, 1, `boxes ${path}`);
       assertBoxesAndListsReported(requests[0], `boxes via ${path}`);
     }
+    await saveWithOldPrototype('old Prototype', OLD_PROTOTYPE);
+    await saveWithOldPrototype('old Prototype, older browser', OLD_PROTOTYPE + WITHOUT_ITERATOR_TO_ARRAY);
     // A template's own script-only save button posts jQuery's serialize(), as the Rourke form's Sign &
     // Save does: no formdata event is fired, and the report still goes with it, once.
     await open();
@@ -987,6 +1009,7 @@ const server = http.createServer((req, res) => {
     const legacyCases = [
       ['toolbar', ['true']],
       ['button', ['False']],
+      ['button', ['False'], OLD_PROTOTYPE],
       ['external', ['False']],
       ['onsubmit-disables', ['true']],
       ['cancelled-then-toolbar', ['true']],
@@ -995,8 +1018,10 @@ const server = http.createServer((req, res) => {
       // onsubmit disables the button's fieldset: it submits nothing though .disabled stays false.
       ['fieldset-onsubmit-disables', ['true']],
     ];
-    for (const [legacyCase, expected] of legacyCases) {
+    for (const [legacyCase, expected, library = ''] of legacyCases) {
+      formLibrary = library;
       await open(false, false, true);
+      formLibrary = '';
       assert.equal(await page.evaluate(() => typeof window.FormDataEvent), 'undefined');
       assert.equal(await page.evaluate(() => document.getElementById('newForm').disabled), false);
       await page.evaluate((kind) => {
@@ -1048,7 +1073,7 @@ const server = http.createServer((req, res) => {
       }
       await page.waitForURL('**/eform/addEForm');
       assert.equal(requests.length, 1, legacyCase);
-      assert.deepEqual(requests[0].getAll('newForm'), expected, `legacy ${legacyCase}`);
+      assert.deepEqual(requests[0].getAll('newForm'), expected, `legacy ${legacyCase}${library && ', old Prototype'}`);
     }
     // Without formdata, a name-only template's form default is supplied by a temporary input: its
     // own value posts alone, and when its script disables the control newForm=true posts, once,
@@ -1111,6 +1136,7 @@ const server = http.createServer((req, res) => {
       assert.equal(requests.length, 1, `legacy boxes ${path}`);
       assertBoxesAndListsReported(requests[0], `legacy boxes via ${path}`);
     }
+    await saveWithOldPrototype('old Prototype without the formdata event', OLD_PROTOTYPE);
     // A repeated name keeps its value order: the stand-in sits where the signature field was.
     await open();
     const sharedPng = await addSignaturePads();
@@ -1121,18 +1147,23 @@ const server = http.createServer((req, res) => {
     assert.equal(requests.length, 1);
     assert.match(requests[0].getAll('SharedPad')[0], /^carlos-data-uri:[0-9a-f]{32}:0$/, 'legacy repeated name: signature first');
     assertCarriedProse(requests[0], requests[0].getAll('SharedPad')[1], 'typed second', 'legacy repeated name: typed value second');
-    await open();
-    otherRequests = [];
-    const legacyElsewherePng = await addSignaturePads();
-    await leaveBoxesAndLists();
-    await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend',
-      '<button id="elsewhereButton" type="submit" formaction="/eform/otherRoute">Elsewhere</button>'));
-    await page.locator('#elsewhereButton').click();
-    await page.waitForURL('**/eform/otherRoute');
-    assert.equal(otherRequests.length, 1);
-    assert.equal(otherRequests[0].get('SignatureBox'), legacyElsewherePng, 'legacy formaction elsewhere: raw signature');
-    assert.equal(otherRequests[0].has('carlos-choice-state'), false, 'legacy formaction elsewhere: no report');
-    assert.equal(otherRequests[0].has('carlos-data-uri'), false);
+    for (const library of ['', OLD_PROTOTYPE]) {
+      formLibrary = library;
+      await open();
+      formLibrary = '';
+      otherRequests = [];
+      const legacyElsewherePng = await addSignaturePads();
+      await leaveBoxesAndLists();
+      await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend',
+        '<button id="elsewhereButton" type="submit" formaction="/eform/otherRoute">Elsewhere</button>'));
+      await page.locator('#elsewhereButton').click();
+      await page.waitForURL('**/eform/otherRoute');
+      const label = `legacy formaction elsewhere${library && ', old Prototype'}`;
+      assert.equal(otherRequests.length, 1, label);
+      assert.equal(otherRequests[0].get('SignatureBox'), legacyElsewherePng, `${label}: raw signature`);
+      assert.equal(otherRequests[0].has('carlos-choice-state'), false, `${label}: no report`);
+      assert.equal(otherRequests[0].has('carlos-data-uri'), false, label);
+    }
     await open();
     const cancelledPng = await addSignaturePads();
     await page.evaluate(() => {

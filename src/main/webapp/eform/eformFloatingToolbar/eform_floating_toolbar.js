@@ -83,10 +83,7 @@ function hideAdminPreviewSaveButton() {
 function getEForm() {
 	let ef = document.forms['saveEForm'];
 	if (!ef) {
-		ef = Array.prototype.find.call(
-			document.forms,
-			f => f.action && f.action.includes('addEForm')
-		);
+		ef = [...document.forms].find(f => f.action && f.action.includes('addEForm'));
 	}
 	return ef;
 }
@@ -267,8 +264,8 @@ if (!eformFormDataEventSupported) {
     // starts a native submission (implicit Enter submission dispatches that click too).
     let pendingSubmitter = null;
     document.addEventListener("click", function (event) {
-        const control = event.target instanceof Element
-            ? event.target.closest("button, input[type=submit], input[type=image]") : null;
+        // Not "instanceof Element": an old Prototype.js in the form puts a function of its own there.
+        const control = event.target.closest?.("button, input[type=submit], input[type=image]");
         if (!control || (control.type !== "submit" && control.type !== "image")) {
             return;
         }
@@ -345,11 +342,19 @@ document.addEventListener("formdata", function (event) {
  */
 // <eform-data-uri-carrier>
 // <eform-field-carrier>
+/*
+ * What is posted here must not depend on array methods that a form's own script may have replaced.
+ * Prototype.js 1.5 and 1.6, which old forms bring along, give Array.from only one argument, make
+ * filter, find and some fail on anything that is not an array, and give arrays a toJSON() that
+ * returns text. So copy a collection or an iterator with [...items], and see toJson() below.
+ */
 /** 128 random bits as 32 lower-case hex digits: carrier nonce shape. */
 function newEFormCarrierNonce() {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+    let nonce = "";
+    for (const byte of crypto.getRandomValues(new Uint8Array(16))) {
+        nonce += (byte < 16 ? "0" : "") + byte.toString(16);
+    }
+    return nonce;
 }
 
 // A preflight FormData must expose the original values to validation, before either carrier rewrites them.
@@ -412,7 +417,7 @@ function collectEFormSubmittableEntries(form, submitter) {
 
 /** Collects enabled text/non-button controls and their [name, value] pairs from an eForm. */
 function collectEFormCarrierControls(form) {
-    const controls = Array.prototype.filter.call(form.elements || [], function (control) {
+    const controls = [...(form.elements || [])].filter(function (control) {
         const tag = control.tagName;
         return control.name && !control.matches(":disabled")
             && (tag === "TEXTAREA" || (tag === "INPUT"
@@ -504,7 +509,7 @@ function createEFormFieldCarrier(options) {
         if (typeof FormData !== "function") return checkFormLimits(form, submitter);
         eformPreflights.add(form);
         try {
-            const entries = Array.from(new FormData(form).entries());
+            const entries = [...new FormData(form).entries()];
             if (submitter && submitter.form === form && submitter.name && !submitter.matches(":disabled")) {
                 appendEFormControlEntries(entries, submitter, submitter);
             }
@@ -541,7 +546,7 @@ function createEFormFieldCarrier(options) {
 
     /** Rewrites a FormData in place, keeping every entry's position. Returns the number carried. */
     function carryFormData(formData) {
-        const entries = Array.from(formData.entries());
+        const entries = [...formData.entries()];
         const violation = checkEntriesLimit(entries);
         if (violation) {
             throw new RangeError("eForm carrier limit exceeded: " + violation);
@@ -644,8 +649,7 @@ function createEFormFieldCarrier(options) {
         // submission (implicit Enter submission dispatches that click as well).
         let clicked = null;
         document.addEventListener("click", function (event) {
-            const control = event.target instanceof Element
-                ? event.target.closest("button, input[type=submit], input[type=image]") : null;
+            const control = event.target.closest?.("button, input[type=submit], input[type=image]");
             if (!control || (control.type !== "submit" && control.type !== "image")) return;
             clicked = control;
             setTimeout(function () { clicked = null; }, 0);
@@ -876,7 +880,7 @@ const eformChoiceState = (function () {
     }
 
     function isEmptyList(select) {
-        return !select.matches(":disabled") && !Array.prototype.some.call(select.options, function (option) {
+        return !select.matches(":disabled") && ![...select.options].some(function (option) {
             return option.selected && !option.matches(":disabled");
         });
     }
@@ -904,10 +908,19 @@ const eformChoiceState = (function () {
         return Object.keys(boxes).length + emptyLists.length > 0 ? {boxes: boxes, emptyLists: emptyLists} : null;
     }
 
+    /** The text of JSON.stringify(state), written so that a form's own toJSON() for arrays has no part in it. */
+    function toJson(state) {
+        const boxes = Object.keys(state.boxes).map(function (name) {
+            return JSON.stringify(name) + ":" + JSON.stringify(state.boxes[name]);
+        });
+        const emptyLists = state.emptyLists.map(function (name) { return JSON.stringify(name); });
+        return '{"boxes":{' + boxes.join(",") + '},"emptyLists":[' + emptyLists.join(",") + "]}";
+    }
+
     /** JSON as base64url text without padding: letters, digits, "-" and "_" only. */
     function encode(state) {
         let bytes = "";
-        new TextEncoder().encode(JSON.stringify(state)).forEach(function (byte) { bytes += String.fromCodePoint(byte); });
+        new TextEncoder().encode(toJson(state)).forEach(function (byte) { bytes += String.fromCodePoint(byte); });
         return btoa(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
     }
 
