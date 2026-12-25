@@ -41,6 +41,7 @@ class AdministrationBillingMenuIntegrationTest {
     private static final Pattern ROUTE = Pattern.compile("/carlos/([\\w/]+)");
 
     private static final Set<String> BC_BILLING_READ = Set.of("billing/CA/BC/ViewBillingPrivateCodeAdjust",
+            "billing/CA/BC/privateBilling/Statements",
             "billing/CA/BC/showServiceCodeAssocs", "billing/CA/BC/ViewBillingManageReferralDoc",
             "billing/CA/BC/SimulateTeleplanFile", "billing/CA/BC/ViewBillingCodeAdjust");
     private static final Set<String> BC_BILLING_WRITE = Set.of("billing/CA/BC/supServiceCodeAssocAction",

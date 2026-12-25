@@ -97,7 +97,7 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
     public BcPrivateBillingStatement2Action(SecurityInfoManager securityInfoManager,
                                             BcPrivateBillingStatementRepository statementRepository,
                                             ProviderDao providerDao,
-                                            @Qualifier("demographicManager") DemographicManager demographicManager,
+                                            DemographicManager demographicManager,
                                             @Qualifier("BillingPreferencesDAO") BillingPreferencesDAO billingPreferencesDao,
                                             BcPayeeAndClinicDisplayResolver payeeAndClinicResolver) {
         this.securityInfoManager = securityInfoManager;
