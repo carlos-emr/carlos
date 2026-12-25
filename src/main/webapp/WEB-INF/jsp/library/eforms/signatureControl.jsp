@@ -170,7 +170,8 @@
         return parsed.pathname + "?source=signature_stored&digitalSignatureId=" + ids[0] + "&r=" + Date.now();
     }
 
-    // EFormPdfSignatureSplicer reads the same options for the PDF. Change both together, and
+    // EFormPdfSignatureSplicer reads the same options for the PDF, and asks for approval where only a
+    // browser can tell the place. Change both together, and
     // scripts/fixtures/eform/signature-position-cases.json, which drives the tests of both.
     var NUMBER = "(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)";
     var SIZE = new RegExp("^(" + NUMBER + ")(%?)$");
@@ -195,8 +196,13 @@
         if (value === null || value === undefined || value === "") {
             return null;
         }
-        var match = OFFSET.exec(String(value).trim());
-        return match ? match[1] + Number(match[2]) + (match[3] || "px") : null;
+        var text = String(value).trim();
+        var match = OFFSET.exec(text);
+        if (match) {
+            return match[1] + Number(match[2]) + (match[3] || "px");
+        }
+        // Any other offset that the browser knows, such as 5vw or calc(50% - 10px).
+        return text === "auto" || (global.CSS && global.CSS.supports("left", text)) ? text : null;
     }
 
     function notifyUser(message) {
@@ -342,6 +348,10 @@
     }
 
     var signatureControl = {
+        // Installed forms read both flags as plain values, here and on the object that initialize returns:
+        // whether the pad holds a signature that is not saved, and whether its last signature was saved.
+        isSignatureDirty: false,
+        isSignatureSaved: false,
         initialize: function (options) {
             if (typeof global.jQuery === "undefined") {
                 notifyUser("Signature control requires jQuery.");
@@ -350,14 +360,32 @@
             var $ = global.jQuery;
             var opts = options || {};
             var isEformMode = options === null || options === undefined || Boolean(opts.eform);
-            var state = { isDirty: false, isSaved: false };
-            var controller = {
-                isSignatureDirty: function () {
-                    return state.isDirty;
-                },
-                isSignatureSaved: function () {
-                    return state.isSaved;
-                }
+            var controller = {};
+            var setFlags = function (isDirty, isSaved) {
+                [signatureControl, controller].forEach(function (target) {
+                    target.isSignatureDirty = isDirty;
+                    target.isSignatureSaved = isSaved;
+                });
+            };
+            setFlags(false, false);
+
+            // A form's own handler gets every pad event and shows and keeps the signature itself.
+            var callOwnHandler = function (noticeEl, saveToDbDisabled) {
+                return function (eventData) {
+                    if (eventData) {
+                        setFlags(Boolean(eventData.isDirty), false);
+                        if (eventData.isSave && !saveToDbDisabled) {
+                            var validated = storedSignatureUrl(eventData.storedImageUrl);
+                            if (!validated) {
+                                renderPlainNotice(noticeEl, MSG_NEW_NOT_ADDED, true);
+                                return;
+                            }
+                            eventData = Object.assign({}, eventData, { storedImageUrl: validated });
+                        }
+                        setFlags(Boolean(eventData.isDirty), Boolean(eventData.isSave));
+                    }
+                    opts.signatureHandler(eventData);
+                };
             };
 
             if (isEformMode) {
@@ -399,22 +427,26 @@
                     }
                 }
 
-                global.signatureHandler = function (eventData) {
+                var showNewSignature = function (eventData) {
                     if (!eventData) {
                         return;
                     }
-                    state.isDirty = Boolean(eventData.isDirty);
+                    setFlags(Boolean(eventData.isDirty), false);
                     if (!eventData.isSave) {
                         return;
                     }
                     var validated = storedSignatureUrl(eventData.storedImageUrl);
                     if (validated) {
-                        state.isSaved = true;
+                        setFlags(Boolean(eventData.isDirty), true);
                         showAndStore(validated);
                     } else {
                         renderPlainNotice(displayEl, MSG_NEW_NOT_ADDED, true);
                     }
                 };
+
+                global.signatureHandler = typeof opts.signatureHandler === "function"
+                    ? callOwnHandler(displayEl, false)
+                    : showNewSignature;
 
                 var eformPadUrl = finalizePadUrl(canonicalPadHref, demographicNo, false);
                 if (!eformPadUrl) {
@@ -465,44 +497,21 @@
                 if (!eventData) {
                     return;
                 }
-                state.isDirty = Boolean(eventData.isDirty);
+                setFlags(Boolean(eventData.isDirty), false);
                 if (eventData.isSave) {
                     var validated = storedSignatureUrl(eventData.storedImageUrl);
                     if (!validated) {
                         renderPlainNotice(targetDisplayEl, MSG_NEW_NOT_ADDED, true);
                         return;
                     }
-                    state.isSaved = true;
+                    setFlags(Boolean(eventData.isDirty), true);
                     var canonicalEvent = Object.assign({}, eventData, { storedImageUrl: validated });
                     refreshCallback(canonicalEvent);
-                } else {
-                    state.isSaved = false;
                 }
             };
 
             global.signatureHandler = typeof opts.signatureHandler === "function"
-                ? function (eventData) {
-                    if (eventData) {
-                        state.isDirty = Boolean(eventData.isDirty);
-                        if (eventData.isSave) {
-                            if (saveToDbDisabled) {
-                                state.isSaved = true;
-                                opts.signatureHandler(eventData);
-                                return;
-                            }
-                            var validated = storedSignatureUrl(eventData.storedImageUrl);
-                            if (!validated) {
-                                renderPlainNotice(targetDisplayEl, MSG_NEW_NOT_ADDED, true);
-                                return;
-                            }
-                            state.isSaved = true;
-                            opts.signatureHandler(Object.assign({}, eventData, { storedImageUrl: validated }));
-                            return;
-                        }
-                        state.isSaved = false;
-                    }
-                    opts.signatureHandler(eventData);
-                }
+                ? callOwnHandler(targetDisplayEl, saveToDbDisabled)
                 : handleSignatureEvent;
 
             mountSignatureIframe(targetInputEl, nonEformPadUrl);

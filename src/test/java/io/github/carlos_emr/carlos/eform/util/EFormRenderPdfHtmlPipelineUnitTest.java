@@ -310,10 +310,11 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     static Stream<Arguments> unreadableSignaturePositions() throws IOException {
-        return signaturePositionCases("unreadable");
+        return Stream.concat(signaturePositionCases("unreadable"), signaturePositionCases("browserOnly"));
     }
 
-    // The same file drives scripts/eform-saved-signature-image.test.js against signatureControl.jsp.
+    // The same file drives scripts/eform-saved-signature-image.test.js and
+    // scripts/tablet-signature-browser-check.js against signatureControl.jsp.
     @ParameterizedTest(name = "{0}")
     @MethodSource("placedSignatures")
     void shouldPlaceSignatureAsThePageScriptDoes_forSharedCases(String name, JsonNode testCase) {

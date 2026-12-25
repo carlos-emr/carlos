@@ -271,6 +271,42 @@ test('a signature saved from the pad is shown and kept as the stored-signature a
   assert.deepEqual(notes(nodes), []);
 });
 
+test('a form with its own signature handler is told of every pad event and keeps the signature itself', () => {
+  const { context, nodes } = page(`${STORED}5`);
+  const told = [];
+  context.signatureControl.initialize({ eform: true, signatureHandler: event => told.push(event) });
+  const earlier = shownAndKept(nodes, 5);
+  context.signatureHandler({ isDirty: true, isSave: false });
+  context.signatureHandler({ isDirty: false, isSave: true, storedImageUrl: `${STORED}99` });
+  assert.deepEqual(told.map(event => [event.isDirty, event.isSave]), [[true, false], [false, true]]);
+  assert.ok(told[1].storedImageUrl.startsWith(`${STORED}99&r=`), told[1].storedImageUrl);
+  assert.deepEqual(images(nodes), [earlier]);
+  assert.equal(nodes['#signatureValue'].value, earlier.src);
+  // An address that is no stored signature of this server is not handed on as a saved one.
+  context.signatureHandler({ isDirty: false, isSave: true, storedImageUrl: `https://example.invalid${STORED}99` });
+  assert.equal(told.length, 2);
+  assert.deepEqual(notes(nodes), [NOT_ADDED]);
+});
+
+for (const [mode, options] of [
+  ['an eForm', { eform: true }],
+  ['an eForm with its own handler', { eform: true, signatureHandler() {} }],
+  ['another page', { sigHTML: `${CONTEXT}/signature_pad/tabletSignature?saveToDB=true`, demographicNo: '42' }],
+]) {
+  test(`${mode} reads the dirty and saved flags as values on the library and on the returned object`, () => {
+    const { context } = page('');
+    const control = context.signatureControl.initialize(options);
+    const flags = () => [context.signatureControl, control].map(object => [object.isSignatureDirty, object.isSignatureSaved]);
+    assert.deepEqual(flags(), [[false, false], [false, false]]);
+    context.signatureHandler({ isDirty: true, isSave: false });
+    assert.deepEqual(flags(), [[true, false], [true, false]]);
+    context.signatureHandler({ isDirty: false, isSave: true, storedImageUrl: `${STORED}99` });
+    assert.deepEqual(flags(), [[false, true], [false, true]]);
+    context.signatureHandler({ isDirty: true, isSave: false });
+    assert.deepEqual(flags(), [[true, false], [true, false]]);
+  });
+}
+
 test('a pad save the check refuses keeps the earlier signature and says the new one was not added', () => {
   const { context, nodes } = page(`${STORED}5`);
   context.signatureControl.initialize({ eform: true });

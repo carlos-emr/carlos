@@ -63,10 +63,14 @@ final class EFormPdfSignatureSplicer {
     /**
      * The offsets and sizes that signatureControl.jsp takes. Both must read the same values, or the PDF
      * puts a signature elsewhere than the screen; scripts/fixtures/eform/signature-position-cases.json
-     * drives the tests of both sides.
+     * drives the tests of both sides. The screen also takes any other offset that its browser knows,
+     * such as {@code 5vw} or {@code calc(50% - 10px)}: text that {@link #BROWSER_OFFSET} matches may be
+     * one, and only a browser can tell the place.
      */
     private static final String NUMBER = "(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)";
     private static final Pattern OFFSET = Pattern.compile("(-?" + NUMBER + ")(px|%|em|rem|cm|mm|in|pt)?");
+    private static final Pattern BROWSER_OFFSET = Pattern.compile(
+            "(?i)[-+.0-9]+(?:e[-+]?[0-9]+)?[a-z%]*|[-a-z]+\\(.*\\)|auto|inherit|initial|unset|revert|revert-layer");
     private static final Pattern SIZE = Pattern.compile("(" + NUMBER + ")(%)?");
     private static final Pattern PLAIN_NUMBER = Pattern.compile("-?" + NUMBER);
     private static final Set<String> PLACE_OPTIONS =
@@ -295,7 +299,11 @@ final class EFormPdfSignatureSplicer {
                     if (!isReadable(rawValue)) {
                         return null;
                     }
-                    offsets.put(key, offset(unquoted));
+                    String offset = offset(unquoted);
+                    if (offset == null && BROWSER_OFFSET.matcher(unquoted).matches()) {
+                        return null;
+                    }
+                    offsets.put(key, offset);
                 }
                 case "width", "height" -> {
                     if (!isReadable(rawValue)) {
@@ -328,6 +336,9 @@ final class EFormPdfSignatureSplicer {
 
     /** The CSS offset for a value, or {@code null} for one that the screen leaves out too. */
     private static String offset(String value) {
+        if ("auto".equals(value)) {
+            return value;
+        }
         Matcher matcher = OFFSET.matcher(value);
         if (!matcher.matches()) {
             return null;

@@ -15,7 +15,15 @@
     {"name": "sizes outside the range", "options": "top: 400, left: 30, width: 0, height: 5000", "position": {"left": "30px", "top": "400px"}, "size": {}},
     {"name": "a size of nothing in percent", "options": "top: 400, left: 30, width: '0%', height: '0.0%'", "position": {"left": "30px", "top": "400px"}, "size": {}},
     {"name": "options about something else", "options": "top: 400, left: 30, note() { return 'top: 1'; }, target: null, width: 210, height: 64", "position": {"left": "30px", "top": "400px"}, "size": {"width": "210px", "height": "64px"}},
-    {"name": "text that is no length", "options": "top: '400px;color:red', left: '30 px', right: 'auto', bottom: '5vw', width: '60px', height: '-5'", "position": {}, "size": {}}
+    {"name": "a side left to the browser", "options": "top: 400, left: 30, right: 'auto', width: 210, height: 64", "position": {"left": "30px", "right": "auto", "top": "400px"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "text that is no length", "options": "top: '400px;color:red', left: '30 px', right: '5 %', bottom: '1cm 2cm', width: '60px', height: '-5'", "position": {}, "size": {}}
+  ],
+  "aboutBrowserOnly": "Offsets that only a browser can place. The screen uses them, as scripts/tablet-signature-browser-check.js shows in a real browser, whose spelling the positions have; the PDF asks for approval.",
+  "browserOnly": [
+    {"name": "parts of the window", "options": "top: '10vh', left: '5vw', width: 210, height: 64", "position": {"left": "5vw", "top": "10vh"}},
+    {"name": "a calculated offset", "options": "top: 'calc(50% - 10px)', left: 30, width: 210, height: 64", "position": {"left": "30px", "top": "calc(50% - 10px)"}},
+    {"name": "a unit the PDF does not read", "options": "top: '5PC', left: '+12.5px', width: 210, height: 64", "position": {"left": "12.5px", "top": "5pc"}},
+    {"name": "a number with an exponent", "options": "top: '1.5e2px', left: 30, width: 210, height: 64", "position": {"left": "30px", "top": "150px"}}
   ],
   "unreadable": [
     {"name": "a sum", "options": "top: 300+100, left: 30, width: 210, height: 64"},
