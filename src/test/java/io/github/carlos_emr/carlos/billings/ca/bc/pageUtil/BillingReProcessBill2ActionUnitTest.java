@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -79,11 +80,13 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
@@ -127,6 +130,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     private final Billingmaster claim = new Billingmaster();
     private final Billing invoice = new Billing();
     private final Demographic patient = new Demographic();
+    private final WCB workSafeForm = new WCB();
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -329,11 +333,17 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("41")).thenReturn(claim);
         when(mockBillingDao.findForUpdate(7)).thenReturn(invoice);
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(claim);
+        // The form and the chart number of the claim, for the cases that make it a WorkSafeBC one.
+        workSafeForm.setStatus("B");
+        workSafeForm.setW_feeitem("12345");
+        when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(72);
+        when(mockBillingmasterDao.lockTeleplanForm(7, 72)).thenReturn(workSafeForm);
         createAndRegisterMock(DemographicCustDao.class);
         createAndRegisterMock(DiagnosticCodeDao.class);
         patient.setFirstName("FAKE");
         patient.setLastName("TEST");
         patient.setHcType("BC");
+        patient.setHin("9411800006");
         patient.setYearOfBirth("2000");
         patient.setMonthOfBirth("01");
         patient.setDateOfBirth("01");
@@ -510,6 +520,86 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getIcbcClaimNo()).isEqualTo("LU005213");
     }
 
+    /** Only a claim that goes out again opens its form, and only the type that the user picks changes the insurer. */
+    @ParameterizedTest(name = "claim status [{0}], change type [{1}], button [{2}]")
+    @CsvSource({"R,'',Reprocess Bill,R,B,WCB,B", "B,'',Reprocess Bill,B,B,WCB,B", "R,'',Settle Bill,S,B,WCB,B",
+            "O,'',Settle Bill,S,B,WCB,B", "S,'',Revert to PWE,E,B,WCB,B", "R,X,Reprocess Bill,X,B,WCB,B",
+            "R,'',Resubmit Bill,O,O,WCB,O", "R,'',Reprocess and Resubmit Bill,O,O,WCB,O", "R,X,Resubmit Bill,O,O,WCB,O",
+            "O,'',Reprocess Bill,O,B,WCB,O", "R,W,Resubmit Bill,W,W,WCB,O", "R,O,Resubmit Bill,O,O,MSP,B",
+            "R,O,Reprocess Bill,O,O,MSP,B"})
+    void shouldLeaveTheClaimWithWorkSafe_whenItIsCorrectedOrResubmitted(String stored, String changeType, String button,
+            String claimStatus, String invoiceStatus, String billingType, String formStatus) throws Exception {
+        var action = edit(changeType);
+        claim.setBillingstatus(stored);
+        invoice.setBillingtype("WCB");
+        invoice.setStatus("B");
+        action.setSubmit(button);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo(claimStatus);
+        assertThat(invoice.getStatus()).isEqualTo(invoiceStatus);
+        assertThat(invoice.getBillingtype()).isEqualTo(billingType);
+        assertThat(workSafeForm.getStatus()).isEqualTo(formStatus);
+        verify(transactions).commit(argThat(transaction -> !transaction.isRollbackOnly()));
+    }
+
+    /** A waiting claim counts too: a corrected service code that its form does not have would stop the next file. */
+    @ParameterizedTest(name = "claim status [{0}], change type [{1}], button [{2}]")
+    @CsvSource({"R,'',Resubmit Bill", "O,'',Reprocess Bill", "R,W,Reprocess Bill"})
+    void shouldStoreNothing_whenTheWorkSafeFormIsForAnotherServiceCode(String stored, String changeType, String button)
+            throws Exception {
+        var action = edit(changeType);
+        claim.setBillingstatus(stored);
+        invoice.setBillingtype("WCB");
+        action.setSubmit(button);
+        action.setService_code("12346");
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(history.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("billing.billingCorrection.alert.wcbForm");
+        assertThat(workSafeForm.getStatus()).isEqualTo("B");
+        verify(transactions).commit(argThat(TransactionStatus::isRollbackOnly));
+    }
+
+    /** P102 of a WorkSafeBC record is the BC health number of the chart, and no record is for a dependent. */
+    @ParameterizedTest(name = "chart number [{0}], dependent [{1}], change type [{2}], button [{3}]")
+    @CsvSource(nullValues = "NULL", value = {"NULL,00,'',Resubmit Bill", "9411800007,00,'',Resubmit Bill",
+            "9411800006,66,'',Resubmit Bill", "123456789,00,W,Reprocess Bill"})
+    void shouldStoreNothing_whenTheWorkSafeRecordCannotNameTheWorker(String number, String dependent, String changeType,
+            String button) throws Exception {
+        var action = edit(changeType);
+        invoice.setBillingtype("WCB");
+        patient.setHin(number);
+        action.setDependentNo(dependent);
+        action.setSubmit(button);
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(history.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("billing.billingCorrection.alert.wcbHealthNumber");
+        verify(transactions).commit(argThat(TransactionStatus::isRollbackOnly));
+    }
+
+    /** A claim that is only settled or corrected after its payment goes to nobody. Its form keeps what was sent. */
+    @ParameterizedTest(name = "claim status [{0}], button [{1}]")
+    @CsvSource({"R,Settle Bill", "S,Reprocess Bill"})
+    void shouldLeaveTheNumberOnTheForm_whenTheClaimIsNotSentAgain(String stored, String button) throws Exception {
+        var action = edit("");
+        claim.setBillingstatus(stored);
+        invoice.setBillingtype("WCB");
+        workSafeForm.setW_phn("9012372173");
+        action.setSubmit(button);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(workSafeForm.getW_phn()).isEqualTo("9012372173");
+    }
+
     @ParameterizedTest(name = "claim status [{0}]")
     @ValueSource(strings = {"R", "I"})
     void shouldPutTheIcbcClaimInTheNextTeleplanFile_whenBillStatusResubmitsIt(String stored) throws Exception {
@@ -539,6 +629,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
 
             claim.setServiceDate("20261015");
             patient.setHcType("AB");
+            patient.setHin(null);
             assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
             assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED))
                     .isEqualTo(Map.of("7", "error.refusal.healthNumberMissing"));
@@ -886,6 +977,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     void shouldKeepTheNumberOfTheClaim_whenBillStatusCannotSendItAgain() throws Exception {
         edit("");
         patient.setHcType("SK");
+        patient.setHin(null);
         claim.setPhn("0000000000");
         claim.setClarificationCode("00");
         claim.setBillAmount("12.50");

@@ -59,6 +59,7 @@ import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
@@ -208,6 +209,10 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 "Enter the billing date as year, month and day."),
         HEALTH_NUMBER(HttpServletResponse.SC_BAD_REQUEST, "error.refusal.healthNumberMissing",
                 "The chart names another insurer but has no health number."),
+        WORK_SAFE_FORM(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.wcbForm",
+                "The WorkSafeBC claim needs one form of the same patient with the same service code."),
+        WORK_SAFE_NUMBER(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.wcbHealthNumber",
+                "The WorkSafeBC claim needs a valid BC health number in the chart and dependent number 00."),
         PHYSICIAN(HttpServletResponse.SC_BAD_REQUEST, null, "Select a physician with billing and practitioner numbers.");
 
         private final int status;
@@ -260,14 +265,23 @@ public class BillingReProcessBill2Action extends ActionSupport {
 
             // The legacy DAO updates commit independently. Keep all writes on the locked entities.
             if (!StringUtils.isNullOrEmpty(change.claim())) {
-                boolean staysIcbc = MSPReconcile.BILLTYPE_ICBC.equals(invoice.getBillingtype())
+                String type = invoice.getBillingtype();
+                boolean staysWithInsurer = (MSPReconcile.BILLTYPE_ICBC.equals(type) || MSPReconcile.BILLTYPE_WCB.equals(type))
                         && MSPReconcile.NOTSUBMITTED.equals(change.claim())
                         && !MSPReconcile.NOTSUBMITTED.equals(form.getStatus());
                 msp.updateBillingStatus(invoice, change.claim(), claim);
-                if (staysIcbc) {
-                    // The status of a waiting MSP claim makes the invoice an MSP one. A waiting ICBC claim shares
-                    // that status, so only a user who picks "Bill MSP" changes the type.
-                    invoice.setBillingtype(MSPReconcile.BILLTYPE_ICBC);
+                if (staysWithInsurer) {
+                    // The status of a waiting MSP claim makes the invoice an MSP one. A waiting ICBC or WorkSafeBC
+                    // claim shares that status, so only a user who picks "Bill MSP" changes the type.
+                    invoice.setBillingtype(type);
+                }
+            }
+            if (sent && MSPReconcile.BILLTYPE_WCB.equals(invoice.getBillingtype())) {
+                Refusal refusal = openWorkSafeForm(claim, patient);
+                if (refusal != null) {
+                    // The edits above are on managed rows. A plain return would store them.
+                    transaction.setRollbackOnly();
+                    return refusal;
                 }
             }
             archiveLine(form, claim);
@@ -315,8 +329,43 @@ public class BillingReProcessBill2Action extends ActionSupport {
 
     /** Whether the next Teleplan file takes the claim: BillingmasterDAO#lockTeleplanClaims reads these statuses. */
     private static boolean isSentNext(LineStatus change, Billingmaster claim) {
-        String status = StringUtils.isNullOrEmpty(change.claim()) ? claim.getBillingstatus().trim() : change.claim();
+        return isOpen(StringUtils.isNullOrEmpty(change.claim()) ? claim.getBillingstatus().trim() : change.claim());
+    }
+
+    /** The two statuses of a claim that waits for the next file. An open WorkSafeBC form has them too. */
+    private static boolean isOpen(String status) {
         return MSPReconcile.NOTSUBMITTED.equals(status) || MSPReconcile.WCB.equals(status);
+    }
+
+    /**
+     * Opens the form of a WorkSafeBC claim again, as the Teleplan correction page does. The file needs one open form
+     * with the claim's service code, no other waiting claim on the invoice, and the health number of the chart. One
+     * claim without them stops the whole file.
+     *
+     * @return why the next file cannot take the claim with its form, or {@code null} when it can
+     */
+    private Refusal openWorkSafeForm(Billingmaster claim, Demographic patient) {
+        boolean anotherWaits = billingmasterDAO.lockClaimLines(claim.getBillingNo()).stream()
+                .anyMatch(line -> line.getBillingmasterNo() != claim.getBillingmasterNo() && isOpen(line.getBillingstatus()));
+        Integer formId = billingmasterDAO.lockWcbCorrectionFormId(claim.getBillingmasterNo());
+        WCB form = formId == null ? null : billingmasterDAO.lockTeleplanForm(claim.getBillingNo(), formId);
+        if (anotherWaits || form == null || !TeleplanClaimFields.isForServiceCode(form, claim)) {
+            return Refusal.WORK_SAFE_FORM;
+        }
+        // The chart can hold a corrected number since the form was written. The writer sends that number and stops at
+        // another one on the form or the claim, where the version code of the chart would make it another one too.
+        String number = Objects.toString(patient.getHin(), "").trim();
+        form.setW_phn(number);
+        if (claim.getPhn().startsWith(number)) {
+            claim.setPhn(number);
+        }
+        if (!TeleplanClaimFields.namesWorker(patient, claim, form)) {
+            return Refusal.WORK_SAFE_NUMBER;
+        }
+        if (!isOpen(form.getStatus())) {
+            form.setStatus(MSPReconcile.NOTSUBMITTED);
+        }
+        return null;
     }
 
     private static LineStatus requestedStatus(BillingReProcessBill2Form form) {

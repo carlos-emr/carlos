@@ -273,6 +273,25 @@ public final class TeleplanClaimFields {
         return bcRegistration(bill, insurer, registration);
     }
 
+    /** Whether the WorkSafeBC form reports the service that the claim bills, as its first or its extra item. */
+    public static boolean isForServiceCode(WCB form, Billingmaster claim) {
+        String code = claim.getBillingCode();
+        return StringUtils.isNotBlank(code) && (code.equals(form.getW_feeitem()) || code.equals(form.getW_extrafeeitem()));
+    }
+
+    /**
+     * Whether the WorkSafeBC record can name the worker (P102). It needs a valid BC health number on the chart, no other
+     * number on the form or the claim, and no dependent. The writer stops the whole file at a claim without them.
+     */
+    public static boolean namesWorker(Demographic worker, Billingmaster claim, WCB form) {
+        try {
+            workSafeRegistration(worker, claim, form);
+            return true;
+        } catch (IllegalArgumentException conflict) {
+            return false;
+        }
+    }
+
     /** The WCB writer uses the worker's chart for P102. Never mask an absent or conflicting PHN. */
     static String workSafeRegistration(Demographic worker, Billingmaster bill, WCB form) {
         String phn = worker == null ? "" : StringUtils.trimToEmpty(worker.getHin());

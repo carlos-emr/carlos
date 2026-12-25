@@ -317,8 +317,7 @@ public class TeleplanFileWriter {
                     || (wcbForm.getBilling_no() != 0 && wcbForm.getBilling_no() != bm.getBillingNo())) {
                 throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
             }
-            if (StringUtils.isBlank(bm.getBillingCode()) || (!bm.getBillingCode().equals(wcbForm.getW_feeitem())
-                    && !bm.getBillingCode().equals(wcbForm.getW_extrafeeitem()))) {
+            if (!TeleplanClaimFields.isForServiceCode(wcbForm, bm)) {
                 throw new IllegalArgumentException("WCB form and claim fee codes do not match");
             }
             if (wcbForm.getDemographic_no() != bm.getDemographicNo()) {

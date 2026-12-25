@@ -118,7 +118,8 @@ class AdjustBillJspIntegrationTest {
 
     @ParameterizedTest(name = "{0} claim with status [{1}]")
     @CsvSource({"MSP,O,Bill MSP - Not Submitted", "ICBC,O,Bill ICBC - Not Submitted", "ICBC,R,Rejected",
-            "ICBC,I,Bill ICBC - Not Sent. Resubmit Bill puts it in the next Teleplan file."})
+            "ICBC,I,Bill ICBC - Not Sent. Resubmit Bill puts it in the next Teleplan file.",
+            "WCB,O,Bill WCB - Not Submitted", "WCB,R,Rejected"})
     void shouldNameTheBillingType_forEveryWaitingClaim(String type, String status, String expected) throws Exception {
         Demographic patient = new Demographic();
         patient.setDemographicNo(101);

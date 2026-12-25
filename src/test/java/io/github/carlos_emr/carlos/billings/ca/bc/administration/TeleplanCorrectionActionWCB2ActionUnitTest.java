@@ -461,11 +461,13 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         TeleplanCorrectionActionWCB2Action action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
         action.setStatus(MSPReconcile.NOTSUBMITTED);
         Billing header = new Billing();
+        header.setBillingtype(MSPReconcile.BILLTYPE_WCB);
         when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
         assertThat(header.getStatus()).isEqualTo("S");
+        assertThat(header.getBillingtype()).isEqualTo("WCB");
         verify(transactions).commit(transaction);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
     }
@@ -491,11 +493,13 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         action.setAdjType(type);
         action.setAdjAmount("2.75");
         var header = new Billing();
+        header.setBillingtype(MSPReconcile.BILLTYPE_WCB);
         when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("W");
         assertThat(header.getStatus()).isEqualTo("W");
+        assertThat(header.getBillingtype()).isEqualTo("WCB");
         assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
                 verify(history).createBillingHistoryArchive("41", expected, MSPReconcile.PAYTYPE_IA));
         verify(transactions).commit(transaction);

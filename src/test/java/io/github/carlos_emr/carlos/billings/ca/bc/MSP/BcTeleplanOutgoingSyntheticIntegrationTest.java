@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
@@ -21,10 +23,13 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.FlushModeType;
 import jakarta.persistence.PersistenceContext;
@@ -74,6 +79,10 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO masters;
     @Autowired private PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
+
+    /** The health number and its version on the chart of the FAKE patient. */
+    private String chartNumber = "9012372173";
+    private String chartVersion = "";
 
     @Test
     void shouldSelectActivePractitionersRegardlessOfProviderType_forIndividualAndAllExports() {
@@ -218,7 +227,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         try {
             assertThat(nextFile(committed).getNumClaims()).isZero();
 
-            resubmit(claim.getBillingNo(), claim.getBillingmasterNo(), fromBillStatus);
+            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute("billsNotSaved")).isEqualTo(Map.of());
 
             TeleplanSubmission batch = nextFile(committed);
             assertThat(batch.getNumClaims()).isOne();
@@ -235,16 +244,257 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             assertThat(batch.getHtmlFile()).doesNotContain("C02:");
             assertThat(em.find(Billing.class, claim.getBillingNo()).getBillingtype()).isEqualTo("ICBC");
         } finally {
-            committed.executeWithoutResult(_ -> {
-                for (String table : List.of("billing_history", "billingmaster")) {
-                    em.createNativeQuery("DELETE FROM " + table + " WHERE billingmaster_no = ?1")
-                            .setParameter(1, claim.getBillingmasterNo()).executeUpdate();
-                }
-                em.createNativeQuery("DELETE FROM billing WHERE billing_no = ?1")
-                        .setParameter(1, claim.getBillingNo()).executeUpdate();
-                em.createNativeQuery("DELETE FROM billingvisit WHERE visittype = 'E' AND visit_desc = 'TEST'").executeUpdate();
-            });
+            removeCommittedBills(committed);
         }
+    }
+
+    /**
+     * A WorkSafeBC claim that went out ({@code B}) or was refused ({@code R}). The link to its form is the number on
+     * the claim, or the invoice number on the form of an older bill. Older versions also closed the form.
+     */
+    @ParameterizedTest(name = "from Bill Status {0}, claim status {1}, form status {2}, form on the claim {3}")
+    @CsvSource({"true,R,W,true", "false,R,W,true", "true,B,O,true", "false,B,B,true", "true,R,B,false", "false,R,O,false"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSendTheWorkSafeClaimAgain_afterItWasResubmitted(boolean fromBillStatus, String stored,
+            String formStatus, boolean linked) throws Exception {
+        TransactionTemplate committed = new TransactionTemplate(transactionManager);
+        Billingmaster claim = committed.execute(_ -> {
+            Billingmaster line = workSafeClaim(stored);
+            WCB form = workSafeForm(line, formStatus);
+            if (linked) {
+                line.setWcbId(form.getId());
+            } else {
+                form.setBilling_no(line.getBillingNo());
+            }
+            return line;
+        });
+        try {
+            assertThat(nextFile(committed).getNumClaims()).isZero();
+
+            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute("billsNotSaved")).isEqualTo(Map.of());
+
+            TeleplanSubmission batch = nextFile(committed);
+            assertThat(batch.getNumClaims()).isOne();
+            List<String> records = batch.getMspFile().lines().filter(row -> !row.isBlank()).toList();
+            assertThat(records).extracting(row -> row.substring(0, 3))
+                    .containsExactly("VS1", "C02", "N01", "C02", "N01", "C02", "N01", "C02", "N01");
+            List<String> claims = records.stream().filter(row -> row.startsWith("C02")).toList();
+            assertThat(claims).extracting(row -> row.substring(51, 56)).containsExactly("19937", "19333", "19334", "19335");
+            assertThat(claims).allSatisfy(record -> {
+                assertThat(record).hasSize(424);
+                assertThat(record.substring(139, 146)).isEqualTo(digits(claim.getBillingmasterNo()));
+                // P34, then P100 and P102: a WorkSafeBC record, which holds no health number in P14.
+                assertThat(record.substring(74, 75)).isEqualTo("W");
+                assertThat(record.substring(25, 35)).isEqualTo("0000000000");
+                assertThat(record.substring(264, 278)).isEqualTo("WC901237217300");
+            });
+            Billing invoice = em.find(Billing.class, claim.getBillingNo());
+            assertThat(invoice.getBillingtype()).isEqualTo("WCB");
+            assertThat(invoice.getStatus()).isEqualTo("O");
+            assertThat(em.find(Billingmaster.class, claim.getBillingmasterNo()).getBillingstatus()).isEqualTo("O");
+        } finally {
+            removeCommittedBills(committed);
+        }
+    }
+
+    /**
+     * The claim was refused for its health number, and the clinic corrected the chart since. The form still has the old
+     * number, or none, or the right one with a version code.
+     */
+    @ParameterizedTest(name = "from Bill Status {0}, number on the form [{1}], version on the chart [{2}]")
+    @CsvSource({"true,9698658215,''", "false,9698658215,''", "true,'',''", "true,9698658215,AB", "false,9012372173AB,AB"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSendTheWorkSafeClaimWithTheChartNumber_whenItsFormHasAnother(boolean fromBillStatus, String formNumber,
+            String version) throws Exception {
+        chartVersion = version;
+        TransactionTemplate committed = new TransactionTemplate(transactionManager);
+        int[] form = {0};
+        Billingmaster claim = committed.execute(_ -> {
+            Billingmaster line = workSafeClaim("R");
+            line.setPhn("9698658215");
+            WCB report = workSafeForm(line, "W");
+            report.setW_phn(formNumber);
+            form[0] = report.getId();
+            line.setWcbId(report.getId());
+            line(invoice("91005", LocalDate.of(2026, 4, 1), "MSP", "O"), 0, 1, 1234, "O");
+            return line;
+        });
+        try {
+            assertThat(resubmit(claim, fromBillStatus, "", "").getAttribute("billsNotSaved")).isEqualTo(Map.of());
+
+            TeleplanSubmission batch = nextFile(committed);
+            assertThat(batch.getNumClaims()).isEqualTo(2);
+            // P100 and P102 of the four records of the WorkSafeBC claim. The other claim is for MSP.
+            assertThat(batch.getMspFile().lines().filter(row -> row.startsWith("C02")).map(row -> row.substring(264, 278))
+                    .filter(insurer -> !insurer.isBlank())).hasSize(4).containsOnly("WC901237217300");
+            assertThat(em.find(WCB.class, form[0]).getW_phn()).isEqualTo("9012372173");
+        } finally {
+            removeCommittedBills(committed);
+        }
+    }
+
+    /** One claim that the writer cannot take stops the whole file, so such a claim stays as it was. */
+    @ParameterizedTest(name = "{0}, from Bill Status {1}")
+    @CsvSource({"no form,true", "no form,false", "a form that is gone,true", "two open forms,true",
+            "form of another patient,true", "form of another patient,false", "form of another invoice,true",
+            "form for another fee code,true", "form for another fee code,false", "another waiting claim,true",
+            "number missing on the chart,true", "number missing on the chart,false", "number of another province,true",
+            "number with a wrong check digit,true", "number of a newborn,true"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRefuseTheWorkSafeClaimAndKeepTheFile_whenItsFormDoesNotFit(String fault, boolean fromBillStatus)
+            throws Exception {
+        TransactionTemplate committed = new TransactionTemplate(transactionManager);
+        Billingmaster claim = committed.execute(_ -> {
+            Billingmaster line = workSafeClaim("R");
+            if (!fault.equals("no form")) {
+                WCB form = workSafeForm(line, "B");
+                line.setWcbId(form.getId());
+                switch (fault) {
+                    case "a form that is gone" -> em.remove(form);
+                    case "two open forms" -> {
+                        line.setWcbId(null);
+                        for (WCB open : List.of(form, workSafeForm(line, "W"))) {
+                            open.setStatus("W");
+                            open.setBilling_no(line.getBillingNo());
+                        }
+                    }
+                    case "form of another patient" -> form.setDemographic_no(710001);
+                    case "form of another invoice" -> form.setBilling_no(line.getBillingNo() + 1000);
+                    case "form for another fee code" -> form.setW_feeitem("19938");
+                    case "another waiting claim" ->
+                            line(em.find(Billing.class, line.getBillingNo()), 0, 1, 100, "O").setBillingCode("19937");
+                    case "number missing on the chart" -> chartNumber = "";
+                    case "number of another province" -> chartNumber = "123456789";
+                    case "number with a wrong check digit" -> chartNumber = "9012372174";
+                    case "number of a newborn" -> line.setDependentNum("66");
+                    default -> throw new IllegalArgumentException(fault);
+                }
+            }
+            // A claim that waits already. It has to go out whatever happens to the other one.
+            line(invoice("91005", LocalDate.of(2026, 4, 1), "MSP", "O"), 0, 1, 1234, "O");
+            return line;
+        });
+        try {
+            MockHttpServletRequest answer = resubmit(claim, fromBillStatus, "", "");
+
+            String reason = "billing.billingCorrection.alert." + (fault.startsWith("number") ? "wcbHealthNumber" : "wcbForm");
+            if (fromBillStatus) {
+                assertThat(answer.getAttribute("billsNotSaved")).isEqualTo(Map.of(
+                        String.valueOf(claim.getBillingNo()), reason));
+            } else {
+                assertThat(answer.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo(reason);
+            }
+            Billing invoice = em.find(Billing.class, claim.getBillingNo());
+            assertThat(invoice.getBillingtype()).isEqualTo("WCB");
+            assertThat(invoice.getStatus()).isEqualTo("B");
+            Billingmaster line = em.find(Billingmaster.class, claim.getBillingmasterNo());
+            assertThat(line.getBillingstatus()).isEqualTo("R");
+            assertThat(line.getNameVerify()).as("nothing of the refused edit is stored").isEqualTo("ABTE");
+            assertThat(em.createQuery("select count(h) from BillingHistory h where h.billingMasterNo = :folio", Long.class)
+                    .setParameter("folio", claim.getBillingmasterNo()).getSingleResult()).isZero();
+            assertThat(em.createQuery("select count(w) from WCB w where w.w_reporttype = 'F' and w.status = 'O'", Long.class)
+                    .getSingleResult()).as("no form was opened").isZero();
+            TeleplanSubmission batch = nextFile(committed);
+            assertThat(batch.getNumClaims()).isOne();
+            assertThat(batch.getMspFile().lines().filter(row -> row.startsWith("C02")).toList()).singleElement()
+                    .satisfies(record -> assertThat(record.substring(51, 56)).isEqualTo("00100"));
+        } finally {
+            removeCommittedBills(committed);
+        }
+    }
+
+    /** The way out of a refusal: the page lists the patient's forms, and the posted choice replaces the old link. */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSendTheWorkSafeClaim_whenAFittingFormIsChosenOnAdjustBill() throws Exception {
+        TransactionTemplate committed = new TransactionTemplate(transactionManager);
+        int[] fitting = {0};
+        Billingmaster claim = committed.execute(_ -> {
+            Billingmaster line = workSafeClaim("R");
+            WCB wrong = workSafeForm(line, "W");
+            wrong.setW_feeitem("19938");
+            line.setWcbId(wrong.getId());
+            fitting[0] = workSafeForm(line, "W").getId();
+            return line;
+        });
+        try {
+            resubmit(claim, false, "", String.valueOf(fitting[0]));
+
+            TeleplanSubmission batch = nextFile(committed);
+            assertThat(batch.getNumClaims()).isOne();
+            assertThat(batch.getMspFile().lines().filter(row -> row.startsWith("C02")).toList()).hasSize(4)
+                    .allSatisfy(record -> assertThat(record.substring(264, 266)).isEqualTo("WC"));
+            assertThat(em.find(Billingmaster.class, claim.getBillingmasterNo()).getWcbId()).isEqualTo(fitting[0]);
+        } finally {
+            removeCommittedBills(committed);
+        }
+    }
+
+    /** Only a user who picks "Bill MSP" makes another insurer's claim an MSP one. No WorkSafeBC form matters then. */
+    @ParameterizedTest(name = "{0} claim, change type [{1}]")
+    @CsvSource({"MSP,''", "MSP,O", "WCB,O", "ICBC,O"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldSendTheClaimToMsp_whenItIsAnMspClaimOrTheUserPicksMsp(String type, String changeType) throws Exception {
+        TransactionTemplate committed = new TransactionTemplate(transactionManager);
+        Billingmaster claim = committed.execute(_ -> {
+            Billingmaster line = workSafeClaim("R");
+            em.find(Billing.class, line.getBillingNo()).setBillingtype(type);
+            return line;
+        });
+        try {
+            resubmit(claim, false, changeType, "");
+
+            TeleplanSubmission batch = nextFile(committed);
+            assertThat(batch.getNumClaims()).isOne();
+            String record = batch.getMspFile().lines().filter(row -> row.startsWith("C02")).findFirst().orElseThrow();
+            assertThat(record.substring(25, 35)).isEqualTo("9012372173");
+            assertThat(record.substring(264)).isBlank();
+            assertThat(em.find(Billing.class, claim.getBillingNo()).getBillingtype()).isEqualTo("MSP");
+        } finally {
+            removeCommittedBills(committed);
+        }
+    }
+
+    /** A claim of a WorkSafeBC invoice that was sent, for a fee code that needs the report. */
+    private Billingmaster workSafeClaim(String status) {
+        em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
+        Billingmaster line = line(invoice("91005", LocalDate.of(2026, 4, 1), "WCB", "B"), 0, 1, 1234, status);
+        line.setBillingCode("19937");
+        line.setClarificationCode("00");
+        line.setClaimComment("");
+        return line;
+    }
+
+    /** A complete report for that claim, not linked to it yet. */
+    private WCB workSafeForm(Billingmaster claim, String status) {
+        WCB form = new WCB();
+        form.setDemographic_no(claim.getDemographicNo());
+        form.setProvider_no("BCFIX");
+        form.setFormCreated(Date.valueOf("2026-04-01"));
+        form.setFormEdited(Date.valueOf("2026-04-01"));
+        form.setStatus(status);
+        form.setW_reporttype("F");
+        form.setW_phn("9012372173");
+        form.setW_feeitem("19937");
+        form.setW_problem("");
+        form.setW_clinicinfo("FAKE CLINICAL ENTRY");
+        form.setW_doi(Date.valueOf("2026-03-31"));
+        form.setW_estimatedate(Date.valueOf("2026-04-10"));
+        form.setW_workdate(Date.valueOf("2026-04-02"));
+        em.persist(form);
+        return form;
+    }
+
+    /** Everything that a test of the resubmit action committed for the FAKE patients. */
+    private void removeCommittedBills(TransactionTemplate committed) {
+        committed.executeWithoutResult(_ -> {
+            em.createNativeQuery("DELETE FROM billing_history WHERE billingmaster_no IN "
+                    + "(SELECT billingmaster_no FROM billingmaster WHERE demographic_no = 710000)").executeUpdate();
+            em.createNativeQuery("DELETE FROM billingmaster WHERE demographic_no = 710000").executeUpdate();
+            em.createNativeQuery("DELETE FROM billing WHERE demographic_no = 710000").executeUpdate();
+            em.createNativeQuery("DELETE FROM wcb WHERE demographic_no IN (710000, 710001)").executeUpdate();
+            em.createNativeQuery("DELETE FROM billingvisit WHERE visittype = 'E' AND visit_desc = 'TEST'").executeUpdate();
+        });
     }
 
     /** The claims that wait now, without keeping what the export writes. */
@@ -259,7 +509,13 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         });
     }
 
-    private void resubmit(int invoice, int folio, boolean fromBillStatus) throws Exception {
+    /**
+     * Resubmits the claim from Bill Status, or from Adjust Bill with the chosen type and WorkSafeBC form.
+     *
+     * @return the request, which holds what the action tells the user
+     */
+    private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String changeType,
+                                            String chosenForm) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         LoggedInInfo login = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
@@ -268,7 +524,8 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         Demographic patient = new Demographic();
         patient.setFirstName("ALPHA");
         patient.setLastName("FAKE");
-        patient.setHin("9012372173");
+        patient.setHin(chartNumber);
+        patient.setVer(chartVersion);
         patient.setHcType("BC");
         patient.setYearOfBirth("1980");
         patient.setMonthOfBirth("02");
@@ -285,21 +542,21 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
             if (fromBillStatus) {
-                request.setParameter("billCheck", invoice + "_" + folio);
+                request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());
                 request.setParameter("submitOperation", "Reprocess and Resubmit Bill");
                 assertThat(action.execute()).as(response::getErrorMessage).isEqualTo("save");
-                assertThat(request.getAttribute("billsNotSaved")).isEqualTo(Map.of());
-                return;
+                return request;
             }
-            request.setParameter("billingmasterNo", String.valueOf(folio));
-            action.setBillingmasterNo(String.valueOf(folio));
+            request.setParameter("billingmasterNo", String.valueOf(claim.getBillingmasterNo()));
+            request.setParameter("WCBid", chosenForm);
+            action.setBillingmasterNo(String.valueOf(claim.getBillingmasterNo()));
             action.setSubmit("Resubmit Bill");
-            action.setStatus("");
+            action.setStatus(changeType);
             action.setInsurerCode("");
             action.setProviderNo("BCFIX");
             action.setDependentNo("00");
             action.setAfterHours("0");
-            action.setService_code("00103");
+            action.setService_code(claim.getBillingCode());
             action.setBillingUnit("1");
             action.setBillingAmount("12.34");
             action.setDx1("010");
@@ -308,9 +565,11 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             action.setServiceLocation("E");
             action.setLocationVisit("00");
             action.setCorrespondenceCode("0");
-            action.setMvaClaim("Y");
-            action.setIcbcClaim("LU005213");
-            assertThat(action.execute()).as(response::getErrorMessage).isEqualTo("success");
+            action.setMvaClaim(claim.getMvaClaimCode());
+            action.setIcbcClaim(claim.getIcbcClaimNo());
+            assertThat(action.execute()).as(response::getErrorMessage)
+                    .isEqualTo(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE) == null ? "success" : "none");
+            return request;
         } finally {
             if (previous == null) ActionContext.clear(); else previous.bind();
             if (region == null) properties.remove("billregion"); else properties.setProperty("billregion", region);
@@ -398,6 +657,15 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         provider.setOhip_no(practitioner);
         TeleplanFileWriter writer = new TeleplanFileWriter();
         writer.setBillingmasterDAO(masters);
+        Demographic worker = new Demographic();
+        worker.setFirstName("ALPHA");
+        worker.setLastName("FAKE");
+        worker.setHin(chartNumber);
+        worker.setVer(chartVersion);
+        worker.setSex("F");
+        DemographicManager charts = mock(DemographicManager.class);
+        when(charts.getDemographic(any(), eq("710000"))).thenReturn(worker);
+        writer.setDemographicManager(charts);
         return writer.getSubmission(new LoggedInInfo(), false, new ProviderData[]{provider}, CENTRE);
     }
 

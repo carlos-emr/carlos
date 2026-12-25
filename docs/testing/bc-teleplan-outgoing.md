@@ -89,6 +89,16 @@ invoice stays an ICBC one. Claim status `I` comes only from older versions, whic
 corrected ICBC claims aside. No file takes such a claim. Bill Status lists it as UNSENT
 under Not Submitted, and only a user who resubmits it puts it in the next file.
 
+A resubmitted WorkSafeBC claim waits under claim status `O` too, and its invoice stays a
+WorkSafeBC one. Only a user who picks "Bill MSP" sends the claim to MSP. Resubmitting opens a
+form that an older version closed, as the correction page does. The claim must have one form
+for its patient, invoice and service code, and no other claim of the invoice may be waiting.
+Resubmitting also writes the health number of the chart to the form, as the correction page does,
+because the clinic can have corrected the chart after a refusal. The claim needs a valid BC health
+number there and dependent number 00. Otherwise Adjust Bill refuses the claim, and Bill Status names
+the invoice and saves the others, because one such claim stops the whole file. Neither page checks
+the report itself. Simulation links a claim with an incomplete report to the correction page.
+
 WorkSafeBC forms must belong to the patient on the claim. The writer
 checks the chart PHN against any populated form and claim identifiers and
 uses the same P102 in the preview and the file. When a report is required,

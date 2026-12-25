@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -76,6 +77,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
                     .setParameter("id", logId).executeUpdate();
             entityManager.createQuery("delete from Billingmaster b where b.billingmasterNo = :id")
                     .setParameter("id", masterId).executeUpdate();
+            entityManager.createNativeQuery("delete from wcb where billing_no = :id")
+                    .setParameter("id", billId).executeUpdate();
             entityManager.createQuery("delete from Billing b where b.id = :id")
                     .setParameter("id", billId).executeUpdate();
         });
@@ -121,6 +124,14 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         String line = Integer.toString(masterId);
         String history = "select billingstatus from billing_history where billingmaster_no=?";
         jdbc.update("update billing set billingtype='MSP' where billing_no=?", billId);
+        // The action gives a claim the type WCB only when it has a form with its service code and a BC health number.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var form = new WCB();
+            form.setBilling_no(billId);
+            form.setStatus("O");
+            form.setW_feeitem("19937");
+            entityManager.persist(form);
+        });
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         request.addParameter("billingmasterNo", line);
         request.getSession().setAttribute("user", "BC54");
@@ -131,6 +142,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");
         demo.setHcType("BC");
+        demo.setHin("9012372173");
         demo.setYearOfBirth("2000");
         demo.setMonthOfBirth("01");
         demo.setDateOfBirth("01");
@@ -158,6 +170,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
             action.setLocationVisit("00");
             action.setServiceDate("2026-10-15");
             action.setStatus("W");
+            action.setService_code("19937");
             action.setSubmissionCode("C");
             action.setCorrespondenceCode("N");
             action.setBillingAmount("12.50");

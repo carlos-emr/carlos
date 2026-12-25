@@ -542,6 +542,8 @@
         request.setAttribute("billTypeKey", "billing.billingCorrection.msgIcbcUnsent");
     } else if (MSPReconcile.NOTSUBMITTED.equals(BillType) && MSPReconcile.BILLTYPE_ICBC.equals(bill.getBillingtype())) {
         request.setAttribute("billTypeKey", "billing.billingCorrection.msgIcbcNotSubmitted");
+    } else if (MSPReconcile.NOTSUBMITTED.equals(BillType) && MSPReconcile.BILLTYPE_WCB.equals(bill.getBillingtype())) {
+        request.setAttribute("billTypeKey", "billing.billingCorrection.msgWcbNotSubmitted");
     }
     Demographic d = demographicDao.getDemographic(DemoNo);
     if (d != null) {
