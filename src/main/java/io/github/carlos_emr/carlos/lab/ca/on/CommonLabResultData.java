@@ -52,6 +52,8 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemogr
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportAudit;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.labs.LabIdAndType;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -1129,7 +1131,16 @@ public class CommonLabResultData {
             HRMReportAccess.requireFiledTo(SpringUtils.getBean(HRMDocumentToDemographicDao.class), report, filedTo);
         }
         HrmProviderRoutingService routing = SpringUtils.getBean(HrmProviderRoutingService.class);
-        for (String provider : providers) routing.assignProvider(report, provider);
+        HrmReportAudit audit = hrmReportAudit();
+        for (String provider : providers) {
+            audit.recordRouting(actor, LogConst.UPDATE, report, "provider " + provider + " assigned",
+                    () -> routing.assignProvider(report, provider));
+        }
+    }
+
+    private static HrmReportAudit hrmReportAudit() {
+        return new HrmReportAudit(SpringUtils.getBean(HRMDocumentToDemographicDao.class),
+                SpringUtils.getBean(HRMDocumentToProviderDao.class));
     }
 
     public static boolean fileLabs(ArrayList<String[]> flaggedLabs, LoggedInInfo loggedInInfo) {
@@ -1366,7 +1377,8 @@ public class CommonLabResultData {
                     throw new IllegalArgumentException("HRM report does not exist");
                 }
                 requireHrmWriteAccess(info, report);
-                SpringUtils.getBean(HrmProviderRoutingService.class).setSignedOff(report, provider, 1, new Date());
+                hrmReportAudit().recordRouting(info, LogConst.REVIEWED, report, "signed off", () ->
+                        SpringUtils.getBean(HrmProviderRoutingService.class).setSignedOff(report, provider, 1, new Date()));
             });
         } catch (RuntimeException failure) {
             // Refused or rolled back is safe to report as not filed; an unknown commit outcome is not.

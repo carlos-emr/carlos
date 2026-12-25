@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
@@ -110,6 +111,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         registerMock(QueueDocumentLinkDao.class, queues);
         registerMock(HRMDocumentDao.class, reports);
         registerMock(HRMDocumentToDemographicDao.class, patientLinks);
+        registerMock(HRMDocumentToProviderDao.class, mock(HRMDocumentToProviderDao.class));
         registerMock(HrmProviderRoutingService.class, hrmRouting);
         // CommonLabResultData resolves these once, when the class loads; another test in the
         // same fork may have loaded it first, leaving that test's mocks in every one of them.

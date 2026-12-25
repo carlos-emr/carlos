@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -56,6 +57,7 @@ import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClass
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner.StatusKind;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.File;
@@ -71,6 +73,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -368,8 +371,10 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
                 sec, docDao, toDemoDao, toProvDao, commentDao, catDao, subRepo,
                 demoDao, provDao, provRouting, mrpRouting, txMgr);
 
-        HrmReportMutationOutcome outcome = mutationService.assignDemographic(actor, "501", "222");
-        assertThat(outcome.success()).isTrue();
+        try (MockedStatic<LogAction> ignored = mockStatic(LogAction.class)) {
+            HrmReportMutationOutcome outcome = mutationService.assignDemographic(actor, "501", "222");
+            assertThat(outcome.success()).isTrue();
+        }
 
         // Verify atomic replacement order: old chart links deleted BEFORE new link inserted
         InOrder order = inOrder(toDemoDao);

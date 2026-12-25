@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -174,6 +175,8 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
                 }
                 em.createQuery("DELETE FROM ProviderLabRoutingModel WHERE labNo = :id AND labType = 'HRM'")
                         .setParameter("id", reportId).executeUpdate();
+                em.createQuery("DELETE FROM OscarLog WHERE content = 'hrm' AND contentId = :id")
+                        .setParameter("id", reportId.toString()).executeUpdate();
                 documents.remove(reportId);
             });
         }
@@ -315,6 +318,34 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         assertThat(response.getContentAsString()).contains("\"success\":false");
         assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(UNCLAIMED);
         assertThat(inInboxOf(UNCLAIMED)).as("the report is still in the unclaimed inbox").isTrue();
+    }
+
+    @Test
+    @DisplayName("Forward and File leave audit rows that say who had the report before")
+    void shouldRecordWhoHadTheReport_whenForwardedAndFiledFromInbox() throws Exception {
+        filedToPatient(true);
+        routedTo(UNCLAIMED);
+        when(user.getLoggedInProvider()).thenReturn(new Provider(ACTING_PROVIDER, "Synthetic", "doctor", "F", "", "Hrm"));
+
+        forwardTo(RECIPIENT);
+        response.setCommitted(false);
+        response.reset();
+        file();
+
+        List<OscarLog> rows = auditRows();
+        assertThat(rows).extracting(OscarLog::getProviderNo).containsExactly(ACTING_PROVIDER, ACTING_PROVIDER);
+        assertThat(rows).extracting(OscarLog::getDemographicId).containsExactly(PATIENT, PATIENT);
+        assertThat(rows).extracting(OscarLog::getAction).containsExactly("update", "reviewed");
+        assertThat(rows.get(0).getData())
+                .isEqualTo("provider " + RECIPIENT + " assigned; providers before: [-1]; after: [" + RECIPIENT + "]");
+        assertThat(rows.get(1).getData()).startsWith("signed off; providers before: [" + RECIPIENT + "]; after: ["
+                + RECIPIENT + ", " + ACTING_PROVIDER + " signed off ");
+    }
+
+    private List<OscarLog> auditRows() {
+        return tx.execute(status -> em.createQuery(
+                "SELECT l FROM OscarLog l WHERE l.content = 'hrm' AND l.contentId = :id ORDER BY l.id", OscarLog.class)
+                .setParameter("id", reportId.toString()).getResultList());
     }
 
     @Test

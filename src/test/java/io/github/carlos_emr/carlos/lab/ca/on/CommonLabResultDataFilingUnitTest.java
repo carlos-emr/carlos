@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -166,6 +167,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
         HrmProviderRoutingService hrmRouting = mock(HrmProviderRoutingService.class);
         registerMock(HRMDocumentDao.class, reports);
         registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+        registerMock(HRMDocumentToProviderDao.class, mock(HRMDocumentToProviderDao.class));
         registerMock(HrmProviderRoutingService.class, hrmRouting);
         when(reports.findForUpdate(42)).thenReturn(new HRMDocument());
         ArrayList<String[]> selected = new ArrayList<>(); selected.add(new String[]{"42", "HRM"});

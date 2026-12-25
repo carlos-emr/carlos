@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportAudit;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -53,7 +54,9 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -115,9 +118,11 @@ public class PrintHRMReport2Action extends ActionSupport {
             Path docDir = validatedDocumentDirectory(
                     CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
 
+            Map<Integer, List<HRMDocumentToDemographic>> printed = new LinkedHashMap<>();
             for (Integer hrmId : hrmIds) {
                 Demographic demographic = null;
                 List<HRMDocumentToDemographic> demographicHrms = hrmDocumentToDemographicDao.findByHrmDocumentId(hrmId);
+                printed.put(hrmId, demographicHrms);
                 if (demographicHrms != null && !demographicHrms.isEmpty() && demographicHrms.get(0).getDemographicNo() != null) {
                     int demographicNo = demographicHrms.get(0).getDemographicNo();
                     demographic = demographicDao.getDemographicById(demographicNo);
@@ -138,6 +143,8 @@ public class PrintHRMReport2Action extends ActionSupport {
                     osTemp.flush(); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- binary PDF temp stream
                 }
             }
+            // Before the first byte is sent: a report that leaves CARLOS on paper must be on record.
+            printed.forEach((hrmId, links) -> HrmReportAudit.record(loggedInInfo, "print", hrmId, links, null));
             ConcatPDF.concatRequired(pdfDocs, response.getOutputStream());
 
         } catch (SecurityException e) {

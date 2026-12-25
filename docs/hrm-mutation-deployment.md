@@ -30,6 +30,17 @@ A report filed to no patient is governed by the module right alone, as before, s
 reports can still be opened and matched. Lists evaluate read-only (`listFilter`); opening one
 report uses the ordinary privilege check.
 
+## Audit
+
+Every change through `Modify`, and the inbox's File and Forward of a hospital report, writes its rows
+to the `log` table in the transaction of the change (`HrmReportAudit`, content `hrm`, the report number
+as content ID). The row names the user, the patient and the value that was replaced: the earlier chart
+(`reassign patient`, `match patient`, `unlink`), the providers and sign-off times before and after, the
+earlier description or category. Moving or removing a report also withdraws the routes that the main
+provider of the earlier patient was given automatically, with their sign-off; the chart rows then name the
+providers before and after too. When the row cannot be written, the change is rolled back and `Modify`
+answers 500. `PrintHRMReport` writes a `print` row for each report before it sends the PDF.
+
 ## Upgrade and rollback
 
 The Debian package stops the application before replacing its WAR contents and starts it after
@@ -52,6 +63,7 @@ state; blindly retrying could add a duplicate comment.
 
 - `HRMModifyTransactionIntegrationTest` checks committed duplicate routing transitions, rollback
   after flushed database writes, subclass selection and patient-link replacement.
+- `HrmReportAuditIntegrationTest` checks the audit row of each change against a database.
 - `HRMReportAccessUnitTest` and the per-route tests beside it (`HRMDisplayReport2ActionUnitTest`,
   `ViewHRMDocList2ActionUnitTest`, `HRMDownloadFile2ActionPatientAccessUnitTest`,
   `PrintHRMReport2ActionUnitTest`, `HRM2ActionUnitTest`, `HRMModifyDocument2ActionUnitTest`,

@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -265,6 +266,49 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsByteArray()).startsWith(PDF_BYTES);
         }
         verify(securityInfoManager, org.mockito.Mockito.never()).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(103));
+    }
+
+    @Test
+    @DisplayName("should record each printed report with its patient before the PDF is sent")
+    void shouldRecordEachReportWithItsPatient_beforeThePdfIsSent() throws Exception {
+        request.setParameter("hrmReportId", "101", "102", "103");
+        when(hrmDocumentToDemographicDao.findByHrmDocumentId(101)).thenReturn(List.of(hrmMapping(1)));
+        when(hrmDocumentToDemographicDao.findByHrmDocumentId(102)).thenReturn(List.of(hrmMapping(2)));
+        when(hrmDocumentToDemographicDao.findByHrmDocumentId(103)).thenReturn(List.of());
+
+        try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class);
+                MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            concatPdfMock.when(() -> ConcatPDF.concatRequired(any(ArrayList.class), any(OutputStream.class)))
+                    .thenAnswer(invocation -> {
+                        logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, "print", "hrm", "101", "1", null));
+                        logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, "print", "hrm", "102", "2", null));
+                        logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, "print", "hrm", "103", null, null));
+                        ((OutputStream) invocation.getArgument(1)).write(PDF_BYTES);
+                        return null;
+                    });
+
+            new PrintHRMReport2Action().execute();
+
+            logActionMock.verifyNoMoreInteractions();
+        }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).startsWith(PDF_BYTES);
+    }
+
+    @Test
+    @DisplayName("should send no report when the print cannot be recorded")
+    void shouldSendNoReport_whenThePrintCannotBeRecorded() throws Exception {
+        stageSingleHrmReport();
+        try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class);
+                MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
+            logActionMock.when(() -> LogAction.addLogStrict(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("audit unavailable"));
+
+            new PrintHRMReport2Action().execute();
+
+            concatPdfMock.verifyNoInteractions();
+        }
+        assertThat(response.getStatus()).isEqualTo(500);
     }
 
     @Test
