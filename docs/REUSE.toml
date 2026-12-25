@@ -217,3 +217,34 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# API documentation artifacts in binary/JSON formats written for Magenta Health in 2025.
+[[annotations]]
+path = "postman-soap-collection.json"
+SPDX-FileCopyrightText = "2025 Magenta Health"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = [
+  "api-request-response-matrix.xlsx",
+  "postman-rest-collection.json",
+]
+SPDX-FileCopyrightText = [
+  "2025 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Pre-fork January 2026 UI test screenshots that cannot carry inline comment headers.
+[[annotations]]
+path = [
+  "ui-tests/test-1/screenshots/test-1-01-login-page.png",
+  "ui-tests/test-1/screenshots/test-1-02-provider-dashboard.png",
+  "ui-tests/test-1/screenshots/test-1-03-patient-search.png",
+  "ui-tests/test-1/screenshots/test-1-04-search-results-patient1.png",
+  "ui-tests/test-1/screenshots/test-1-05-demographic-patient1.png",
+  "ui-tests/test-1/screenshots/test-1-06-search-results-patient2.png",
+  "ui-tests/test-1/screenshots/test-1-07-demographic-patient2.png",
+]
+SPDX-FileCopyrightText = "2026 Magenta Health"
+SPDX-License-Identifier = "GPL-2.0-or-later"

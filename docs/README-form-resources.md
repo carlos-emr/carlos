@@ -1,3 +1,29 @@
+<!--
+  SPDX-License-Identifier: GPL-2.0-or-later
+  Copyright (c) 2025. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+-->
+
 # CARLOS Form Resources Directory Documentation
 
 This document describes the `/oscar/form/` directory which contains resources for CARLOS's comprehensive medical forms system, supporting various Canadian provincial health forms and clinical assessments. The system dynamically loads these resources at runtime based on form requirements.
@@ -30,18 +56,10 @@ Text files containing coordinate mappings for overlaying form data onto PDF temp
 - `bchp*.pdf`, `bchpPrintCfg*.txt` - BC Health Passport forms
 - `bclb*.pdf`, `bclbPrintCfg*.txt` - BC Lab forms
 
-#### Ontario Forms
-
-**Ontario Antenatal Records (ONAR)**
-- `onar1*.pdf`, `onar2*.pdf` - Ontario Antenatal Record templates
-- `onar*PrintCfg*.txt` - Standard print configurations
-- `onar*enhanced*.pdf`, `onar*enhancedPrintCfg*.txt` - Enhanced versions with additional fields
-  - Enhanced versions include: RF (Risk Factors), SV (Special Visits), US (Ultrasound)
-
 #### Rourke Baby Records
 Multiple versions supporting evolving pediatric standards:
 - **2006 Version**: `rourke2006*.pdf`, `rourke2006printCfg*.txt`
-- **2009 Version**: `rourke2009*.pdf`, `rourke2009printCfg*.txt`
+- **2009 Version**: `rourke2009.pdf`, `rourke2009printCfg*.txt`
 - **Growth Charts**: `GrowthChartRourke[Year][Gender]*.pdf/txt`
   - Separate configurations for Boys/Girls
   - Graphic configurations for chart rendering
@@ -58,7 +76,7 @@ Standard CDC/WHO growth charts:
 #### Mental Health Forms
 - `mentalHealthForm[1|14|42].pdf` - Different mental health assessment forms
 - `mentalHealthForm*Print*.txt` - Multi-page print configurations
-- `bpmh_template*.pdf` - Best Possible Medication History templates
+- `bpmh_template_marked.pdf` - Best Possible Medication History template
 
 #### Lab Requisitions
 - `labReqForm*.pdf` - Lab requisition forms (2007, 2010, current)
@@ -66,17 +84,10 @@ Standard CDC/WHO growth charts:
 - `newReqLab.pdf` - Updated lab requisition template
 
 #### Specialized Forms
-- `PolicyForm*.pdf`, `PolicyFormPrint.txt` - Policy and consent forms
 - `PositionHazardForm.pdf`, `PositionHazardPrint*.txt` - Workplace hazard assessments
-- `OvulationForm*.pdf`, `ovulationPrintCfg*.txt` - Ovulation tracking
 - `CounselingNote*.pdf`, `CounselingNotePrint.txt` - Counseling documentation
-- `intakeHx.pdf`, `intakeHxPrintCfg*.txt` - Intake history (11 pages)
 - `invoice*.pdf`, `invoice.txt` - Billing/invoice templates
 - `EPDS_TWEAK.pdf` - Edinburgh Postnatal Depression Scale/TWEAK screening
-
-#### Prescription Forms
-- `oscarRxPrintCfgPg1.txt` - Prescription printing configuration
-- `oscarRxRePrintCfgPg1.txt` - Prescription reprint configuration
 
 #### Utility Files
 - `a6blank.pdf` - Blank A6 paper template
@@ -87,8 +98,7 @@ Modern form using Jasper Reports for PDF generation instead of text-based config
 - `BCAR2020_pg[1-6].jrxml` - Jasper Reports XML templates
 - `BCAR2020_longEntries.jrxml` - Page added after the printed form when an entry had to shrink below 5 points to fit its
   box; it repeats those entries in full
-- `BCAR2020_pg[1-5].pdf` - PDF preview/reference files
-- `BCAR2020_pg[1-6].png` - Form preview images
+- `BCAR2020_pg[1-6].png` - Form background images
 
 ### `/rourke2017/` - Rourke Baby Record 2017 Version
 - `page[1-4].jrxml` - Jasper Reports templates for each page
