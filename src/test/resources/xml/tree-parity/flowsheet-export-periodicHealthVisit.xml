@@ -81,17 +81,14 @@
   <item prevention_type="VZ" display_name="Zoster vaccine" guideline="&lt;strong&gt;Herpes zoster vaccine:&lt;/strong&gt;&lt;br&gt; Indicated for the prevention of herpes zoster and its complications in persons 60 years and older without contraindications." graphable="no">
     <rules>
       <recommendation strength="hidden">
-        <condition type="patientAge" value="&lt;60" />
+        <condition type="patientAge" value="&lt;=59" />
       </recommendation>
     </rules>
   </item>
   <item prevention_type="HPV Vaccine" display_name="HPV Vaccine" guideline="&lt;strong&gt;Human Papillomavirus:&lt;/strong&gt; &lt;ul&gt; &lt;li&gt;Recommended for females between 9 and 13 years&lt;/li&gt; &lt;li&gt;Would benefit females between 14 and 26 years of age even if already sexually active&lt;/li&gt; &lt;/ul&gt;" graphable="no">
     <rules>
       <recommendation strength="hidden">
-        <condition type="isMale" />
-      </recommendation>
-      <recommendation strength="hidden">
-        <condition type="patientAge" value="&lt;9" />
+        <condition type="patientAge" value="&lt;=8" />
       </recommendation>
       <recommendation strength="hidden">
         <condition type="patientAge" value="&gt;26" />
@@ -126,7 +123,7 @@
         <condition type="isMale" />
       </recommendation>
       <recommendation strength="hidden">
-        <condition type="patientAge" value="&lt;50" />
+        <condition type="patientAge" value="&lt;=49" />
       </recommendation>
       <recommendation strength="hidden">
         <condition type="patientAge" value="&gt;74" />
@@ -142,7 +139,7 @@
   <item prevention_type="COLONOSCOPY" display_name="Colonoscopy" guideline="&lt;strong&gt;Colorectal cancer screening of patients &gt; or =50 years:&lt;/strong&gt; &lt;ul&gt; &lt;li&gt;Hemoccult multiphase every 1-2 years (A) OR&lt;/li&gt; &lt;li&gt;Flexible Sigmoidoscopy (B) (Frequency not established)&lt;/li&gt; &lt;li&gt;Colonoscopy (Frequency not established)&lt;/li&gt; &lt;/ul&gt;" graphable="no">
     <rules>
       <recommendation strength="hidden">
-        <condition type="patientAge" value="&lt;50" />
+        <condition type="patientAge" value="&lt;=49" />
       </recommendation>
       <recommendation strength="warning">
         <condition type="monthrange" value="-1" />
@@ -152,7 +149,7 @@
   <item prevention_type="FOBT" display_name="FOBT" guideline="" graphable="no">
     <rules>
       <recommendation strength="hidden">
-        <condition type="patientAge" value="&lt;50" />
+        <condition type="patientAge" value="&lt;=49" />
       </recommendation>
       <recommendation strength="warning">
         <condition type="monthrange" value="&gt;24" />

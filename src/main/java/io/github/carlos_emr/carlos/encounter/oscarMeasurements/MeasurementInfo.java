@@ -56,9 +56,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class MeasurementInfo {
     private static Logger log = MiscUtils.getLogger();
 
-    ArrayList<String> warning = null;
+    /** One reminder with the item it is about, so that a rule can still hide the item afterwards. */
+    private record Reminder(String measurement, String message) {
+    }
+
+    private final List<Reminder> warnings = new ArrayList<>();
     Hashtable<String, String> warningHash = new Hashtable<String, String>();
-    ArrayList<String> recommendations = null;
+    private final List<Reminder> recommendations = new ArrayList<>();
     Hashtable<String, String> recommendationHash = new Hashtable<String, String>();
     HashMap<String, Boolean> hiddens = new HashMap<String, Boolean>();
 
@@ -76,6 +80,10 @@ public class MeasurementInfo {
         demographicNo = demographic;
     }
 
+    /**
+     * The items with a warning or a recommendation, which "Add overdue" offers for entry. An item
+     * a rule hides for this patient is left out, as it is on the flowsheet.
+     */
     public ArrayList getList() {
         ArrayList<String> list = new ArrayList<String>();
 
@@ -89,6 +97,7 @@ public class MeasurementInfo {
             list.add(e.nextElement());
         }
 
+        list.removeIf(this::getHidden);
         return list;
     }
 
@@ -97,17 +106,22 @@ public class MeasurementInfo {
     }
 
     public ArrayList getWarnings() {
-        if (warning == null) {
-            warning = new ArrayList();
-        }
-        return warning;
+        return messagesOfShownItems(warnings);
     }
 
     public ArrayList getRecommendations() {
-        if (recommendations == null) {
-            recommendations = new ArrayList();
+        return messagesOfShownItems(recommendations);
+    }
+
+    /** Decided when the list is read: the rule that hides an item may run after its reminder's rule. */
+    private ArrayList<String> messagesOfShownItems(List<Reminder> reminders) {
+        ArrayList<String> messages = new ArrayList<>();
+        for (Reminder reminder : reminders) {
+            if (!getHidden(reminder.measurement())) {
+                messages.add(reminder.message());
+            }
         }
-        return recommendations;
+        return messages;
     }
 
     public boolean getHidden(String measurement) {
@@ -144,19 +158,13 @@ public class MeasurementInfo {
     }
 
     public void addRecommendation(String measurement, String recommendationMessage) {
-        if (recommendations == null) {
-            recommendations = new ArrayList();
-        }
         recommendationHash.put(measurement, recommendationMessage);
-        recommendations.add(recommendationMessage);
+        recommendations.add(new Reminder(measurement, recommendationMessage));
     }
 
     public void addWarning(String measurement, String warningMessage) {
-        if (warning == null) {
-            warning = new ArrayList();
-        }
         warningHash.put(measurement, warningMessage);
-        warning.add(warningMessage);
+        warnings.add(new Reminder(measurement, warningMessage));
     }
 
     public void addHidden(String measurement, boolean hidden) {

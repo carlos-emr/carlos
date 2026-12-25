@@ -2218,7 +2218,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "VZ1"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 60 )
+        eval( m.getAge() <= 59 )
     then
         m.addHidden("VZ", true);
 end
@@ -2227,7 +2227,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "HPV Vaccine1"
     when
         m : MeasurementInfo()
-        eval( m.getGender("M") == true )
+        eval( m.getAge() <= 8 )
     then
         m.addHidden("HPV Vaccine", true);
 end
@@ -2236,22 +2236,13 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "HPV Vaccine2"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 9 )
+        eval( m.getAge() > 26 )
     then
         m.addHidden("HPV Vaccine", true);
 end
 ## periodicHealthVisit.xml HPV Vaccine rec 3
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "HPV Vaccine3"
-    when
-        m : MeasurementInfo()
-        eval( m.getAge() > 26 )
-    then
-        m.addHidden("HPV Vaccine", true);
-end
-## periodicHealthVisit.xml HPV Vaccine rec 4
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
-rule "HPV Vaccine4"
     when
         m : MeasurementInfo()
         eval( m.getLastDateRecordedInMonths("HPV Vaccine") == -1.0 )
@@ -2317,7 +2308,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "MAM2"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 50 )
+        eval( m.getAge() <= 49 )
     then
         m.addHidden("MAM", true);
 end
@@ -2353,7 +2344,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "COLONOSCOPY1"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 50 )
+        eval( m.getAge() <= 49 )
     then
         m.addHidden("COLONOSCOPY", true);
 end
@@ -2371,7 +2362,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "FOBT1"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 50 )
+        eval( m.getAge() <= 49 )
     then
         m.addHidden("FOBT", true);
 end

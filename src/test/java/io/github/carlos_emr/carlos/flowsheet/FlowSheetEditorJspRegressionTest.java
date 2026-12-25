@@ -43,6 +43,7 @@ class FlowSheetEditorJspRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp");
     private static final Path PRINT_FLOWSHEET_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp");
+    private static final Path CHART_FLOWSHEET_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("TemplateFlowSheetPage.jspf");
     private static final Path PACKAGED_FAVICON =
             Path.of("src/main/webapp/images/favicon.ico");
 
@@ -58,6 +59,16 @@ class FlowSheetEditorJspRegressionTest {
                 .contains("if (!appendCsrfToken(form))")
                 .contains("The security token is unavailable. Reload this page and try again.")
                 .containsSubsequence("if (!appendCsrfToken(form))", "return;", "form.submit();");
+    }
+
+    @Test
+    void shouldListOnlyDisplayableRows_onTheFlowsheetPageAndItsPrint() throws IOException {
+        // The rules decide which rows a patient's flowsheet has, so the list is read after they ran.
+        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
+            assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
+                    .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedMeasurementList(mi)")
+                    .doesNotContain("mFlowsheet.getVisibleMeasurementList()");
+        }
     }
 
     @Test

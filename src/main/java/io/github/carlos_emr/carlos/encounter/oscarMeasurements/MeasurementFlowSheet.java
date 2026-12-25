@@ -588,6 +588,20 @@ public class MeasurementFlowSheet {
     }
 
     /**
+     * The items this patient's flowsheet shows, in display order: the visible ones without an item
+     * a rule hides for the patient (by sex or age, for example).
+     *
+     * @param mi the patient's information after {@link #getMessages(MeasurementInfo)} ran the rules
+     * @return the item names in display order
+     */
+    public List<String> getDisplayedMeasurementList(MeasurementInfo mi) {
+        return getVisibleMeasurementList()
+            .stream()
+            .filter(id -> !mi.getHidden(id))
+            .collect(Collectors.toList());
+    }
+
+    /**
      * Returns the internal name identifier for this flowsheet.
      *
      * @return String the flowsheet name (e.g., "diab", "hypertension", "ckd")

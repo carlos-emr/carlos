@@ -173,14 +173,12 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
             temp, customizationProvider, customizationPatient, customizations);
 
     MeasurementInfo mi = new MeasurementInfo(demographic_no);
-    List<String> measurementLs = mFlowsheet.getVisibleMeasurementList();
-    ArrayList<String> measurements = new ArrayList(measurementLs);
     long startTimeToGetM = System.currentTimeMillis();
 
     // Decision support reads every item, hidden ones included: a ds_rules file and the item
     // recommendations still cover an item a customization hides, and without its readings an
     // up-to-date hidden item would be reported as never recorded (#4433). Display uses the
-    // visible list.
+    // displayed list.
     mi.getMeasurements(new ArrayList<String>(mFlowsheet.getMeasurementList()));
 
     try {
@@ -188,6 +186,8 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
     } catch (Exception e) {
         //do nothing
     }
+    // Which rows apply to this patient is only known once the rules have run.
+    ArrayList<String> measurements = new ArrayList<String>(mFlowsheet.getDisplayedMeasurementList(mi));
     ArrayList recList = mi.getList();
 
     mFlowsheet.sortToCurrentOrder(recList);

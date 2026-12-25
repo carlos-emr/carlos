@@ -350,6 +350,7 @@ What customized copies do, and what they cannot do:
 
 - A customization's rules cannot switch off a `ds_rules` rule. When both cover the same measurement, the Recommendations list shows both messages; the item's own tooltip shows the customization's message, because those rules fire after the file's.
 - Hiding an item (a DELETE customization) hides its column, not its decision support. `TemplateFlowSheetPage.jspf` and `TemplateFlowSheetPrint.jsp` load readings for every item, hidden ones included, as `HealthTrackerPage.jspf` and `DSDemographicAccess.flowsheetUptoDateAny()` already did. Without those readings, a rule about a hidden item that is up to date would report it as never recorded.
+- A rule of strength `hidden` hides an item for one patient (by sex or age). `MeasurementFlowSheet.getDisplayedMeasurementList(MeasurementInfo)`, called after `getMessages()` has run the rules, leaves such an item out of the flowsheet page and its print; `MeasurementInfo` leaves its reminders out of the lists.
 - `DSDemographicAccess.flowsheetUptoDateAny()` evaluates the customized copy. A guideline that tests whether a flowsheet is up to date therefore now sees the `ds_rules` warnings for customized patients; before #4433 it counted those patients as up to date.
 
 `FlowsheetCopyRuleRetentionUnitTest` exports every shipped flowsheet and checks that each item's recommendations and colour rules compile to the same DRL as the shipped definition.

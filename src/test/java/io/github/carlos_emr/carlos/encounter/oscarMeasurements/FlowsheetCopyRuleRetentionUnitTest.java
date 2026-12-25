@@ -527,8 +527,8 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         MeasurementFlowSheet flowsheet = parse("<flowsheet name='issue5187'" + rulesAttribute + ">"
                 + "<item measurement_type='WT' display_name='Weight'/></flowsheet>");
         MeasurementInfo messages = new MeasurementInfo("1");
-        messages.getWarnings().add("Existing warning");
-        messages.getRecommendations().add("Existing recommendation");
+        messages.addWarning("WT", "Existing warning");
+        messages.addRecommendation("WT", "Existing recommendation");
 
         assertThat(flowsheet.getMessages(messages)).isSameAs(messages);
         assertThat(configuration.makeNewFlowsheet(flowsheet).getMessages(messages)).isSameAs(messages);
