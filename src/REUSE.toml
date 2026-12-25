@@ -326,3 +326,275 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 path = "main/resources/oscar/form/prop/PositionHazardPrint_pg1.txt"
 SPDX-FileCopyrightText = "2012 Department of Family Medicine, McMaster University"
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# ---------------------------------------------------------------------------
+# Third-party vendored web libraries, fonts, and vendor provenance notes.
+# Deliberately excludes main/webapp/library/oscar-modal-dialog.js (pre-fork
+# OSCAR/OpenO application wrapper without a verified header yet) and
+# main/webapp/library/eforms/pdf/ (handled separately).
+# ---------------------------------------------------------------------------
+
+# CARLOS 2026 provenance note for vendored Chart.js; quotes MIT and GPL-2.0-or-later in prose.
+[[annotations]]
+path = "main/webapp/library/chartjs/README.md"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Bootstrap 5.3.8 source maps (CSS and non-bundle JS maps contain only Bootstrap sources;
+# matches MIT header in sibling bootstrap*.css / bootstrap*.js).
+[[annotations]]
+path = [
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-grid.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-grid.min.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-grid.rtl.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-grid.rtl.min.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-reboot.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-reboot.min.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-reboot.rtl.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-reboot.rtl.min.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-utilities.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-utilities.min.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-utilities.rtl.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap-utilities.rtl.min.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap.min.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap.rtl.css.map",
+  "main/webapp/library/bootstrap/5.3.8/css/bootstrap.rtl.min.css.map",
+  "main/webapp/library/bootstrap/5.3.8/js/bootstrap.esm.js.map",
+  "main/webapp/library/bootstrap/5.3.8/js/bootstrap.esm.min.js.map",
+  "main/webapp/library/bootstrap/5.3.8/js/bootstrap.js.map",
+  "main/webapp/library/bootstrap/5.3.8/js/bootstrap.min.js.map",
+]
+SPDX-FileCopyrightText = "2011-2025 The Bootstrap Authors"
+SPDX-License-Identifier = "MIT"
+
+# Bootstrap 5.3.8 bundle source maps embed @popperjs/core (MIT, Federico Zivolo) in sourcesContent.
+[[annotations]]
+path = [
+  "main/webapp/library/bootstrap/5.3.8/js/bootstrap.bundle.js.map",
+  "main/webapp/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js.map",
+]
+SPDX-FileCopyrightText = [
+  "2011-2025 The Bootstrap Authors",
+  "2019 Federico Zivolo",
+]
+SPDX-License-Identifier = "MIT"
+
+# Google Roboto 2.137 webfonts (active weights referenced by css/Roboto.css and login-shell.css;
+# embedded TTF name tables and sibling LICENSE.txt declare Apache-2.0).
+[[annotations]]
+path = [
+  "main/webapp/css/font/Roboto/Roboto-Bold.eot",
+  "main/webapp/css/font/Roboto/Roboto-Bold.ttf",
+  "main/webapp/css/font/Roboto/Roboto-Bold.woff",
+  "main/webapp/css/font/Roboto/Roboto-Bold.woff2",
+  "main/webapp/css/font/Roboto/Roboto-Italic.eot",
+  "main/webapp/css/font/Roboto/Roboto-Italic.ttf",
+  "main/webapp/css/font/Roboto/Roboto-Italic.woff",
+  "main/webapp/css/font/Roboto/Roboto-Italic.woff2",
+  "main/webapp/css/font/Roboto/Roboto-Medium.ttf",
+  "main/webapp/css/font/Roboto/Roboto-Medium.woff",
+  "main/webapp/css/font/Roboto/Roboto-Medium.woff2",
+  "main/webapp/css/font/Roboto/Roboto-Regular.eot",
+  "main/webapp/css/font/Roboto/Roboto-Regular.ttf",
+  "main/webapp/css/font/Roboto/Roboto-Regular.woff",
+  "main/webapp/css/font/Roboto/Roboto-Regular.woff2",
+]
+SPDX-FileCopyrightText = "2011 Google Inc."
+SPDX-License-Identifier = "Apache-2.0"
+
+# DataTables 1.13.11 and Responsive 2.4.1 (SpryMedia Ltd, MIT; sibling dataTables.bootstrap5.css
+# states "License: MIT datatables.net/license/mit").
+[[annotations]]
+path = [
+  "main/webapp/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.js",
+  "main/webapp/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js",
+  "main/webapp/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js",
+  "main/webapp/library/DataTables/Responsive-2.4.1/css/responsive.dataTables.min.css",
+  "main/webapp/library/DataTables/Responsive-2.4.1/css/responsive.jqueryui.min.css",
+  "main/webapp/library/DataTables/Responsive-2.4.1/js/dataTables.responsive.min.js",
+  "main/webapp/library/DataTables/Responsive-2.4.1/js/responsive.jqueryui.min.js",
+]
+SPDX-FileCopyrightText = "2008-2024 SpryMedia Ltd"
+SPDX-License-Identifier = "MIT"
+
+# DataTables/Plugins i18n JSON translations (MIT upstream) with a local JSP contentType directive
+# prepended on line 1.
+[[annotations]]
+path = [
+  "main/webapp/library/DataTables/i18n/en-GB.json",
+  "main/webapp/library/DataTables/i18n/es-ES.json",
+  "main/webapp/library/DataTables/i18n/fr-FR.json",
+  "main/webapp/library/DataTables/i18n/pl.json",
+  "main/webapp/library/DataTables/i18n/pt-BR.json",
+]
+SPDX-FileCopyrightText = "2010-2015 SpryMedia Ltd"
+SPDX-License-Identifier = "MIT"
+
+# FullCalendar 7.2.0 core bundle (unmodified npm artifact, SRI-pinned; embeds Preact 11, MIT).
+# Matches debian/copyright and main/webapp/library/fullcalendar/7.2.0/{LICENSE-fullcalendar.md,LICENSE-preact}.
+[[annotations]]
+path = "main/webapp/library/fullcalendar/7.2.0/fullcalendar.global.js"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2026 Adam Shaw",
+  "2015-present Jason Miller",
+]
+SPDX-License-Identifier = "MIT"
+
+# FullCalendar 7.2.0 core locales, classic theme, and skeleton stylesheet (unmodified, SRI-pinned).
+[[annotations]]
+path = [
+  "main/webapp/library/fullcalendar/7.2.0/locales/es/global.js",
+  "main/webapp/library/fullcalendar/7.2.0/locales/fr/global.js",
+  "main/webapp/library/fullcalendar/7.2.0/locales/pl/global.js",
+  "main/webapp/library/fullcalendar/7.2.0/locales/pt-br/global.js",
+  "main/webapp/library/fullcalendar/7.2.0/skeleton.css",
+  "main/webapp/library/fullcalendar/7.2.0/themes/classic/global.js",
+  "main/webapp/library/fullcalendar/7.2.0/themes/classic/palette.css",
+  "main/webapp/library/fullcalendar/7.2.0/themes/classic/theme.css",
+]
+SPDX-FileCopyrightText = "2026 Adam Shaw"
+SPDX-License-Identifier = "MIT"
+
+# FullCalendar Premium (Scheduler) 7.2.0 (unmodified npm artifact, SRI-pinned). Upstream grants
+# AGPL version 3 only (no "or any later version" option); matches debian/copyright.
+[[annotations]]
+path = "main/webapp/library/fullcalendar/7.2.0/fullcalendar-scheduler.global.js"
+SPDX-FileCopyrightText = "2026 Adam Shaw"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+# jQuery 3.7.1 and jQuery UI 1.14.2 icon sprites (OpenJS Foundation, MIT).
+[[annotations]]
+path = [
+  "main/webapp/library/jquery/images/ui-icons_444444_256x240.png",
+  "main/webapp/library/jquery/images/ui-icons_555555_256x240.png",
+  "main/webapp/library/jquery/images/ui-icons_777620_256x240.png",
+  "main/webapp/library/jquery/images/ui-icons_777777_256x240.png",
+  "main/webapp/library/jquery/images/ui-icons_cc0000_256x240.png",
+  "main/webapp/library/jquery/images/ui-icons_ffffff_256x240.png",
+  "main/webapp/library/jquery/jquery-3.7.1.min.js",
+]
+SPDX-FileCopyrightText = "OpenJS Foundation and other contributors"
+SPDX-License-Identifier = "MIT"
+
+# DOMPurify 3.3.3 source map (matches dual Apache-2.0 / MPL-2.0 header in sibling purify.min.js).
+[[annotations]]
+path = "main/webapp/library/dompurify/purify.min.js.map"
+SPDX-FileCopyrightText = "Cure53 and other contributors"
+SPDX-License-Identifier = "Apache-2.0 OR MPL-2.0"
+
+# WenQuanYi Micro Hei 0.2.0-beta CJK fallback font (unmodified Ubuntu fonts-wqy-microhei 0.2.0-beta-4;
+# dual-licensed Apache-2.0 or GPL-3.0-or-later with Font-exception-2.0 per sibling NOTICE.txt).
+[[annotations]]
+path = "main/resources/fonts/wqy/wqy-microhei.ttc"
+SPDX-FileCopyrightText = [
+  "2008-2009 The WenQuanYi Project Board of Trustees, Qianqian Fang and mozbug",
+  "2006-2008 Google Corporation and Steve Matteson, Ascender Corp.",
+  "2003-2004 Electronic Font Open Laboratory",
+  "1990-2003 Wada Laboratory, the University of Tokyo",
+]
+SPDX-License-Identifier = "Apache-2.0 OR GPL-3.0-or-later WITH Font-exception-2.0"
+
+# Symbola 2.60 / internal v9.17 (unmodified Ubuntu fonts-symbola 2.60-4; free-for-any-use grant
+# recorded in sibling LICENSE.txt and LICENSES/LicenseRef-Symbola-2.60.txt).
+[[annotations]]
+path = "main/resources/fonts/symbola/Symbola_hint.ttf"
+SPDX-FileCopyrightText = "2007-2017 George Douros"
+SPDX-License-Identifier = "LicenseRef-Symbola-2.60"
+
+# Liberation Mono 2.1.5 (unmodified Ubuntu fonts-liberation 1:2.1.5-3build1; SIL OFL 1.1 with
+# Reserved Font Names Arimo, Tinos, Cousine, Liberation per sibling LICENSE.txt).
+[[annotations]]
+path = [
+  "main/resources/fonts/liberation/LiberationMono-Bold.ttf",
+  "main/resources/fonts/liberation/LiberationMono-BoldItalic.ttf",
+  "main/resources/fonts/liberation/LiberationMono-Italic.ttf",
+  "main/resources/fonts/liberation/LiberationMono-Regular.ttf",
+]
+SPDX-FileCopyrightText = [
+  "2010 Google Corporation",
+  "2012 Red Hat, Inc.",
+]
+SPDX-License-Identifier = "OFL-1.1-RFN"
+
+# Font Awesome Free 6.7.2 webfonts (SIL OFL 1.1 with Reserved Font Name "Font Awesome" per
+# fontawesome.com/license/free and sibling css/fontawesome-all.min.css; brand glyphs in
+# fa-brands-400 remain subject to their respective third-party trademarks).
+[[annotations]]
+path = [
+  "main/webapp/webfonts/fa-brands-400.ttf",
+  "main/webapp/webfonts/fa-brands-400.woff2",
+  "main/webapp/webfonts/fa-regular-400.ttf",
+  "main/webapp/webfonts/fa-regular-400.woff2",
+  "main/webapp/webfonts/fa-solid-900.ttf",
+  "main/webapp/webfonts/fa-solid-900.woff2",
+  "main/webapp/webfonts/fa-v4compatibility.ttf",
+  "main/webapp/webfonts/fa-v4compatibility.woff2",
+]
+SPDX-FileCopyrightText = "2024 Fonticons, Inc."
+SPDX-License-Identifier = "OFL-1.1-RFN"
+
+# DejaVu Fonts 2.37 (Bitstream Vera base + Public Domain DejaVu additions; fontconfig rules and
+# release tables from the same upstream distribution. See sibling dejavufonts/LICENSE).
+[[annotations]]
+path = [
+  "main/webapp/library/eforms/dejavufonts/AUTHORS",
+  "main/webapp/library/eforms/dejavufonts/BUGS",
+  "main/webapp/library/eforms/dejavufonts/NEWS",
+  "main/webapp/library/eforms/dejavufonts/README.md",
+  "main/webapp/library/eforms/dejavufonts/fontconfig/20-unhint-small-dejavu-sans-mono.conf",
+  "main/webapp/library/eforms/dejavufonts/fontconfig/20-unhint-small-dejavu-sans.conf",
+  "main/webapp/library/eforms/dejavufonts/fontconfig/20-unhint-small-dejavu-serif.conf",
+  "main/webapp/library/eforms/dejavufonts/fontconfig/57-dejavu-sans-mono.conf",
+  "main/webapp/library/eforms/dejavufonts/fontconfig/57-dejavu-sans.conf",
+  "main/webapp/library/eforms/dejavufonts/fontconfig/57-dejavu-serif.conf",
+  "main/webapp/library/eforms/dejavufonts/langcover.txt",
+  "main/webapp/library/eforms/dejavufonts/status.txt",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSans-ExtraLight.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansMono-Bold.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansMono-BoldOblique.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansMono-Oblique.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansMono.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerif-Bold.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerif-BoldItalic.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerif-Italic.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerif.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerifCondensed-Bold.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerifCondensed-BoldItalic.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerifCondensed-Italic.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSerifCondensed.ttf",
+  "main/webapp/library/eforms/dejavufonts/unicover.txt",
+]
+SPDX-FileCopyrightText = "2003 Bitstream, Inc."
+SPDX-License-Identifier = "Bitstream-Vera"
+
+# DejaVu Sans faces that also incorporate Arev glyphs (Tavmjong Bah, Bitstream-Vera-style notice
+# in sibling dejavufonts/LICENSE) plus Public Domain DejaVu additions.
+[[annotations]]
+path = [
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSans-Bold.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSans-BoldOblique.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSans-Oblique.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSans.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansCondensed-Bold.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansCondensed-BoldOblique.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansCondensed-Oblique.ttf",
+  "main/webapp/library/eforms/dejavufonts/ttf/DejaVuSansCondensed.ttf",
+]
+SPDX-FileCopyrightText = [
+  "2003 Bitstream, Inc.",
+  "2006 Tavmjong Bah",
+]
+SPDX-License-Identifier = "Bitstream-Vera"
+
+# DejaVu Math TeX Gyre (Bitstream Vera base + Public Domain DejaVu/TeX Users Group math extensions
+# + Euler Fraktur glyphs from AMSFonts v2.2; full notices in sibling dejavufonts/LICENSE).
+[[annotations]]
+path = "main/webapp/library/eforms/dejavufonts/ttf/DejaVuMathTeXGyre.ttf"
+SPDX-FileCopyrightText = [
+  "2003 Bitstream, Inc.",
+  "American Mathematical Society",
+]
+SPDX-License-Identifier = "Bitstream-Vera"

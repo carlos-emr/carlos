@@ -144,3 +144,16 @@ SPDX-FileCopyrightText = [
   "2026 CARLOS Contributors",
 ]
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Synthetic devcontainer demo lab PDFs documented in .devcontainer/db/db_data/README.md.
+# Deliberately excludes the 4 other PDFs in .devcontainer/db/db_data/documents/
+# (AMEND-LIFELABS__TEST_LabReport.pdf, TEST__FEP_LabReport.pdf, TEST__TEST6_LabReport.pdf,
+# TESTPAT-FN-ONE__TESTPAT-LN-REFERRAL_LabReport.pdf), which reproduce third-party proprietary
+# report layouts, logos, accreditation marks, and signatures not covered by this notice.
+[[annotations]]
+path = [
+  ".devcontainer/db/db_data/documents/PATIENQ_TEST_FAKE_LabReport.pdf",
+  ".devcontainer/db/db_data/documents/TEST_PATIENT_LabReport.pdf",
+]
+SPDX-FileCopyrightText = "2025 Magenta Health"
+SPDX-License-Identifier = "GPL-3.0-or-later"
