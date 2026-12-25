@@ -193,6 +193,28 @@
                         <div id="unknownrecipientstatus${vm.reportId()}" class="small"></div>
                     </div>
                 </c:if>
+                <c:if test="${vm.chartCorrection() != null}">
+                    <c:set var="otherChart" value="${vm.chartCorrection()}"/>
+                    <div id="carlos-hrm-chart-correction${vm.reportId()}" class="alert alert-warning mb-2" role="alert">
+                        <c:choose>
+                            <c:when test="${!otherChart.moved()}"><fmt:message key="hrm.chartCorrection.removed"/></c:when>
+                            <c:when test="${empty otherChart.demographicNo()}"><fmt:message key="hrm.chartCorrection.movedUnnamed"/></c:when>
+                            <c:otherwise>
+                                <fmt:message key="hrm.chartCorrection.moved" var="chartCorrectionText">
+                                    <fmt:param value="${otherChart.demographicName()}"/>
+                                </fmt:message>
+                                <div>${carlos:forHtml(chartCorrectionText)}</div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary mt-1"
+                                        data-demographic-no="${carlos:forHtmlAttribute(otherChart.demographicNo())}"
+                                        data-demographic-name="${carlos:forHtmlAttribute(otherChart.demographicName())}"
+                                        onclick="carlosHrmFileWithOtherVersion('${vm.reportId()}', this); return false;">
+                                    <fmt:message key="hrm.chartCorrection.fileThere"/>
+                                </button>
+                                <div id="chartcorrectionstatus${vm.reportId()}" class="small"></div>
+                            </c:otherwise>
+                        </c:choose>
+                    </div>
+                </c:if>
                 <c:if test="${vm.notLatestVersion()}">
                     <div class="alert alert-warning mb-2" role="alert">
                         This is not the most current version of this report.

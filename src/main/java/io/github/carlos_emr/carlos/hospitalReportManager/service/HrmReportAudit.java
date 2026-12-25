@@ -93,6 +93,7 @@ public final class HrmReportAudit {
      * Files a report to a chart, or to none, and records it leaving its charts and the chart it went to, as is
      * done for laboratory reports. The rows name the providers as well when they changed: filing also deletes the
      * routes that the previous patient's main provider was given automatically, with the sign-off on them.
+     * {@code HRMDocumentToDemographicDao.wasTakenOutOfChart} reads the row of the chart that the report leaves.
      *
      * @param actor    LoggedInInfo the signed-in user
      * @param report   int report document ID, locked by the caller
@@ -110,7 +111,8 @@ public final class HrmReportAudit {
             if (newChart == null) {
                 recordOnChart(actor, LogConst.UNLINK, report, chart, "report removed from chart" + routing);
             } else if (!chart.equals(newChart)) {
-                recordOnChart(actor, "reassign patient", report, chart, "report moved to chart " + newChart + routing);
+                recordOnChart(actor, LogConst.REASSIGN_PATIENT, report, chart,
+                        "report moved to chart " + newChart + routing);
             }
         }
         if (newChart != null) {

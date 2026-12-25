@@ -26,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -35,8 +37,12 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -51,12 +57,19 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.ChartCorrection;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.charset.StandardCharsets;
@@ -69,6 +82,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
@@ -104,6 +118,8 @@ class HrmIngestionPipelineIntegrationTest {
 
     private static final String KEY = "00112233445566778899aabbccddeeff";
     private static final int MAXIMUM_SIZE = 25 * 1024 * 1024;
+    private static final int CHART = 4711;
+    private static final int OTHER_CHART = 4712;
 
     @TempDir
     Path documentDirectory;
@@ -123,6 +139,10 @@ class HrmIngestionPipelineIntegrationTest {
     private HRMDocumentToProviderDao routes;
     private HrmIngestionPipelineService pipeline;
     private HrmProviderRoutingService routing;
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private HrmReportMutationService staff;
+    private Object formerAuditLog;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -152,6 +172,15 @@ class HrmIngestionPipelineIntegrationTest {
                 new HrmDocumentStorageHelper(documentDirectory::toFile, Clock.systemUTC()), transactions,
                 Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC));
 
+        when(user.getLoggedInProviderNo()).thenReturn("FAKE-CLERK");
+        when(security.isAllowedAccessToPatientRecord(eq(user), anyInt())).thenReturn(true);
+        when(security.hasPrivilege(eq(user), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(eq(user), anyString(), anyString(), anyString())).thenReturn(true);
+        staff = new HrmReportMutationService(security, documents, patientLinks, routes, null, null, subClasses, null,
+                patients, providers, routing, null, transactions);
+        formerAuditLog = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", bind(new OscarLogDaoImpl()));
+
         when(hospital.downloadFile(anyString(), anyString(), anyInt()))
                 .thenAnswer(call -> server.get(call.<String>getArgument(1)));
         doAnswer(call -> server.remove(call.<String>getArgument(1))).when(hospital).deleteFile(anyString(), anyString());
@@ -160,6 +189,7 @@ class HrmIngestionPipelineIntegrationTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", formerAuditLog);
         factoryBean.destroy();
         database.close();
     }
@@ -387,6 +417,120 @@ class HrmIngestionPipelineIntegrationTest {
         assertThat(unclaimedReports()).isEmpty();
         assertThat(holders()).containsExactly("FAKE-C");
         assertThat(onlyDocument().getUnmatchedProviders()).isNull();
+    }
+
+    @Test
+    @DisplayName("a report that staff took out of a chart stays out of it when the next version arrives")
+    void shouldLeaveTheOriginalOutOfTheChart_whenStaffRemovedItFromThere() throws Exception {
+        patient(CHART, "FAKE-Last", "1985-06-15", "F", "9999999999");
+        receive(report("FAKE-1").xml());
+        Integer original = onlyDocument().getId();
+        assertThat(chartsOf(original)).containsExactly(CHART);
+        assertThat(staff.removeDemographic(user, original.toString()).success()).isTrue();
+
+        receive(report("FAKE-1").withStatus("C").xml());
+
+        HRMDocument next = newestDocument();
+        assertThat(next.getParentReport()).isEqualTo(original);
+        assertThat(chartsOf(next.getId())).containsExactly(CHART);
+        assertThat(chartsOf(original)).isEmpty();
+        assertThat(correctionShownWith(next)).isEqualTo(new ChartCorrection(false, "", ""));
+    }
+
+    @Test
+    void shouldFileTheOriginalWithTheCorrectedPatient_whenStaffRemovedItFromAnotherChart() throws Exception {
+        patient(CHART, "FAKE-Last", "1985-06-15", "F", "9999999999");
+        patient(OTHER_CHART, "FAKE-Right", "1990-02-03", "F", "8888888888");
+        receive(report("FAKE-1").xml());
+        Integer original = onlyDocument().getId();
+        assertThat(staff.removeDemographic(user, original.toString()).success()).isTrue();
+
+        receive(report("FAKE-1").of("FAKE", "FAKE-Right", "1990-02-03", "8888888888").xml());
+
+        assertThat(newestDocument().getParentReport()).isEqualTo(original);
+        assertThat(chartsOf(newestDocument().getId())).containsExactly(OTHER_CHART);
+        assertThat(chartsOf(original)).containsExactly(OTHER_CHART);
+        assertThat(correctionShownWith(newestDocument())).isNull();
+    }
+
+    @ParameterizedTest(name = "result status {0}")
+    @CsvSource({"C", "D"})
+    @DisplayName("a report that staff moved to the right chart is linked to its next version")
+    void shouldLinkTheNextVersion_whenStaffMovedTheReportToAnotherChart(String status) throws Exception {
+        patient(CHART, "FAKE-Last", "1985-06-15", "F", "9999999999");
+        patient(OTHER_CHART, "FAKE-Right", "1990-02-03", "F", "8888888888");
+        receive(report("FAKE-1").xml());
+        Integer original = onlyDocument().getId();
+        assertThat(staff.assignDemographic(user, original.toString(), "" + OTHER_CHART).success()).isTrue();
+
+        receive(report("FAKE-1").withStatus(status).xml());
+
+        HRMDocument next = newestDocument();
+        assertThat(next.getParentReport()).isEqualTo(original);
+        assertThat(chartsOf(next.getId())).containsExactly(CHART);
+        assertThat(chartsOf(original)).containsExactly(OTHER_CHART);
+        assertThat(correctionShownWith(next)).isEqualTo(new ChartCorrection(true, "" + OTHER_CHART, "FAKE-Right, FAKE"));
+
+        when(security.isAllowedAccessToPatientRecord(user, OTHER_CHART)).thenReturn(false);
+        assertThat(correctionShownWith(next)).as("a chart the reader may not open")
+                .isEqualTo(new ChartCorrection(true, "", ""));
+        when(security.isAllowedAccessToPatientRecord(user, OTHER_CHART)).thenReturn(true);
+        assertThat(staff.assignDemographic(user, next.getId().toString(), "" + OTHER_CHART).success()).isTrue();
+        assertThat(correctionShownWith(next)).as("both versions in one chart").isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "another patient,       FAKE-Third, 1970-01-01, 7777777777, F",
+            "another name,          FAKE-Third, 1985-06-15, 9999999999, F",
+            "another sex,           FAKE-Last,  1985-06-15, 9999999999, M",
+            "another birth date,    FAKE-Last,  1970-01-01, 9999999999, F",
+            "another health number, FAKE-Last,  1985-06-15, 7777777777, F"})
+    @DisplayName("a report number used again is no version of a moved report when a patient detail differs")
+    void shouldKeepTwoReports_whenAPatientDetailDiffersFromTheMovedReport(
+            String description, String lastName, String birthDate, String healthNumber, String sex) throws Exception {
+        patient(CHART, "FAKE-Last", "1985-06-15", "F", "9999999999");
+        patient(OTHER_CHART, "FAKE-Right", "1990-02-03", "F", "8888888888");
+        receive(report("FAKE-1").xml());
+        Integer original = onlyDocument().getId();
+        assertThat(staff.assignDemographic(user, original.toString(), "" + OTHER_CHART).success()).isTrue();
+        patient(4713, lastName, birthDate, sex, healthNumber);
+
+        receive(report("FAKE-1").of("FAKE-First", lastName, birthDate, healthNumber).withStatus("C").xml()
+                .replace("<Gender>F", "<Gender>" + sex));
+
+        assertThat(chartsOf(newestDocument().getId())).containsExactly(4713);
+        assertThat(newestDocument().getParentReport()).isNull();
+    }
+
+    /** What the report page says about a chart that staff corrected. */
+    private ChartCorrection correctionShownWith(HRMDocument stored) {
+        var assembler = new HrmReportDisplayViewModelAssembler(documents, patientLinks, routes, null, null, null, null,
+                patients, providers, new HrmVersionService(documents, patientLinks, security), security);
+        return assembler.assemble(user, new HrmReportDisplayRequest(stored.getId(), null, null, false, true, null, null),
+                stored, mock(HRMReport.class), patientLinks.findByHrmDocumentId(stored.getId()), Locale.ENGLISH)
+                .chartCorrection();
+    }
+
+    private void patient(int chart, String lastName, String birthDate, String sex, String healthNumber) {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(chart);
+        patient.setFirstName("FAKE");
+        patient.setLastName(lastName);
+        patient.setYearOfBirth(birthDate.substring(0, 4));
+        patient.setMonthOfBirth(birthDate.substring(5, 7));
+        patient.setDateOfBirth(birthDate.substring(8));
+        patient.setSex(sex);
+        when(patients.searchDemographicByHIN(healthNumber)).thenReturn(List.of(patient));
+        when(patients.getDemographicById(chart)).thenReturn(patient);
+    }
+
+    private List<Integer> chartsOf(Integer report) {
+        return patientLinks.findByHrmDocumentId(report).stream().map(HRMDocumentToDemographic::getDemographicNo).toList();
+    }
+
+    private HRMDocument newestDocument() {
+        return all("SELECT d FROM HRMDocument d ORDER BY d.id", HRMDocument.class).getLast();
     }
 
     private List<Integer> unclaimedReports() {

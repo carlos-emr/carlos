@@ -451,12 +451,14 @@ public class HrmIngestionPipelineService {
         link.setTimeAssigned(now);
         hrmDocumentToDemographicDao.persist(link);
 
-        // If this is a corrected-demographic child and the root report is still unmatched,
+        // If this is a corrected-demographic child and the root report was never matched,
         // propagate the patient link to the root so it surfaces matched in the inbox.
+        // A root that a user took out of this chart stays out of it.
         if (parentReportId != null && !parentReportId.equals(documentId)) {
             List<HRMDocumentToDemographic> rootLinks =
                     hrmDocumentToDemographicDao.findByHrmDocumentId(parentReportId);
-            if (rootLinks == null || rootLinks.isEmpty()) {
+            if ((rootLinks == null || rootLinks.isEmpty())
+                    && !hrmDocumentToDemographicDao.wasTakenOutOfChart(parentReportId, demoNo)) {
                 HRMDocumentToDemographic rootLink = new HRMDocumentToDemographic();
                 rootLink.setHrmDocumentId(parentReportId);
                 rootLink.setDemographicNo(demoNo);
@@ -585,6 +587,10 @@ public class HrmIngestionPipelineService {
         if (candidate == null || candidate.getId() == null) {
             return false;
         }
+        // The stored values can be shortened, see buildDocumentEntity.
+        Agreement birthDate = compare(truncate(report.getDateOfBirthAsString(), 10), candidate.getDob());
+        Agreement name = compare(truncate(report.getLegalName(), 100), candidate.getFormattedName());
+        Agreement healthNumber = compare(truncate(report.getHCN(), 20), candidate.getHcn());
         if (matchedDemo != null && matchedDemo.getDemographicNo() != null) {
             List<HRMDocumentToDemographic> links =
                     hrmDocumentToDemographicDao.findByHrmDocumentId(candidate.getId());
@@ -594,13 +600,13 @@ public class HrmIngestionPipelineService {
                         return true;
                     }
                 }
-                return false;
+                // Filed to another patient. When the hospital sends exactly the details it sent before, only the
+                // chart differs: staff corrected it, and the new message is still a version of that report.
+                Agreement sex = compare(truncate(report.getGender(), 1), candidate.getGender());
+                return birthDate == Agreement.SAME && name == Agreement.SAME
+                        && healthNumber == Agreement.SAME && sex == Agreement.SAME;
             }
         }
-        // The stored values can be shortened, see buildDocumentEntity.
-        Agreement birthDate = compare(truncate(report.getDateOfBirthAsString(), 10), candidate.getDob());
-        Agreement name = compare(truncate(report.getLegalName(), 100), candidate.getFormattedName());
-        Agreement healthNumber = compare(truncate(report.getHCN(), 20), candidate.getHcn());
         if (birthDate == Agreement.DIFFERENT || name == Agreement.DIFFERENT) {
             return false;
         }

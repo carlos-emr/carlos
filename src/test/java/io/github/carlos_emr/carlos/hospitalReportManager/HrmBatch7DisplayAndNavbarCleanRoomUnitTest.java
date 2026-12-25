@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayVi
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AssignedProviderRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.BinaryPreviewKind;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.CategoryChoiceRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.ChartCorrection;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.CommentRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.RelatedReportRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.SubClassRow;
@@ -609,6 +610,32 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         }
     }
 
+    /** Staff corrected the chart of an earlier version, and the hospital's next version came to the former chart. */
+    @ParameterizedTest(name = "moved {0} to chart {1}")
+    @CsvSource(quoteCharacter = '"', value = {
+            "false, \"\",   \"\",              A CARLOS user removed another version of this report from this chart.",
+            "true,  \"\",   \"\",              from this chart to the chart of another patient.",
+            "true,  4343, \"FAKE-O'Right, <b>One\", \"from this chart to the chart of FAKE-O'Right, <b>One.\""})
+    void shouldSayThatStaffCorrectedTheChart_whenAnotherVersionWasTakenOutOfIt(
+            boolean moved, String chart, String name, String text, @TempDir Path tempDir) throws Exception {
+        HrmReportDisplayViewModel vm = sampleViewModel(true, true, BinaryPreviewKind.NONE, true, 1, "hash-88",
+                RELATED, new ChartCorrection(moved, chart, name));
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            Element notice = renderReport(server, vm).getElementById("carlos-hrm-chart-correction88");
+
+            assertThat(notice.text()).contains(text);
+            assertThat(notice.select("button")).hasSize(chart.isEmpty() ? 0 : 1).allSatisfy(button -> {
+                assertThat(button.attr("onclick")).isEqualTo("carlosHrmFileWithOtherVersion('88', this); return false;");
+                assertThat(button.attr("data-demographic-no")).isEqualTo(chart);
+                assertThat(button.attr("data-demographic-name")).isEqualTo(name);
+            });
+        }
+    }
+
     private static final List<RelatedReportRow> RELATED = List.of(
             new RelatedReportRow(88, true, "2026-10-14", "Current"),
             new RelatedReportRow(87, false, "2026-10-10", "Prior"));
@@ -637,6 +664,12 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
     private static HrmReportDisplayViewModel sampleViewModel(
             boolean inline, boolean linked, BinaryPreviewKind kind, boolean printable, int commentCount,
             String checksum, List<RelatedReportRow> related) {
+        return sampleViewModel(inline, linked, kind, printable, commentCount, checksum, related, null);
+    }
+
+    private static HrmReportDisplayViewModel sampleViewModel(
+            boolean inline, boolean linked, BinaryPreviewKind kind, boolean printable, int commentCount,
+            String checksum, List<RelatedReportRow> related, ChartCorrection correction) {
         List<CommentRow> comments = commentCount == 1
                 ? List.of(new CommentRow(701, "999998", "FAKE-Doc", "FAKE note", "2026-10-15 10:00"))
                 : List.of(
@@ -653,7 +686,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                 kind, printable, kind == BinaryPreviewKind.PDF ? "pdf" : "", checksum,
                 "FAKE report text line 1\nFAKE report text line 2",
                 "FAKE discharge summary", 255, "Too long",
-                2, "Cardiology", "", "", "999998", "N", "2026-12-19", true,
+                2, "Cardiology", "", "", correction, "999998", "N", "2026-12-19", true,
                 List.of(new AssignedProviderRow(301, "999998", "FAKE-Provider", false, "")),
                 List.of(new SubClassRow(401, "Cardiology", "CARD", "Cardiology Consult", "2026-10-14", false)),
                 List.of(new AccompanyingObservationRow("ECG", "ECG", "Normal sinus rhythm", "2026-10-14")),

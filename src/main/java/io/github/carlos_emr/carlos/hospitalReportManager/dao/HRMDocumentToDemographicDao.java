@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.log.LogConst;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import java.util.Collection;
@@ -101,6 +102,31 @@ public class HRMDocumentToDemographicDao extends AbstractDaoImpl<HRMDocumentToDe
                 HRMDocumentToDemographic.class);
         query.setParameter("hrmDocumentId", hrmDocumentId);
         return query.getResultList();
+    }
+
+    /**
+     * Tells whether a user took a report out of a patient's chart, by removing it or by moving it to another
+     * chart. The link rows only say where the report is now, so the audit log answers this.
+     *
+     * @param hrmDocumentId Integer HRM document ID
+     * @param demographicNo Integer the patient
+     * @return boolean {@code true} when the audit log has a row for it
+     */
+    public boolean wasTakenOutOfChart(Integer hrmDocumentId, Integer demographicNo) {
+        if (hrmDocumentId == null || demographicNo == null) {
+            return false;
+        }
+        TypedQuery<Long> query = entityManager.createQuery(
+                "SELECT l.id FROM OscarLog l WHERE l.contentId = :report AND l.content = :content "
+                        + "AND l.demographicId = :chart AND l.action IN (:removed, :moved)",
+                Long.class);
+        query.setParameter("report", hrmDocumentId.toString());
+        query.setParameter("content", LogConst.CON_HRM);
+        query.setParameter("chart", demographicNo);
+        query.setParameter("removed", LogConst.UNLINK);
+        query.setParameter("moved", LogConst.REASSIGN_PATIENT);
+        query.setMaxResults(1);
+        return !query.getResultList().isEmpty();
     }
 
     /**

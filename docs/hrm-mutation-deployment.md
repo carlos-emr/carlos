@@ -39,6 +39,22 @@ are found by the stored link, no longer by the report number. A later message wi
 the one report of the same report date. When the date fits neither or both, the message is listed as a report
 of its own, since as a version of the wrong report it would hide that report.
 
+## Versions of a report whose chart staff corrected
+
+A new version from the hospital is filed by the patient details in it (HRM02.05), also when staff took an earlier
+version out of that chart. The earlier version stays where staff put it:
+
+- an original that was removed from the chart is not linked to that patient again. It is linked when the hospital
+  sends a version with the details of a different patient;
+- a version that was moved to another chart is still recognised as the same report when health number, birth date,
+  sex and name of the new version equal those stored with it. The new version is linked to it and also goes to the
+  providers who hold it.
+
+The report page of the new version says that staff removed or moved another version, and offers to file this one in
+the same chart. The other patient is named only to users who may open that chart. The link rows hold just the present
+chart, so the first rule and the notice read the audit rows below (`HRMDocumentToDemographicDao.wasTakenOutOfChart`):
+keep the `unlink` and `reassign patient` rows of content `hrm` when audit rows are archived.
+
 ## Recipients CARLOS does not know
 
 HRM sends one copy of a report for each recipient, and CARLOS stores the report once. When a recipient cannot be

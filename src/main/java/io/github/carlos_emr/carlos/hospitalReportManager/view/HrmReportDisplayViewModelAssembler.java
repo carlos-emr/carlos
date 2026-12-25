@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayVi
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AssignedProviderRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.BinaryPreviewKind;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.CategoryChoiceRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.ChartCorrection;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.CommentRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.RelatedReportRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.SubClassRow;
@@ -65,13 +66,16 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -309,6 +313,7 @@ public class HrmReportDisplayViewModelAssembler {
                 assignedCategoryName,
                 nonNull(document.getUnmatchedProviders()),
                 unknownRecipients,
+                relatedSummary.chartCorrection(),
                 nonNull(displayReq.inboxProviderNo()),
                 nonNull(displayReq.inboxStatus()),
                 LocalDate.now().toString(),
@@ -378,7 +383,8 @@ public class HrmReportDisplayViewModelAssembler {
         return null;
     }
 
-    private record RelatedSummary(List<RelatedReportRow> rows, boolean notLatestVersion) {
+    private record RelatedSummary(
+            List<RelatedReportRow> rows, boolean notLatestVersion, ChartCorrection chartCorrection) {
     }
 
     private RelatedSummary resolveRelatedReports(
@@ -400,6 +406,8 @@ public class HrmReportDisplayViewModelAssembler {
             }
         }
 
+        Set<Integer> charts = charts(hrmDocumentToDemographicDao.findByHrmDocumentId(currentId));
+        ChartCorrection correction = null;
         List<HRMDocument> visible = new ArrayList<>();
         for (HRMDocument candidate : candidates.values()) {
             Integer candId = candidate.getId();
@@ -411,13 +419,18 @@ public class HrmReportDisplayViewModelAssembler {
                 continue;
             }
             List<HRMDocumentToDemographic> links = safeList(hrmDocumentToDemographicDao.findByHrmDocumentId(candId));
-            if (accessFilter.test(links)) {
+            boolean readable = accessFilter.test(links);
+            if (readable) {
                 visible.add(candidate);
+            }
+            if ((correction == null || !correction.moved()) && Collections.disjoint(charts, charts(links))
+                    && charts.stream().anyMatch(chart -> hrmDocumentToDemographicDao.wasTakenOutOfChart(candId, chart))) {
+                correction = chartCorrection(charts(links), readable);
             }
         }
 
         if (visible.size() < 2) {
-            return new RelatedSummary(List.of(), false);
+            return new RelatedSummary(List.of(), false, correction);
         }
         List<HRMDocument> newestFirst = versionSvc.newestFirst(visible);
         boolean notLatest = newestFirst.getFirst().getId().intValue() != currentId;
@@ -431,7 +444,22 @@ public class HrmReportDisplayViewModelAssembler {
                     formatDate(doc.getReportDate()),
                     nonNull(doc.getDescription())));
         }
-        return new RelatedSummary(rows, notLatest);
+        return new RelatedSummary(rows, notLatest, correction);
+    }
+
+    private ChartCorrection chartCorrection(Set<Integer> chartsNow, boolean readable) {
+        if (chartsNow.size() != 1 || !readable) {
+            return new ChartCorrection(!chartsNow.isEmpty(), "", "");
+        }
+        Integer chart = chartsNow.iterator().next();
+        return new ChartCorrection(true, chart.toString(), resolveDemographicName(chart));
+    }
+
+    private static Set<Integer> charts(List<HRMDocumentToDemographic> links) {
+        return safeList(links).stream()
+                .map(HRMDocumentToDemographic::getDemographicNo)
+                .filter(chart -> chart != null && chart > 0)
+                .collect(Collectors.toSet());
     }
 
     private String resolveDemographicName(Integer demographicNo) {
