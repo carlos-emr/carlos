@@ -414,7 +414,7 @@ public class DemographicService extends AbstractServiceImpl {
         }
 
         List<SecUserRole> nurseRoles = secUserRoleDao.getSecUserRolesByRoleName("nurse");
-        providerTo1s.clear();
+        providerTo1s = new ArrayList<>();
         if (nurseRoles != null) {
             for (SecUserRole nurse : nurseRoles) {
                 Provider provider = providerDao.getProvider(nurse.getProviderNo());
@@ -426,7 +426,7 @@ public class DemographicService extends AbstractServiceImpl {
         }
 
         List<SecUserRole> midwifeRoles = secUserRoleDao.getSecUserRolesByRoleName("midwife");
-        providerTo1s.clear();
+        providerTo1s = new ArrayList<>();
         if (midwifeRoles != null) {
             for (SecUserRole midwife : midwifeRoles) {
                 Provider provider = providerDao.getProvider(midwife.getProviderNo());

@@ -318,6 +318,41 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             assertThat(answer).doesNotContain("WITHHELD");
         }
 
+        @Test
+        void shouldListEachRoleByItself_whenAPatientIsRead() throws Exception {
+            authorizeRecord();
+            var providers = mock(ProviderDao.class);
+            var roles = mock(SecUserRoleDao.class);
+            injectDependency(service, "providerDao", providers);
+            injectDependency(service, "secUserRoleDao", roles);
+            when(providers.getProvider(any())).thenAnswer(call ->
+                    new io.github.carlos_emr.carlos.commn.model.Provider(call.<String>getArgument(0)));
+            staff(roles, "doctor", "FAKE-1", "FAKE-2");
+            staff(roles, "nurse", "FAKE-3");
+            staff(roles, "midwife", "FAKE-2", "FAKE-4");
+            assertThat(staffLists()).containsExactly(List.of("FAKE-1", "FAKE-2"), List.of("FAKE-3"), List.of("FAKE-2", "FAKE-4"));
+
+            staff(roles, "midwife");
+            assertThat(staffLists()).as("a clinic without midwives")
+                    .containsExactly(List.of("FAKE-1", "FAKE-2"), List.of("FAKE-3"), List.of());
+        }
+
+        private void staff(SecUserRoleDao roles, String role, String... providerNumbers) {
+            when(roles.getSecUserRolesByRoleName(role)).thenReturn(java.util.Arrays.stream(providerNumbers).map(number -> {
+                var assignment = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+                assignment.setProviderNo(number);
+                return assignment;
+            }).toList());
+        }
+
+        /** The provider numbers of the doctors, nurses and midwives in the answer about the patient. */
+        private List<List<String>> staffLists() throws Exception {
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var json = mapper.readTree(mapper.writeValueAsBytes(service.getDemographicData(42, List.of())));
+            return java.util.stream.Stream.of("doctors", "nurses", "midwives")
+                    .map(list -> json.path(list).findValuesAsText("providerNo")).toList();
+        }
+
         private void authorizeCategories(String... includes) {
             for (String include : includes) {
                 String securityObject = switch (include) {
