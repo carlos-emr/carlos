@@ -548,8 +548,9 @@ keep it or remove it; it owns no files.
 
 **If clinicians open CARLOS under a host name other than `CARLOS_SERVER_NAME`**:
 HTTPS now closes the connection for such a name. Before you upgrade, either list
-it in `/etc/carlos-emr/nginx/https-names.conf` (see `README.Debian`, section 5),
-or put it into `CARLOS_SERVER_NAME` in `/etc/carlos-emr/carlos-emr.env` and run
+it in `/etc/carlos-emr/nginx/https-names.conf` as a line of its own in the form
+`server_name emr.clinic.example;`, with the semicolon, or put it into
+`CARLOS_SERVER_NAME` in `/etc/carlos-emr/carlos-emr.env` and run
 `sudo carlos-ctl init-config`. Reaching the server by its IP address still works.
 
 The application's ~2-minute redeploy happens once per upgrade, even with DrugRef
