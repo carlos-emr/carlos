@@ -26,6 +26,9 @@ OLIS does not send the discipline of a test. The result list takes it from the t
   results go into the remaining chart and the page names it. The user needs access to both.
 - A practitioner is found by licence number, profession and province. A provider record without a licence type counts as
   a physician of Ontario; the OLIS settings page lists these records, so that an administrator can complete them.
+- As with reports from a laboratory's own connection, the lab forwarding rules of each clinician apply, and somebody has
+  to open the inbox. A report whose clinicians have all left goes to the patient's doctor, or to the unclaimed inbox.
+  Whoever imports a report by hand gets it unread, whatever the own rule says.
 
 ### A report that arrives twice
 

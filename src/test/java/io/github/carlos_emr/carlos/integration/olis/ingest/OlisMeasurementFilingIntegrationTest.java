@@ -196,8 +196,8 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     private OlisInboxIngestionService ingestion(Hl7TextMessageDao messages) {
         return new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
-                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap,
-                filing, auditLog, Clock.systemUTC(), transactions);
+                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)),
+                OpenInboxes.ofEveryone(), measurementMap, filing, auditLog, Clock.systemUTC(), transactions);
     }
 
     private void rebind(Field field, Object dao) throws IllegalAccessException {

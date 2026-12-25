@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OpenInboxes;
 import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
@@ -148,7 +149,7 @@ class OlisOscar19HistoricalCompatibilityUnitTest {
                 new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(),
                 msgDao, infoDao, provDao, patDao, lookupDao, new OlisPatientResolver(lookupDao, mock(DemographicDao.class),
-                        new DemographicMergeResolver(mock(DemographicMergedDao.class))), mapDao,
+                        new DemographicMergeResolver(mock(DemographicMergedDao.class))), OpenInboxes.ofEveryone(), mapDao,
                 RecordedMeasurementFiling.into(new ArrayList<>(), savedExt),
                 mock(OscarLogDao.class),
                 Clock.fixed(Instant.parse("2026-12-20T18:00:00Z"), ZoneOffset.UTC),

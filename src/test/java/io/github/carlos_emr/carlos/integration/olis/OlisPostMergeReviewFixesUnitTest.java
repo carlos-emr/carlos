@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OpenInboxes;
 import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
@@ -466,6 +467,7 @@ class OlisPostMergeReviewFixesUnitTest {
                 lookupDao,
                 new OlisPatientResolver(lookupDao, mock(DemographicDao.class),
                         new DemographicMergeResolver(mock(DemographicMergedDao.class))),
+                OpenInboxes.ofEveryone(),
                 mock(MeasurementMapDao.class),
                 RecordedMeasurementFiling.into(new ArrayList<>(), new ArrayList<>()),
                 mock(OscarLogDao.class),

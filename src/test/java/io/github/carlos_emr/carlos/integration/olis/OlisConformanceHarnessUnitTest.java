@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OpenInboxes;
 import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
@@ -230,7 +231,7 @@ class OlisConformanceHarnessUnitTest {
                 hl7ResponseParser, fhirBundleParser, fhirToHl7Converter,
                 hl7TextMessageDao, hl7TextInfoDao, providerLabRoutingDao,
                 patientLabRoutingDao, labRoutingLookupDao, new OlisPatientResolver(labRoutingLookupDao, mock(DemographicDao.class),
-                        new DemographicMergeResolver(mock(DemographicMergedDao.class))), measurementMapDao,
+                        new DemographicMergeResolver(mock(DemographicMergedDao.class))), OpenInboxes.ofEveryone(), measurementMapDao,
                 RecordedMeasurementFiling.into(new ArrayList<>(), storedMeasurementsExts), mock(OscarLogDao.class), FIXED_CLOCK,
                 mock(PlatformTransactionManager.class));
         pdfComposer = new OlisLabPdfComposer();

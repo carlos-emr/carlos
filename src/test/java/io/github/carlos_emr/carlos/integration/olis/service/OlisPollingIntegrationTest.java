@@ -23,7 +23,9 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
@@ -39,6 +41,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolver;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisRecipientResolver;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
@@ -46,8 +49,10 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
@@ -55,6 +60,7 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -69,6 +75,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -93,6 +100,7 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
     @Autowired PatientLabRoutingDao patients;
     @Autowired ProviderLabRoutingDao providers;
     @Autowired LabRoutingLookupDao lookups;
+    @Autowired MrpRoutingService mrpRouting;
     @Autowired DemographicDao demographics;
     @Autowired DemographicMergedDao merges;
     @Autowired MeasurementMapDao measurementMap;
@@ -133,8 +141,8 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         }).when(faultyInfos).persist(any());
         ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(), messages, faultyInfos, providers, patients, lookups,
-                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap,
-                filing, auditLog, clock, transactions);
+                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)),
+                new OlisRecipientResolver(mrpRouting), measurementMap, filing, auditLog, clock, transactions);
         removeEverything();
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
@@ -156,6 +164,9 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
                     "OlisConfig", "ProviderLabRoutingModel", "PatientLabRouting", "Hl7TextInfo", "Hl7TextMessage")) {
                 em.createQuery("delete from " + entity).executeUpdate();
             }
+            em.createNativeQuery("delete from incomingLabRulesType").executeUpdate();
+            em.createQuery("delete from IncomingLabRules").executeUpdate();
+            em.createQuery("delete from Demographic d where d.lastName = 'FAKE-POLL'").executeUpdate();
             em.createQuery("delete from Provider p where p.providerNo like 'FAKE%'").executeUpdate();
         });
     }
@@ -819,6 +830,78 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         assertThat(inboxesWith("FAKE-REPORT")).containsExactly("FAKE1");
     }
 
+    /** As for the reports that a laboratory sends itself: Administration, Labs/Inbox, Lab Forwarding Rules. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "0"})
+    void shouldFollowTheForwardingRule_ofTheProviderOfTheTarget(String stillWorksHere) {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-1", provider("FAKE1", stillWorksHere),
+                START.minusSeconds(3600));
+        rule("FAKE1", "F", provider("FAKE2", "1"));
+        olis.release("FAKE-REPORT", START.minusSeconds(60));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(inboxEntries("FAKE-REPORT")).containsExactlyInAnyOrder("FAKE1 F", "FAKE2 N");
+    }
+
+    @Test
+    void shouldEndTheForwarding_whenTheRulesFormACircle() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-1", provider("FAKE1", "1"), START.minusSeconds(3600));
+        rule("FAKE1", "N", provider("FAKE2", "1"));
+        rule("FAKE2", "N", "FAKE1");
+        olis.release("FAKE-REPORT", START.minusSeconds(60));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(inboxEntries("FAKE-REPORT")).containsExactlyInAnyOrder("FAKE1 N", "FAKE2 N");
+    }
+
+    @ParameterizedTest
+    @CsvSource({OlisProviderPollState.SCOPE_FACILITY_Z06 + ", 1, FAKE2", OlisProviderPollState.SCOPE_FACILITY_Z06 + ", 0, 0",
+            OlisProviderPollState.SCOPE_PROVIDER_Z04 + ", 1, FAKE2"})
+    void shouldGiveTheReportToThePatientsDoctor_whenItsClinicianLeft(
+            String scope, String doctorStillWorksHere, String inbox) {
+        chart(provider("FAKE2", doctorStillWorksHere));
+        licensed(provider("FAKE1", "0"), "FAKE-900");
+        target(scope, "FAKE-900", "FAKE1", START.minusSeconds(3600));
+        orderedBy("FAKE-900");
+        olis.release("FAKE-REPORT", START.minusSeconds(60));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(inboxEntries("FAKE-REPORT")).containsExactly(inbox + " N");
+    }
+
+    @Test
+    void shouldFollowTheForwardingRule_ofTheClinicianInTheReport() {
+        chart(provider("FAKE3", "1"));
+        licensed(provider("FAKE1", "1"), "FAKE-900");
+        rule("FAKE1", "N", provider("FAKE2", "1"));
+        target(OlisProviderPollState.SCOPE_FACILITY_Z06, START.minusSeconds(3600));
+        orderedBy("FAKE-900");
+        olis.release("FAKE-REPORT", START.minusSeconds(60));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(inboxEntries("FAKE-REPORT")).containsExactlyInAnyOrder("FAKE1 N", "FAKE2 N");
+    }
+
+    /** The rules are for reports that arrive. This one was looked for, so nobody else waits for it. */
+    @Test
+    void shouldGiveAnImportToItsUserOnly_whateverTheRulesSay() {
+        int chart = chart(provider("FAKE1", "1"));
+        rule("FAKE1", "F", provider("FAKE2", "1"));
+        olis.release("FAKE-REPORT", START.minusSeconds(60));
+        OlisHl7QueryRequest search = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z01).patientHin("9999999903")
+                .patientDob(LocalDate.of(1980, 1, 2)).patientSex("F").startTimestamp(START.minusSeconds(3600)).endTimestamp(START).build();
+        OlisNormalizedReport found = new OlisHl7v251ResponseParser().parse(olis.answer(search).hl7ResponsePayload())
+                .reports().getFirst();
+
+        ingestion.ingestNormalizedReport(found, chart, "FAKE1", "FAKE1");
+
+        assertThat(inboxEntries("FAKE-REPORT")).containsExactly("FAKE1 N");
+    }
+
     /** The threshold of the clinic is three failed polls in a row. */
     @Test
     void shouldRaiseOneAlert_forAllFailedPollsOfAnOutage() {
@@ -1073,6 +1156,49 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         return number;
     }
 
+    private void licensed(String providerNo, String licence) {
+        tx.executeWithoutResult(status -> {
+            Provider provider = em.find(Provider.class, providerNo);
+            provider.setPractitionerNo(licence);
+            provider.setPractitionerNoType("CPSO");
+        });
+    }
+
+    private void orderedBy(String licence) {
+        olis.alteration = answer -> answer.replaceAll("(OBR(?:\\|[^|\r]*){15}\\|)",
+                "$1" + licence + "^FAKE-LAST^FAKE-FIRST^^^^^^^^^^MDL^^^^^^^^^ON&Ontario&HL70347");
+    }
+
+    /** A forwarding rule: what happens to the provider's own copy, and who else gets the report. */
+    private void rule(String providerNo, String ownStatus, String recipient) {
+        tx.executeWithoutResult(transaction -> {
+            IncomingLabRules rule = new IncomingLabRules();
+            rule.setProviderNo(providerNo);
+            rule.setStatus(ownStatus);
+            rule.setFrwdProviderNo(recipient);
+            rule.addForwardType("HL7");
+            em.persist(rule);
+        });
+    }
+
+    /** The chart of the patient in the reports. */
+    private int chart(String doctor) {
+        return tx.execute(status -> {
+            Demographic patient = new Demographic();
+            patient.setHin("9999999903");
+            patient.setLastName("FAKE-POLL");
+            patient.setFirstName("FAKE-ONE");
+            patient.setSex("F");
+            patient.setYearOfBirth("1980");
+            patient.setMonthOfBirth("01");
+            patient.setDateOfBirth("02");
+            patient.setProviderNo(doctor);
+            patient.setPatientStatus("AC");
+            em.persist(patient);
+            return patient.getDemographicNo();
+        });
+    }
+
     private OlisProviderPollState stored(OlisProviderPollState target) {
         return tx.execute(status -> states.find(target.getId()));
     }
@@ -1091,6 +1217,13 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         return tx.execute(status -> em.createQuery("select r.providerNo from ProviderLabRoutingModel r, Hl7TextInfo i"
                 + " where i.labNumber = r.labNo and i.accessionNumber = :order", String.class)
                 .setParameter("order", order).getResultList());
+    }
+
+    /** Provider and status of each inbox entry. */
+    private List<String> inboxEntries(String order) {
+        return tx.execute(status -> em.createQuery("select concat(r.providerNo, ' ', r.status)"
+                + " from ProviderLabRoutingModel r, Hl7TextInfo i where i.labNumber = r.labNo"
+                + " and i.accessionNumber = :order", String.class).setParameter("order", order).getResultList());
     }
 
     private long storedMessages() {

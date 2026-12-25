@@ -76,17 +76,6 @@ public class LabRoutingLookupDao extends AbstractDaoImpl<Demographic> {
     }
 
     /**
-     * Whether somebody works with this provider number, so that a report in this inbox is read.
-     * @param providerNo String provider number
-     * @return boolean {@code false} for a number without a provider record and for an inactive provider
-     */
-    public boolean isActiveProvider(String providerNo) {
-        return !entityManager.createNativeQuery(
-                "SELECT provider_no FROM provider WHERE provider_no = ?1 AND status = '1'")
-                .setParameter(1, providerNo).getResultList().isEmpty();
-    }
-
-    /**
      * Finds the providers who hold a licence number of a college. Each college numbers its own members, so the
      * number alone does not say who is meant.
      * @param licenceNumber String licence number, never null

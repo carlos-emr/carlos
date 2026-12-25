@@ -186,6 +186,12 @@
         <constructor-arg ref="demographicMergeResolver"/>
     </bean>
 
+    <bean id="olisRecipientResolver"
+          class="io.github.carlos_emr.carlos.integration.olis.ingest.OlisRecipientResolver"
+          lazy-init="true">
+        <constructor-arg ref="mrpRoutingService"/>
+    </bean>
+
     <bean id="olisInboxIngestionService"
           class="io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService"
           lazy-init="true">
@@ -198,6 +204,7 @@
         <constructor-arg ref="patientLabRoutingDaoImpl"/>
         <constructor-arg ref="labRoutingLookupDao"/>
         <constructor-arg ref="olisPatientResolver"/>
+        <constructor-arg ref="olisRecipientResolver"/>
         <constructor-arg ref="measurementMapDaoImpl"/>
         <constructor-arg ref="labMeasurementFilingService"/>
         <constructor-arg ref="oscarLogDao"/>
