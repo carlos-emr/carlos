@@ -93,7 +93,7 @@ function fixture(host = 'inbox') {
         vm.runInContext(source.slice(start, end), context, {filename: file});
     }
     if (host === 'queue') {
-        fragment('oscarMDS/documentsInQueues.jsp', '        function updateDocument(eleId, isNext)', '        function updateStatus(');
+        fragment('oscarMDS/documentsInQueues.jsp', '        function redrawDocument(num)', '        function updateStatus(');
         fragment('oscarMDS/documentsInQueues.jsp', '        function removeLink(', '        function handleDocSave(');
         fragment('oscarMDS/documentsInQueues.jsp', '        function updateStatus(formid', '        function showPatientPreview');
     } else if (host === 'multipage') {
@@ -316,6 +316,48 @@ for (const change of ['network', 'HTML', 'patient', 'token', 'pagehide']) {
         assert.equal(f.status(), f.messages.queueUncertain); f.save(true); f.unlink(); assert.equal(f.requests.length, 2);
     });
 }
+test('queue: a document moved to another patient is drawn again, so that no button opens the former chart', async () => {
+    const f = fixture('queue');
+    f.form.elements.filedPatient = {name: 'filedPatient', value: '55'}; f.form.elements.push(f.form.elements.filedPatient);
+    Object.assign(f.context, {nowChildId: 'docs', providerNo: '999998', searchProviderNo: '101', queueID: 3,
+        getAckStatusFromDocLabId: () => 'N', showDocLab: (...args) => f.calls.push(['showDocLab', ...args])});
+    const holder = f.context.document.createElement('DIV'); holder.id = 'docPlaceholder_42'; f.nodes.set(holder.id, holder);
+    holder.appendChild(f.nodes.get('labdoc_42'));
+
+    f.save(); await f.answer(0);
+
+    assert.equal(f.status(), f.messages.saved);
+    assert.equal(holder.textContent, '', 'the viewer of the former patient is gone before the new one arrives');
+    assert.deepEqual(f.calls.filter(call => call[0] === 'showDocLab'), [['showDocLab', 'docs', '42', '999998', '101', 'N', '', 3]]);
+    assert.deepEqual(f.calls.filter(call => /DocToPatient|DocLabNav/.test(call[0])),
+        [['addDocToPatient', '42', '77', '55'], ['updatePatientDocLabNav', '42', '77', '55']], 'the list counts it for the new patient');
+});
+
+for (const [what, filed] of [['filed for the first time', '0'], ['saved for the same patient', '77']]) {
+    test('queue: a document ' + what + ' keeps its viewer', async () => {
+        const f = fixture('queue');
+        f.form.elements.filedPatient = {name: 'filedPatient', value: filed}; f.form.elements.push(f.form.elements.filedPatient);
+        f.context.showDocLab = () => assert.fail('the viewer already belongs to this patient');
+        f.save(); await f.answer(0);
+        assert.equal(f.status(), f.messages.saved);
+        assert.equal(f.nodes.get('labdoc_42').isConnected, true);
+    });
+}
+
+test('queue: the list moves a document once, and only from the patient it was listed under', () => {
+    const source = read('oscarMDS/documentsInQueues.jsp'), context = vm.createContext({added: []});
+    const from = source.indexOf('        function addDocToPatient('), to = source.indexOf('        function updatePatientDocLabNav(', from);
+    assert(from >= 0 && to > from);
+    vm.runInContext('function addIdToPatient(id, patient) { added.push([id, patient]); }' + source.slice(from, to), context);
+    context.patientDocs = {'-1': ['41'], 55: ['42']};
+    assert.equal(context.addDocToPatient('42', 77, '55'), true);
+    assert.equal(context.addDocToPatient('42', 77, '55'), false, 'saved again');
+    assert.equal(context.addDocToPatient('41', 77), true, 'filed for the first time');
+    delete context.patientDocs['-1'];
+    assert.equal(context.addDocToPatient('40', 77), false, 'a queue without an unassigned document has no such list');
+    assert.equal(JSON.stringify(context.added), '[["42",77],["41",77]]');
+});
+
 test('all actual hosts load the shared helper once through the guarded include', () => {
     assert(read('documentManager/documentMutationScripts.jspf').includes('/js/documentMetadataSave.js'));
     for (const file of ['documentManager/MultiPageDocDisplay.jsp', 'documentManager/showDocument.jsp', 'oscarMDS/Index.jsp', 'oscarMDS/documentsInQueues.jsp']) {
