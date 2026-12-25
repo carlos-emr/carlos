@@ -134,6 +134,19 @@ public class DocumentManagerImpl implements DocumentManager {
 	@Autowired
 	private QueueDocumentLinkDao queueDocumentLinkDAO;
 
+    /**
+     * The patient column of an audit row: "who read this patient's chart" is asked of that column, so a
+     * patient named only in a row's text is not found. Null for a document filed to no patient.
+     */
+    private static String auditedPatient(Integer demographicNo) {
+        return demographicNo != null && demographicNo > 0 ? demographicNo.toString() : null;
+    }
+
+    /** As above; the number of a link to a provider's document is that provider's, not a patient's. */
+    private static String auditedPatient(CtlDocument link) {
+        return link.isDemographicDocument() ? auditedPatient(link.getId().getModuleId()) : null;
+    }
+
     public Document getDocument(LoggedInInfo loggedInInfo, Integer id) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", "")) {
             throw new RuntimeException("Read Access Denied _edoc for provider " + loggedInInfo.getLoggedInProviderNo());
@@ -154,7 +167,7 @@ public class DocumentManagerImpl implements DocumentManager {
 
         //--- log action ---
         if (result != null) {
-            LogAction.addLog(loggedInInfo, "DocumentManager.getDocumentsByDemographicNo", "demographicNo=" + demographicNo, "", "", "");
+            LogAction.addLog(loggedInInfo, "DocumentManager.getDocumentsByDemographicNo", "demographicNo=" + demographicNo, "", auditedPatient(demographicNo), "");
         }
 
         return result;
@@ -170,7 +183,7 @@ public class DocumentManagerImpl implements DocumentManager {
 
         //--- log action ---
         if (result != null) {
-            LogAction.addLog(loggedInInfo, "DocumentManager.getCtlDocumentByDocumentNoAndModule", "id=" + documentId, "", "", "");
+            LogAction.addLog(loggedInInfo, "DocumentManager.getCtlDocumentByDocumentNoAndModule", "id=" + documentId, "", auditedPatient(result), "");
         }
 
         return (result);
@@ -233,7 +246,7 @@ public class DocumentManagerImpl implements DocumentManager {
         // Creates and saves the document
         saveDocument(document, demographicNo, providerNo);
 
-		LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.createDocument()", "Document ID: " + document.getId().toString() + " Demographic: " + (demographicNo != null ? demographicNo.toString() : "N/A") + " FileName: " + document.getDocfilename());
+		LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.createDocument()", null, null, auditedPatient(demographicNo), "Document ID: " + document.getId().toString() + " Demographic: " + (demographicNo != null ? demographicNo.toString() : "N/A") + " FileName: " + document.getDocfilename());
 
         return document;
     }
@@ -313,7 +326,7 @@ public class DocumentManagerImpl implements DocumentManager {
     public List<Document> getDocumentsByDemographicIdUpdateAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive) {
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_edoc", "r");
         List<Document> results = documentDao.findByDemographicUpdateAfterDate(demographicId, updatedAfterThisDateExclusive);
-        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentsByDemographicIdUpdateAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
+        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentsByDemographicIdUpdateAfterDate", null, null, auditedPatient(demographicId), "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
         return results;
     }
 
@@ -365,9 +378,9 @@ public class DocumentManagerImpl implements DocumentManager {
         Integer savedId = null;
 
         if (document.getId() == null) {
-            savedId = addDocument(loggedInInfo, document);
+            savedId = addDocument(loggedInInfo, document, auditedPatient(ctlDocument));
         } else if (document.getId() > 0) {
-            savedId = updateDocument(loggedInInfo, document);
+            savedId = updateDocument(loggedInInfo, document, auditedPatient(ctlDocument));
         }
 
         ctlDocument.getId().setDocumentNo(savedId);
@@ -421,12 +434,13 @@ public class DocumentManagerImpl implements DocumentManager {
      *
      * @param loggedInInfo LoggedInInfo the current user session for audit logging
      * @param document Document the document entity to persist
+     * @param patient String the patient the document belongs to, or null
      * @return Integer the generated document ID
      */
-    private Integer addDocument(LoggedInInfo loggedInInfo, Document document) {
+    private Integer addDocument(LoggedInInfo loggedInInfo, Document document, String patient) {
 
         documentDao.persist(document);
-        LogAction.addLog(loggedInInfo, "DocumentManager.saveDocument", "Document saved ", "Document No." + document.getDocumentNo(), "", "");
+        LogAction.addLog(loggedInInfo, "DocumentManager.saveDocument", "Document saved ", "Document No." + document.getDocumentNo(), patient, "");
         return document.getId();
     }
 
@@ -435,14 +449,15 @@ public class DocumentManagerImpl implements DocumentManager {
      *
      * @param loggedInInfo LoggedInInfo the current user session for audit logging
      * @param document Document the document entity to merge
+     * @param patient String the patient the document belongs to, or null
      * @return Integer the document ID
      */
-    private Integer updateDocument(LoggedInInfo loggedInInfo, Document document) {
+    private Integer updateDocument(LoggedInInfo loggedInInfo, Document document, String patient) {
         // The generic metadata form does not edit imported source timestamps. A detached
         // EDoc/default Date must not turn an unknown source time into an upload-time assertion.
         document.preserveImportedContentFrom(documentDao.find(document.getDocumentNo()));
         documentDao.merge(document);
-        LogAction.addLog(loggedInInfo, "DocumentManager.saveDocument", "Document updated ", "Document No." + document.getDocumentNo(), "", "");
+        LogAction.addLog(loggedInInfo, "DocumentManager.saveDocument", "Document updated ", "Document No." + document.getDocumentNo(), patient, "");
         return document.getId();
     }
 
@@ -542,7 +557,7 @@ public class DocumentManagerImpl implements DocumentManager {
             throw new RuntimeException("Access Denied");
         }
 
-        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDemographicDocumentsByDocumentType", "fetching documents of type " + documentType.getName() + " for demographic " + demographicNo);
+        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDemographicDocumentsByDocumentType", null, null, auditedPatient(demographicNo), "fetching documents of type " + documentType.getName() + " for demographic " + demographicNo);
 
         // As in the document lists: a document restricted to a program is for that program's providers.
         return documentDao.findByDemographicAndDoctype(demographicNo, documentType).stream()
@@ -555,7 +570,7 @@ public class DocumentManagerImpl implements DocumentManager {
             throw new RuntimeException("Access Denied");
         }
 
-        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentByDemographicAndFilename", "fetching document with filename " + fileName + " for demographic " + demographicNo);
+        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentByDemographicAndFilename", null, null, auditedPatient(demographicNo), "fetching document with filename " + fileName + " for demographic " + demographicNo);
 
         return documentDao.findByDemographicAndFilename(demographicNo, fileName);
     }
@@ -646,7 +661,7 @@ public class DocumentManagerImpl implements DocumentManager {
         if (document.getId() == null || document.getId() <= 0) {
             throw new IOException("Unable to persist document");
         }
-        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.addDocument", "Document Id: " + document.getId());
+        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.addDocument", null, null, auditedPatient(patient), "Document Id: " + document.getId());
         return document;
     }
 
@@ -725,7 +740,7 @@ public class DocumentManagerImpl implements DocumentManager {
             throw new SecurityException("missing required sec object (_edoc)");
         }
         List<DocumentListItemDTO> results = documentDao.findDocumentDTOsByDemographicNo(demographicNo);
-        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentDTOs",
+        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentDTOs", null, null, auditedPatient(demographicNo),
                 "demographicNo=" + demographicNo);
         return results;
     }
