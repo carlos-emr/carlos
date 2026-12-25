@@ -136,15 +136,15 @@ function releaseDirtyFlag() {
 <img id="BGImage1" src="\${oscar_image_path}${bgImageName}" style="position:relative;left:0;top:0;width:750px;height:140px;">
 <input name="patient_nameL" id="patient_nameL" type="text" value="TemplateSeed" class="noborder" style="position:absolute;left:40px;top:32px;width:220px;height:22px;" oscarDB="patient_nameL">
 <input name="subject" id="subject" type="text" value="Saved Render Subject" class="noborder" style="position:absolute;left:40px;top:72px;width:220px;height:22px;">
-</div>
 <div id="choices" style="position:relative;margin-top:80px;">
 <input type="checkbox" name="clearedBox" id="clearedBox" checked>
 <input type="checkbox" name="offByScript" id="offByScript" checked>
 <input type="checkbox" name="standing" id="standing1"><input type="checkbox" name="standing" id="standing2">
 <input type="checkbox" name="standing" id="standing3"><input type="checkbox" name="standing" id="standing4">
-<input type="number" name="weight" id="weight" value="1">
+<input type="number" step="any" name="weight" id="weight" value="1">
 <select name="areas" id="areas" multiple><option value="n" selected>North</option><option value="s" selected>South</option></select>
 <script>document.getElementById('offByScript').disabled = true;</script>
+</div>
 </div>
 <div class="DoNotPrint" id="BottomButtons" style="position:absolute;top:180px;left:0;">
   <input value="Submit" name="SubmitButton" id="SubmitButton" type="submit" onclick="releaseDirtyFlag();">
@@ -376,6 +376,8 @@ async function saveEformAndCaptureFdid(page, savedValue) {
     patientValue: document.getElementById('patient_nameL') ? document.getElementById('patient_nameL').value : '',
     autoclose: document.getElementById('isSuccess_Autoclose') ? document.getElementById('isSuccess_Autoclose').value : '',
     closeIntercepted: Boolean(window.__playwrightCloseIntercepted),
+    // The browser sends nothing while a field holds a value it refuses, and says so only at that field.
+    refusedFields: Array.from(document.querySelectorAll('#FormName :invalid'), field => `${field.id}: ${field.validationMessage}`),
   }));
 
   assert(/^\d+$/.test(state.fdid), `Expected numeric fdid after save, got ${JSON.stringify(state)}`);
