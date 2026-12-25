@@ -125,6 +125,11 @@ class BillReceiptContentJspIntegrationTest {
                 .isEqualTo("1 FAKE Street Victoria, BC V8W 1A1");
     }
 
+    @Test
+    void shouldTakeAPostalCode_whenItIsTypedWithItsSpace() throws Exception {
+        assertThat(receipt().select("input[name=recipientPostal]").attr("maxlength")).isEqualTo("7");
+    }
+
     private static BillingViewBean bill() {
         BillingViewBean bill = new BillingViewBean();
         bill.setPatientNo("101");

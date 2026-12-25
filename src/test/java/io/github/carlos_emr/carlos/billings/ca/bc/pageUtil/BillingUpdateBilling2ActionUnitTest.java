@@ -25,12 +25,14 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillRecipients;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -43,6 +45,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -234,6 +237,45 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(action.getReceiptView()).isNull();
         verifyNoInteractions(billingmasterDao);
+    }
+
+    /** The column holds six characters, and the database would cut a longer code without saying so. */
+    @Test
+    void shouldRefuseBeforeAnyWrite_whenThePostalCodeIsTooLongToStore() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("billingProvider", "999998");
+        BillingmasterDAO billingmasterDao = mock(BillingmasterDAO.class);
+        registerBillingDaos(billingmasterDao);
+        BillRecipientsDao recipients = mock(BillRecipientsDao.class);
+        registerMock(BillRecipientsDao.class, recipients);
+
+        BillingUpdateBilling2Action action = new BillingUpdateBilling2Action();
+        action.setBillingNo("123");
+        action.setRecipientPostal("98101-1234");
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.postalCodeTooLong");
+        verifyNoInteractions(billingmasterDao, recipients);
+    }
+
+    @Test
+    void shouldStoreTheWholePostalCode_whenItIsTypedWithItsSpace() throws Exception {
+        request.setMethod("POST");
+        registerBillingDaos(mock(BillingmasterDAO.class));
+        BillRecipientsDao recipients = mock(BillRecipientsDao.class);
+        registerMock(BillRecipientsDao.class, recipients);
+
+        BillingUpdateBilling2Action action = new BillingUpdateBilling2Action();
+        action.setBillingNo("123");
+        action.setRecipientPostal("v6b 1a1");
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        ArgumentCaptor<BillRecipients> stored = ArgumentCaptor.forClass(BillRecipients.class);
+        verify(recipients).persist(stored.capture());
+        assertThat(stored.getValue().getPostal()).isEqualTo("V6B1A1");
     }
 
     /** The DAOs the update reaches through MSPReconcile, BillingViewBean and BillingNote. */

@@ -58,6 +58,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -71,6 +72,9 @@ public final class BillingUpdateBilling2Action
     HttpServletResponse response = ServletActionContext.getResponse();
 
     private static Logger log = MiscUtils.getLogger();
+
+    /** The length of {@code bill_recipients.postal}. */
+    private static final int POSTAL_COLUMN_LENGTH = 6;
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -104,6 +108,14 @@ public final class BillingUpdateBilling2Action
                 return NONE;
             }
             receiptBills.add(receiptBillingNo);
+        }
+
+        // The code is stored without its spaces, and the database would cut a longer one without an error: an invoice
+        // would then be mailed to half a code. Refused before any write.
+        if (StringUtils.defaultString(this.getRecipientPostal()).replaceAll("\\s", "").length() > POSTAL_COLUMN_LENGTH) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
+                    "error.refusal.postalCodeTooLong", "The recipient's postal code is too long to store.");
+            return NONE;
         }
 
         String creator = (String) request.getSession().getAttribute("user");
