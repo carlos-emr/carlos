@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
@@ -171,13 +172,9 @@ public class BillingReProcessBill2Action extends ActionSupport {
         }
 
         for (BillingReProcessBill2Form frm : billingReProcessBillFormList) {
-            int result = saveLine(frm);
-            if (result == HttpServletResponse.SC_NOT_FOUND) {
-                response.sendError(result);
-                return NONE;
-            }
-            if (result == HttpServletResponse.SC_BAD_REQUEST) {
-                response.sendError(result, "Select a physician with billing and practitioner numbers.");
+            Refusal refusal = saveLine(frm);
+            if (refusal != null) {
+                response.sendError(refusal.status, refusal.message);
                 return NONE;
             }
             request.setAttribute("billingmaster_no", frm.getBillingmasterNo());
@@ -188,26 +185,52 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return massEdit ? "save" : "success";
     }
 
-    /** Commit the locked claim, invoice and history together, one line at a time. */
-    private int saveLine(BillingReProcessBill2Form form) {
+    /** Why a line was not saved. */
+    private enum Refusal {
+        NO_SUCH_BILL(HttpServletResponse.SC_NOT_FOUND, null),
+        SERVICE_DATE(HttpServletResponse.SC_BAD_REQUEST, "Enter the billing date as year, month and day."),
+        PHYSICIAN(HttpServletResponse.SC_BAD_REQUEST, "Select a physician with billing and practitioner numbers.");
+
+        private final int status;
+        private final String message;
+
+        Refusal(int status, String message) {
+            this.status = status;
+            this.message = message;
+        }
+    }
+
+    /**
+     * Commit the locked claim, invoice and history together, one line at a time.
+     *
+     * @return why nothing was saved, or {@code null} after a save
+     */
+    private Refusal saveLine(BillingReProcessBill2Form form) {
         return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(transaction -> {
             StoredBill stored = storedBill(form.getBillingmasterNo());
             if (stored == null) {
-                return HttpServletResponse.SC_NOT_FOUND;
+                return Refusal.NO_SUCH_BILL;
             }
             Billingmaster claim = stored.billingmaster();
             Billing invoice = stored.bill();
             LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
             Demographic patient = new DemographicData().getDemographic(user, stored.demographicNo());
+            String serviceDate = serviceDate(form.getServiceDate(), claim.getServiceDate());
+            if (serviceDate == null) {
+                return Refusal.SERVICE_DATE;
+            }
+            form.setServiceDate(serviceDate);
             if (!applyPhysician(form.getProviderNo(), invoice, claim)) {
-                return HttpServletResponse.SC_BAD_REQUEST;
+                return Refusal.PHYSICIAN;
             }
 
             LineStatus change = requestedStatus(form, invoice.getBillingtype());
             applyPatient(patient, form.getInsurerCode(), claim);
             applyService(form, claim);
             applyFee(form, change.claim(), claim);
-            invoice.setBillingDate(MyDateFormat.getSysDate(form.getServiceDate()));
+            if (BcBillingDates.compactOrNull(serviceDate) != null) {
+                invoice.setBillingDate(MyDateFormat.getSysDate(serviceDate));
+            }
 
             // The legacy DAO updates commit independently. Keep all writes on the locked entities.
             if (!StringUtils.isNullOrEmpty(change.claim())) {
@@ -218,8 +241,21 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 invoice.setStatus(change.invoice());
             }
             saveNotes(form, user);
-            return HttpServletResponse.SC_OK;
+            return null;
         });
+    }
+
+    /**
+     * The service date to store. Teleplan and the date filters of the bill list and the reports need yyyyMMdd.
+     * An old bill can hold a text that names no certain day. While nobody changes it, the other corrections of
+     * that bill still save, and the text stays as it is.
+     *
+     * @return the date, or {@code null} when the typed text has to be corrected first
+     */
+    private static String serviceDate(String typed, String stored) {
+        return typed == null || typed.equals(stored)
+                ? Objects.toString(BcBillingDates.storedOrNull(stored), stored)
+                : BcBillingDates.typedOrNull(typed);
     }
 
     /** Retain the original payee and practitioner unless a different physician was selected. */
@@ -328,7 +364,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
         claim.setAfterHour(form.getAfterHours());
         claim.setNewProgram(form.getNewProgram());
         claim.setPaymentMode(form.getPaymentMode());
-        claim.setServiceDate(convertDate8Char(form.getServiceDate()));
+        claim.setServiceDate(form.getServiceDate());
         claim.setServiceToDay(form.getServiceToDay());
         claim.setSubmissionCode(form.getSubmissionCode());
         claim.setExtendedSubmissionCode("");
@@ -585,44 +621,6 @@ public class BillingReProcessBill2Action extends ActionSupport {
     private String getPrivateCodePrice(String billingServiceCode) {
         return LegacyReadResult.orNull(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class)
                 .findFirstPrice("A" + billingServiceCode));
-    }
-
-    /**
-     * @param s String
-     * @return String
-     * @todo THis belongs in a utility class
-     */
-    public String convertDate8Char(String s) {
-        String sdate = "00000000", syear = "", smonth = "", sday = "";
-        logger.debug("s={}", LogSafe.sanitize(s));
-        if (s != null) {
-
-            if (s.indexOf("-") != -1) {
-
-                syear = s.substring(0, s.indexOf("-"));
-                s = s.substring(s.indexOf("-") + 1);
-                smonth = s.substring(0, s.indexOf("-"));
-                if (smonth.length() == 1) {
-                    smonth = "0" + smonth;
-                }
-                s = s.substring(s.indexOf("-") + 1);
-                sday = s;
-                if (sday.length() == 1) {
-                    sday = "0" + sday;
-                }
-
-                logger.debug("Year{} Month{} Day{}", LogSafe.sanitize(syear), LogSafe.sanitize(smonth), LogSafe.sanitize(sday));
-                sdate = syear + smonth + sday;
-
-            } else {
-                sdate = s;
-            }
-            logger.debug("sdate:{}", LogSafe.sanitize(sdate));
-        } else {
-            sdate = "00000000";
-
-        }
-        return sdate;
     }
 
     public String constructOriginalMSPNumber(String dataCenterNum, String seqNum,

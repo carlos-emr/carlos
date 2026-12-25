@@ -30,10 +30,12 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -87,32 +89,58 @@ class BillingmasterDaoSargableDateUnitTest {
         assertThat(BcBillingDates.compactOrNull(raw)).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({"20260105,20260105", "2026-01-05,20260105", " 2026/1/5 ,20260105", "2026-1-5,20260105",
+            "2026.1.5,20260105", "2026/01/05,20260105", "2024/2/29,20240229", "2026/12/31,20261231"})
+    void shouldReadATypedDate_whenYearMonthAndDayAreCertain(String typed, String compact) {
+        assertThat(BcBillingDates.typedOrNull(typed)).isEqualTo(compact);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+        "   ", "260105", "26/1/5", "05012026", "1/5/2026", "5/1/26", "2026/1-5", "2026/1/", "2026/1", "2026",
+        "2026/2/30", "2026-02-30", "20260230", "2025/2/29", "2026/13/1", "2026/0/5", "2026/1/0", "0000/1/5",
+        "00000000", "2026 1 5", "2026/1/5 x", "2026/001/5", "tomorrow", "\u0662\u0660\u0662\u0666/1/5"
+    })
+    void shouldNotGuessADay_whenTheTypedTextNamesNoneForCertain(String typed) {
+        assertThat(BcBillingDates.typedOrNull(typed)).isNull();
+    }
+
+    /** The first range alone serves the bills in the standard form, with no function round the column. */
     @Test
-    void shouldAppendSargableOrFallbackServiceDateBounds_whenPresenceAndFormatVary() {
-        StringBuilder absent = new StringBuilder();
-        assertThat(BillingmasterDAO.appendServiceDateBound(absent, false, "2026-03-04", true)).isNull();
-        assertThat(absent.toString()).isEmpty();
+    void shouldSearchTheIndexByRanges_beforeReadingTheDates() {
+        List<String> values = new ArrayList<>();
+        String sql = BcBillingDates.serviceDateCondition("bm.service_date", "2026-03-04", "20260331", true, value -> {
+            values.add(value);
+            return "?";
+        });
+        assertThat(sql).isEqualTo(" and ((bm.service_date >= ? and bm.service_date <= ?)"
+                + " or (bm.service_date >= ? and bm.service_date < ?)"
+                + " or (bm.service_date >= ? and bm.service_date < ?))"
+                + " and to_days(bm.service_date) >= to_days(?) and to_days(bm.service_date) <= to_days(?) ");
+        assertThat(values).containsExactly("20260304", "20260331", "2026", "20260", "26", "2613", "20260304", "20260331");
+    }
 
-        StringBuilder lowerSargable = new StringBuilder();
-        assertThat(BillingmasterDAO.appendServiceDateBound(lowerSargable, true, "2026-03-04", true))
-                .isEqualTo("20260304");
-        assertThat(lowerSargable.toString()).isEqualTo(" and bm.service_date > :startDate ");
+    @Test
+    void shouldCompareWithTheRequestedBoundsOnly_whenPresenceAndFormatVary() {
+        List<String> values = new ArrayList<>();
+        UnaryOperator<String> bind = value -> {
+            values.add(value);
+            return ":d" + values.size();
+        };
+        assertThat(BcBillingDates.serviceDateCondition("service_date", null, "  ", true, bind)).isEmpty();
+        assertThat(values).isEmpty();
 
-        StringBuilder upperSargable = new StringBuilder();
-        assertThat(BillingmasterDAO.appendServiceDateBound(upperSargable, true, "20260304", false))
-                .isEqualTo("20260304");
-        assertThat(upperSargable.toString())
-                .isEqualTo(" and bm.service_date < :endDate ");
+        assertThat(BcBillingDates.serviceDateCondition("service_date", "2026-03-04", "", false, bind))
+                .startsWith(" and ((service_date >= :d1 and service_date <= :d2)")
+                .endsWith(") and to_days(service_date) > to_days(:d7) ");
+        assertThat(values).startsWith("20260304", "99991231").endsWith("20260304").hasSize(7);
 
-        StringBuilder lowerFallback = new StringBuilder();
-        assertThat(BillingmasterDAO.appendServiceDateBound(lowerFallback, true, " 2026/03/04 ", true))
-                .isEqualTo("2026/03/04");
-        assertThat(lowerFallback.toString()).isEqualTo(" and ( to_days(service_date) > to_days(:startDate)) ");
-
-        StringBuilder upperFallback = new StringBuilder();
-        assertThat(BillingmasterDAO.appendServiceDateBound(upperFallback, true, " 0000-01-01 ", false))
-                .isEqualTo("0000-01-01");
-        assertThat(upperFallback.toString()).isEqualTo(" and ( to_days(service_date) < to_days(:endDate)) ");
+        values.clear();
+        assertThat(BcBillingDates.serviceDateCondition("service_date", " 2026/03/04 ", " 0000-01-01 ", false, bind))
+                .endsWith(" and to_days(service_date) > to_days(:d9) and to_days(service_date) < to_days(:d10) ");
+        assertThat(values).startsWith("00010101", "99991231").endsWith("2026/03/04", "0000-01-01");
     }
 
     @Test
@@ -124,10 +152,10 @@ class BillingmasterDaoSargableDateUnitTest {
                 "all", "all", "all", "2026-03-01", "9999-12-31",
                 false, false, false, false, "", "", serviceParams);
         assertThat(serviceSql)
-                .contains("and to_days(service_date) is not null")
-                .contains("and service_date >= ?")
-                .contains("and service_date <= ?");
-        assertThat(serviceParams).containsExactly("20260301", "99991231");
+                .startsWith(" and ((service_date >= ? and service_date <= ?) or ")
+                .endsWith(" and to_days(service_date) >= to_days(?) and to_days(service_date) <= to_days(?) ");
+        assertThat(serviceSql.chars().filter(c -> c == '?').count()).isEqualTo(serviceParams.size());
+        assertThat(serviceParams).startsWith("20260301", "99991231").endsWith("20260301", "99991231");
 
         List<Object> paymentParams = new ArrayList<>();
         String paymentSql = dao.createBcCriteriaString(
@@ -163,7 +191,7 @@ class BillingmasterDaoSargableDateUnitTest {
         assertThat(fallbackSql)
                 .contains("to_days(service_date) >= to_days(?)")
                 .contains("to_days(service_date) <= to_days(?)");
-        assertThat(fallbackParams).containsExactly("2026/03/01", "0000-01-01");
+        assertThat(fallbackParams).endsWith("2026/03/01", "0000-01-01");
 
         List<Object> maxDateParams = new ArrayList<>();
         String maxDateSql = dao.createBcCriteriaString(

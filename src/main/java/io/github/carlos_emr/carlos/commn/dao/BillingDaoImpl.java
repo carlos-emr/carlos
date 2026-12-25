@@ -333,32 +333,14 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
             params.put(String.valueOf(paramCounter++), providerNo);
         }
 
-        boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
-        boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
-        if (hasStartDate || hasEndDate) {
-            queryBuilder.append(BcBillingDates.VALID_SERVICE_DATE);
-        }
-        if (hasStartDate) {
-            String ymd = BcBillingDates.compactOrNull(startDate);
-            if (ymd != null) {
-                queryBuilder.append(" and bm.service_date >= ?").append(paramCounter);
-                params.put(String.valueOf(paramCounter++), ymd);
-            } else {
-                queryBuilder.append(" and ( to_days(service_date) >= to_days(?").append(paramCounter).append("))");
-                params.put(String.valueOf(paramCounter++), startDate);
-            }
-        }
-
-        // End date clause
-        if (hasEndDate) {
-            String ymd = BcBillingDates.compactOrNull(endDate);
-            if (ymd != null) {
-                queryBuilder.append(" and bm.service_date <= ?").append(paramCounter);
-                params.put(String.valueOf(paramCounter++), ymd);
-            } else {
-                queryBuilder.append(" and ( to_days(service_date) <= to_days(?").append(paramCounter).append("))");
-                params.put(String.valueOf(paramCounter++), endDate);
-            }
+        List<String> serviceDates = new ArrayList<>();
+        int firstDate = paramCounter;
+        queryBuilder.append(BcBillingDates.serviceDateCondition("bm.service_date", startDate, endDate, true, value -> {
+            serviceDates.add(value);
+            return "?" + (firstDate + serviceDates.size() - 1);
+        }));
+        for (String value : serviceDates) {
+            params.put(String.valueOf(paramCounter++), value);
         }
 
         // Demographic clause

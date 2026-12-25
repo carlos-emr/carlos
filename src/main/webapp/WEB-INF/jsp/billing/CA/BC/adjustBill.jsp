@@ -342,6 +342,23 @@
                 alert("<fmt:message key='billing.billingCorrection.alert.validBillingUnit'/>");
                 return false;
             }
+            // The server refuses the same dates. An old bill can keep a text that nobody changes.
+            var serviceDate = document.getElementById('serviceDate');
+            if (serviceDate.value !== serviceDate.defaultValue && !namesOneDay(serviceDate.value.trim())) {
+                alert("<fmt:message key='billing.billingCorrection.alert.validServiceDate'/>");
+                return false;
+            }
+        }
+
+        // Year, month and day in that order, together or with one kind of separator.
+        function namesOneDay(typed) {
+            var parts = /^(\d{4})([-\/.])(\d{1,2})\2(\d{1,2})$/.exec(typed) || /^(\d{4})()(\d{2})(\d{2})$/.exec(typed);
+            if (!parts || parts[1] === '0000') {
+                return false;
+            }
+            var day = new Date(0);
+            day.setUTCFullYear(Number(parts[1]), Number(parts[3]) - 1, Number(parts[4]));
+            return day.getUTCMonth() === Number(parts[3]) - 1 && day.getUTCDate() === Number(parts[4]);
         }
 
         function popup(height, width, url, windowName) {

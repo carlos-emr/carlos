@@ -82,20 +82,22 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
     private final List<Integer> committedMasterIds = new ArrayList<>();
 
     /**
-     * Test-only adapter for MySQL TO_DAYS ordering. The query compares day ordinals,
-     * never their absolute epoch. Both ISO input dates and stored MSP yyyyMMdd dates
-     * are accepted; vendor behavior remains covered by the BC database/browser checks.
+     * Test-only adapter for MariaDB TO_DAYS ordering. The query compares day ordinals, never their
+     * absolute epoch. It reads the forms MariaDB reads: digits, or parts with a separator, and years
+     * of two digits from 1970 to 2069. Vendor behavior remains covered by the BC database checks.
      */
     public static Long toDays(String value) {
         if (value == null) return null;
-        String isoDate = value.matches("[0-9]{8}")
-                ? value.substring(0, 4) + "-" + value.substring(4, 6) + "-" + value.substring(6, 8)
-                : value;
+        String parts = value.replaceFirst("^([0-9]{4}|[0-9]{2})([0-9]{2})([0-9]{2})$", "$1-$2-$3");
+        var date = java.util.regex.Pattern.compile("([0-9]{4}|[0-9]{2})[-/.]([0-9]{1,2})[-/.]([0-9]{1,2})").matcher(parts);
+        if (!date.matches()) return null;
+        int year = Integer.parseInt(date.group(1));
+        if (date.group(1).length() == 2) year += year < 70 ? 2000 : 1900;
         try {
-            return java.time.LocalDate.parse(isoDate).toEpochDay();
-        } catch (java.time.format.DateTimeParseException invalidDate) {
-            // MySQL TO_DAYS returns NULL for invalid legacy values, so unrelated
-            // generated fixture rows must not turn a date-filter query into an error.
+            return java.time.LocalDate.of(year, Integer.parseInt(date.group(2)), Integer.parseInt(date.group(3))).toEpochDay();
+        } catch (java.time.DateTimeException invalidDate) {
+            // TO_DAYS returns NULL for invalid legacy values, so unrelated generated
+            // fixture rows must not turn a date-filter query into an error.
             return null;
         }
     }
@@ -359,6 +361,32 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.getBillingMasterByVariousFields(status, providerNo, "2026-02-01", null))
                 .extracting(row -> ((Number) row[18]).intValue()).containsExactly(fixtureMasterId);
         assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, "20260304")).isEmpty();
+    }
+
+    /** Adjust Bill once stored the date as it was typed, and those forms sort outside the compact dates. */
+    @Test
+    @Tag("read")
+    @DisplayName("should find bills whose service date was stored as it was typed")
+    void shouldFindTheBillOfThePeriod_whenItsServiceDateWasStoredAsTyped() {
+        Billing billing = new Billing();
+        billing.setProviderNo("916407");
+        committed(billing);
+        List<String> typed = List.of("20260105", "2026/1/5", "2026-1-5", "2026.1.5", "26/1/5", "260105");
+        List<String> outside = List.of("20260228", "2026/2/8", "260228", "20251231", "2025/9/3", "251231", "20260230", "5/1/2026");
+        committed(java.util.stream.Stream.concat(typed.stream(), outside.stream()).map(date -> {
+            Billingmaster master = new Billingmaster();
+            master.setBillingNo(billing.getId());
+            master.setBillingstatus("R");
+            master.setServiceDate(date);
+            return master;
+        }).toArray(Billingmaster[]::new));
+        List<Integer> january = committedMasterIds.subList(0, typed.size());
+
+        assertThat(dao.getBillingMasterByVariousFields("R", "916407", "2026-01-01", "2026-01-31"))
+                .extracting(row -> ((Number) row[18]).intValue()).containsExactlyInAnyOrderElementsOf(january);
+        assertThat(dao.getBillingMasterByVariousFields("R", "916407", "2026-01-01", "")).hasSize(typed.size() + 3);
+        assertThat(dao.getBillingMasterByVariousFields("R", "916407", "", "2026-01-01")).hasSize(3);
+        assertThat(dao.getBillingMasterByVariousFields("R", "916407", "2026-01-05", "2026-01-31")).isEmpty();
     }
 
     @Test

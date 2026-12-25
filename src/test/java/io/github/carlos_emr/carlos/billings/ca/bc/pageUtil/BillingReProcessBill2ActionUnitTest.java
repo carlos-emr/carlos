@@ -545,6 +545,73 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         verify(transactions).commit(any());
     }
 
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"2026/1/5", "2026-1-5", "2026.1.5", " 2026-01-05 ", "2026/01/05", "20260105"})
+    void shouldStoreTheStandardDate_whenTheDateIsTypedInAnotherForm(String typed) throws Exception {
+        var action = edit("O");
+        claim.setServiceDate("20251231");
+        action.setServiceDate(typed);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getServiceDate()).isEqualTo("20260105");
+        assertThat(invoice.getBillingDate()).isEqualTo("2026-01-05");
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"2026/2/30", "20260230", "2026-02-30", "260105", "26/1/5", "1/5/2026", "2026-1", "", "today"})
+    void shouldRefuseTheEdit_whenTheTypedDateNamesNoCertainDay(String typed) throws Exception {
+        var action = edit("O");
+        claim.setServiceDate("20251231");
+        java.util.Date billed = java.sql.Date.valueOf("2025-12-31");
+        invoice.setBillingDate(billed);
+        action.setServiceDate(typed);
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(history.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(response.getErrorMessage()).contains("billing date");
+        assertThat(claim.getServiceDate()).isEqualTo("20251231");
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        assertThat(claim.getBillingCode()).isNotEqualTo("12345");
+        assertThat(invoice.getBillingDate()).isEqualTo(billed);
+    }
+
+    /**
+     * Settling or correcting an old bill must not fail over a date nobody touched, nor move it to another day.
+     * The column cut a typed 2026/1/15 to 2026/1/1, so that text does not name the day for certain.
+     */
+    @ParameterizedTest(name = "[{0}]")
+    @CsvSource(nullValues = "NULL", value = {"260105,260105", "20260230,20260230", "00000000,00000000", "'',''", "20251231,NULL",
+            "2026/1/1,2026/1/1", "2026.1.3,2026.1.3", "2026/01/,2026/01/"})
+    void shouldLeaveTheStoredDate_whenItWasNotChanged(String stored, String posted) throws Exception {
+        var action = edit("S");
+        claim.setServiceDate(stored);
+        java.util.Date billed = java.sql.Date.valueOf("2025-12-31");
+        invoice.setBillingDate(billed);
+        action.setServiceDate(posted);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getServiceDate()).isEqualTo(stored);
+        assertThat(invoice.getBillingDate()).isEqualTo(billed);
+        assertThat(claim.getBillingstatus()).isEqualTo("S");
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @CsvSource({"2026/1/5,2026/1/5,20260105", "2026/1/1,20260101,20260101", "2026/1/1,2026/1/15,20260115"})
+    void shouldBringAnOldDateIntoTheStandardForm_whenItsDayIsCertain(String stored, String posted, String saved)
+            throws Exception {
+        var action = edit("S");
+        claim.setServiceDate(stored);
+        action.setServiceDate(posted);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getServiceDate()).isEqualTo(saved);
+    }
+
     /**
      * Bill Status takes the insurer from the stored claim. Once the chart holds a BC number, the province the
      * claim named before has no registration for it, so the claim goes out as a BC claim with that number. Pay

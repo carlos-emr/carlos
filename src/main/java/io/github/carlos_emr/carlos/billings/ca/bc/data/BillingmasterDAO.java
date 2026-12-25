@@ -453,8 +453,6 @@ public class BillingmasterDAO {
 
         boolean hasStatusType = statusType != null && !statusType.trim().isEmpty();
         boolean hasProviderNo = providerNo != null && !providerNo.trim().equalsIgnoreCase("all");
-        boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
-        boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
 
         if (hasStatusType) {
             sb.append(" and bm.billingstatus = :statusType");
@@ -464,11 +462,11 @@ public class BillingmasterDAO {
             sb.append(" and b.provider_no = :providerNo");
         }
 
-        String startParam = appendServiceDateBound(sb, hasStartDate, startDate, true);
-        String endParam = appendServiceDateBound(sb, hasEndDate, endDate, false);
-        if (hasStartDate || hasEndDate) {
-            sb.append(BcBillingDates.VALID_SERVICE_DATE);
-        }
+        List<String> serviceDates = new ArrayList<>();
+        sb.append(BcBillingDates.serviceDateCondition("bm.service_date", startDate, endDate, false, value -> {
+            serviceDates.add(value);
+            return ":serviceDate" + serviceDates.size();
+        }));
 
         Query query = entityManager.createNativeQuery(sb.toString());
 
@@ -480,32 +478,11 @@ public class BillingmasterDAO {
             query.setParameter("providerNo", providerNo.trim());
         }
 
-        if (startParam != null) {
-            query.setParameter("startDate", startParam);
-        }
-
-        if (endParam != null) {
-            query.setParameter("endDate", endParam);
+        for (int i = 0; i < serviceDates.size(); i++) {
+            query.setParameter("serviceDate" + (i + 1), serviceDates.get(i));
         }
 
         return query.getResultList();
-    }
-
-    static String appendServiceDateBound(StringBuilder sb, boolean present, String rawDate, boolean lowerBound) {
-        if (!present) {
-            return null;
-        }
-        String ymd = BcBillingDates.compactOrNull(rawDate);
-        if (ymd != null) {
-            sb.append(lowerBound
-                    ? " and bm.service_date > :startDate "
-                    : " and bm.service_date < :endDate ");
-            return ymd;
-        }
-        sb.append(lowerBound
-                ? " and ( to_days(service_date) > to_days(:startDate)) "
-                : " and ( to_days(service_date) < to_days(:endDate)) ");
-        return rawDate.trim();
     }
 
     // Use the same form on display and save. The explicit link can predate the invoice
@@ -813,15 +790,22 @@ public class BillingmasterDAO {
         }
         boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
         boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
-        if (hasStartDate || hasEndDate) {
-            // The range alone also matches impossible dates such as 20260230 and partial zero dates.
-            criteriaQry += " and to_days(" + dateField + ") is not null ";
-        }
-        if (hasStartDate) {
-            criteriaQry += reportDateBound(dateField, startDate, true, criteriaParams);
-        }
-        if (hasEndDate) {
-            criteriaQry += reportDateBound(dateField, endDate, false, criteriaParams);
+        if ("service_date".equals(dateField)) {
+            criteriaQry += BcBillingDates.serviceDateCondition(dateField, startDate, endDate, true, value -> {
+                criteriaParams.add(value);
+                return "?";
+            });
+        } else {
+            if (hasStartDate || hasEndDate) {
+                // The range alone also matches impossible dates such as 20260230 and partial zero dates.
+                criteriaQry += " and to_days(" + dateField + ") is not null ";
+            }
+            if (hasStartDate) {
+                criteriaQry += reportDateBound(dateField, startDate, true, criteriaParams);
+            }
+            if (hasEndDate) {
+                criteriaQry += reportDateBound(dateField, endDate, false, criteriaParams);
+            }
         }
         //put this crap in a Map and use an 'in' clause instead
         if (excludeWCB) {

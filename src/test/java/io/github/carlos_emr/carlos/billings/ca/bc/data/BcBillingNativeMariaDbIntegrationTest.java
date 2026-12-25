@@ -157,6 +157,31 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         }
     }
 
+    /** Adjust Bill once stored the date as it was typed, and those forms sort outside the compact dates. */
+    @Test
+    void shouldFindTheBillOfThePeriod_whenItsServiceDateWasStoredAsTyped() {
+        int id = MASTER;
+        for (String typed : java.util.List.of("2026/1/5", "2026-1-5", "2026.1.5", "26/1/5", "26-01-05", "260105")) {
+            master(++id, "O", typed, "10.00");
+        }
+        String[] january = java.util.stream.IntStream.rangeClosed(MASTER + 1, id).mapToObj(String::valueOf).toArray(String[]::new);
+        for (String outside : java.util.List.of("2026/2/8", "260228", "2025/9/3", "251231", "1/5/2026")) {
+            master(++id, "O", outside, "20.00");
+        }
+
+        assertThat(billingDao.findByManyThings("O", "BC54", "2026-01-05", "2026-01-31", null, false, false, false, false))
+                .extracting(row -> String.valueOf(row[19])).containsExactlyInAnyOrder(january);
+        for (String report : java.util.List.of(MSPReconcile.REP_INVOICE, MSPReconcile.REP_ACCOUNT_REC)) {
+            assertThat(dao.findBcBills("BC54", "81234", "BC54", "20260105", "20260131",
+                    false, false, false, false, report))
+                    .extracting(BcBillingRows.BillRow::billingmasterNo).containsExactlyInAnyOrder(january);
+        }
+        assertThat(dao.findBcBills("BC54", "81234", "BC54", "20260101", "", false, false, false, false,
+                MSPReconcile.REP_INVOICE)).hasSize(january.length + 3);
+        assertThat(dao.findBcBills("BC54", "81234", "BC54", "", "20251231", false, false, false, false,
+                MSPReconcile.REP_INVOICE)).hasSize(2);
+    }
+
     @Test
     void shouldPreservePrivatePaymentSignsAndDateBounds_withoutInternalAdjustments() {
         jdbc.update("update billing set billingtype='Pri' where billing_no=?", BILL);
