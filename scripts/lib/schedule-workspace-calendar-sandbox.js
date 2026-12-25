@@ -28,8 +28,9 @@ const toolbar = require(path.join(moduleDir, 'workspace-toolbar.js'));
  */
 const focused = {body: null, node: null, keyboard: true};
 
-/** Whether an element has the attribute, or attribute and value, of a selector: the one form the calendar uses. */
+/** Whether an element has the class, the attribute, or the attribute and value, of a selector: what the calendar uses. */
 function selected(node, selector) {
+  if (selector.startsWith('.')) return node.className.split(/\s+/).includes(selector.slice(1));
   const [, name, value] = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(selector);
   return value === undefined ? node.getAttribute(name) !== null : node.getAttribute(name) === value;
 }

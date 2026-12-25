@@ -22,6 +22,11 @@ const THREE = [provider('101', 'FAKE-ONE', 0), provider('102', 'FAKE-TWO', 1), p
 const WEEK = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'];
 const visit = (extra) => appointment({resourceId: '101', background: '#ffcc99', tooltip: [{kind: 'name', text: 'FAKE-PATIENT, Whole Name'}], ...extra});
 
+/** What a visit has in its chart, billing, record and prescription, and its forms, as the calendar gets them. */
+const LINKS = [['encounter', 'E'], ['billing', 'B'], ['master', 'M'], ['rx', 'R']]
+  .map(([kind, label]) => ({kind, label, url: `/carlos/${kind}/FAKE`, window: kind}))
+  .concat(['Annual', 'Consult', 'Rourke', 'ALPHA'].map((name) => ({kind: 'form', label: name, title: `FAKE ${name}`, url: `/carlos/form/${name}`})));
+
 /** Runs the steps in a workspace of a view, and closes it. */
 async function inView(mode, appointments, steps, options = {}) {
   const week = mode === 'week';
@@ -116,6 +121,26 @@ test('a visit let go where it cannot be put says that it was not moved, and one 
   });
 });
 
+test('a visit that the keyboard opens stays where it is from one of its links to the next', async () => {
+  const last = {resourceId: '103', links: LINKS, reason: 'FAKE reason that needs some lines of its own '.repeat(3)};
+  const visits = ['a-1', 'a-2'].map((id) => visit({...last, id, start: '2026-12-21T17:30:00', end: '2026-12-21T18:00:00'}));
+  await inView('day', visits, async ({tab}) => {
+    const cell = tab.locator('[data-sw-appointment="a-2"]');
+    const line = () => cell.locator('.sw-appt-line').boundingBox();
+    await cell.scrollIntoViewIfNeeded();
+    await tab.keyboard.press('Shift');
+    await cell.locator('.sw-link').first().focus();
+    assert.equal(await cell.evaluate((node) => node.classList.contains('sw-appt-open')), true);
+    const first = await line();
+    await tab.keyboard.press('Tab');
+    assert.equal(await cell.locator('.sw-link').nth(1).evaluate((node) => node === document.activeElement), true);
+    assert.deepEqual(await line(), first);
+    const calendar = await tab.locator('#sw-calendar').boundingBox();
+    assert.ok(first.x + first.width <= calendar.x + calendar.width, 'inside at the right');
+    assert.ok(first.y + first.height <= calendar.y + calendar.height, 'and below');
+  }, {config: {showReasonDefault: true}});
+});
+
 test('in the week a visit goes to the day under the pointer', async () => {
   await inView('week', [visit()], async (page) => {
     const box = await boxOf(page);
@@ -143,5 +168,44 @@ test('in the timeline a visit goes to the provider whose row is under the pointe
     const box = await boxOf(page);
     await drag(page, {x: box.x + 60, y: box.y + box.height - 2}, {x: box.x + 60, y: await rowEdge(page) + 3});
     assert.deepEqual(await sentMove(page), ['102', '2026-12-21T09:00']);
+  });
+});
+
+const half = (id, hour, extra) => visit({id, appointmentNo: Number(id.slice(2)), links: LINKS, end: `2026-12-21T${hour}:30:00`,
+  start: `2026-12-21T${hour}:00:00`, ...extra});
+
+/** For each visit: whether it offers "…", and whether its last link can be seen where it is. */
+const cutOff = ({tab}) => tab.evaluate(() => {
+  const seen = (node) => {
+    const box = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  };
+  return Object.fromEntries(Array.from(document.querySelectorAll('[data-sw-appointment]'), (cell) => [cell.dataset.swAppointment,
+    [getComputedStyle(cell.querySelector('.sw-appt-more')).display !== 'none', seen(Array.from(cell.querySelectorAll('.sw-link')).pop())]]));
+});
+
+test('a visit of two slots whose links do not all fit offers the rest, as one of a single line does', async () => {
+  const last = {start: '2026-12-21T17:30:00', end: '2026-12-21T18:00:00', reason: 'FAKE reason that needs some lines of its own '.repeat(3)};
+  const beside = [half('a-1', '09'), half('a-2', '09'), half('a-3', '11', {reason: ''}), half('a-4', '17', last), half('a-5', '17', last)];
+  await inView('week', beside, async (page) => {
+    const {tab} = page;
+    await tab.waitForFunction(() => document.querySelector('.sw-appt-cut'), null, {timeout: 3000}).catch(() => {});
+    assert.deepEqual(await cutOff(page), {'a-1': [true, false], 'a-2': [true, false], 'a-3': [false, true],
+      'a-4': [true, false], 'a-5': [true, false]});
+    for (const id of ['a-1', 'a-2', 'a-4', 'a-5']) {
+      await tab.locator(`[data-sw-appointment="${id}"] .sw-appt-more`).click();
+      assert.deepEqual((await cutOff(page))[id], [false, true], `${id}: every link is there after "…"`);
+      const inside = await tab.locator(`[data-sw-appointment="${id}"] .sw-appt-line`).evaluate((line) =>
+        line.getBoundingClientRect().bottom <= document.getElementById('sw-calendar').getBoundingClientRect().bottom);
+      assert.ok(inside, `${id}: also the last lines, at the end of the day`);
+      await tab.mouse.move(5, 5);
+      await tab.waitForFunction((visit) => document.querySelector(`[data-sw-appointment="${visit}"].sw-appt-cut:not(.sw-appt-open)`), id,
+        {timeout: 3000});
+      assert.deepEqual((await cutOff(page))[id], [true, false], `${id}: and closed again once the pointer has left it`);
+    }
+  }, {config: {showReasonDefault: true}});
+  await inView('timeline', beside, async (page) => {
+    const {'a-1': first, 'a-2': second} = await cutOff(page);
+    assert.deepEqual([first, second], [[false, true], [false, true]], 'a row of the timeline is as high as its visits need');
   });
 });

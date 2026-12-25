@@ -207,9 +207,9 @@ free, and it is not shown at all.
   down in the timeline) and press Enter. The heading of the provider chosen is outlined. With the
   mouse, click the provider's own column.
 - Where the window is too narrow for the columns, the calendar scrolls sideways. An appointment with
-  more on its line than its column has room for (two at the same time, say) ends in **…**: click it
-  to see the whole line, over what is beside it, until the pointer leaves it. With the keyboard, the
-  line opens when you come to the appointment. Pointing at an appointment never covers the one
+  more on it than it has room for (two at the same time, say, or many form links) ends in **…**, whether
+  it is one line high or more: click it to see all of it, over what is beside and below it, until the
+  pointer leaves it. With the keyboard, it opens when you come to the appointment. Pointing at an appointment never covers the one
   beside it.
 - An appointment takes one change at a time. Once a move has been saved you can move it again or change
   its status at once. After a status change it takes the next one once the schedule has been read again.

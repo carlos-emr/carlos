@@ -49,6 +49,12 @@
   /** The room a scroll bar may take at the calendar's right edge, in pixels. */
   var SCROLLBAR = 17;
 
+  /** What the last line of a visit may be cut by without losing anything that is read, in pixels. */
+  var UNDER_LETTERS = 3;
+
+  /** The edge around a visit that is shown whole (schedule-workspace.css, .sw-appt-open), in pixels. */
+  var EDGE = 4;
+
   /** The top menu's counts are not read again within this many milliseconds, whatever loads. */
   var ALERTS_PAUSE = 15000;
 
@@ -1626,10 +1632,19 @@
       (control || part).focus({preventScroll: true});
     }
 
-    // Marks each visit whose one line has no room for all of it: "…" at its end offers the rest.
+    /**
+     * Whether a visit has no room for all of it: a visit of one line at the line's end, one of several
+     * lines below them as well. The last line may lose the few pixels under its letters.
+     */
+    function cutOff(cell) {
+      return cell.scrollWidth > cell.clientWidth
+        || (!!cell.closest('.sw-event-lines') && cell.scrollHeight - cell.clientHeight > UNDER_LETTERS);
+    }
+
+    // Marks each visit that is cut off: "…" at its end offers the rest.
     var lineSizes = new root.ResizeObserver(function (entries) {
       entries.forEach(function (entry) {
-        entry.target.classList.toggle('sw-appt-cut', entry.target.scrollWidth > entry.target.clientWidth);
+        entry.target.classList.toggle('sw-appt-cut', cutOff(entry.target));
       });
     });
     // The lines measured, by the key of the part of the visit they are in (partKey).
@@ -1670,15 +1685,24 @@
       });
     }
 
-    /** Shows a visit's whole line, over what is beside it. */
+    /** Shows the whole of a visit, over what is beside and below it. */
     function openLine(cell) {
+      if (cell.classList.contains('sw-appt-open')) {
+        // The keyboard goes from one control of the visit to the next: it stays where it was opened.
+        return;
+      }
+      var visit = cell.getBoundingClientRect();
       cell.classList.add('sw-appt-open');
+      var room = host.getBoundingClientRect();
+      var whole = cell.firstChild.getBoundingClientRect();
       // The last column has no room to its right.
-      cell.classList.toggle('sw-appt-open-back',
-        cell.firstChild.getBoundingClientRect().right > host.getBoundingClientRect().right - SCROLLBAR);
+      cell.classList.toggle('sw-appt-open-back', whole.right > room.right - SCROLLBAR);
+      // Nor have the last times below: there it goes up instead, to the visit's own end at most.
+      var up = whole.bottom + EDGE - Math.max(room.bottom, visit.bottom);
+      cell.firstChild.style.top = up > 0 ? -up + 'px' : '';
     }
 
-    /** A visit's content on the calendar: its line is measured, and its "…" opens it. */
+    /** A visit's content on the calendar: it is measured, and its "…" opens it. */
     function lineNodes(dto, key) {
       var nodes = visitNodes(dto);
       var more = nodes[0].querySelectorAll('[data-sw-more]')[0];
@@ -3102,8 +3126,9 @@
         var dto = arg.event.extendedProps.sw;
         var classes = ['sw-event', 'sw-event-' + kind];
         if (kind === 'appointment') {
-          if (arg.isShort && state.mode !== 'timeline') {
-            classes.push('sw-event-line');
+          // A row of the timeline is as high as its visits need: nothing is cut off there.
+          if (state.mode !== 'timeline') {
+            classes.push(arg.isShort ? 'sw-event-line' : 'sw-event-lines');
           }
           if (dto.cancelled) {
             classes.push('Cancelled');
