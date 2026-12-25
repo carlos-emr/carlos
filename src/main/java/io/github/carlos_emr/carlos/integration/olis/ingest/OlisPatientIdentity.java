@@ -172,9 +172,9 @@ public final class OlisPatientIdentity {
 
     /** Laboratories write names without accents, apostrophes and hyphens, or with other ones than the chart. */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "Locale.ROOT folding of a name that never matches without health number, sex and birth date")
-    // Locale.ROOT folding: a name counts only together with health number, sex and birth date.
-    private static String plainLetters(String name) {
+            justification = "Locale.ROOT folding of a name that never matches without birth date, sex and a health or order number")
+    // Locale.ROOT folding: a name counts only together with birth date, sex and a health number or order number.
+    static String plainLetters(String name) {
         return StringUtils.stripAccents(StringUtils.defaultString(name)).replaceAll("[^\\p{L}\\p{N}]+", "")
                 .toUpperCase(Locale.ROOT);
     }

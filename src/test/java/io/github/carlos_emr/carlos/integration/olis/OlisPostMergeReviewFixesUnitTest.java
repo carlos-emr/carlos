@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
@@ -467,6 +468,7 @@ class OlisPostMergeReviewFixesUnitTest {
                         new DemographicMergeResolver(mock(DemographicMergedDao.class))),
                 mock(MeasurementMapDao.class),
                 RecordedMeasurementFiling.into(new ArrayList<>(), new ArrayList<>()),
+                mock(OscarLogDao.class),
                 Clock.fixed(T1, ZoneOffset.UTC),
                 mock(PlatformTransactionManager.class));
     }

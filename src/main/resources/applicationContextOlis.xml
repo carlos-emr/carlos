@@ -200,6 +200,7 @@
         <constructor-arg ref="olisPatientResolver"/>
         <constructor-arg ref="measurementMapDaoImpl"/>
         <constructor-arg ref="labMeasurementFilingService"/>
+        <constructor-arg ref="oscarLogDao"/>
         <constructor-arg ref="olisClock"/>
         <constructor-arg ref="transactionManager"/>
     </bean>

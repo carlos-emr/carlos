@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
@@ -114,6 +115,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     public static final String OLIS_SERVICE_NAME = "OLIS";
 
     private static final Logger LOGGER = MiscUtils.getLogger();
+    private static final String REJECT_DUPLICATE = "reject duplicate";
     private static final DateTimeFormatter OBR_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final OlisHl7v251ResponseParser hl7Parser;
@@ -127,6 +129,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     private final OlisPatientResolver patientResolver;
     private final MeasurementMapDao measurementMapDao;
     private final LabMeasurementFilingService measurementFiling;
+    private final OscarLogDao auditLog;
     private final Clock clock;
     private final OlisPolledPageParser polledPageParser;
     private final TransactionTemplate perReport;
@@ -145,6 +148,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @param patientResolver       OlisPatientResolver finds the chart of a report that nobody imports into one
      * @param measurementMapDao     MeasurementMapDao LOINC-to-flowsheet mapping DAO
      * @param measurementFiling     LabMeasurementFilingService files a report's measurements after its commit
+     * @param auditLog              OscarLogDao the audit log, which names each rejected copy once
      * @param clock                 Clock UTC clock
      * @param transactionManager    PlatformTransactionManager commits the reports of a polled page one by one
      */
@@ -160,6 +164,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             OlisPatientResolver patientResolver,
             MeasurementMapDao measurementMapDao,
             LabMeasurementFilingService measurementFiling,
+            OscarLogDao auditLog,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.hl7Parser = Objects.requireNonNull(hl7Parser, "hl7Parser");
@@ -173,6 +178,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         this.patientResolver = Objects.requireNonNull(patientResolver, "patientResolver");
         this.measurementMapDao = Objects.requireNonNull(measurementMapDao, "measurementMapDao");
         this.measurementFiling = Objects.requireNonNull(measurementFiling, "measurementFiling");
+        this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.polledPageParser = new OlisPolledPageParser(hl7Parser);
         this.perReport = new TransactionTemplate(Objects.requireNonNull(transactionManager, "transactionManager"));
@@ -365,7 +371,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
 
         // Locate existing version chain (never overwriting or deleting prior versions)
         List<Hl7TextInfo> existingVersions = findExistingVersionChain(
-                accessionNum, fillerOrderNum, matchedPatient.demographicNo(), handler.getHealthNum());
+                accessionNum, fillerOrderNum, matchedPatient.demographicNo(), handler);
         List<Integer> priorLabNos = extractSortedLabNumbers(existingVersions);
 
         // Idempotent deduplication across the version chain
@@ -556,8 +562,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             return null;
         }
         try {
-            return ObservationTime.parse(parseDisplayHandler(new String(Base64.getMimeDecoder()
-                    .decode(stored.getBase64EncodedeMessage()), StandardCharsets.UTF_8)).getMsgDate());
+            return ObservationTime.parse(parseDisplayHandler(decode(stored)).getMsgDate());
         } catch (IllegalArgumentException | OlisParseException e) {
             return null;
         }
@@ -580,9 +585,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     /**
      * Records the copy that was not stored (OntarioMD OLIS06.03: who asked for it, for whom, why it was
      * rejected, and the order group, test request, collection and last update times that identify it).
-     * The query itself is in the OLIS transaction log.
+     * The query itself is in the OLIS transaction log. A poll starts at the newest report it has, so that one comes
+     * back every time; it is recorded once for each requesting provider.
      */
-    private static void logRejectedCopy(
+    private void logRejectedCopy(
             OlisNormalizedReport report, Integer storedLabNo, Integer demographicNo, String requestingProviderNo, String actor) {
         StringJoiner details = new StringJoiner("; ");
         details.add("reason=already stored").add("removal=system").add("downloaded from=OLIS")
@@ -593,7 +599,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             details.add("OBR.4=" + request.requestCode() + " OBR.7=" + request.specimenCollectedAt());
         }
         details.add("OBR.22=" + firstNonBlank(report.lastUpdatedTimestamp(), report.issuedTimestamp()));
-        LogAction.addLog(actor, "reject duplicate", LogConst.CON_HL7_LAB, String.valueOf(storedLabNo), null,
+        if (!auditLog.findByActionAndData(REJECT_DUPLICATE, details.toString()).isEmpty()) {
+            return;
+        }
+        LogAction.addLog(actor, REJECT_DUPLICATE, LogConst.CON_HL7_LAB, String.valueOf(storedLabNo), null,
                 demographicNo == null ? null : String.valueOf(demographicNo), details.toString());
     }
 
@@ -609,7 +618,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     }
 
     private List<Hl7TextInfo> findExistingVersionChain(
-            String accessionNum, String fillerOrderNum, Integer incomingDemographicNo, String incomingHin) {
+            String accessionNum, String fillerOrderNum, Integer incomingDemographicNo, OlisHl7DisplayHandler incoming) {
         Map<Integer, Hl7TextInfo> candidates = new LinkedHashMap<>();
         if (accessionNum != null && !accessionNum.isBlank()) {
             List<Hl7TextInfo> byAcc = hl7TextInfoDao.searchByAccessionNumber(accessionNum);
@@ -634,7 +643,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (candidates.isEmpty()) {
             return List.of();
         }
-        String normalizedIncomingHin = normalizeHin(incomingHin);
+        String normalizedIncomingHin = normalizeHin(incoming.getHealthNum());
         List<Hl7TextInfo> scoped = new ArrayList<>(candidates.size());
         for (Hl7TextInfo candidate : candidates.values()) {
             Hl7TextMessage stored = hl7TextMessageDao.find(candidate.getLabNumber());
@@ -642,7 +651,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 continue;
             }
             Integer existingDemo = resolveExistingPatient(candidate.getLabNumber());
-            if (!isSamePatientCandidate(incomingDemographicNo, normalizedIncomingHin, existingDemo, candidate.getHealthNumber())) {
+            if (!isSamePatientCandidate(incomingDemographicNo, normalizedIncomingHin, existingDemo,
+                    candidate.getHealthNumber(), stored, incoming.getNormalizedReport())) {
                 continue;
             }
             scoped.add(candidate);
@@ -650,8 +660,9 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         return scoped;
     }
 
-    private static boolean isSamePatientCandidate(
-            Integer incomingDemo, String normalizedIncomingHin, Integer existingDemo, String existingHin) {
+    private boolean isSamePatientCandidate(
+            Integer incomingDemo, String normalizedIncomingHin, Integer existingDemo, String existingHin,
+            Hl7TextMessage stored, OlisNormalizedReport incoming) {
         boolean hasIncomingDemo = incomingDemo != null && incomingDemo > 0;
         boolean hasExistingDemo = existingDemo != null && existingDemo > 0;
         if (hasIncomingDemo && hasExistingDemo) {
@@ -661,7 +672,35 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (!normalizedIncomingHin.isEmpty() && !normalizedExistingHin.isEmpty()) {
             return normalizedIncomingHin.equals(normalizedExistingHin);
         }
-        return false;
+        return isSameOrder(stored, incoming);
+    }
+
+    /**
+     * A newborn's report, for example, has no health number and no chart. Its own number and what both copies say
+     * about the patient decide then. The number is unique only within the organization that assigned it.
+     */
+    private boolean isSameOrder(Hl7TextMessage stored, OlisNormalizedReport incoming) {
+        try {
+            return !incoming.placerGroupNumber().isEmpty() && hl7Parser.parse(decode(stored)).reports().stream()
+                    .anyMatch(copy -> copy.placerGroupNumber().equals(incoming.placerGroupNumber())
+                            && isNoConflict(copy.placerGroupAssigner(), incoming.placerGroupAssigner())
+                            && isNoConflict(copy.patient().mrn(), incoming.patient().mrn())
+                            && OlisPatientIdentity.plainLetters(copy.patient().lastName())
+                                    .equals(OlisPatientIdentity.plainLetters(incoming.patient().lastName()))
+                            && copy.patient().dob().equals(incoming.patient().dob())
+                            && copy.patient().sex().equals(incoming.patient().sex()));
+        } catch (IllegalArgumentException | OlisParseException unreadable) {
+            return false;
+        }
+    }
+
+    private static boolean isNoConflict(String stored, String incoming) {
+        return stored.isEmpty() || incoming.isEmpty() || stored.equals(incoming);
+    }
+
+    private static String decode(Hl7TextMessage stored) {
+        return new String(Base64.getMimeDecoder().decode(
+                Objects.toString(stored.getBase64EncodedeMessage(), "")), StandardCharsets.UTF_8);
     }
 
     private static String truncate(String value, int maxLen) {
@@ -738,8 +777,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 return existing.getLabNumber();
             }
             try {
-                String storedEr7 = new String(Base64.getMimeDecoder().decode(storedB64), StandardCharsets.UTF_8);
-                List<OlisNormalizedReport> storedReports = hl7Parser.parse(storedEr7).reports();
+                List<OlisNormalizedReport> storedReports = hl7Parser.parse(decode(stored)).reports();
                 for (OlisNormalizedReport storedReport : storedReports) {
                     if (incomingFingerprints.contains(storedReport.contentFingerprint())) {
                         return existing.getLabNumber();

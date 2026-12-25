@@ -190,7 +190,7 @@ public class OlisFhirToHl7Converter {
             er7.append("ORC|RE||")
                     .append(OlisHl7EscapeCodec.escapeComponent(report.fillerOrderNumber()))
                     .append('|')
-                    .append(OlisHl7EscapeCodec.escapeComponent(report.placerGroupNumber()))
+                    .append(formatPlacerGroup(report.placerGroupNumber(), report.placerGroupAssigner()))
                     .append("||||||||")
                     .append(orderingXcn)
                     .append('\r');
@@ -234,7 +234,7 @@ public class OlisFhirToHl7Converter {
                     .append('|')
                     .append(OlisHl7EscapeCodec.escapeComponent(filler))
                     .append('|')
-                    .append(OlisHl7EscapeCodec.escapeComponent(placerGroup))
+                    .append(formatPlacerGroup(placerGroup, report.placerGroupAssigner()))
                     .append("||||||||")
                     .append(orderingXcn)
                     .append('\r');
@@ -446,6 +446,12 @@ public class OlisFhirToHl7Converter {
                     + "^MR");
         }
         return String.join("~", ids);
+    }
+
+    /** {@code ORC-4}: the number is unique only within the organization that assigned it, so both are kept. */
+    private static String formatPlacerGroup(String number, String assigner) {
+        String group = OlisHl7EscapeCodec.escapeComponent(number);
+        return assigner.isEmpty() ? group : group + "^^" + OlisHl7EscapeCodec.escapeComponent(assigner) + "^ISO";
     }
 
     private static String formatXcn(PractitionerInfo info) {

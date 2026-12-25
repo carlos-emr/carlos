@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
@@ -230,7 +231,7 @@ class OlisConformanceHarnessUnitTest {
                 hl7TextMessageDao, hl7TextInfoDao, providerLabRoutingDao,
                 patientLabRoutingDao, labRoutingLookupDao, new OlisPatientResolver(labRoutingLookupDao, mock(DemographicDao.class),
                         new DemographicMergeResolver(mock(DemographicMergedDao.class))), measurementMapDao,
-                RecordedMeasurementFiling.into(new ArrayList<>(), storedMeasurementsExts), FIXED_CLOCK,
+                RecordedMeasurementFiling.into(new ArrayList<>(), storedMeasurementsExts), mock(OscarLogDao.class), FIXED_CLOCK,
                 mock(PlatformTransactionManager.class));
         pdfComposer = new OlisLabPdfComposer();
     }

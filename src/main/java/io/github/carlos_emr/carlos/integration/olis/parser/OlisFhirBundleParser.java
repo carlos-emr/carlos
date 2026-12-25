@@ -58,6 +58,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParser;
@@ -123,6 +124,12 @@ public class OlisFhirBundleParser {
 
     /** The province is part of the system name of a health number, such as {@code ca-bc-patient-healthcare-id}. */
     private static final Pattern HEALTH_NUMBER_SYSTEM = Pattern.compile("/ca-([a-z]{2})-patient-(?:hcn|healthcare-id)");
+
+    /** A laboratory's own naming system ends with its licence number, such as {@code report-id-lab-license-4004}. */
+    private static final Pattern LABORATORY_SYSTEM = Pattern.compile("/[\\w-]+-lab-license-(\\d+)$");
+
+    /** The register of laboratory licences, which names a laboratory in an HL7 v2 message. */
+    private static final String LABORATORY_LICENCE_OID = "2.16.840.1.113883.3.59.1:";
 
     private static final String REQUEST_STATUS_EXTENSION =
             "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-ext-lab-request-status";
@@ -718,6 +725,12 @@ public class OlisFhirBundleParser {
             fillerOrderNumber = accessionNumber;
         }
 
+        String placerGroupAssigner = Stream.concat(report.getIdentifier().stream(),
+                        serviceRequests.stream().map(ServiceRequest::getRequisition))
+                .map(id -> LABORATORY_SYSTEM.matcher(id.hasSystem() ? id.getSystem() : ""))
+                .filter(Matcher::find).findFirst()
+                .map(laboratory -> LABORATORY_LICENCE_OID + laboratory.group(1)).orElse("");
+
         String discipline = extractFirstDisplayOrCode(report.getCategory());
         ReportStatus status = deriveOverallStatus(
                 ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null),
@@ -752,7 +765,8 @@ public class OlisFhirBundleParser {
                 bundleWarnings,
                 anyBlocked,
                 overrideApplied,
-                "");
+                "",
+                placerGroupAssigner);
     }
 
     /**

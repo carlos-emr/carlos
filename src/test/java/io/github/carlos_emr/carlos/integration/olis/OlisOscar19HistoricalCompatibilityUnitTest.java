@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -149,6 +150,7 @@ class OlisOscar19HistoricalCompatibilityUnitTest {
                 msgDao, infoDao, provDao, patDao, lookupDao, new OlisPatientResolver(lookupDao, mock(DemographicDao.class),
                         new DemographicMergeResolver(mock(DemographicMergedDao.class))), mapDao,
                 RecordedMeasurementFiling.into(new ArrayList<>(), savedExt),
+                mock(OscarLogDao.class),
                 Clock.fixed(Instant.parse("2026-12-20T18:00:00Z"), ZoneOffset.UTC),
                 mock(PlatformTransactionManager.class));
 

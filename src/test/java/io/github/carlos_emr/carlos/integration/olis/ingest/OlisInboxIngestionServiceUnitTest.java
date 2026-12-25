@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -47,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
@@ -106,6 +108,7 @@ class OlisInboxIngestionServiceUnitTest {
     private LabRoutingLookupDao labRoutingLookupDao;
     private DemographicDao demographicDao;
     private MeasurementMapDao measurementMapDao;
+    private OscarLogDao auditLog;
     private OlisInboxIngestionService service;
 
     private AtomicInteger nextLabId;
@@ -126,6 +129,7 @@ class OlisInboxIngestionServiceUnitTest {
         labRoutingLookupDao = mock(LabRoutingLookupDao.class);
         demographicDao = mock(DemographicDao.class);
         measurementMapDao = mock(MeasurementMapDao.class);
+        auditLog = mock(OscarLogDao.class);
 
         nextLabId = new AtomicInteger(1000);
         storedMessages = new ArrayList<>();
@@ -221,6 +225,7 @@ class OlisInboxIngestionServiceUnitTest {
                         new DemographicMergeResolver(mock(DemographicMergedDao.class))),
                 measurementMapDao,
                 RecordedMeasurementFiling.into(storedMeasurements, storedMeasurementsExts),
+                auditLog,
                 fixedClock,
                 mock(PlatformTransactionManager.class));
     }
@@ -1067,6 +1072,83 @@ class OlisInboxIngestionServiceUnitTest {
                     .contains("PGN-NAMED-1", "TR10101-1", "2026-12-20 09:00:00", "2026-12-20 10:00:00", "999997", "HL7_SOAP")
                     .doesNotContain("FAKE-NAMED", "9999999996", "5.2");
         }
+    }
+
+    @Test
+    void shouldLogTheRejectedCopyOnce_whenEveryPollReturnsIt() {
+        List<String> logged = new ArrayList<>();
+        when(auditLog.findByActionAndData(eq("reject duplicate"), anyString())).thenAnswer(inv ->
+                logged.contains(inv.<String>getArgument(1)) ? List.of(new OscarLog()) : List.of());
+        OlisNormalizedReport report = namedReport("", "");
+        service.ingestNormalizedReport(report, null, "999998", "SYSTEM");
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            log.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), any(), any(), anyString()))
+                    .thenAnswer(inv -> logged.add(inv.getArgument(6)));
+            for (String doctor : List.of("999998", "999998", "999997", "999997", "999998")) {
+                service.ingestNormalizedReport(report, null, doctor, "SYSTEM");
+            }
+        }
+        assertThat(logged).hasSize(2);
+        assertThat(logged.getFirst()).contains("requesting provider=999998");
+        assertThat(logged.getLast()).contains("requesting provider=999997");
+    }
+
+    @Test
+    void shouldRecogniseItsOwnCopies_whenAReportHasNeitherChartNorHealthNumber() {
+        OlisNormalizedReport newborn = newborn("", "");
+        int lab = service.ingestNormalizedReport(newborn, null, "999998", "SYSTEM").labNumber();
+
+        OlisIngestionResult again = service.ingestNormalizedReport(newborn, null, "999997", "SYSTEM");
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(inbox(lab)).containsExactlyInAnyOrder("999998:N", "999997:N");
+
+        // The first doctor signs it off; the correction is then fetched for the other one.
+        storedProviderRoutings.getFirst().setStatus("A");
+        OlisIngestionResult corrected = service.ingestNormalizedReport(
+                newborn("5.2|mmol/L|3.6-6.0|N|||F", "11.8|mmol/L|3.6-6.0|H|||C"), null, "999997", "SYSTEM");
+        assertThat(corrected.priorVersionLabNumbers()).containsExactly(lab);
+        assertThat(corrected.reopenedForAmendmentOrCancellation()).isTrue();
+        assertThat(inbox(corrected.labNumber())).containsExactlyInAnyOrder("999998:N", "999997:N");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "FAKE-BABY, fake baby, true", "FAKE-MRN-1, '', true", "^^2.16.840.1.113883.3.59.1:4004^ISO, '', true",
+            "PID|1||, PID|1||9999999996^^^ON^JHN~, true",
+            "FAKE-BABY, FAKE-OTHER, false", "20261218|F, 20261217|F, false", "20261218|F, 20261218|M, false",
+            "FAKE-MRN-1, FAKE-MRN-2, false", ":4004^ISO, :5407^ISO, false"})
+    void shouldCountAsTheSameReport_onlyWhenNumberAndPatientAgree(String what, String with, boolean same) {
+        int lab = service.ingestNormalizedReport(newborn("", ""), null, "999998", "SYSTEM").labNumber();
+
+        OlisIngestionResult later = service.ingestNormalizedReport(newborn(what, with), null, "999998", "SYSTEM");
+
+        assertThat(later.priorVersionLabNumbers()).isEqualTo(same ? List.of(lab) : List.of());
+    }
+
+    @Test
+    void shouldKnowWhoseOrderNumberItIs_whenTheReportCameWithOthers() {
+        String message = newborn("", "").rawHl7Message();
+        String order = message.substring(message.indexOf("ORC|"));
+        // More than one report in an answer: each is stored as CARLOS writes it, not as it came.
+        for (OlisNormalizedReport report : new OlisHl7v251ResponseParser().parse(message + "\r"
+                + order.replace("FAKE-PGN-7", "FAKE-PGN-8").replace("FAKE-FILL-7", "FAKE-FILL-8")).reports()) {
+            service.ingestNormalizedReport(report, null, "999998", "SYSTEM");
+        }
+
+        OlisIngestionResult other = service.ingestNormalizedReport(newborn(":4004^ISO", ":5407^ISO"), null, "999998", "SYSTEM");
+
+        assertThat(storedMessages).hasSize(3);
+        assertThat(other.priorVersionLabNumbers()).isEmpty();
+    }
+
+    /** A report without a health number, with one part of its message replaced. */
+    private static OlisNormalizedReport newborn(String what, String with) {
+        return new OlisHl7v251ResponseParser().parseSingleReport(String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220100000||ORU^R01|FAKE-NEWBORN-1|P|2.5.1",
+                "PID|1||FAKE-MRN-1^^^&2.16.840.1.113883.3.59.1:4004&ISO^MR||FAKE-BABY^GIRL||20261218|F|||",
+                "ORC|RE||FAKE-FILL-7|FAKE-PGN-7^^2.16.840.1.113883.3.59.1:4004^ISO",
+                "OBR|1||FAKE-FILL-7|TR10101-1^Chemistry^LN|||20261220090000||||||||||||||||||F",
+                "OBX|1|NM|2345-7^Glucose^LN|1|5.2|mmol/L|3.6-6.0|N|||F").replace(what, with));
     }
 
     /** A report that names the given attending and admitting practitioners (PV1-7 and PV1-17). */

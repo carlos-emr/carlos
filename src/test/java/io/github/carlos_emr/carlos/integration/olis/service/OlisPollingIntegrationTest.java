@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
@@ -98,6 +99,7 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
     @Autowired Hl7TextMessageDao messages;
     @Autowired Hl7TextInfoDao infos;
     @Autowired LabMeasurementFilingService filing;
+    @Autowired OscarLogDao auditLog;
     @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
 
     private final ManualClock clock = new ManualClock(START);
@@ -131,7 +133,8 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         }).when(faultyInfos).persist(any());
         ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(), messages, faultyInfos, providers, patients, lookups,
-                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap, filing, clock, transactions);
+                new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap,
+                filing, auditLog, clock, transactions);
         removeEverything();
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")

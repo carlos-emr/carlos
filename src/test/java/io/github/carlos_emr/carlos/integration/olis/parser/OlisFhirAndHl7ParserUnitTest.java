@@ -471,6 +471,27 @@ class OlisFhirAndHl7ParserUnitTest {
                 .isEqualTo("OLIS_FHIR_PAYLOAD_TOO_LARGE");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "http://ehealthontario.ca/fhir/NamingSystem/lab/report-id-lab-license-4004, 2.16.840.1.113883.3.59.1:4004",
+            "http://example.org/fhir/FAKE-placer-group, ''"})
+    void shouldKeepTheLaboratoryThatNumberedTheReport_fromFhirToStorage(String system, String assigner) {
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson("""
+                {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {
+                  "resourceType": "DiagnosticReport", "id": "fake-assigned", "status": "final",
+                  "identifier": [{"system": "%s", "value": "FAKE-PGN-9"}],
+                  "contained": [{"resourceType": "Observation", "id": "result", "status": "final",
+                    "code": {"coding": [{"code": "90001-1", "display": "FAKE Result"}]}, "valueString": "FAKE-VALUE"}],
+                  "result": [{"reference": "#result"}]}}]}
+                """.formatted(system)).reports().getFirst();
+
+        assertThat(report.placerGroupAssigner()).isEqualTo(assigner);
+        OlisNormalizedReport stored = new OlisHl7v251ResponseParser().parseSingleReport(
+                new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        assertThat(stored.placerGroupNumber()).isEqualTo("FAKE-PGN-9");
+        assertThat(stored.placerGroupAssigner()).isEqualTo(assigner);
+    }
+
     @Test
     void shouldConvertFhirReportDeterministicallyToHl7v251AndRoundTrip_preservingHierarchyAndMetadata() {
         OlisFhirBundleParser fhirParser = new OlisFhirBundleParser();

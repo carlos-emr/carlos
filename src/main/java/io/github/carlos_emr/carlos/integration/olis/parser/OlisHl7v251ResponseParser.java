@@ -629,6 +629,7 @@ public class OlisHl7v251ResponseParser {
         }
         if (!placerGroup.isEmpty()) {
             order.placerGroupNumber = placerGroup;
+            order.placerGroupAssigner = EntityId.parse(field(fields, 4), "\\^").authority();
             if (pb.placerGroupNumber.isEmpty()) {
                 pb.placerGroupNumber = placerGroup;
             }
@@ -1329,6 +1330,7 @@ public class OlisHl7v251ResponseParser {
             List<TestRequestRecord> requests = new ArrayList<>(groupOrders.size());
             boolean anyBlocked = patientLevelBlocked;
             String groupFillerOrderNumber = "";
+            String groupAssigner = "";
             String groupLastUpdated = "";
             String groupDiscipline = "";
             PractitionerInfo groupOrderingProvider = null;
@@ -1347,6 +1349,9 @@ public class OlisHl7v251ResponseParser {
                 }
                 if (groupFillerOrderNumber.isEmpty() && !tr.fillerOrderNumber().isEmpty()) {
                     groupFillerOrderNumber = tr.fillerOrderNumber();
+                }
+                if (groupAssigner.isEmpty()) {
+                    groupAssigner = ob.placerGroupAssigner;
                 }
                 // The tests come in any order, and polling goes on from the newest change of the report.
                 if (ob.lastUpdatedTimestamp.compareTo(groupLastUpdated) > 0) {
@@ -1446,7 +1451,8 @@ public class OlisHl7v251ResponseParser {
                     warnings,
                     anyBlocked,
                     overrideApplied,
-                    rawHl7);
+                    rawHl7,
+                    groupAssigner);
         }
 
         private static ReportStatus deriveReportStatus(List<TestRequestRecord> requests) {
@@ -1530,6 +1536,7 @@ public class OlisHl7v251ResponseParser {
 
         boolean obrPopulated;
         String placerGroupNumber = "";
+        String placerGroupAssigner = "";
         String requestCode = "";
         String requestName = "";
         String codingSystem = "";

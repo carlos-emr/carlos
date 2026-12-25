@@ -176,7 +176,8 @@ public class OlisHl7DisplayHandler implements MessageHandler {
                 allWarnings,
                 anyBlocked,
                 anyOverride,
-                first.rawHl7Message());
+                first.rawHl7Message(),
+                first.placerGroupAssigner());
     }
 
     /**

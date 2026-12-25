@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -116,6 +117,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
     @Autowired DemographicDao demographics;
     @Autowired DemographicMergedDao merges;
     @Autowired LabMeasurementFilingService filing;
+    @Autowired OscarLogDao auditLog;
     @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
 
     private final Map<Field, Object> saved = new LinkedHashMap<>();
@@ -164,7 +166,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         return new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
                 new OlisPatientResolver(lookups, demographics, new DemographicMergeResolver(merges)), measurementMap,
-                filing, Clock.systemUTC(), transactions);
+                filing, auditLog, Clock.systemUTC(), transactions);
     }
 
     private void rebind(Field field, Object dao) throws IllegalAccessException {

@@ -61,6 +61,8 @@ import java.util.Objects;
  * @param containsBlockedData   boolean {@code true} if patient, test-request, or observation data is blocked
  * @param overrideApplied       boolean {@code true} if an audited consent override authorized access
  * @param rawHl7Message         String optional canonical HL7 v2.5.1 ER7 message text (nullable, never JSON-serialized)
+ * @param placerGroupAssigner   String organization that assigned the placer group number, which is unique only there:
+ *                              its universal ID as in {@code ORC-4.3}, empty when the source does not say (nullable)
  * @since 2026-12-20
  */
 public record OlisNormalizedReport(
@@ -86,7 +88,8 @@ public record OlisNormalizedReport(
         List<ConsentWarning> consentWarnings,
         boolean containsBlockedData,
         boolean overrideApplied,
-        @JsonIgnore String rawHl7Message) {
+        @JsonIgnore String rawHl7Message,
+        String placerGroupAssigner) {
 
     /** Standard placeholder displayed for observations blocked by patient consent without override. */
     public static final String BLOCKED_RESULT_PLACEHOLDER = "[BLOCKED - Patient Consent Required]";
@@ -810,6 +813,39 @@ public record OlisNormalizedReport(
         testRequests = testRequests == null ? List.of() : List.copyOf(testRequests);
         consentWarnings = consentWarnings == null ? List.of() : List.copyOf(consentWarnings);
         rawHl7Message = rawHl7Message == null ? "" : rawHl7Message;
+        placerGroupAssigner = nonNull(placerGroupAssigner);
+    }
+
+    /** A report whose placer group number came without the organization that assigned it. */
+    public OlisNormalizedReport(
+            String placerGroupNumber,
+            String fillerOrderNumber,
+            String accessionNumber,
+            ReportStatus reportStatus,
+            String issuedTimestamp,
+            String lastUpdatedTimestamp,
+            SourceTransport sourceTransport,
+            String discipline,
+            PatientSnapshot patient,
+            PractitionerInfo orderingProvider,
+            PractitionerInfo attendingProvider,
+            PractitionerInfo admittingProvider,
+            List<PractitionerInfo> copiedToProviders,
+            OrganizationInfo reportingLab,
+            OrganizationInfo performingLab,
+            OrganizationInfo collectingLab,
+            OrganizationInfo destinationLab,
+            OrganizationInfo orderingFacility,
+            List<TestRequestRecord> testRequests,
+            List<ConsentWarning> consentWarnings,
+            boolean containsBlockedData,
+            boolean overrideApplied,
+            String rawHl7Message) {
+        this(placerGroupNumber, fillerOrderNumber, accessionNumber, reportStatus, issuedTimestamp,
+                lastUpdatedTimestamp, sourceTransport, discipline, patient, orderingProvider, attendingProvider,
+                admittingProvider, copiedToProviders, reportingLab, performingLab, collectingLab, destinationLab,
+                orderingFacility, testRequests, consentWarnings, containsBlockedData, overrideApplied, rawHl7Message,
+                "");
     }
 
     /**
@@ -843,7 +879,7 @@ public record OlisNormalizedReport(
                 patient, orderingProvider, attendingProvider, admittingProvider,
                 copiedToProviders, reportingLab, performingLab, collectingLab,
                 destinationLab, orderingFacility, updatedRequests, consentWarnings,
-                containsBlockedData, applied, safeRawHl7);
+                containsBlockedData, applied, safeRawHl7, placerGroupAssigner);
     }
 
     /**
@@ -859,7 +895,7 @@ public record OlisNormalizedReport(
                 patient, orderingProvider, attendingProvider, admittingProvider,
                 copiedToProviders, reportingLab, performingLab, collectingLab,
                 destinationLab, orderingFacility, testRequests, consentWarnings,
-                containsBlockedData, overrideApplied, er7 == null ? "" : er7);
+                containsBlockedData, overrideApplied, er7 == null ? "" : er7, placerGroupAssigner);
     }
 
     /**
