@@ -280,7 +280,7 @@ public class EForm extends EFormBase {
                 this.demographicNo = eFormData.getDemographicId().toString();
                 this.formName = eFormData.getFormName();
                 this.formSubject = eFormData.getSubject();
-                this.formDate = eFormData.getFormDate().toString();
+                this.formDate = Objects.toString(eFormData.getFormDate(), "");
                 this.formHtml = eFormData.getFormData();
                 this.showLatestFormOnly = eFormData.isShowLatestFormOnly();
                 this.patientIndependent = eFormData.isPatientIndependent();

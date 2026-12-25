@@ -314,8 +314,8 @@ public class EFormUtil {
         //	else Collections.sort(allEformDatas, EFormData.FORM_DATE_COMPARATOR);
 
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
-        try {
-            for (EFormData eFormData : allEformDatas) {
+        for (EFormData eFormData : allEformDatas) {
+            try {
                 // filter eform by role type
                 String tempRole = StringUtils.trimToNull(eFormData.getRoleType());
                 if (userRoles != null && tempRole != null) {
@@ -327,22 +327,32 @@ public class EFormUtil {
                         continue;
                     }
                 }
-                HashMap<String, Object> curht = new HashMap<String, Object>();
-                curht.put("fdid", eFormData.getId().toString());
-                curht.put("fid", eFormData.getFormId().toString());
-                curht.put("formName", eFormData.getFormName());
-                curht.put("formSubject", eFormData.getSubject());
-                curht.put("formDate", eFormData.getFormDate().toString());
-                curht.put("formTime", eFormData.getFormTime().toString());
-                curht.put("formDateAsDate", eFormData.getFormDate());
-                curht.put("roleType", eFormData.getRoleType());
-                curht.put("providerNo", eFormData.getProviderNo());
-                results.add(curht);
+                results.add(listRow(eFormData));
+            } catch (RuntimeException e) {
+                logUnlistedForm(e);
             }
-        } catch (Exception sqe) {
-            logger.error("Error: {}", LogSafe.exceptionTrace(sqe));
         }
         return (results);
+    }
+
+    /** One row of an eForm list. An imported form can lack its date or time, which is then shown blank. */
+    private static HashMap<String, Object> listRow(EFormData eFormData) {
+        HashMap<String, Object> row = new HashMap<>();
+        row.put("fdid", eFormData.getId().toString());
+        row.put("fid", eFormData.getFormId().toString());
+        row.put("formName", eFormData.getFormName());
+        row.put("formSubject", eFormData.getSubject());
+        row.put("formDate", Objects.toString(eFormData.getFormDate(), ""));
+        row.put("formTime", Objects.toString(eFormData.getFormTime(), ""));
+        row.put("formDateAsDate", eFormData.getFormDate());
+        row.put("roleType", eFormData.getRoleType());
+        row.put("providerNo", eFormData.getProviderNo());
+        return row;
+    }
+
+    /** Called for each row that cannot be listed, so that the patient's other forms still are. */
+    private static void logUnlistedForm(RuntimeException failure) {
+        logger.error("A saved eForm was left out of a list: {}", LogSafe.exceptionTrace(failure));
     }
 
     @Deprecated
@@ -366,30 +376,21 @@ public class EFormUtil {
         else Collections.sort(allEformDatas, EFormData.FORM_DATE_COMPARATOR);
 
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
-        try {
-            for (EFormData eFormData : allEformDatas) {
+        for (EFormData eFormData : allEformDatas) {
+            try {
                 // filter eform by role type
                 String tempRole = StringUtils.trimToNull(eFormData.getRoleType());
                 if (tempRole != null && !canReadRole.test(tempRole)) {
                     continue;
                 }
-                HashMap<String, Object> curht = new HashMap<String, Object>();
-                curht.put("fdid", eFormData.getId().toString());
-                curht.put("fid", eFormData.getFormId().toString());
-                curht.put("formName", eFormData.getFormName());
-                curht.put("formSubject", eFormData.getSubject());
-                curht.put("formDate", eFormData.getFormDate().toString());
-                curht.put("formTime", eFormData.getFormTime().toString());
-                curht.put("formDateAsDate", eFormData.getFormDate());
-                curht.put("roleType", eFormData.getRoleType());
-                curht.put("providerNo", eFormData.getProviderNo());
+                HashMap<String, Object> curht = listRow(eFormData);
                 if (eFormData.getReplacedByFdid() != null) {
                     curht.put("replaced", true);
                 }
                 results.add(curht);
+            } catch (RuntimeException e) {
+                logUnlistedForm(e);
             }
-        } catch (Exception sqe) {
-            logger.error("Error: {}", LogSafe.exceptionTrace(sqe));
         }
         return (results);
     }
@@ -408,22 +409,12 @@ public class EFormUtil {
         else Collections.sort(allEformDatas, EFormData.FORM_DATE_COMPARATOR);
 
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
-        try {
-            for (EFormData eFormData : allEformDatas) {
-                HashMap<String, Object> curht = new HashMap<String, Object>();
-                curht.put("fdid", eFormData.getId().toString());
-                curht.put("fid", eFormData.getFormId().toString());
-                curht.put("formName", eFormData.getFormName());
-                curht.put("formSubject", eFormData.getSubject());
-                curht.put("formDate", eFormData.getFormDate().toString());
-                curht.put("formTime", eFormData.getFormTime().toString());
-                curht.put("formDateAsDate", eFormData.getFormDate());
-                curht.put("roleType", eFormData.getRoleType());
-                curht.put("providerNo", eFormData.getProviderNo());
-                results.add(curht);
+        for (EFormData eFormData : allEformDatas) {
+            try {
+                results.add(listRow(eFormData));
+            } catch (RuntimeException e) {
+                logUnlistedForm(e);
             }
-        } catch (Exception sqe) {
-            logger.error("Error: {}", LogSafe.exceptionTrace(sqe));
         }
         return (results);
     }
@@ -448,8 +439,8 @@ public class EFormUtil {
         List<Map<String, Object>> allEformDatas = eFormDataDao().findByDemographicIdCurrentNoData(Integer.parseInt(demographic_no), current);
 
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
-        try {
-            for (Map<String, Object> eFormData : allEformDatas) {
+        for (Map<String, Object> eFormData : allEformDatas) {
+            try {
                 // filter eform by role type
                 String tempRole = StringUtils.trimToNull((String) eFormData.get("roleType"));
                 if (tempRole != null && !mayReadRole.test(tempRole)) {
@@ -460,15 +451,15 @@ public class EFormUtil {
                 curht.put("fid", String.valueOf(eFormData.get("formId")));
                 curht.put("formName", eFormData.get("formName"));
                 curht.put("formSubject", eFormData.get("subject"));
-                curht.put("formDate", String.valueOf(eFormData.get("formDate")));
-                curht.put("formTime", String.valueOf(eFormData.get("formTime")));
+                curht.put("formDate", Objects.toString(eFormData.get("formDate"), ""));
+                curht.put("formTime", Objects.toString(eFormData.get("formTime"), ""));
                 curht.put("formDateAsDate", eFormData.get("formDate"));
                 curht.put("roleType", eFormData.get("roleType"));
                 curht.put("providerNo", eFormData.get("providerNo"));
                 results.add(curht);
+            } catch (RuntimeException e) {
+                logUnlistedForm(e);
             }
-        } catch (Exception sqe) {
-            logger.error("Error: {}", LogSafe.exceptionTrace(sqe));
         }
         return (results);
     }
@@ -478,22 +469,12 @@ public class EFormUtil {
         List<EFormData> allEformDatas = eFormDataDao().findByFdids(ids);
 
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
-        try {
-            for (EFormData eFormData : allEformDatas) {
-                HashMap<String, Object> curht = new HashMap<String, Object>();
-                curht.put("fdid", eFormData.getId().toString());
-                curht.put("fid", eFormData.getFormId().toString());
-                curht.put("formName", eFormData.getFormName());
-                curht.put("formSubject", eFormData.getSubject());
-                curht.put("formDate", eFormData.getFormDate().toString());
-                curht.put("formTime", eFormData.getFormTime().toString());
-                curht.put("formDateAsDate", eFormData.getFormDate());
-                curht.put("roleType", eFormData.getRoleType());
-                curht.put("providerNo", eFormData.getProviderNo());
-                results.add(curht);
+        for (EFormData eFormData : allEformDatas) {
+            try {
+                results.add(listRow(eFormData));
+            } catch (RuntimeException e) {
+                logUnlistedForm(e);
             }
-        } catch (Exception sqe) {
-            logger.error("Error: {}", LogSafe.exceptionTrace(sqe));
         }
         return (results);
     }
@@ -1520,27 +1501,17 @@ public class EFormUtil {
         else Collections.sort(allEformDatas, EFormData.FORM_DATE_COMPARATOR);
 
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
-        try {
-            for (EFormData eFormData : allEformDatas) {
+        for (EFormData eFormData : allEformDatas) {
+            try {
                 // filter eform by role type
                 String tempRole = StringUtils.trimToNull(eFormData.getRoleType());
                 if (tempRole != null && !mayReadRole.test(tempRole)) {
                     continue;
                 }
-                HashMap<String, Object> curht = new HashMap<String, Object>();
-                curht.put("fdid", eFormData.getId().toString());
-                curht.put("fid", eFormData.getFormId().toString());
-                curht.put("formName", eFormData.getFormName());
-                curht.put("formSubject", eFormData.getSubject());
-                curht.put("formDate", eFormData.getFormDate().toString());
-                curht.put("formTime", eFormData.getFormTime().toString());
-                curht.put("formDateAsDate", eFormData.getFormDate());
-                curht.put("roleType", eFormData.getRoleType());
-                curht.put("providerNo", eFormData.getProviderNo());
-                results.add(curht);
+                results.add(listRow(eFormData));
+            } catch (RuntimeException e) {
+                logUnlistedForm(e);
             }
-        } catch (Exception sqe) {
-            logger.error("Error: {}", LogSafe.exceptionTrace(sqe));
         }
         return (results);
     }
