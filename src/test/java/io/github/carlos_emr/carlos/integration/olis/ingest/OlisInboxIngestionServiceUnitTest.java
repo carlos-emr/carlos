@@ -276,6 +276,28 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     @Test
+    void shouldSendFurtherPartialResults_toTheDoctorOfTheEarlierVersion() {
+        String first = """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {
+                  "resourceType": "DiagnosticReport", "id": "fake-further", "status": "partial",
+                  "identifier": [{"value": "FAKE-FURTHER-1"}],
+                  "contained": [{"resourceType": "Observation", "id": "result", "status": "final",
+                    "code": {"coding": [{"code": "90001-1", "display": "FAKE Result"}]}, "valueString": "FAKE-VALUE"}],
+                  "result": [{"reference": "#result"}]}}]}
+                """;
+        int earlier = service.ingestFhirBundle(first, false, 501, "999997", false, "999997").getFirst().labNumber();
+        storedProviderRoutings.getFirst().setStatus("A");
+
+        OlisIngestionResult further = service.ingestFhirBundle(
+                first.replace("FAKE-VALUE", "FAKE-VALUE AND MORE"), false, 501, "999998", false, "999998").getFirst();
+
+        assertThat(further.priorVersionLabNumbers()).containsExactly(earlier);
+        assertThat(storedInfos.getLast().getReportStatus()).isEqualTo("P");
+        assertThat(inbox(further.labNumber())).containsExactlyInAnyOrder("999998:N", "999997:N");
+        assertThat(further.reopenedForAmendmentOrCancellation()).isFalse();
+    }
+
+    @Test
     void shouldReopenAnAcknowledgedPartialReport_whenAllItsResultsAreWithdrawn() {
         String partial = """
                 {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {

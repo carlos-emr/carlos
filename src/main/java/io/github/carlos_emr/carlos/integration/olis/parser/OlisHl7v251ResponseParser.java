@@ -1412,6 +1412,7 @@ public class OlisHl7v251ResponseParser {
         }
 
         private static ReportStatus deriveReportStatus(List<TestRequestRecord> requests) {
+            boolean anyPartial = false;
             boolean anyPreliminary = false;
             boolean anyCorrected = false;
             boolean anyFinal = false;
@@ -1422,7 +1423,9 @@ public class OlisHl7v251ResponseParser {
                 String rs = req.resultStatus().trim().toUpperCase(Locale.ROOT);
                 switch (rs) {
                     case "P", "S", "R" -> anyPreliminary = true;
-                    case "C", "A" -> anyCorrected = true;
+                    // OLIS: some, but not all, results available. It does not mean amended.
+                    case "A" -> anyPartial = true;
+                    case "C" -> anyCorrected = true;
                     case "F" -> anyFinal = true;
                     case "X", "W", "D" -> anyCancelled = true;
                     case "I", "O" -> anyRegistered = true;
@@ -1443,6 +1446,9 @@ public class OlisHl7v251ResponseParser {
                         }
                     }
                 }
+            }
+            if (anyPartial) {
+                return ReportStatus.PARTIAL;
             }
             if (anyCancelled && !anyFinal && !anyCorrected && !anyPreliminary) {
                 return ReportStatus.CANCELLED;

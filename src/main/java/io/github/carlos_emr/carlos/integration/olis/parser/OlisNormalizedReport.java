@@ -196,7 +196,9 @@ public record OlisNormalizedReport(
             }
             return switch (code.trim().toUpperCase(Locale.ROOT)) {
                 case "F" -> FINAL;
-                case "C", "A" -> CORRECTED;
+                case "C" -> CORRECTED;
+                // Some, but not all, results available
+                case "A" -> PARTIAL;
                 case "X", "D", "W" -> CANCELLED;
                 case "P", "S", "R" -> PRELIMINARY;
                 case "I", "O" -> REGISTERED;

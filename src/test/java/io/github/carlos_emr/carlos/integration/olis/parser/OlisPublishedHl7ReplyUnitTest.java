@@ -27,12 +27,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser.OlisHl7ParseResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
+import io.github.carlos_emr.carlos.integration.olis.pdf.OlisLabPdfComposer;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -213,6 +218,37 @@ class OlisPublishedHl7ReplyUnitTest {
     })
     void shouldKeepATime_withoutAnOffsetToConvert(String sent, String expected) {
         assertThat(OlisHl7v251ResponseParser.normalizeHl7Timestamp(sent)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldShowPartialResults_asPartialAndNotAsCorrected() throws Exception {
+        String reply = reply(patient(ONTARIO_NUMBER), result("A"));
+
+        OlisNormalizedReport report = parser.parseSingleReport(reply);
+        OlisHl7DisplayHandler page = (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", reply);
+        String pdf;
+        try (PDDocument document = Loader.loadPDF(new OlisLabPdfComposer().composeFromHandler(page, Instant.now()))) {
+            pdf = new PDFTextStripper().getText(document);
+        }
+
+        assertThat(report.reportStatus()).isEqualTo(ReportStatus.PARTIAL);
+        assertThat(report.testRequests().getFirst().resultStatus()).isEqualTo("A");
+        assertThat(page.getOrderStatus()).isEqualTo("P");
+        assertThat(pdf).contains("Status: PARTIAL").doesNotContain("CORRECTED");
+        assertThat(ReportStatus.fromHl7Status("A")).isEqualTo(ReportStatus.PARTIAL);
+    }
+
+    /** {@code statuses} are those of the requests of one order: OBR-25, with a final result under each. */
+    @ParameterizedTest
+    @CsvSource({"A F, PARTIAL", "F A, PARTIAL", "A C, PARTIAL", "A X, PARTIAL", "C F, CORRECTED", "F F, FINAL"})
+    void shouldNameThePartialRequest_whenOthersAreComplete(String statuses, ReportStatus expected) {
+        String[] status = statuses.split(" ");
+
+        OlisNormalizedReport report = parser.parseSingleReport(
+                reply(patient(ONTARIO_NUMBER), result(status[0]), result(status[1])));
+
+        assertThat(report.testRequests()).hasSize(2);
+        assertThat(report.reportStatus()).isEqualTo(expected);
     }
 
     private static String consent(String code) {

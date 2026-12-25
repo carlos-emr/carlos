@@ -762,8 +762,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         }
 
         // On amendment/correction/cancellation, ensure every provider who saw/acknowledged prior
-        // versions gets the new version as unread ("N") so changes are never missed.
-        if (amendmentOrCancellation) {
+        // versions gets the new version as unread ("N") so changes are never missed. The same goes for
+        // further results of a request that OLIS sends in parts (status A).
+        if (amendmentOrCancellation
+                || report.testRequests().stream().anyMatch(request -> "A".equals(request.resultStatus()))) {
             targetProviders.addAll(priorProviders);
         }
 
