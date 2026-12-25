@@ -151,6 +151,28 @@ class AddPatientRefusalJspIntegrationTest {
         assertThat(refused(request -> { }).select("[name=rps], [name=sp]")).isEmpty();
     }
 
+    @Test
+    void shouldHandTheLaboratorysProvinceToTheScript_whenTheListIsFilledByIt() throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String before = properties.getProperty("iso3166.2.enabled");
+        properties.setProperty("iso3166.2.enabled", "true");
+        try {
+            Document page = server.request(PAGE).post().parameter("prefill_province", "QC\"><b>")
+                    .render(attributes -> {
+                        prepare(attributes);
+                        attributes.setAttribute("phoneMessagesByInput", Map.of());
+                    }).assertOk().document();
+
+            Element list = page.getElementById("province");
+            assertThat(list.select("option")).isEmpty();
+            assertThat(list.attr("data-lab-province")).isEqualTo("QC\"><b>");
+            assertThat(page.getElementById("residentialProvince").hasAttr("data-lab-province")).isFalse();
+        } finally {
+            if (before == null) properties.remove("iso3166.2.enabled");
+            else properties.setProperty("iso3166.2.enabled", before);
+        }
+    }
+
     private static Element refusal(Document page) {
         Element alert = page.getElementById("registrationRefusal");
         assertThat(alert).as("the reason for the refusal").isNotNull();

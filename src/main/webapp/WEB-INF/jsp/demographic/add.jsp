@@ -155,7 +155,7 @@
 
         <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-PQodwyYMsk8Ck7O3mVqz++v9qmyuyyHg813enNnP3Wu7jg5udCzhV5Wl1fT0rUwO"
                 data-context-path="${pageContext.request.contextPath}"></script>
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-grZTtbHwWegIu0t8GzbEW3SF4aieyToTZH1dJ9brC+1K+SFAzPnexLMix24dm+MJ"
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-xkVTDTBKCmKD7231vvJS2YByK5m+yS/8nSjhHL/W2YKMB0kjIEcDXHqiOojA8tve"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"

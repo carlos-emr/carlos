@@ -487,11 +487,20 @@ if (registrationData.isoEnabled === 'true') {
         });
     });
 
-    // What was posted before a refused phone number, else the clinic's own province.
-    // A default that names no country (OT) leaves both lists blank.
+    // The Canadian province of the address a laboratory report brought along (QC, CA-QC), as a bare code.
+    // Anything else is no province the list surely has, and the clinic's own stands.
+    function laboratoryProvince(provinceId) {
+        const reported = document.getElementById(provinceId)?.dataset?.labProvince ?? '';
+        const code = reported.trim().toUpperCase().replace(/^CA-/, '');
+        return CANADIAN_PROVINCE_CODES.includes(code) ? code : undefined;
+    }
+
+    // What was posted before a refused phone number, else the laboratory report's province,
+    // else the clinic's own. A default that names no country (OT) leaves both lists blank.
     function registrationStart(countryId, provinceId) {
         const posted = document.getElementById(provinceId)?.dataset?.phonePostback;
-        const start = provinceListStart(posted ?? registrationData.defaultProvince, '');
+        const start = provinceListStart(
+            posted ?? laboratoryProvince(provinceId) ?? registrationData.defaultProvince, '');
         const country = document.getElementById(countryId)?.dataset?.phonePostback ?? start.country;
         return { country: country, province: country ? start.province : '' };
     }

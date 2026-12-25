@@ -346,7 +346,8 @@
                                 <%
                                     if ("true".equals(CarlosProperties.getInstance().getProperty("iso3166.2.enabled", "false"))) {
                                 %>
-                                <select name="province" id="province" class="form-select"></select>
+                                <%-- registration.js fills this list and starts it on the laboratory's province. --%>
+                                <select name="province" id="province" class="form-select" data-lab-province="<carlos:encode value='<%= prefillProvince %>' context="htmlAttribute"/>"></select>
                                 <div class="mt-1">
                                     <label class="me-1"><fmt:message key="demographic.addFormPersonal.labelFilterByCountry"/></label>
                                     <select name="country" id="country" class="form-select d-inline-block w-auto"></select>

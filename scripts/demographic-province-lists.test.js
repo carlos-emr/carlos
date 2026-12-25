@@ -108,7 +108,9 @@ function openPage(record, failing = '', registration = false) {
 
   const context = {
     jQuery, document: {
-      getElementById: id => ({dataset: {phonePostback: record.postback?.[id]}}),
+      getElementById: id => ({dataset: {
+        phonePostback: record.postback?.[id], labProvince: id === 'province' ? record.labProvince : undefined,
+      }}),
       updatedelete: { postal }, currentScript: { dataset: {
       ...record, isoEnabled: 'true', defaultProvince: record.configuredDefault, contextPath: '/carlos',
     } } },
@@ -205,6 +207,24 @@ for (const [site, country, expected] of [['BC', 'CA', 'CA-BC'], ['ON', 'CA', 'CA
     assert.equal(page.posted('#residentialProvince'), expected);
   });
 }
+
+for (const [reported, expected] of [['QC', 'CA-QC'], [' qc ', 'CA-QC'], ['CA-QC', 'CA-QC'], ['', 'CA-ON'], ['NY', 'CA-ON'],
+  ['Quebec', 'CA-ON'], ['CA-ZZ', 'CA-ON'], ['OT', 'CA-ON']]) {
+  test(`shouldStartTheMailingProvinceOnTheLaboratorysOne_whenItReports "${reported}"`, () => {
+    const page = openPage({...record('', '', 'ON'), labProvince: reported}, '', true);
+
+    assert.equal(page.posted('#country'), 'CA');
+    assert.equal(page.posted('#province'), expected);
+    // The laboratory reports one address; the residential one starts at the clinic's province.
+    assert.equal(page.posted('#residentialProvince'), 'CA-ON');
+  });
+}
+
+test('shouldKeepThePostedProvince_whenALaboratoryReportedAnother', () => {
+  const page = openPage({...record('', '', 'ON'), labProvince: 'QC', postback: {country: 'CA', province: 'CA-BC'}}, '', true);
+
+  assert.equal(page.posted('#province'), 'CA-BC');
+});
 
 test('shouldPreferTheStoredProvince_whenADefaultIsConfigured', () => {
   const page = openPage(record('AB', 'US-WA', 'CA-ON'));
