@@ -10,8 +10,10 @@ const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp
 const source = jsp.slice(jsp.indexOf('<script>') + '<script>'.length, jsp.lastIndexOf('</script>'))
   .replace(/<fmt:message key=["']([^"']+)["']\s*\/>/g, '$1')
   .replaceAll('<%=request.getContextPath()%>', '/carlos');
+const loadedScripts = [...jsp.matchAll(/share\/javascript\/forms\/[\w-]+\.js/g)]
+  .map(([name]) => fs.readFileSync(path.join(__dirname, '../src/main/webapp', name), 'utf8'));
 
-function setup(history = null, saveResult = {success:true}, DateImpl = Date, type = 'WT') {
+function setup(history = null, saveResult = {success:true}, DateImpl = Date, type = 'WT', birthDate = '2026-01-01') {
   class Element {
     constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.value = ''; this.classList = { add() {}, remove() {} }; }
     appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
@@ -50,8 +52,9 @@ function setup(history = null, saveResult = {success:true}, DateImpl = Date, typ
   const autosaver = vm.runInContext("new FormsTimedAutosave('clinicalForm', 10000, '/save', () => true, '', '', true)", context);
   const autosaved = [];
   autosaver.sendRequest = () => autosaved.push(target.value);
+  for (const script of loadedScripts) vm.runInContext(script, context);
   vm.runInContext(source, context);
-  context.displayDemographicMeasurements('weight', type, '17', '2026-01-01', '42');
+  context.displayDemographicMeasurements('weight', type, '17', birthDate, '42');
   document.getElementById('currentMeasurementValue').value = '3.75';
   document.getElementById('currentMeasurementObservationDate').value = '2026-01-08';
   const click = className => body.find(element => element.className === className).listeners.click();
@@ -285,4 +288,44 @@ test('accepting an unchanged measurement does not dirty the form', () => {
   f.autosaver.timerIncrement();
   f.autosaver.timerIncrement();
   assert.deepEqual(f.autosaved, []);
+});
+
+const AGE = 'form.measurement.age: ';
+for (const zone of ['America/Toronto', 'America/Vancouver', 'UTC']) {
+  test(`history shows the completed age on the day of each measurement in ${zone}`, () => {
+    const previousTz = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      for (const [birth, observed, age] of [
+        ['2026-01-01', '2026-01-01', '0 form.measurement.daysOld'],
+        ['2025-12-31', '2026-01-07', '7 form.measurement.daysOld'],
+        ['2025-12-31', '2026-01-08', '1 form.measurement.weeksOld'],
+        ['2026-01-31', '2026-02-28', '4 form.measurement.weeksOld'],
+        ['2026-02-01', '2026-03-08', '1 form.measurement.monthsOld'],
+        ['2026-01-01', '2026-06-30', '5 form.measurement.monthsOld'],
+        ['2026-01-01', '2026-07-01', '6 form.measurement.monthsOld'],
+        ['2025-01-15', '2026-02-14', '12 form.measurement.monthsOld'],
+        ['2025-01-01', '2026-12-31', '1 form.measurement.yearsOld'],
+        ['2024-12-31', '2026-03-01', '1 form.measurement.yearsOld'],
+        ['2024-01-01', '2026-01-01', '2 form.measurement.yearsOld'],
+        // The antenatal record of 2020 passes the birth date as its box shows it.
+        ['13/05/1990', '2026-05-12', '35 form.measurement.yearsOld'],
+      ]) {
+        // The epoch is midnight in Toronto, the evening before in Vancouver; only the calendar day counts.
+        const [year, month, day] = observed.split('-').map(Number);
+        const f = setup({12:{dateObserved:Date.UTC(year, month - 1, day, 5), dateObservedLocal:observed, dataField:'3.6', measuringInstruction:'in kg'}},
+          {success:true}, Date, 'WT', birth);
+        assert.equal(f.body.find(element => element.tag === 'a').children[0].textContent,
+          `3.6 in kg (${observed} - ${AGE}${age})`, `born ${birth}`);
+      }
+    } finally {
+      if (previousTz === undefined) delete process.env.TZ; else process.env.TZ = previousTz;
+    }
+  });
+}
+
+test('history without a readable birth date shows the day of the measurement and no age', () => {
+  const f = setup({12:{dateObserved:Date.UTC(2026, 2, 10, 5), dateObservedLocal:'2026-03-10', dataField:'3.6', measuringInstruction:'in kg'}},
+    {success:true}, Date, 'WT', '');
+  assert.equal(f.body.find(element => element.tag === 'a').children[0].textContent, '3.6 in kg (2026-03-10)');
 });

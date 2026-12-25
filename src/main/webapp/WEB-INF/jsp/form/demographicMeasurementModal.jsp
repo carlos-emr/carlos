@@ -42,6 +42,8 @@
      which ended the string, so the script failed to parse in that language. --%>
 <fmt:message key="form.measurement.observationDate" var="measurementObservationDateLabel"/>
 <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
+<%-- The age boxes of the Rourke pages use this script too. --%>
+<script src="<%=request.getContextPath() %>/share/javascript/forms/completed-age.js" type="text/javascript"></script>
 
 <style type="text/css">
     .view-height-75-scroll {
@@ -148,7 +150,6 @@
      */
     function displayDemographicMeasurements(elementId, measurementType, demographicNo, demographicDobString, appointmentNo) {
         pickedMeasurement = null;
-        let demographicDob = new Date(demographicDobString);
 
         local_jQuery.ajax({
             type: 'POST',
@@ -203,46 +204,29 @@
 
                 if (data[-1] !== null && data[-1] !== "No Results Found") {
                     local_jQuery.each(data, function () {
-                        // At the beginning of each iteration, the patients age in days, weeks, months and years at the date of observation will be calculated, and displayed based on what the result is
-                        let ageDisplay = '<fmt:message key="form.measurement.age"/>: ';
                         // Jackson returns epoch milliseconds; older endpoints used a nested time value.
                         let dateObserved = new Date(this.dateObserved?.time ?? this.dateObserved ?? NaN);
                         let hasObservationDate = !Number.isNaN(dateObserved.getTime());
-                        let ageDays = Math.floor((dateObserved.getTime() - demographicDob.getTime()) / 1000 / 60 / 60 / 24);
-                        let tempAgeDays = ageDays;
-                        let months = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-                        let currentMonth = 0;
-                        let ageMonths = 0;
-                        while (tempAgeDays > 0) {
-                            tempAgeDays -= months[currentMonth];
-
-                            if (ageDays > 0) {
-                                ageMonths++;
-                            }
-
-                            if (currentMonth === 11) {
-                                currentMonth = 0;
-                            } else {
-                                currentMonth++;
-                            }
-                        }
-                        let ageWeeks = Math.floor((dateObserved.getTime() - demographicDob.getTime()) / 1000 / 60 / 60 / 24 / 7);
-                        let ageYears = dateObserved.getFullYear() - demographicDob.getFullYear();
-
-                        // Deciding which measurement of time to display based on the patients age at the time
-                        if (ageDays <= 7) {
-                            ageDisplay += ageDays + ' <fmt:message key="form.measurement.daysOld"/>';
-                        } else if (ageWeeks <= 4) {
-                            ageDisplay += ageWeeks + ' <fmt:message key="form.measurement.weeksOld"/>';
-                        } else if (ageMonths <= 12) {
-                            ageDisplay += ageMonths + ' <fmt:message key="form.measurement.monthsOld"/>';
-                        } else {
-                            ageDisplay += ageYears + ' <fmt:message key="form.measurement.yearsOld"/>';
-                        }
 
                         // Prefer the server-formatted calendar day: dates are stored as midnight in the server's
                         // zone, so re-deriving the day from the epoch in the browser's zone can show the previous day.
                         let obsDate = this.dateObservedLocal || (hasObservationDate ? formatLocalIsoDate(dateObserved) : '');
+
+                        // The patient's age on that day, in the unit that suits it. Unknown without a birth date.
+                        let ageDisplay = '';
+                        let age = completedAge(demographicDobString, obsDate);
+                        if (age) {
+                            ageDisplay = ' - <fmt:message key="form.measurement.age"/>: ';
+                            if (age.days <= 7) {
+                                ageDisplay += age.days + ' <fmt:message key="form.measurement.daysOld"/>';
+                            } else if (age.weeks <= 4) {
+                                ageDisplay += age.weeks + ' <fmt:message key="form.measurement.weeksOld"/>';
+                            } else if (age.months <= 12) {
+                                ageDisplay += age.months + ' <fmt:message key="form.measurement.monthsOld"/>';
+                            } else {
+                                ageDisplay += age.years + ' <fmt:message key="form.measurement.yearsOld"/>';
+                            }
+                        }
 
                         // Server-sourced values are rendered via textContent and value (XSS-safe DOM APIs).
                         // Do NOT use innerHTML with these values — stored XSS is possible via clinical data.
@@ -258,7 +242,7 @@
 
                         let para = document.createElement('p');
                         para.textContent = dataField + ' ' + measuringInstruction
-                            + (hasObservationDate ? ' (' + obsDate + ' - ' + ageDisplay + ')' : '');
+                            + (hasObservationDate ? ' (' + obsDate + ageDisplay + ')' : '');
                         anchor.appendChild(para);
                         bodyContent.appendChild(anchor);
                     });
