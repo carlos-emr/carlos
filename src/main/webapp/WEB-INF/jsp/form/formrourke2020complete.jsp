@@ -52,6 +52,7 @@
      encoded where it is used: a translation may contain a quote (French "dates d'observation"),
      which ended the string, so the form script failed to parse in that language. --%>
 <fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
+<fmt:message key="form.rourke.startOfPregnancyError" var="rourkeStartOfPregnancyError"/>
 <fmt:message key="form.rourke2020.saving" var="rourkeSavingMessage"/>
 <fmt:message key="form.rourke2020.preparingPrint" var="rourkePreparingPrintMessage"/>
 <fmt:message key="form.rourke2020.printNotSaved" var="rourkePrintNotSavedMessage"/>
@@ -300,8 +301,9 @@
                 return false;
             }
             const unsaved = formsTimedAutosaver.hasUnsavedEntries();
-            if (unsaved && !checkMeasures()) {
-                alert('${carlos:forJavaScript(rourkeMeasurementError)}');
+            const entryError = unsaved ? findEntryError() : '';
+            if (entryError) {
+                alert(entryError);
                 return false;
             }
             document.forms["frmP1"].action = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=Rourke2020printCfgPg1&__cfgfile=Rourke2020printCfgPg2&__cfgfile=Rourke2020printCfgPg3&__cfgfile=Rourke2020printCfgPg4&__template=Rourke2020";
@@ -328,6 +330,22 @@
                 alert('${carlos:forJavaScript(rourkePrintNotSavedMessage)}');
             });
             return false;
+        }
+
+        /* What keeps the entries from being saved, as a message for the user; empty when nothing does. */
+        function findEntryError() {
+            if (!checkMeasures()) {
+                return '${carlos:forJavaScript(rourkeMeasurementError)}';
+            }
+            return checkStartOfPregnancy() ? '' : '${carlos:forJavaScript(rourkeStartOfPregnancyError)}';
+        }
+
+        /* The start of pregnancy may be missing. The server refuses the same dates: RourkeStartOfPregnancyValidator. */
+        function checkStartOfPregnancy() {
+            const text = document.getElementById("c_startOfGestation").value.trim();
+            const start = calendarDay(text);
+            const ageAtBirth = completedAge(text, document.getElementById("c_birthDate").value);
+            return text === "" || (start !== null && start.year >= 1900 && !(ageAtBirth && ageAtBirth.days < 0));
         }
 
         /*We have to check that measurements are numeric and an observation date has
@@ -758,10 +776,15 @@
 <form id="graph" method="post" action=""></form>
 <script type="text/javascript">
     let validationFailedMessage = 'Unable to autosave: Measurements must be numeric and observation dates for each measurement are required.';
-    let formsTimedAutosaver = new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', checkMeasures, validationFailedMessage, 'saveMessageDiv', true);
+    let formsTimedAutosaver = new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', () => {
+        formsTimedAutosaver.validationFailedMessage = checkMeasures()
+            ? 'Unable to autosave: ${carlos:forJavaScript(rourkeStartOfPregnancyError)}' : validationFailedMessage;
+        return !findEntryError();
+    }, validationFailedMessage, 'saveMessageDiv', true);
 
     function onSave() {
-        if (checkMeasures()) {
+        const entryError = findEntryError();
+        if (!entryError) {
             reset();
             document.getElementById("frmP1").action += "?submit=save";
             if (confirm("<fmt:message key='global.msgWannaSave'/>")) {
@@ -771,13 +794,14 @@
                 document.forms["frmP1"].submit();
             }
         } else {
-            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
+            alert(entryError);
         }
         return false;
     }
 
     function onSaveExit() {
-        if (checkMeasures()) {
+        const entryError = findEntryError();
+        if (!entryError) {
             reset();
             document.getElementById("frmP1").action += "?submit=exit";
             if (confirm("<fmt:message key='global.msgSaveExit'/>")) {
@@ -787,7 +811,7 @@
                 document.forms["frmP1"].submit();
             }
         } else {
-            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
+            alert(entryError);
         }
         return false;
     }

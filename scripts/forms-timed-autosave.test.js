@@ -146,7 +146,7 @@ test('mouse paste stays unsaved when a response arrives before the field blurs',
  * Print on the Rourke 2017 and 2020 pages. The server makes the PDF from the stored record named by the hidden formId, so
  * these tests run the pages' own script with the autosaver and look at which record each Print asks for.
  */
-function rourkePage(edition, { formId = '0' } = {}) {
+function rourkePage(edition, { formId = '0', startOfPregnancy = '' } = {}) {
   const jsp = fs.readFileSync(path.join(__dirname, `../src/main/webapp/WEB-INF/jsp/form/formrourke${edition}complete.jsp`), 'utf8');
   // A translated message reads as the name of its variable here.
   const script = (from, to) => {
@@ -157,7 +157,9 @@ function rourkePage(edition, { formId = '0' } = {}) {
       .replace(/<carlos:encode value="\$\{(\w+)}"[^>]*\/>/g, '$1').replace(/\$\{carlos:forJavaScript\((\w+)\)}/g, '$1');
   };
   const listeners = {};
-  const fields = { formId: { value: formId }, p2_pConcern2m: { value: '' }, p1_ht1w: { value: '' }, 'CSRF-TOKEN': { value: 'FAKE-1' } };
+  const fields = { formId: { value: formId }, p2_pConcern2m: { value: '' }, p1_ht1w: { value: '' }, 'CSRF-TOKEN': { value: 'FAKE-1' },
+    c_birthDate: { value: '30/08/2024' }, c_startOfGestation: { value: startOfPregnancy } };
+  const banner = {};
   const printed = [];
   const alerts = [];
   const popups = [];
@@ -184,13 +186,16 @@ function rourkePage(edition, { formId = '0' } = {}) {
     refuse() { this.status = 500; this.responseText = '<html>Error</html>'; this.listeners.load(); }
   }
   const context = vm.createContext({
-    document: { forms: Object.assign([form], { frmP1: form }), getElementById: id => (id === 'frmP1' ? form : { value: '', textContent: '' }),
-      getElementsByName: () => [{}], getElementsByClassName: () => [] },
+    document: { forms: Object.assign([form], { frmP1: form }), getElementById: id => (id === 'frmP1' ? form : fields[id] || { value: '', textContent: '' }),
+      getElementsByName: () => [banner], getElementsByClassName: () => [] },
     window: { addEventListener() {}, history: { replaceState() {} },
       open(_url, name) { const popup = { name, closed: false, document: { body: {} }, close() { this.closed = true; } }; popups.push(popup); return popup; } },
     alert: message => alerts.push(message), confirm: () => true, setInterval() {}, Date, FormData: PageFormData, URLSearchParams, XMLHttpRequest: Request,
   });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/forms/forms-timed-autosave.js'), 'utf8'), context);
+  const dialog = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/demographicMeasurementModal.jsp'), 'utf8');
+  for (const [name] of (dialog + jsp).matchAll(/share\/javascript\/forms\/[\w-]+\.js/g)) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main/webapp', name), 'utf8'), context);
+  }
   vm.runInContext(script('function showNotes()', '</script>'), context);
   vm.runInContext(script('let validationFailedMessage', 'let limitRowsTextAreas'), context);
   // The page marks unanswered items as "not discussed" by itself while it loads; that is not an edit.
@@ -198,10 +203,12 @@ function rourkePage(edition, { formId = '0' } = {}) {
     setDefaultValues() { fields.p1_carSeatNotDiscussed = { value: 'on' }; } });
   context.init();
   return {
-    printed, alerts, popups, requests, fields,
+    printed, alerts, popups, requests, fields, banner,
     type(name, value) { fields[name].value = value; listeners.input(); },
     // The Print buttons are submit buttons whose onclick is "return onPrint();": the browser submits unless it answers false.
     pressPrint() { if (context.onPrint() !== false) form.submit(); },
+    pressSave() { context.onSave(); },
+    pressSaveAndExit() { context.onSaveExit(); },
     autosave() { vm.runInContext('formsTimedAutosaver.timerIncrement(); formsTimedAutosaver.timerIncrement()', context); },
   };
 }
@@ -275,4 +282,46 @@ for (const edition of ['2017', '2020']) {
     assert.deepEqual(invalid.printed, []);
     assert.deepEqual(invalid.alerts, ['rourkeMeasurementError']);
   });
+
+  test(`Rourke ${edition}: the box of the start of pregnancy holds a whole date`, () => {
+    const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form',
+      edition === '2017' ? 'formrourke2017p1.jsp' : 'formRourke2020p1.jsp'), 'utf8');
+    const [box] = page.match(/<input\b[^>]*name="c_startOfGestation"[^%]*/);
+    assert.equal(Number(/maxlength="(\d+)"/.exec(box)[1]), '28/03/2023'.length);
+    assert.equal(Number(/ size="(\d+)"/.exec(box)[1]), '28/03/2023'.length);
+  });
+
+  // A record of an earlier version may hold a year that the short box had cut off.
+  for (const date of ['28/03/2', '28/3/23', '31/02/2024', '28/03/0002', 'about March', '31/08/2024', '23/11/2026']) {
+    test(`Rourke ${edition}: no save takes the start of pregnancy "${date}" of a child born on 30/08/2024`, () => {
+      const page = rourkePage(edition, { formId: '8', startOfPregnancy: date });
+      page.pressSave();
+      page.pressSaveAndExit();
+      assert.deepEqual(page.alerts, ['rourkeStartOfPregnancyError', 'rourkeStartOfPregnancyError']);
+      page.type('p2_pConcern2m', 'FAKE concern');
+      page.pressPrint();
+      assert.equal(page.alerts.length, 3);
+      page.autosave();
+      assert.match(page.banner.innerText, /rourkeStartOfPregnancyError/);
+      assert.deepEqual(page.printed, []);
+      assert.equal(page.requests.length, 0);
+
+      page.fields.c_startOfGestation.value = '23/11/2023';
+      page.autosave();
+      assert.equal(page.requests.length, 1, 'the corrected date is saved');
+      assert.equal(page.requests[0].sent.get('c_startOfGestation'), '23/11/2023');
+    });
+  }
+
+  for (const date of ['', '23/11/2023', '3/1/2024', '30/08/2024']) {
+    test(`Rourke ${edition}: a save takes the start of pregnancy "${date}"`, () => {
+      const page = rourkePage(edition, { formId: '8', startOfPregnancy: date });
+      page.pressSave();
+      assert.deepEqual(page.alerts, []);
+      assert.deepEqual(page.printed.map(save => save.submit), ['save']);
+      page.type('p2_pConcern2m', 'FAKE concern');
+      page.autosave();
+      assert.equal(page.requests.length, 1);
+    });
+  }
 }
