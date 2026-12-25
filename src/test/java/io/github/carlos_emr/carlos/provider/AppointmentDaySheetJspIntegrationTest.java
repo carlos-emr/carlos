@@ -266,6 +266,23 @@ class AppointmentDaySheetJspIntegrationTest {
         assertThat(cellOf(page, 14).text()).contains("FAKE-WALKIN, WIM");
     }
 
+    @ParameterizedTest
+    @CsvSource({"19x1,05,06", "1980,xx,06", "1980,--,06", "1980,05,1O"})
+    @DisplayName("a visit of a patient whose stored birth date is not a date is drawn without an age")
+    void shouldDrawAVisitWithoutAnAge_whenTheBirthDateIsNotADate(String year, String month, String day) throws Exception {
+        Demographic patient = patient(504, "Oddbirth");
+        patient.setYearOfBirth(year);
+        patient.setMonthOfBirth(month);
+        patient.setDateOfBirth(day);
+        visit(15, 504, patient, "t", "09:00", "09:29");
+        visit(13, 503, patient(503, "Openchart"), "t", "11:00", "11:14");
+
+        Document page = open("viewall", "0");
+
+        assertThat(tooltipOf(page, 15)).contains("Oddbirth, Fay<br>").doesNotContain("flu vaccine");
+        assertThat(tooltipOf(page, 13)).containsPattern("Openchart, Fay - 4\\d ").contains("FAKE flu vaccine due");
+    }
+
     private static Document open(String parameter, String value) throws Exception {
         return server.request(PAGE)
                 .parameter("year", String.valueOf(DAY.getYear()))
@@ -294,6 +311,10 @@ class AppointmentDaySheetJspIntegrationTest {
         Elements cells = page.select("td.appt:has(a[onclick*=appointment_no=" + appointment + "&])");
         assertThat(cells).as("cells of appointment " + appointment).hasSize(1);
         return cells.first();
+    }
+
+    private static String tooltipOf(Document page, int appointment) {
+        return cellOf(page, appointment).select("a[data-title-full]").attr("data-title-full");
     }
 
     private static Element onlyOccupied(Document page) {

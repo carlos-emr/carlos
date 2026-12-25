@@ -2018,7 +2018,16 @@
                                                                   String appointmentTooltipSummary = appointmentTooltipSummaryBuilder.toString();
 
                                                                   if (demographic != null) {
-                                                                      name = name + " - " + demographic.getAgeAsOf(new Date(), request.getLocale()) ;
+                                                                      String age = null;
+                                                                      try {
+                                                                          age = demographic.getAgeAsOf(new Date(), request.getLocale());
+                                                                      } catch (NumberFormatException notADate) {
+                                                                          // The stored birth date is not one. The visit is drawn without an age, as in
+                                                                          // the schedule workspace: one record must not cost everyone the whole day.
+                                                                      }
+                                                                      if (age != null) {
+                                                                          name = name + " - " + age;
+                                                                      }
                                                                   }
                                                                   StringBuilder appointmentTooltipFullBuilder = new StringBuilder();
                                                                   appendTooltipLine(appointmentTooltipFullBuilder, "<i class='fa-solid fa-person' aria-hidden='true'></i>", name);
@@ -2033,7 +2042,11 @@
                                                                   String preventionWarning = "";
                                                                   if (!providerPreventionManager.isDisabled() && demographic_no != 0) {
                                                                       // prevention warnings is concatenated "[" + me.getKey() + "=" + me.getValue() + "]"
-                                                                      preventionWarning = providerPreventionManager.getWarnings(loggedInInfo1, String.valueOf(demographic_no));
+                                                                      try {
+                                                                          preventionWarning = providerPreventionManager.getWarnings(loggedInInfo1, String.valueOf(demographic_no));
+                                                                      } catch (NumberFormatException notADate) {
+                                                                          // The rules go by the patient's age, so there are none to show without a birth date.
+                                                                      }
                                                                       preventionWarning = preventionWarning.replaceAll(
                                                                           "\\[[^=\\]]*=([^\\]]*)\\](?:\\r?\\n)?",
                                                                           "$1<br>"
