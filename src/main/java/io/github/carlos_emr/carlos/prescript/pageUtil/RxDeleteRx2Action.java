@@ -60,6 +60,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
@@ -334,6 +336,8 @@ public final class RxDeleteRx2Action extends ActionSupport {
      * <li>Logs the action for audit purposes</li>
      * <li>Returns JSON response with drug ID and reason</li>
      * </ul>
+     * The archive and the note are one transaction: when the note cannot be saved the drug stays
+     * active and the answer is HTTP 500 with {@code RX_DISCONTINUE_FAILED}.
      *
      * Expected request parameters:
      * <ul>
@@ -362,7 +366,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         }
 
         String idStr = request.getParameter("drugId");
-        int id;
+        final int id;
         try {
             id = Integer.parseInt(idStr);
         } catch (NumberFormatException _) {
@@ -387,41 +391,31 @@ public final class RxDeleteRx2Action extends ActionSupport {
 
         Date date = new Date();
         String logStatement = "Prescription discontinued";
-        // The database transition, rather than the earlier read, arbitrates simultaneous
-        // discontinuations. Only its winner may file a note or change the original reason.
-        if (drugDao.archiveIfActive(id, bean.getDemographicNo(), reason, date) != 1) {
+        boolean discontinued;
+        try {
+            // The archive, its note and the note's link commit together. A failed note leaves the drug
+            // active, so the user can try again and the reason and comment still reach the chart.
+            discontinued = Boolean.TRUE.equals(new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                    .execute(status -> {
+                        // The database transition, rather than the earlier read, arbitrates simultaneous
+                        // discontinuations. Only its winner may file a note or change the original reason.
+                        if (drugDao.archiveIfActive(id, bean.getDemographicNo(), reason, date) != 1) {
+                            return Boolean.FALSE;
+                        }
+                        createDiscontinueNote(request, bean.getDemographicNo(), drug);
+                        return Boolean.TRUE;
+                    }));
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Prescription discontinuation was rolled back", e);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.setContentType("application/json");
+            response.getWriter().write("{\"error\":\"RX_DISCONTINUE_FAILED\"}");
+            return NONE;
+        }
+        if (!discontinued) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             response.setContentType("application/json");
             response.getWriter().write("{\"error\":\"STALE_RX_DISCONTINUE\"}");
-            return NONE;
-        }
-      /*  Enumeration em=request.getParameterNames();
-        while (em.hasMoreElements()){
-            String s=em.nextElement().toString();
-            MiscUtils.getLogger().debug("request.parameterName="+s);
-            MiscUtils.getLogger().debug("value="+request.getParameter(s));
-        }
-        em=request.getAttributeNames();
-        while (em.hasMoreElements()){
-            String s=em.nextElement().toString();
-            MiscUtils.getLogger().debug("request.attributeName="+s);
-            MiscUtils.getLogger().debug("value="+request.getAttribute(s));
-        }
-        em=request.getSession().getAttributeNames();
-        while (em.hasMoreElements()){
-            String s=em.nextElement().toString();
-            MiscUtils.getLogger().debug("request.attributeName in session="+s);
-            MiscUtils.getLogger().debug("value="+request.getSession().getAttribute(s));
-        }*/
-        try {
-            createDiscontinueNote(request, bean.getDemographicNo(), drug);
-        } catch (Exception e) {
-            // Archival has already been persisted. Report the incomplete note/link operation,
-            // rather than implying success or inviting an automatic repeat of the archive.
-            MiscUtils.getLogger().error("Prescription discontinuation note did not complete", e);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"INCOMPLETE_RX_DISCONTINUE\"}");
             return NONE;
         }
 

@@ -285,7 +285,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.reopenToContinue"          var="msg_reopenToContinue"/>
 <fmt:message key="SearchDrug.js.saveIncomplete"            var="msg_saveIncomplete"/>
         <fmt:message key="SearchDrug.js.saveUncertain"             var="msg_saveUncertain"/>
-        <fmt:message key="SearchDrug.js.discontinueIncomplete"     var="msg_discontinueIncomplete"/>
+        <fmt:message key="SearchDrug.js.discontinueFailed"         var="msg_discontinueFailed"/>
         <fmt:message key="SearchDrug.js.staleDraft"                var="msg_staleDraft"/>
         <fmt:message key="SearchDrug.js.removeRefused"             var="msg_removeRefused"/>
         <fmt:message key="SearchDrug.js.requestRefused"            var="msg_requestRefused"/>
@@ -350,7 +350,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 reopenToContinue: '${carlos:forJavaScript(msg_reopenToContinue)}',
                 saveIncomplete: '${carlos:forJavaScript(msg_saveIncomplete)}',
                 saveUncertain: '${carlos:forJavaScript(msg_saveUncertain)}',
-                discontinueIncomplete: '${carlos:forJavaScript(msg_discontinueIncomplete)}',
+                discontinueFailed: '${carlos:forJavaScript(msg_discontinueFailed)}',
                 staleDraft: '${carlos:forJavaScript(msg_staleDraft)}',
                 removeRefused: '${carlos:forJavaScript(msg_removeRefused)}',
                 requestRefused: '${carlos:forJavaScript(msg_requestRefused)}',
@@ -2138,8 +2138,8 @@ function renderRxStage() {
                                 && transport.responseJSON.error === 'STALE_RX_DISCONTINUE') {
                             document.getElementById('discontinueChanged').hidden=false;
                         } else if (transport && transport.responseJSON
-                                && transport.responseJSON.error === 'INCOMPLETE_RX_DISCONTINUE') {
-                            alert(jsMsg.discontinueIncomplete);
+                                && transport.responseJSON.error === 'RX_DISCONTINUE_FAILED') {
+                            alert(jsMsg.discontinueFailed);
                         } else {
                             reportRefusedRequest();
                         }

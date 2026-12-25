@@ -113,8 +113,10 @@ retrying, and the consumed revisions prevent resubmitting the old form. Reloadin
 not establish that nothing was saved.
 
 ReRx batch lookups finish before staging starts, so a database failure does not stage a partial
-selection. The browser retains selections on a failed staging request. Pharmacy updates and
-discontinuation note failures likewise report incomplete changes instead of appearing successful.
+selection. The browser retains selections on a failed staging request. Failed pharmacy updates
+likewise report incomplete changes instead of appearing successful. A discontinuation and its chart
+note are one transaction: when the note cannot be saved the drug stays active, the page says so, and
+the clinician can press Discontinue again.
 
 ## Prescription and pharmacy ownership coverage
 
