@@ -48,10 +48,12 @@
  *       limit, a count for the pharmacy, a remark, or a doubt. The order of the rules in its two lists is part of the
  *       grammar. Rules are grouped by subject in the {@code *Rules} classes and share the readers ({@code *Parser})
  *       through {@code SigPhraseScan}, which also knows whether the text is a direction or a note.</li>
- *   <li><b>Steps.</b> {@code SigStepComposer} puts the phrases together as a {@code SigReading}: the steps of a taper,
- *       what a later step takes over from an earlier one ({@code ImpliedPartResolver}), and which doses are one dose
- *       said twice ({@code RepeatedDoseResolver}). The product plays no part up to here, except that its form decides
- *       the meaning of a few words, such as {@code OD} and {@code os}.</li>
+ *   <li><b>Steps.</b> {@code SigStepComposer} coordinates putting phrases together as a {@code SigReading} through
+ *       {@code ComposerCursor}, {@code ComposerState}, {@code DoseMerger}, {@code ScheduleMerger}, and
+ *       {@code CourseStepFinalizer}: the steps of a taper, what a later step takes over from an earlier one
+ *       ({@code ImpliedPartResolver}), and which doses are one dose said twice ({@code RepeatedDoseResolver}). The
+ *       product plays no part up to here, except that its form decides the meaning of a few words, such as {@code OD}
+ *       and {@code os}.</li>
  *   <li><b>Answer.</b> {@code SigAnswerComposer} makes the {@code ParsedSig}: {@code ProductDoseResolver} turns an
  *       amount of drug into units of the product ({@code CombinationDoseResolver} for a product with several
  *       ingredients), {@code CourseCalculator} adds up the course in exact fractions,

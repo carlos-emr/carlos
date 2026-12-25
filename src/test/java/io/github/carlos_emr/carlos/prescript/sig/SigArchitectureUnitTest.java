@@ -81,7 +81,8 @@ class SigArchitectureUnitTest {
                     + "EventRules RepeatRules ChangeRules OccasionRules NoteRules BesideDoseRules MixtureRules "
                     + "LeftoverRules PassedText PhraseBorders SigPhraseParser",
             // reading
-            "SigReading StepDraft ImpliedPartResolver RepeatedDoseResolver SigStepComposer",
+            "SigReading StepDraft ImpliedPartResolver RepeatedDoseResolver ComposerCursor ComposerState "
+                    + "DoseMerger ScheduleMerger CourseStepFinalizer SigStepComposer",
             // answer
             "CombinationDoseResolver ProductDoseResolver MaximumDoseValidator CourseCalculator QuestionResolver "
                     + "RouteResolver SigAnswerComposer DispenseCountParser SigParser")
