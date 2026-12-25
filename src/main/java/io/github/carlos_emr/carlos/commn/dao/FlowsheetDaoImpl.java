@@ -35,9 +35,9 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import jakarta.persistence.criteria.CriteriaQuery;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.criteria.CriteriaSelect;
 
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import org.springframework.stereotype.Repository;
@@ -73,7 +73,7 @@ public class FlowsheetDaoImpl extends AbstractDaoImpl<Flowsheet> implements Flow
         var cb = entityManager.getCriteriaBuilder();
         for (int start = 0; start < keys.size(); start += SETTINGS_BATCH_SIZE) {
             int end = Math.min(start + SETTINGS_BATCH_SIZE, keys.size());
-            CriteriaQuery<Integer> batch = null;
+            CriteriaSelect<Integer> batch = null;
             for (int i = start; i < end; i++) {
                 var lookup = cb.createQuery(Integer.class);
                 var row = lookup.from(Flowsheet.class);
