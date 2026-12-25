@@ -75,7 +75,7 @@ public class AlphaHandler extends DefaultGenericHandler {
      * {@code terser}, {@code segmentNames}, and {@code obrGroups}.
      *
      * @param hl7Body String raw HL7 message text
-     * @throws HL7Exception if HAPI cannot parse the message structure
+     * @throws HL7Exception if HAPI cannot parse the message structure, or it is not one of these two
      */
     @Override
     public void init(String hl7Body) throws HL7Exception {
@@ -107,7 +107,8 @@ public class AlphaHandler extends DefaultGenericHandler {
         } else if (parsed instanceof ca.uhn.hl7v2.model.v23.message.ORU_R01 v23) {
             this.msgV23 = v23;
         } else {
-            LOG.warn("AlphaHandler received unexpected HL7 structure for version {}", this.version);
+            // Read here, the report would look final and empty. Refused, Factory gives it to the general reader.
+            throw new HL7Exception("The Alpha reader supports ORU_R01 in HL7 2.2 and 2.3 only");
         }
 
         this.obrGroups = buildObrGroups();

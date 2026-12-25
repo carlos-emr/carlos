@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("lab")
 @Tag("upload")
 class InsideLabUploadWrongTypeIntegrationTest extends LabUploadPageTestBase {
-    /** One order with two results; which reader finds them depends on the HL7 version. */
+    /** One order with two results, which the MDS reader does not find in any HL7 version. */
     private String report(String version) {
         return "MSH|^~\\&|SYNTHETIC|QALAB|CARLOS|TEST|20260310080000||ORU^R01|" + fileName + "|P|" + version + "\r\n"
                 + "PID|1||9999999999||FAKE^UPLOAD||19800102|F\r\n"
@@ -33,7 +33,7 @@ class InsideLabUploadWrongTypeIntegrationTest extends LabUploadPageTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"2.2,MDS,ALPHA", "2.4,ALPHA,CML"})
+    @CsvSource({"2.2,MDS,ALPHA", "2.4,MDS,CML"})
     void shouldFileTheReport_whenItIsSentAgainUnderTheRightType(String version, String wrongType, String rightType)
             throws Exception {
         assertThat(upload(wrongType, report(version))).as("a reader that finds no result").isEqualTo("INVALID");

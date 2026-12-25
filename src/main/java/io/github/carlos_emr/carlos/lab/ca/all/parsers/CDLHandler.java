@@ -72,7 +72,7 @@ public class CDLHandler extends DefaultGenericHandler {
      * {@code terser}, {@code segmentNames}, and {@code obrGroups}.
      *
      * @param hl7Body String raw HL7 message text
-     * @throws HL7Exception if HAPI cannot parse the message structure
+     * @throws HL7Exception if HAPI cannot parse the message structure, or it is another one
      */
     @Override
     public void init(String hl7Body) throws HL7Exception {
@@ -92,7 +92,8 @@ public class CDLHandler extends DefaultGenericHandler {
         if (parsed instanceof ORU_R01 oru) {
             this.typedMsg = oru;
         } else {
-            LOG.error("CDLHandler received non-v2.3 ORU_R01 message structure");
+            // Read here, the report would look empty. Refused, Factory gives it to the general reader.
+            throw new HL7Exception("The CDL reader supports ORU_R01 in HL7 2.3 only");
         }
         this.obrGroups = buildObrGroups();
     }

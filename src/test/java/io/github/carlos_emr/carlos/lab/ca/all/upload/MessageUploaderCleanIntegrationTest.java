@@ -400,18 +400,18 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldRefuseTheReportAndAcceptItAgain_whenItsReaderFindsNoResults() throws Exception {
-        // The ALPHA reader does not know HL7 2.5 and answers with a report that has no orders.
+        // The MDS reader finds its orders through segments of its own, which this report does not have.
         String report = report("2.5", TWO_CRITICAL_RESULTS);
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
             try {
-                MessageUploader.routeReport(AuthUtils.initLoginContext(), "synthetic", "ALPHA", report, CHECKSUM);
+                MessageUploader.routeReport(AuthUtils.initLoginContext(), "synthetic", "MDS", report, CHECKSUM);
             } catch (Exception refused) {
                 throw new IllegalStateException(refused);
             }
         })).hasRootCauseInstanceOf(IllegalArgumentException.class).rootCause()
                 .hasMessageContaining("none of the results").hasMessageNotContaining(SYNTHETIC_LAST_NAME);
 
-        assertThat(upload("ALPHA", report)).isEqualTo(FileUploadCheck.StoreOutcome.REJECTED);
+        assertThat(upload("MDS", report)).isEqualTo(FileUploadCheck.StoreOutcome.REJECTED);
         assertThat(countInfos()).as("nothing is stored").isZero();
 
         // The refused file is not remembered: sent again under the right type it is stored, once.

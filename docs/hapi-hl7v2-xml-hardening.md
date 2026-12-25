@@ -112,8 +112,8 @@ These are what the comparison still shows, none of them in clinical field values
   refused such a message with an `HL7Exception` and the factory fell back to a `null` handler. 2.x
   parses it as a generic message, so `DefaultGenericHandler`, `HHSEmrDownloadHandler` and
   `IHAHandler` now read it. The version-specific handlers still reject it, now with a
-  `ClassCastException` that `Factory` already catches. The same held for 2.5.1 until its structure
-  jar was added for OLIS.
+  `ClassCastException`, or an `HL7Exception` from `AlphaHandler` and `CDLHandler`, that `Factory`
+  already catches. The same held for 2.5.1 until its structure jar was added for OLIS.
 - **`DefaultGenericHandler` reads every version as a generic message.** It finds orders and results
   by name directly under the message, and HAPI puts them into groups for every version whose
   structure jar is installed, where that lookup finds none. `init` therefore parses with

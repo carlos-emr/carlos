@@ -24,12 +24,16 @@
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ca.uhn.hl7v2.HL7Exception;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Clean-room unit tests for Batch 8b1 {@link AlphaHandler} (HL7 v2.2 & v2.3) and
@@ -246,5 +250,20 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
         assertThat(alpha.getOBXCommentCount(0, 0)).isEqualTo(2);
         assertThat(alpha.getOBXComment(0, 0, 0)).isEqualTo("Haemolysed repeat today");
         assertThat(alpha.getOBXComment(0, 0, 1)).isEqualTo("Call lab");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2.1", "2.3.1", "2.4", "2.5", "2.5.1", "2.6", "2.7", "2.8", "2.8.1"})
+    @DisplayName("Neither reader accepts an HL7 version whose results it cannot find")
+    void shouldRefuseTheMessage_whenItsVersionIsNotSupported(String version) {
+        String message = "MSH|^~\\&|LAB|FAC|CARLOS|CLINIC|20261015103000||ORU^R01|FAKEVER|P|" + version + "\r"
+                + "PID|1||FAKE-CLI-9||FAKE-SMITH^FAKE-ALEX||19800510|M\r"
+                + "OBR|1|PL1|ACC-9|PNL^Chemistry Panel||20261015080000|20261015091500\r"
+                + "OBX|1|NM|K^Potassium^Serum K||6.2|mmol/L|3.5-5.0|H|||F\r";
+
+        for (DefaultGenericHandler reader : List.of(new AlphaHandler(), new CDLHandler())) {
+            assertThatThrownBy(() -> reader.init(message)).as(reader.getMsgType()).isInstanceOf(HL7Exception.class)
+                    .hasMessageNotContaining("FAKE");
+        }
     }
 }
