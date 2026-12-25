@@ -790,6 +790,15 @@ gate has no override.
    `_site_access_privacy` grant in both provinces, and a single-site clinic
    can also have site records.
 
+   **CDL lab reports from an Open-O or later OSCAR build.** Such a build can
+   have stored CDL reports without a date. The migration that dates them ran
+   on the empty tables before the import. If the clinic has undated CDL
+   reports, run the shipped file once on the EMR database, after the import
+   has been verified and before the backup in step 2:
+   `/usr/share/carlos-emr/schema/migration/common/V1.0.59.120__date_cdl_reports_from_their_message.sql`.
+   It changes only CDL reports without a date, so running it twice does no
+   harm. OSCAR 19 itself stored the date.
+
 2. `carlos-ctl backup full` — the post-import snapshot.
 3. **Technical review before clinical use**: start at
    `/var/lib/carlos-emr/o19-import/import-report.txt` — the validation

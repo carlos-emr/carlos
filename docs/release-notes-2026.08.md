@@ -1415,6 +1415,17 @@ After the upgrade, every clinic:
   It now reads "Depressed: Yes". Check such entries.
 - **Custom flowsheets.** Make a copy again that was filled by hand while copying a template did not work. Press Revert on
   an item that was saved with a wrong rule.
+- **Periodic Health Visit flowsheet.** Adacel, Boostrix and shingles vaccines that were entered from this sheet are
+  stored as the children's vaccine (DTaP) or as chickenpox vaccine (Var, VZ). The sheet no longer lists them and says
+  that Preventions has no entry. Look in Preventions before you give a dose. To correct a record, enter the dose again
+  under Tdap, RZV (Shingrix) or LZV (Zostavax) with its original date and lot, then delete the wrong record. A copy of
+  this flowsheet that the clinic made itself keeps the earlier lines: make the copy again.
+- **Periodic Health Visit flowsheet.** Adacel, Boostrix and shingles vaccines that were entered from this sheet are
+  stored as the children's vaccine (DTaP) or as chickenpox vaccine (Var, VZ). The sheet no longer lists them and says
+  that Preventions has no entry. Look in Preventions before you give a dose. To correct a record, enter the dose again
+  under Tdap, RZV (Shingrix) or LZV (Zostavax) with its original date and lot, then delete the wrong record. Some adults
+  did have chickenpox vaccine, so look at each record. A clinic's own copy of this flowsheet keeps the earlier lines and
+  goes on storing doses under the wrong type until the copy is made again.
 - **Health numbers.** When two charts hold the same health number, correct one of them. Until then the Master Record is
   not saved.
 - **Episodes.** Roles without chart rights, such as receptionist, no longer see or save episodes.

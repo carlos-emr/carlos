@@ -15,13 +15,15 @@ Steps for the upgrade are in the
 ## Chart notes and chart pages
 
 - Charts that hold a group note load again, and everyone who may open the chart can read its group notes. (P1-126)
-- If a colleague changed a note while you had unsaved text for it, your chart now opens on the newest version and
-  shows your text beside it to copy or discard. (P1-127)
+- If a colleague changed a note while you had unsaved text for it, your chart now opens on the newest version and shows
+  your text beside it to copy or discard. In clinics that work with programs or facility filtering, unsaved text for an
+  older version of a note stays until you discard it. (P1-127)
 - The chart's note filter no longer offers a role, because choosing one hid the newer notes. (P1-128)
 - After you delete an unused issue while editing a note, you can go on writing, saving and signing in the same window.
   (P1-129)
-- Imported eConsult reports now appear in the chart, in an eConsult box next to Consultations. Box titles in the
-  classic chart can now also be read by users who may not add to the box. (P1-130)
+- Imported eConsult reports now appear in the chart, in an eConsult box next to Consultations. Box titles in the classic
+  chart can now also be read by users who may not add to the box. The audit log names the patient when documents of a
+  chart are read. (P1-130)
 - Clicking in a chart note no longer removes `<` and `>` signs or the text between them; only real template choices
   such as `<a|b>` are replaced. (P1-131)
 - Billing opened from the classic note form gets the visit's time on the 24-hour clock. (P2-439)
@@ -41,6 +43,10 @@ Steps for the upgrade are in the
   the encounter note. (P2-449)
 - New Note works while a chart's notes are still loading or after they failed to load: the note starts empty, its
   draft is saved, and it is no longer joined with a second note. (P2-450)
+- When the date, encounter type and issues of a chart note fail to load, the page says so, loads them again and goes on
+  saving drafts. (P2-543)
+- Clicking Sign & Save twice no longer says that the note was not saved. The note is stored once, and the chart closes
+  or billing opens. (P1-16)
 
 ## Patient record
 
@@ -56,7 +62,8 @@ Steps for the upgrade are in the
 - An empty health card type stays empty when a patient record is saved, and an OHIP claim for a patient whose card
   type is 'Other' is left out of the claim file with a message that says why. (P1-136)
 - A date box no longer turns a typed date it cannot read into another date: the text stays, is marked with a message
-  that shows how to write the date, and the form is not saved until it is corrected. (P1-137)
+  that shows how to write the date, and the form is not saved until it is corrected. A third-party payment can no longer
+  be saved with a date that does not exist, such as 31 February. (P1-137)
 - The Add Patient page no longer offers consent types that the clinic has switched off. (P2-451)
 - The Master Record now refuses a health number that another patient already has, also when that patient's card has no
   version code. (P2-452)
@@ -84,6 +91,7 @@ Steps for the upgrade are in the
 - Search for outside providers in Health Care Team works in every language. (P2-466)
 - Update in a waiting list saves the row it stands in and asks before other changes are lost. (P2-467)
 - Moving through an empty Status Number field no longer changes the First Nation answer. (P2-468)
+- The REST answer about a patient lists doctors, nurses and midwives each in their own list. (P2-539)
 
 ## Prescriptions, allergies and preventions
 
@@ -191,9 +199,11 @@ Steps for the upgrade are in the
   the upload page. (P2-379)
 - A laboratory's remark about the patient now appears in the inbox preview and on the printed lab report. Printing a
   BC pathology report that was sent as rich text works again. (P2-380)
-- A lab result that arrives with a test code but no test name is now shown in the lab viewer, the inbox preview and
-  the printed report, under its code, instead of being left out. The printed report of a MEDITECH lab now also
-  contains the results and comments of an order that came without a name. (P2-381)
+- A lab result that arrives with a test code but no test name is now shown in the lab viewer, the inbox preview and the
+  printed report, under its code, instead of being left out. The printed report of a MEDITECH lab now also contains the
+  results and comments of an order that came without a name. Results that come without a test code show their names in
+  the viewer and the inbox preview too, and an Excelleris BC result without a code is no longer left out when it is the
+  only one of its order. (P2-381)
 - In the preview of the classic inbox, Comment opens with your stored comment, and the preview shows the new comment
   after you save it. (P2-382)
 - The preview of the classic inbox marks results whose disclosure the patient has blocked, as the full lab viewer
@@ -203,7 +213,8 @@ Steps for the upgrade are in the
 - On a corrected BC PathNet report, the version links open the other version of the same report instead of an HL7 lab
   that happens to have the same number. (P2-385)
 - After results are filed, the classic inbox no longer skips unread results further down. (P2-386)
-- Birth dates and other values of lab reports are no longer written to the server log. (P2-530)
+- Birth dates and other values of lab reports are no longer written to the server log. When a lab file cannot be read or
+  stored, CARLOS no longer repeats its text in the server log. (P2-530)
 - The patient export names the provider who acknowledged a lab as its reviewer. Before, it could name any provider the
   lab was sent to. (P2-531)
 - Text reports from MEDITECH and Interior Health labs, such as radiology and pathology, now show in the inbox preview,
@@ -214,6 +225,12 @@ Steps for the upgrade are in the
 - A document that belongs to several patients now appears in the inbox for each of them. (P3-01)
 - When filing or forwarding is blocked because the session ended, the inbox asks to refresh instead of saying that
   access is missing. (P3-17)
+- Older CDL reports that showed no date now show their collection date, and their corrected versions are linked.
+  (P2-542)
+- The chart's list of BC PathNet reports now always shows the patient's own reports. (P2-546)
+- Lab reports of BioTest, GDML, MDS, TrueNorth, Interior Health, CML, CLS, Spire, Excelleris Ontario and HHSEMR show the
+  birth date as it was sent, also when it is not complete, and are no longer filed in a chart with another birth date.
+  (P2-548)
 
 ## Hospital reports (HRM)
 
@@ -231,7 +248,8 @@ Steps for the upgrade are in the
 - When a hospital sends a new version of a report, the original keeps the record of who signed it and when, and the
   new version goes unsigned to everyone who held an earlier one. (P1-68)
 - In the Inbox, only the newest version of a hospital report is listed, and filing it no longer brings an older or
-  cancelled version back as new. (P1-69)
+  cancelled version back as new. The chart, the report list and the attachment pickers also show only the newest version
+  when copies for different recipients arrived. (P1-69)
 - Downloading the attachment of a hospital report is now recorded under the patient in the audit log, even if the
   connection breaks. (P2-06)
 - The text of a hospital report's description no longer reaches the server log when its preview fails. (P2-07)
@@ -281,7 +299,8 @@ Steps for the upgrade are in the
   (P2-127)
 - Printed hospital text reports carry the clinic's confidentiality statement on every page. (P2-128)
 - A cancelled hospital report is shown as cancelled even when the hospital sent no message date; if CARLOS cannot tell
-  which version is newer, the row says "A version was cancelled". (P2-130)
+  which version is newer, the row says "A version was cancelled". A report that is sent again after it was cancelled is
+  shown as current again. (P2-130)
 - Searching the inbox by patient name or health number now also finds hospital reports that are not yet filed to a
   chart. (P2-131)
 - "Mark as Independent Report" now keeps the two reports apart in the chart and the inbox; reports separated before
@@ -376,7 +395,8 @@ Steps for the upgrade are in the
 - When DHDR does not know a patient's health card number, the page now asks the user to check the number instead of
   saying that DHDR is not available. (P2-138)
 - eConsult and the OLIS consent step no longer send a health card number from another province, or one without a card
-  type, as an Ontario number; the page says what is missing in the chart. (P2-139)
+  type, as an Ontario number; the page says what is missing in the chart. An OLIS search says when the health card is
+  from another province, instead of reporting that nothing was found. (P2-139)
 - The registration form for SMART apps now says that a patient chart can open only the app whose address is entered in
   the eReferral and eConsult settings. (P2-140)
 - When eConsult is opened for several patients before ONE ID is connected, each window now goes on with its own
@@ -464,6 +484,10 @@ Steps for the upgrade are in the
 - Rourke records and the measurement history show a child's age in completed days, weeks, months or years. (P2-437)
 - In British Columbia, Add Patient now starts with British Columbia in both address lists and no longer puts 905- in
   the phone field. (P2-469)
+- The CDM Indicators flowsheet again colours a blood pressure when both numbers are above target. (P2-541)
+- The Periodic Health Visit flowsheet lists Shingrix and Zostavax on their own lines and no longer files a shingles
+  vaccine as chickenpox vaccine. Its Adacel line lists and records the adult vaccine (Tdap) instead of the one for
+  children. Doses that were already filed under the wrong type have to be corrected by hand. (P2-547)
 
 ## eForms, letters, consultations and fax
 
@@ -612,6 +636,11 @@ Steps for the upgrade are in the
   then reloads the list, so that a fax is not sent twice by mistake. (P2-340)
 - Clinic-made eForms that place the signature with other CSS positions, use their own signature handler, or check
   whether a signature is saved work again. (P3-09)
+- Installed eForms that bring their own old copy of Prototype.js can be saved again. (P2-538)
+- CARLOS notices that lie over an open eForm are no longer printed on the form, and the notice about a failed form
+  script can be closed. (P2-545)
+- When a field that is not shown on the page stops an eForm from being saved, CARLOS now opens its section or names the
+  field.
 
 ## eReferral, eConsult, SMART and Ocean
 
@@ -645,7 +674,8 @@ Steps for the upgrade are in the
 - Ontario: an eReferral message that was cancelled by a revocation while it was being sent stays cancelled, and
   messages are no longer sent twice when two servers work on a long queue. (P1-55)
 - When a specialist answers an eConsult that the patient needs to be seen, CARLOS now shows it on the referral and in
-  the workqueue. (P1-81)
+  the workqueue. It stays on the open list until the specialist reports again without that answer or the requester
+  completes it. (P1-81)
 - Converting an eConsult to an eReferral now tells the partner that the patient needs to be seen in person. (P1-82)
 - The reason, requested service, priority and notes of a referral are now shown on its page and in its PDFs. (P1-83)
 - The eReferral workqueue now lists every open referral, page by page, and can also show completed and revoked ones.
@@ -684,8 +714,9 @@ Steps for the upgrade are in the
 - eReferral messages of different partners are no longer mistaken for repeats of each other. (P2-192)
 - A late status report no longer puts an older eReferral status back, and a cancelled one no longer marks the referral
   as revoked. (P2-193)
-- Changes that a partner sends to an eReferral now wait until a clinician accepts them or keeps the current values,
-  and a message about another patient is refused. (P2-194)
+- Changes that a partner sends to an eReferral now wait until a clinician accepts them or keeps the current values, and
+  a message about another patient is refused. While a change waits, the PDF packet says so and connected applications
+  see the referral as on hold. CARLOS warns before an older change replaces newer values. (P2-194)
 - When a partner amends a message, the earlier text stays visible. (P2-195)
 - Ontario eReferrals for patients without an Ontario health card number are accepted when the chart can be confirmed.
   (P2-196)
@@ -732,6 +763,9 @@ Steps for the upgrade are in the
 - A message from an eReferral partner to the clinician is now filed with the referral it names. When the message held
   two referrals, it could go to the wrong one. A part that names an unknown referral is refused. (P2-534)
 - A referral that its sender withdrew before it arrived is no longer filed. (P3-50)
+- Connected applications now get the forms of an eReferral under the right CARLOS patient instead of the partner's own
+  patient number. (P2-540)
+- A single message of a referral partner can no longer keep the server busy for hours. (P2-550)
 
 ## ONE ID, sign-in and security
 
@@ -858,6 +892,8 @@ Steps for the upgrade are in the
   search for the next free slot. (P2-528)
 - Both schedules now say in the column's heading when a provider has visits before or after the hours you show, such
   as "1 visit before 08:00". (P2-529)
+- An appointment card printed on saving always carries the name of the patient of that visit, also when another patient
+  has the same time. (P2-537)
 
 ## Billing
 
@@ -934,7 +970,8 @@ Steps for the upgrade are in the
 - A BC WCB bill without a WCB form now returns to the bill form and says that a form must be selected, instead of
   being refused at Save with an unclear message. (P2-256)
 - BC bills and the Ontario INR batch no longer add the word "null" to the health number of a patient whose card has no
-  version code. (P2-257)
+  version code. Older WorkSafeBC claims that wait with "nu" after the health number are sent without a correction by
+  hand. (P2-257)
 - The WorkSafeBC correction page shows which details come from the patient chart or the bill, and links to where they
   are changed. (P2-258)
 - Saving a WorkSafeBC correction no longer fills in answers that were left blank. (P2-259)
@@ -944,6 +981,10 @@ Steps for the upgrade are in the
 - Private statements for any number of BC bills can be previewed at once. (P2-263)
 - The BC private billing statement page opens again and is in the Administration menu for accounts with billing
   rights. (P3-15)
+- BC bills whose billing date was typed in another form, such as 2026/1/5, appear again in the bill list and the reports
+  of their period, and CARLOS asks for a valid date before it sends such a bill again. (P2-544)
+- A reprocessed BC claim for a patient insured in another province keeps the health number it was billed with, and
+  CARLOS says so instead of sending the claim when there is no number. (P2-549)
 
 ## Disease registry, reports and messages
 
