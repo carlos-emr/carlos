@@ -987,18 +987,6 @@
                                     </li>
                                 </security:oscarSec>
 
-                            <%
-                                boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
-                                if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
-                            %>
-                            <li id="econ">
-                                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/econsult"
-                                   onclick="popupOscarRx(625, 1024, this.href); return false;"
-                                   title="<fmt:message key="provider.appointmentProviderAdminDay.eConsult"/>">
-                                    <span><fmt:message key="provider.appointmentProviderAdminDay.eConsult"/></span></a>
-                            </li>
-                            <% } %>
-
 
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                     <li>

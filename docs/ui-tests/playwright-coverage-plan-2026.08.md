@@ -23,7 +23,7 @@ unconditional), #3600 (no signal handler in 11 scripts), #2859 (measurement-grap
 Every check is described by the **clicks a user makes**, written as
 `Schedule ▸ Administration ▸ User Management ▸ Add a Provider Record`, using the labels the
 pages render in English. "Schedule" is the post-login day sheet and its top bar
-(Search · Inbox · Tickler · Msg · Consultations · eConsult · eDoc · Report · Ref ·
+(Search · Inbox · Tickler · Msg · Consultations · eDoc · Report · Ref ·
 WorkFlow · Administration · Dashboard · Help, and two icon-only controls on the right,
 Scratch Pad and personal settings — there is **no** Billing control on the top bar; Ontario
 billing is reached through Administration, and the per-appointment `B` badge is a workflow,
@@ -720,7 +720,7 @@ shared helper.
   `admin/ViewDbConnection`; the retired `billing/CA/ON/ImportOnRA` duplicate (Upload MOH files
   imports through `ViewGenRA` instead); and several `View*` fragments only
   reachable as includes.
-- **PHR / integrator / eConsult**: the top bar's eConsult opens an external URL; nothing to
+- **PHR / integrator / eConsult**: the eConsult box of a chart opens an external URL; nothing to
   assert locally.
 - **Visual regression by screenshot diff**: the MCP manual tests keep gold screenshots; the
   scripted suite asserts DOM/DB/bytes instead. A pixel-diff tier is a possible later add-on but
