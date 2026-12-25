@@ -207,15 +207,22 @@
                 LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, number + "|" + roleOld + ">" + roleNew, ip, null, null);
 
                 if (syncProgram) {
+                    // The membership holds the primary role, which is chosen in its own form below. It
+                    // follows this change only when it held the replaced role, or when none was set yet.
                     ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
                     if (programProvider == null) {
                         programProvider = new ProgramProvider();
+                        programProvider.setProgramId(Long.valueOf(program));
+                        programProvider.setProviderNo(number);
+                    } else {
+                        SecRole replacedRole = secRoleDao.findByName(roleOld);
+                        programProvider = replacedRole == null ? null
+                                : programProviderDao.getProgramProvider(number, Long.valueOf(program), Long.valueOf(replacedRole.getId()));
                     }
-
-                    programProvider.setProgramId(Long.valueOf(program));
-                    programProvider.setProviderNo(number);
-                    programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
-                    programProviderDao.saveProgramProvider(programProvider);
+                    if (programProvider != null) {
+                        programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
+                        programProviderDao.saveProgramProvider(programProvider);
+                    }
                 }
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
             });
@@ -231,11 +238,9 @@
             msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
                 roleUpdates.add(loggedInInfo, number, roleNew);
                 LogAction.addLogStrict(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip, null, null);
-                if (syncProgram) {
-                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
-                    if (programProvider == null) {
-                        programProvider = new ProgramProvider();
-                    }
+                // A further role never replaces the primary role that the membership already holds.
+                if (syncProgram && programProviderDao.getProgramProvider(number, Long.valueOf(program)) == null) {
+                    ProgramProvider programProvider = new ProgramProvider();
                     programProvider.setProgramId(Long.valueOf(program));
                     programProvider.setProviderNo(number);
                     programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
@@ -269,13 +274,13 @@
             LogAction.addLogStrict(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip, null, null);
 
             // A super-administrator may remove a legacy role that is no longer configured; such a
-            // role cannot be the membership's role, and an unconfigured remaining role is skipped.
+            // role cannot be the membership's role, and an unconfigured or inactive remaining role is skipped.
             SecRole deletedRole = syncProgram ? secRoleDao.findByName(roleOld) : null;
             ProgramProvider programProvider = deletedRole == null ? null
                     : programProviderDao.getProgramProvider(number, Long.valueOf(program), Long.valueOf(deletedRole.getId()));
             if (programProvider != null) {
                 SecRole nextRole = null;
-                for (Secuserrole remaining : (List<Secuserrole>) secUserRoleDao.findByProviderNo(number)) {
+                for (Secuserrole remaining : (List<Secuserrole>) secUserRoleDao.findActiveByProviderNo(number)) {
                     nextRole = secRoleDao.findByName(remaining.getRoleName());
                     if (nextRole != null) {
                         break;

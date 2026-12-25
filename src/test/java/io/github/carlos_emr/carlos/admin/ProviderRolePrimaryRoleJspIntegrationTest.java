@@ -82,7 +82,6 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
 
         SecuserroleDao held = mock(SecuserroleDao.class);
         when(held.findAll()).thenAnswer(call -> List.copyOf(assignments));
-        when(held.findByProviderNo(PROVIDER)).thenAnswer(call -> List.copyOf(assignments));
         when(held.findActiveByProviderNo(PROVIDER)).thenAnswer(call -> assignments.stream()
                 .filter(assignment -> Integer.valueOf(1).equals(assignment.getActiveyn())).toList());
 
@@ -104,6 +103,8 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
             }
             return null;
         }).when(programProviders).saveProgramProvider(any());
+        doAnswer(call -> memberships.removeIf(membership -> call.getArgument(0).equals(membership.getId())))
+                .when(programProviders).deleteProgramProvider(any());
 
         UserAdminTargetValidator targets = mock(UserAdminTargetValidator.class);
         when(targets.isSuperAdmin(any())).thenReturn(true);
@@ -117,6 +118,8 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
                     .forEach(assignment -> assignment.setRoleName(call.getArgument(4)));
             return true;
         });
+        when(updates.delete(any(), any(), anyInt(), any())).thenAnswer(call ->
+                assignments.removeIf(assignment -> call.getArgument(2).equals(assignment.getId())));
         doAnswer(call -> {
             hold(assignments.size() + 1, call.getArgument(2), 1);
             return null;
@@ -177,6 +180,7 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
 
     private static void primaryIs(String roleName) {
         ProgramProvider membership = new ProgramProvider();
+        membership.setId(1L);
         membership.setProgramId((long) PROGRAM);
         membership.setProviderNo(PROVIDER);
         membership.setRoleId(role(roleName).getId().longValue());
@@ -236,6 +240,69 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
 
         assertThat(primary()).containsExactly("receptionist");
         assertThat(audit).isEmpty();
+    }
+
+    private static JspRenderServer.Request addRole(String roleName) {
+        return server.request(PAGE).parameter("submit", "Add").parameter("providerId", PROVIDER)
+                .parameter("roleId", "").parameter("roleOld", "").parameter("roleNew", roleName);
+    }
+
+    private static JspRenderServer.Request changeRole(int id, String from, String to) {
+        return server.request(PAGE).parameter("buttonUpdate", "Update").parameter("providerId", PROVIDER)
+                .parameter("roleId", String.valueOf(id)).parameter("roleOld", from).parameter("roleNew", to);
+    }
+
+    @Test
+    void shouldKeepThePrimaryRole_whenASecondRoleIsAddedOrChanged() throws Exception {
+        hold(1, "doctor", 1);
+        primaryIs("doctor");
+
+        assertThat(messageAfter(addRole("receptionist"))).contains("Role receptionist is added");
+        assertThat(primary()).containsExactly("doctor");
+
+        assertThat(messageAfter(changeRole(2, "receptionist", "nurse"))).contains("Role nurse is updated");
+        assertThat(primary()).containsExactly("doctor");
+        assertThat(assignments).extracting(Secuserrole::getRoleName).containsExactly("doctor", "nurse");
+    }
+
+    @Test
+    void shouldFollowTheChangedRole_whenItIsThePrimaryRole() throws Exception {
+        hold(1, "doctor", 1);
+        hold(2, "nurse", 1);
+        primaryIs("doctor");
+
+        render(changeRole(1, "doctor", "receptionist").post());
+
+        assertThat(primary()).containsExactly("receptionist");
+    }
+
+    @Test
+    void shouldMakeTheRolePrimary_whenTheProviderHasNoPrimaryRole() throws Exception {
+        render(addRole("doctor").post());
+        assertThat(primary()).containsExactly("doctor");
+
+        memberships.clear();
+        render(changeRole(1, "doctor", "nurse").post());
+        assertThat(primary()).containsExactly("nurse");
+    }
+
+    private static JspRenderServer.Request deleteRole(int id, String roleName) {
+        return server.request(PAGE).parameter("submit", "Delete").parameter("providerId", PROVIDER)
+                .parameter("roleId", String.valueOf(id)).parameter("roleOld", roleName).parameter("roleNew", roleName);
+    }
+
+    @Test
+    void shouldPassThePrimaryRoleToAnActiveRole_whenItIsDeleted() throws Exception {
+        hold(1, "nurse", 0);
+        hold(2, "doctor", 1);
+        hold(3, "receptionist", 1);
+        primaryIs("doctor");
+
+        assertThat(messageAfter(deleteRole(2, "doctor"))).contains("Role doctor is deleted");
+        assertThat(primary()).containsExactly("receptionist");
+
+        assertThat(messageAfter(deleteRole(3, "receptionist"))).contains("Role receptionist is deleted");
+        assertThat(primary()).isEmpty();
     }
 
     /** The page's script fills the role list of the primary-role form from these items. */
