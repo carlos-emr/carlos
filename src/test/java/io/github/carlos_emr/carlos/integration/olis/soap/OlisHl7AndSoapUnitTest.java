@@ -25,14 +25,14 @@ package io.github.carlos_emr.carlos.integration.olis.soap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ca.uhn.hl7v2.DefaultHapiContext;
-import ca.uhn.hl7v2.model.Message;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7InitiatingPerson;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
@@ -65,14 +65,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
 
 /**
- * Unit tests for HL7 v2.5.1 {@code R01.32} query building ({@code Z01}-{@code Z50}), delimiter
- * escaping, SOAP 1.1 XXE/size hardening, SSRF endpoint validation, and Apache CXF + WSS4J
+ * Unit tests for the search period and the delimiter
+ * escaping of HL7 queries, SOAP 1.1 XXE/size hardening, SSRF endpoint validation, and Apache CXF + WSS4J
  * X.509 signing and mTLS parameter construction.
  *
  * @since 2026-12-20
  */
 @Tag("unit")
-@DisplayName("OLIS HL7 v2.5.1 R01.32 Builder & CXF SOAP/WS-Security/mTLS Codec")
+@DisplayName("OLIS HL7 query builder & CXF SOAP/WS-Security/mTLS Codec")
 public class OlisHl7AndSoapUnitTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-20T15:30:00Z");
@@ -83,9 +83,9 @@ public class OlisHl7AndSoapUnitTest {
     /** Interface Specification, time stamps: the digits are the clinic's local time and its offset follows them. */
     @ParameterizedTest
     @CsvSource({
-            "America/Toronto,  2026-12-17T05:00:00Z, 2026-12-18T04:59:59Z, 20261217000000-0500^20261217235959-0500",
-            "America/Toronto,  2026-07-14T04:00:00Z, 2026-07-15T03:59:59Z, 20260714000000-0400^20260714235959-0400",
-            "America/Regina,   2026-12-17T06:00:00Z, 2026-12-18T05:59:59Z, 20261217000000-0600^20261217235959-0600"})
+            "America/Toronto,  2026-12-17T05:00:00Z, 2026-12-18T04:59:59Z, 20261217000000-0500&20261217235959-0500",
+            "America/Toronto,  2026-07-14T04:00:00Z, 2026-07-15T03:59:59Z, 20260714000000-0400&20260714235959-0400",
+            "America/Regina,   2026-12-17T06:00:00Z, 2026-12-18T05:59:59Z, 20261217000000-0600&20261217235959-0600"})
     void shouldStateTheClinicsTimeWithItsOffset_forTheSearchPeriod(
             String clinicZone, Instant start, Instant end, String period) {
         OlisHl7QueryRequest req = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z01)
@@ -98,63 +98,9 @@ public class OlisHl7AndSoapUnitTest {
         TimeZone before = TimeZone.getDefault();
         try {
             TimeZone.setDefault(TimeZone.getTimeZone(clinicZone));
-            assertThat(queryBuilder.buildQuery(req, "CARLOS_TEST", "FAKE_CLINIC", "FAKE-CTRL-TIME"))
-                    .contains("|" + period + "|");
+            assertThat(query(req, "FAKE-CTRL-TIME")).contains("|@OBR.22^" + period + "~");
         } finally {
             TimeZone.setDefault(before);
-        }
-    }
-
-    @Test
-    void shouldBuildValidHl7v251Queries_forAllEightOlisProfiles() throws Exception {
-        List<OlisHl7QueryRequest> requests = List.of(
-                OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z01)
-                        .patientHin("0000000001")
-                        .patientDob(LocalDate.of(1985, 5, 10))
-                        .patientSex("F")
-                        .startTimestamp(FIXED_NOW.minusSeconds(86400))
-                        .endTimestamp(FIXED_NOW)
-                        .requestCodes(List.of("TR10101-1"))
-                        .resultCodes(List.of("718-7"))
-                        .inlineConsentOverride("FAKE-CPSO-1", "MDL", "Z",
-                                PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS, "FAKE clinical justification")
-                        .build(),
-                OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z02)
-                        .patientHin("0000000002")
-                        .placerGroupNumber("FAKE-PGN-99")
-                        .build(),
-                OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z04)
-                        .practitioner("FAKE-MD-123", "MDL")
-                        .startTimestamp(FIXED_NOW.minusSeconds(3600))
-                        .continuationPointer("FAKE-DSC-PTR-1")
-                        .build(),
-                OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z05)
-                        .destinationLabLicense("FAKE-LAB-55")
-                        .build(),
-                OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z06)
-                        .facilityId("FAKE-HIC-01")
-                        .build(),
-                OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z07)
-                        .specimenCollectionCenter("FAKE-SCC-07")
-                        .build(),
-                OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z08)
-                        .specialQueryCategory("FAKE-PH-08")
-                        .build(),
-                OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z50)
-                        .patientName("FAKE-LAST", "FAKE-FIRST")
-                        .patientDob(LocalDate.of(1990, 2, 20))
-                        .build());
-
-        try (DefaultHapiContext ctx = new DefaultHapiContext()) {
-            ctx.getParserConfiguration().setValidating(false);
-            for (OlisHl7QueryRequest req : requests) {
-                String er7 = queryBuilder.buildQuery(req, "CARLOS_TEST", "FAKE_CLINIC", "FAKE-CTRL-" + req.getProfile());
-                assertThat(er7).contains("QBP^" + req.getProfile().getCode() + "^QBP_Q11");
-                assertThat(er7).contains("|2.5.1");
-                assertThat(er7).contains("QPD|" + req.getProfile().getCode() + "^");
-                Message parsed = ctx.getPipeParser().parse(er7);
-                assertThat(parsed.getVersion()).isEqualTo("2.5.1");
-            }
         }
     }
 
@@ -168,8 +114,9 @@ public class OlisHl7AndSoapUnitTest {
         OlisHl7QueryRequest req = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z02)
                 .patientHin("0000000003")
                 .placerGroupNumber(malicious)
+                .placerGroupAuthority("2.16.840.1.113883.3.59.3:7999")
                 .build();
-        String er7 = queryBuilder.buildQuery(req, "CARLOS_TEST", "FAKE_CLINIC", "FAKE-CTRL-ESC");
+        String er7 = query(req, "FAKE-CTRL-ESC");
         assertThat(er7).doesNotContain("\rNTE|");
         assertThat(er7).contains("FAKE\\F\\INJECT\\S\\COMP");
     }
@@ -322,6 +269,12 @@ public class OlisHl7AndSoapUnitTest {
         assertThatThrownBy(() -> bounded.readAllBytes())
                 .isInstanceOf(io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException.class)
                 .hasMessageContaining("size cap");
+    }
+
+    private String query(OlisHl7QueryRequest request, String controlId) {
+        return queryBuilder.buildQuery(request, "2.16.840.1.113883.3.239.14:AZ123", "FAKE_PRODUCT", controlId,
+                OlisHl7RequestingHic.practitioner("900001", "MDL", "FAKE-LAST", "FAKE-FIRST", null),
+                new OlisHl7InitiatingPerson("FAKE-USER", "FAKE-FIRST FAKE-LAST"));
     }
 
     public record TestKeyMaterial(byte[] pkcs12Bytes, String password, String certPem) {

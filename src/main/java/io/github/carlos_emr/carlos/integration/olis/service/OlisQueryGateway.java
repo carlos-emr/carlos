@@ -22,9 +22,12 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
@@ -32,8 +35,11 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryClient;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryCriteria;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7InitiatingPerson;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapRequest;
@@ -48,8 +54,8 @@ import java.util.UUID;
 /**
  * Unified dual-transport OntarioMD OLIS gateway facade routing clinician-initiated patient queries
  * over Transport A (FHIR R4 via {@link OlisFhirQueryClient} / {@code OneAccessGatewayClient}) and
- * HL7 v2.5.1 ({@code R01.32}) clinician and polling queries over Transport B (Apache CXF 4.1.9 +
- * WSS4J SOAP 1.1 / mTLS via {@link OlisSoapTransport}).
+ * HL7 v2.3.1 clinician and polling queries over Transport B (SOAP 1.1 / mTLS via
+ * {@link OlisSoapTransport}).
  *
  * <p>Every dispatched query is guarded by {@link OlisFeatureAvailability}, enforces RBAC
  * privileges fail-closed before outbound I/O, records a {@code REQUIRES_NEW} PHIPA audit row in
@@ -72,6 +78,7 @@ public class OlisQueryGateway {
     private final OlisAuditLogService auditLogService;
     private final OlisConsentOverrideCoordinator consentOverrideCoordinator;
     private final SecurityInfoManager securityInfoManager;
+    private final ProviderDao providerDao;
 
     /**
      * Constructs the unified dual-transport OLIS gateway.
@@ -80,11 +87,12 @@ public class OlisQueryGateway {
      * @param configDao                  OlisConfigDao singleton configuration DAO
      * @param credentialVaultService     OlisCredentialVaultService encrypted vault service
      * @param fhirQueryClient            OlisFhirQueryClient Transport A FHIR R4 client
-     * @param hl7QueryBuilder            OlisHl7QueryBuilder HL7 v2.5.1 R01.32 message builder
+     * @param hl7QueryBuilder            OlisHl7QueryBuilder HL7 query message builder
      * @param soapTransport              OlisSoapTransport Transport B CXF SOAP client
      * @param auditLogService            OlisAuditLogService REQUIRES_NEW audit logger
      * @param consentOverrideCoordinator OlisConsentOverrideCoordinator consent override auditor
      * @param securityInfoManager        SecurityInfoManager RBAC privilege evaluator
+     * @param providerDao                ProviderDao names and licences for the requesting custodian
      */
     public OlisQueryGateway(
             OlisFeatureAvailability featureAvailability,
@@ -95,7 +103,8 @@ public class OlisQueryGateway {
             OlisSoapTransport soapTransport,
             OlisAuditLogService auditLogService,
             OlisConsentOverrideCoordinator consentOverrideCoordinator,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager,
+            ProviderDao providerDao) {
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.credentialVaultService = Objects.requireNonNull(credentialVaultService, "credentialVaultService");
@@ -106,6 +115,7 @@ public class OlisQueryGateway {
         this.consentOverrideCoordinator = Objects.requireNonNull(
                 consentOverrideCoordinator, "consentOverrideCoordinator");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
     }
 
     /**
@@ -163,12 +173,14 @@ public class OlisQueryGateway {
     }
 
     /**
-     * Executes a Transport B (HL7 v2.5.1 {@code R01.32} SOAP 1.1 + WS-Security + mTLS) query on
-     * behalf of an authenticated clinician, auditing both the transaction and any inline consent
-     * override.
+     * Executes a Transport B (HL7 v2.3.1 over SOAP 1.1 with mTLS) query on behalf of an
+     * authenticated clinician, auditing both the transaction and any inline consent override.
+     *
+     * <p>The requesting custodian is the clinician when the provider record holds a licence that OLIS knows, and
+     * otherwise the organization of the OLIS settings. The clinician is always named as the person who asks.</p>
      *
      * @param loggedInInfo LoggedInInfo authenticated clinician session
-     * @param request      OlisHl7QueryRequest validated HL7 v2.5.1 query request
+     * @param request      OlisHl7QueryRequest validated HL7 query request
      * @return OlisSoapResponse parsed SOAP/HL7 response
      */
     public OlisSoapResponse executeHl7ClinicianQuery(LoggedInInfo loggedInInfo, OlisHl7QueryRequest request) {
@@ -177,15 +189,16 @@ public class OlisQueryGateway {
         requireClinicalLabPrivilege(loggedInInfo, request.getDemographicNo());
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        String submitterName = loggedInInfo.getLoggedInProvider() != null
-                ? loggedInInfo.getLoggedInProvider().getFormattedName()
-                : providerNo;
-        return dispatchHl7Soap(request, providerNo, providerNo, submitterName, "PRACTITIONER");
+        return dispatchHl7Soap(
+                request, providerNo, providerNo, loggedInInfo.getLoggedInProvider(), "PRACTITIONER");
     }
 
     /**
-     * Executes a Transport B HL7 v2.5.1 polling query ({@code Z04} or {@code Z06}) for the
+     * Executes a Transport B HL7 polling query ({@code Z04} or {@code Z06}) for the
      * scheduled or manual polling orchestrator.
+     *
+     * <p>A scheduled poll asks on behalf of the provider of the request, whom it names to OLIS as the person who
+     * asks; a poll that a person starts names that person.</p>
      *
      * @param request OlisHl7QueryRequest validated {@code Z04}/{@code Z06} polling request
      * @param actor   String operator provider number or {@code SYSTEM}
@@ -195,30 +208,91 @@ public class OlisQueryGateway {
         Objects.requireNonNull(request, "request");
         requireOntarioAvailable();
         String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : actor.trim();
-        return dispatchHl7Soap(request, safeActor, request.getRequestingPractitioner(), safeActor, "SYSTEM");
+        try {
+            return dispatchHl7Soap(request, safeActor, request.getRequestingPractitioner(),
+                    providerDao.getProvider(safeActor), "SYSTEM");
+        } catch (OlisValidationException ex) {
+            throw new OlisTransportException("QUERY_INCOMPLETE", "QUERY_NOT_SENT", ex.getMessage(), ex);
+        }
+    }
+
+    private OlisHl7RequestingHic requestingHic(
+            OlisHl7QueryRequest request, Provider clinician, OlisDecryptedSoapCredentials creds) {
+        OlisHl7QueryProfile profile = request.getProfile();
+        if (profile == OlisHl7QueryProfile.Z04) {
+            Provider practitioner = subjectOf(request);
+            if (practitioner == null) {
+                throw new OlisValidationException("OLIS needs the name of the practitioner whose results are asked for;"
+                        + " no provider record matches the polling target");
+            }
+            return OlisHl7RequestingHic.practitioner(
+                    request.getPractitionerLicenseNumber(), request.getPractitionerLicenseType(),
+                    practitioner.getLastName(), practitioner.getFirstName(), null);
+        }
+        if (profile != OlisHl7QueryProfile.Z01 && profile != OlisHl7QueryProfile.Z02) {
+            return null;
+        }
+        if (clinician != null && hasText(clinician.getPractitionerNo()) && hasText(clinician.getLastName())
+                && !OlisHl7RequestingHic.publishedLicenceType(clinician.getPractitionerNoType()).isEmpty()) {
+            return OlisHl7RequestingHic.practitioner(
+                    clinician.getPractitionerNo(), clinician.getPractitionerNoType(),
+                    clinician.getLastName(), clinician.getFirstName(), null);
+        }
+        if (OlisHl7RequestingHic.isOrganizationIdentifier(creds.getHicId()) && hasText(creds.getHicName())) {
+            return OlisHl7RequestingHic.organization(creds.getHicId(), creds.getHicName());
+        }
+        throw new OlisValidationException("OLIS needs a requesting custodian: enter the licence number and type in your"
+                + " provider record, or the organization's OLIS identifier and name in the OLIS settings");
+    }
+
+    private OlisHl7InitiatingPerson initiatingPerson(OlisHl7QueryRequest request, Provider operator) {
+        Provider person = operator != null ? operator : subjectOf(request);
+        if (person == null) {
+            throw new OlisValidationException("OLIS needs the name of the person for whom it is asked");
+        }
+        String firstName = hasText(person.getFirstName()) ? person.getFirstName().trim() + " " : "";
+        return new OlisHl7InitiatingPerson(
+                person.getProviderNo(), firstName + Objects.toString(person.getLastName(), ""));
+    }
+
+    /** The provider for whom an automatic query asks; the licence number settles it when no provider is given. */
+    private Provider subjectOf(OlisHl7QueryRequest request) {
+        if (request.getProviderNo() != null) {
+            return providerDao.getProvider(request.getProviderNo());
+        }
+        return request.getPractitionerLicenseNumber() != null
+                ? providerDao.getProviderByPractitionerNo(request.getPractitionerLicenseNumber())
+                : null;
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     private OlisSoapResponse dispatchHl7Soap(
             OlisHl7QueryRequest request,
             String actor,
             String requestingPractitioner,
-            String submitterFullName,
+            Provider operator,
             String submitterRole) {
         if (request.isConsentOverrideActive() && request.getDemographicNo() == null) {
-            throw new io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException(
+            throw new OlisValidationException(
                     "demographicNo is required when executing an OLIS HL7 query with inline consent override");
         }
         String clientTxId = UUID.randomUUID().toString();
         try (OlisDecryptedSoapCredentials creds = credentialVaultService.loadDecryptedSoapCredentials()) {
+            OlisHl7InitiatingPerson person = initiatingPerson(request, operator);
             String er7 = hl7QueryBuilder.buildQuery(
                     request,
                     creds.getSendingApplication(),
                     creds.getSendingFacility(),
-                    clientTxId);
+                    clientTxId,
+                    requestingHic(request, operator, creds),
+                    person);
             OlisSoapRequest soapRequest = new OlisSoapRequest(
                     clientTxId,
                     creds.getHicId() != null ? creds.getHicId() : actor,
-                    submitterFullName,
+                    person.fullName(),
                     submitterRole,
                     creds.getHicName() != null ? creds.getHicName() : creds.getSendingFacility(),
                     er7);

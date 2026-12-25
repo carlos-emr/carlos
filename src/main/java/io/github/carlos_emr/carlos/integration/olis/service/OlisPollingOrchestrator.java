@@ -426,6 +426,7 @@ public class OlisPollingOrchestrator {
         if (OlisProviderPollState.SCOPE_FACILITY_Z06.equals(normalizedScope)) {
             return OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z06)
                     .facilityId(target.getLicenseNumber())
+                    .forProvider(target.getProviderNo())
                     .startTimestamp(windowStart)
                     .endTimestamp(windowEnd)
                     .continuationPointer(continuationPointer)
@@ -433,7 +434,7 @@ public class OlisPollingOrchestrator {
         }
         return OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z04)
                 .practitioner(target.getLicenseNumber(), target.getLicenseType())
-                .requestingProviderNo(target.getProviderNo())
+                .forProvider(target.getProviderNo())
                 .startTimestamp(windowStart)
                 .endTimestamp(windowEnd)
                 .continuationPointer(continuationPointer)

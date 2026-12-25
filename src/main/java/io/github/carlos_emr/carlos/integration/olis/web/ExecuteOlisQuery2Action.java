@@ -348,7 +348,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         }
         String placerGroup = request.getParameter("placerGroupNumber");
         if (placerGroup != null && !placerGroup.isBlank()) {
-            builder.placerGroupNumber(placerGroup.trim());
+            builder.placerGroupNumber(placerGroup.trim())
+                    .placerGroupAuthority(request.getParameter("placerGroupAuthority"));
         }
         Instant start = parseInstantStart(request.getParameter("startDate"));
         Instant end = parseInstantEnd(request.getParameter("endDate"));
