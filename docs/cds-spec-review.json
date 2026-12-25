@@ -4493,7 +4493,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFields2Action.java": "717c30240345da1036229d0200245aa53daa0df68e380887c5fdf1daf3617555",
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": "7c6be2e664696d6564d925d13d13fe51606cc03181b399909ef8529924ea3a17",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "20ba48af4af6c2db681ce6489d426002b0416cc33bdf8a5df8d1301a6f54bdac",
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": "57f1310d7604c7a875ed45920cef0f7ad4dd4fd01c1ff9d48099040f76ac5ddc",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": "0b1edc634adcc799623fd33fc6fcf016141156096525b8cbc920c661a2b9d5c4",
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "42b974964ee342be22d4637b9da4042932c7bd39032b699c9ea426cf3e2925ae",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "92f8df329004d9c11c468b4dc4c1003699360afc819bf6b301eb9428abf33888",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",
