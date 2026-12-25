@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestUtil;
 
 import jakarta.annotation.PostConstruct;
@@ -639,22 +640,11 @@ public class ProviderProperty2Action extends ActionSupport {
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.RX_PROFILE_VIEW);
 
-        String propValue = "";
         if (prop == null) {
             prop = new UserProperty();
-        } else {
-            propValue = prop.getValue();
         }
-
-        String[] propertyArray = new String[7];
-        String[] va = {" show_current ", " show_all ", " active ", " inactive ", " all ", " longterm_acute ", " longterm_acute_inactive_external "};
-
-        for (int i = 0; i < propertyArray.length; i++) {
-            if (propValue.contains(va[i])) {
-                propertyArray[i] = va[i].trim();
-            }//element of array has to match exactly with viewChoices values
-        }
-        prop.setValueArray(propertyArray);
+        // The page ticks the boxes whose viewChoices value is in this array.
+        prop.setValueArray(RxProfileViews.shown(prop.getValue()).toArray(String[]::new));
         Collection<LabelValueBean> viewChoices = new ArrayList<LabelValueBean>();
         viewChoices.add(new LabelValueBean("Current", "show_current"));
         viewChoices.add(new LabelValueBean("All", "show_all"));
