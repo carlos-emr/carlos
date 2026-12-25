@@ -163,7 +163,7 @@
         </init-param>
         <init-param>
             <param-name>url-exclude-pattern</param-name>
-            <param-value>/oneId/.*|/fhir/r4/.*</param-value>
+            <param-value>/oneId/.*|/fhir/r4/.*|(?i).*\.(css|js|png|gif|jpg|jpeg|svg|ico|woff|woff2|ttf|eot|map)$</param-value>
         </init-param>
     </filter>
     <filter-mapping>
@@ -700,6 +700,10 @@
         <init-param>
 			<param-name>mappedfile</param-name>
 			<param-value>false</param-value>
+		</init-param>
+        <init-param>
+			<param-name>genStringAsCharArray</param-name>
+			<param-value>true</param-value>
 		</init-param>
 
 		<multipart-config>

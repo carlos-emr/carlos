@@ -114,15 +114,15 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
         try (var stream = Files.newInputStream(config); var logger = new LoggerContext("lab-upload-layout-test")) {
             logger.start(new XmlConfiguration(logger, new ConfigurationSource(stream)));
             var layout = logger.getConfiguration().getAppender("Console").getLayout();
-            var event = Log4jLogEvent.newBuilder().setLevel(Level.ERROR).setMessage(new SimpleMessage("synthetic"))
-                    .setSource(new StackTraceElement("lab.Example", "handle", "Example.java", 7));
+            var event = Log4jLogEvent.newBuilder().setLevel(Level.ERROR).setLoggerName("lab.Example")
+                    .setMessage(new SimpleMessage("synthetic"));
             assertThat(layout.toSerializable(event.setContextData(new SortedArrayStringMap()).build()).toString().stripTrailing())
-                    .endsWith("(Example.java:7) - synthetic");
+                    .endsWith("lab.Example - synthetic");
             String reference = UUID.randomUUID().toString();
             var data = new SortedArrayStringMap();
             data.putValue(InsideLabUpload2Action.UPLOAD_LOG_CONTEXT, reference);
             assertThat(layout.toSerializable(event.setContextData(data).build()).toString().stripTrailing())
-                    .endsWith("(Example.java:7) - [lab-upload " + reference + "] synthetic");
+                    .endsWith("lab.Example - [lab-upload " + reference + "] synthetic");
         }
     }
 

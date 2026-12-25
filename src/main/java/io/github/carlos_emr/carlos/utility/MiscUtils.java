@@ -177,10 +177,11 @@ public final class MiscUtils {
 
     }
 
+    private static final StackWalker CALLER_WALKER =
+            StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+
     public static Logger getLogger() {
-        StackTraceElement[] ste = Thread.currentThread().getStackTrace();
-        String caller = ste[2].getClassName();
-        return LogManager.getLogger(caller);
+        return LogManager.getLogger(CALLER_WALKER.getCallerClass());
     }
 
     public static String getBuildDateTime() {

@@ -27,6 +27,7 @@
 package io.github.carlos_emr.carlos.utility;
 
 
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.commons.text.WordUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ListableBeanFactory;
@@ -43,6 +44,17 @@ public class SpringUtils {
      */
     private static BeanFactory beanFactory;
 
+    private static final class BeanNameCache {
+        final BeanFactory factory;
+        final ConcurrentHashMap<Class<?>, String> names = new ConcurrentHashMap<>();
+
+        BeanNameCache(BeanFactory factory) {
+            this.factory = factory;
+        }
+    }
+
+    private static volatile BeanNameCache beanNameCache;
+
     public static Object getBean(String beanName) {
         return (beanFactory.getBean(beanName));
     }
@@ -50,6 +62,7 @@ public class SpringUtils {
     public static void setBeanFactory(BeanFactory beanFactory) {
         if (SpringUtils.beanFactory == null) {
             SpringUtils.beanFactory = beanFactory;
+            beanNameCache = beanFactory == null ? null : new BeanNameCache(beanFactory);
         }
     }
 
@@ -72,19 +85,43 @@ public class SpringUtils {
      */
     @SuppressWarnings("unchecked")
     public static <T> T getBean(Class<T> clazz) {
+        BeanFactory currentFactory = SpringUtils.beanFactory;
+        BeanNameCache cache = beanNameCache;
+        if (cache == null || cache.factory != currentFactory) {
+            cache = currentFactory == null ? null : new BeanNameCache(currentFactory);
+            beanNameCache = cache;
+        }
+
+        if (cache != null) {
+            String cachedName = cache.names.get(clazz);
+            if (cachedName != null) {
+                try {
+                    return (T) currentFactory.getBean(cachedName);
+                } catch (NoSuchBeanDefinitionException stale) {
+                    cache.names.remove(clazz, cachedName);
+                }
+            }
+        }
 
         // legacy code - I wonder if it's necessary since we are looking up a bean based directly on the class name anyways
         // but to keep legacy logic working properly attempt to locate component based on the Spring conventions
         String className = WordUtils.uncapitalize(clazz.getSimpleName());
-        if (beanFactory.containsBean(className)) {
-            return (T) beanFactory.getBean(className);
+        if (currentFactory.containsBean(className)) {
+            if (cache != null) {
+                cache.names.putIfAbsent(clazz, className);
+            }
+            return (T) currentFactory.getBean(className);
         }
 
-        if (ListableBeanFactory.class.isAssignableFrom(beanFactory.getClass())) {
-            ListableBeanFactory listableBeanFactory = (ListableBeanFactory) beanFactory;
+        if (ListableBeanFactory.class.isAssignableFrom(currentFactory.getClass())) {
+            ListableBeanFactory listableBeanFactory = (ListableBeanFactory) currentFactory;
             String[] beanNames = listableBeanFactory.getBeanNamesForType(clazz);
-            if (beanNames.length > 0)
+            if (beanNames.length > 0) {
+                if (cache != null) {
+                    cache.names.putIfAbsent(clazz, beanNames[0]);
+                }
                 return (T) listableBeanFactory.getBean(beanNames[0]);
+            }
         }
 
         throw new NoSuchBeanDefinitionException(clazz);
