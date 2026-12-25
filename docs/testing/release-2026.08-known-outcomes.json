@@ -32,12 +32,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "legacy-lab-display-pathnet",
-      "finding": 195,
-      "step": "PathNet display shows the lab's values and its patient",
-      "disposition": "required installed retake; blocks release readiness"
-    },
-    {
       "check": "authz-write-chart-bill",
       "finding": 200,
       "step": "the restricted chart's note toolbar offers no Bill button to a role without _billing",
@@ -209,6 +203,12 @@
       "finding": 123,
       "step": "the walk found no output-encoding defect",
       "disposition": "Source fix for #6879: the month view's provider and holiday names were encoded before, Template Setting's names and summaries are encoded now. Manifest pin retired and retained as an active regression. A fresh installed PASS is still required."
+    },
+    {
+      "check": "legacy-lab-display-pathnet",
+      "finding": 195,
+      "step": "PathNet display shows the lab's values and its patient",
+      "disposition": "Source fix for finding 195: the PathNet page asks for the report it was opened with and shows its values and its patient. Manifest pin retired and retained as an active regression. A fresh installed PASS is still required."
     }
   ]
 }

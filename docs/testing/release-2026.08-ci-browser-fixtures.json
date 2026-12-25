@@ -77,8 +77,8 @@
         "scripts/rtl-measurement-browser-check.js"
       ],
       "source": "scripts/rtl-measurement-browser-check.js",
-      "sourceSha256": "6dfdaf364818508429d6e9a3467e275cbe768b3b7a185c08d20f85eccd2e75bf",
-      "minimumAssertions": 202
+      "sourceSha256": "23e57f2b7a5eabb5c85c6eb50af4339c01d4ccb87223677f5d3cb005b1c2c18f",
+      "minimumAssertions": 206
     },
     {
       "id": "eform-toolbar-browser-check",
@@ -87,8 +87,8 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "9b3095c114d6ac5c07f52d0d8d66a75f7cf2d9f8f1ba994e798d29384ca279cf",
-      "minimumAssertions": 1464
+      "sourceSha256": "6915fa9155d3d2b3b6f90aa3498e776af96679ec79fe6c3afa2ea7bba88290ca",
+      "minimumAssertions": 1595
     },
     {
       "id": "tablet-signature-browser-check",
@@ -97,8 +97,8 @@
         "scripts/tablet-signature-browser-check.js"
       ],
       "source": "scripts/tablet-signature-browser-check.js",
-      "sourceSha256": "50fb6088fe1cf8811aeddfb69be7ca0042dea6e87372aeb34aaadb498b5da945",
-      "minimumAssertions": 43
+      "sourceSha256": "a7d02c7ea44ef91a3c8041e90ce3c76c1bbbe100662cf797c4bac2d19c557e91",
+      "minimumAssertions": 98
     },
     {
       "id": "eform-select-prefill-fixture-check",
@@ -117,8 +117,8 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "51878b8f59f71e1e782229833b800864c3f12a75433dd86b48baf231efc4cbcf",
-      "minimumAssertions": 147
+      "sourceSha256": "74d5f873ad6e7951f8b3549b93197f66604c1a501c7a20eee72a3a0a3aca33d5",
+      "minimumAssertions": 171
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
@@ -137,8 +137,8 @@
         "scripts/calendar-eform-browser-check.js"
       ],
       "source": "scripts/calendar-eform-browser-check.js",
-      "sourceSha256": "28fcd4c733a3ae9495f235ef66ccee2b3986a54ae83803c2e88318d7c6eac18c",
-      "minimumAssertions": 86
+      "sourceSha256": "f106ad39f480a1cf966bd159e96e75dc7b8bf352cd0ad5349d62914b80ea2173",
+      "minimumAssertions": 473
     },
     {
       "id": "prevention-print-popup-browser-check",
@@ -273,8 +273,8 @@
         "scripts/phone-input-browser-check.js"
       ],
       "source": "scripts/phone-input-browser-check.js",
-      "sourceSha256": "71957c8f76c54cc5b7d1ba2612f3db55d2ee979424807f43ed89f7c9b36f9f82",
-      "minimumAssertions": 160
+      "sourceSha256": "13e4f30d66a90848b43f6025e5d2a0235b702f766f531dffcbb92cf1de8e209a",
+      "minimumAssertions": 176
     }
   ],
   "workflowSha256": "166a551c4611c5f695428690ee447a8d89267aa49b74ac41daceabd760c8e7f1"

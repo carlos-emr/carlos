@@ -1883,6 +1883,10 @@
             {
               "name": "shouldRenderFreeFlowForm_toTextLayerPdfWithNoPageDivs",
               "container": "EFormBrowserPdfService browser smoke test"
+            },
+            {
+              "name": "shouldCountBrokenPictures_whenSameFileLoadedEarlier",
+              "container": "EFormBrowserPdfService browser smoke test"
             }
           ]
         },
@@ -6976,7 +6980,7 @@
         "all"
       ],
       "repetitions": 1,
-      "minimumCases": 6,
+      "minimumCases": 7,
       "command": [
         "mvn",
         "-B",

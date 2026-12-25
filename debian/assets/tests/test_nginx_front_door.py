@@ -357,7 +357,7 @@ class TestQueryFreeAccessLog(unittest.TestCase):
     logs the whole request line for a server that names no access log itself."""
 
     def test_every_server_names_the_query_free_access_log(self):
-        self.assertEqual(len(servers()), 3)
+        self.assertEqual(len(servers()), 4)
         for server in servers():
             with self.subTest(includes=includes(server)):
                 self.assertEqual(directives(server, "access_log"),
