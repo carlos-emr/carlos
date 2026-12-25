@@ -1078,7 +1078,11 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 +
                 " left join provider pDrug on pDrug.provider_no = drugs.provider_no, billing_on_cheader1 bc, billing_on_item bi, provider pAppt, provider pFam where a.appointment_date >= ?1 and a.appointment_date <= ?2 and a.demographic_no = d.demographic_no"
                 +
-                " and a.provider_no = pAppt.provider_no and d.provider_no = pFam.provider_no and bc.appointment_no = a.appointment_no and bi.ch1_id = bc.id and a.demographic_no in (?3) order by a.demographic_no, a.appointment_date";
+                " and a.provider_no = pAppt.provider_no and d.provider_no = pFam.provider_no and bc.appointment_no = a.appointment_no and bi.ch1_id = bc.id"
+                +
+                " and (bc.status is null or bc.status <> 'D') and (bi.status is null or bi.status <> 'D')"
+                +
+                " and a.demographic_no in (?3) order by a.demographic_no, a.appointment_date";
 
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter(1, from);

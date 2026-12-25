@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey;
@@ -40,11 +42,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -55,9 +59,8 @@ import static org.assertj.core.api.Assertions.*;
  * Appointment+Demographic), return {@code Object[]} arrays, or use complex time-range
  * overlap logic. Establishes a pre-Jakarta migration baseline for query behavior.</p>
  *
- * <p>Note: Native SQL methods ({@code findAppointmentsByDemographicIds},
- * {@code listAppointmentsByPeriodProvider}, {@code listProviderAppointmentCounts})
- * require billing/demographicExt tables not available in H2 test infrastructure and
+ * <p>Note: Native SQL methods ({@code listAppointmentsByPeriodProvider},
+ * {@code listProviderAppointmentCounts}) require demographicExt tables not available in H2 test infrastructure and
  * are covered in the Write test file or skipped with documentation.</p>
  *
  * @since 2026-03-05
@@ -1594,14 +1597,11 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
      * Tests for native SQL methods that require tables not in H2 test infrastructure.
      *
      * <p>The following methods use native SQL with complex joins across tables
-     * not available in the test database (billing_on_cheader1, billing_on_item,
-     * demographicExt with subqueries). These are documented here for completeness
-     * but would need the billing and demographic extension tables to be added to
-     * the test infrastructure before they can be integration-tested:</p>
+     * not available in the test database (demographicExt with subqueries). These
+     * are documented here for completeness but would need the demographic extension
+     * table to be added to the test infrastructure before they can be integration-tested:</p>
      *
      * <ul>
-     *   <li>{@code findAppointmentsByDemographicIds} - joins appointment, demographic,
-     *       drugs, billing_on_cheader1, billing_on_item, provider</li>
      *   <li>{@code listAppointmentsByPeriodProvider} - joins appointment, demographic,
      *       demographicExt with complex subqueries</li>
      *   <li>{@code listProviderAppointmentCounts} - joins appointment, provider with
@@ -1629,6 +1629,45 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
             assertThat(row[0]).isEqualTo(PROVIDER_NO);
             assertThat(row[1]).isEqualTo("John");
             assertThat(row[2]).isEqualTo("Smith");
+        }
+
+        /** The visit half of the continuity report: a deleted bill or bill line shows no service code. */
+        @Test
+        void shouldListTheVisitsOfLiveBillLinesOnly_forTheContinuityReport() {
+            createAndPersistProvider(PROVIDER_NO, "FAKE-Jane", "FAKE-Doctor");
+            Integer patient = createAndPersistDemographic("FAKE-Pat", "FAKE-Patient", "ON", "").getDemographicNo();
+            billVisit(patient, "D", "A001A", "O");
+            billVisit(patient, "O", "A002A", "D");
+            billVisit(patient, "O", "A003A", "O");
+            billVisit(patient, null, "A004A", null);
+
+            assertThat(oscarAppointmentDao.findAppointmentsByDemographicIds(Set.of(patient.toString()), yesterday, tomorrow))
+                    .extracting(row -> row[3]).containsExactlyInAnyOrder("A003A", "A004A");
+        }
+
+        private void billVisit(int patient, String billStatus, String serviceCode, String lineStatus) {
+            BillingONCHeader1 bill = new BillingONCHeader1();
+            bill.setHeaderId(0);
+            bill.setDemographicNo(patient);
+            bill.setProviderNo(PROVIDER_NO);
+            bill.setAppointmentNo(createAndPersist(today, PROVIDER_NO, patient, "B").getId());
+            bill.setStatus(billStatus);
+            bill.setBillingDate(today);
+            bill.setBillingTime(today);
+            bill.setTotal(new BigDecimal("50.00"));
+            bill.setPaid(new BigDecimal("0.00"));
+            entityManager.persist(bill);
+            entityManager.flush();
+            BillingONItem line = new BillingONItem();
+            line.setCh1Id(bill.getId());
+            line.setServiceCode(serviceCode);
+            line.setFee("50.00");
+            line.setServiceCount("1");
+            line.setServiceDate(today);
+            line.setDx("311");
+            line.setStatus(lineStatus);
+            entityManager.persist(line);
+            entityManager.flush();
         }
 
         @Test

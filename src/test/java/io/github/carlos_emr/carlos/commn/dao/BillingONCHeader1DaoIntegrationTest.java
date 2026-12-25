@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingItemsNotLoadedException;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.DateRange;
@@ -1192,6 +1193,40 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
             // Then
             assertThat(result).isEmpty();
         }
+    }
+
+    // ========================================================================
+    // findDemographicsAndBillingsByDxAndServiceDates
+    // ========================================================================
+
+    /** The patient half of the continuity report: a deleted bill or bill line is no diagnosis. */
+    @Test
+    void shouldFindThePatientsOfLiveBillLinesOnly_byDxAndServiceDates() {
+        billDx("O", "D", "311");
+        billDx("D", "O", "311");
+        int live = billDx("O", "O", "311");
+        int withoutStatus = billDx(null, null, "311");
+        billDx("O", "O", "250");
+
+        assertThat(billingONCHeader1Dao.findDemographicsAndBillingsByDxAndServiceDates(List.of("311"), yesterday, nextWeek))
+                .extracting(row -> ((Demographic) row[0]).getDemographicNo()).containsExactly(live, withoutStatus);
+    }
+
+    /** A new patient with one bill of one line; returns the patient's number. */
+    private int billDx(String billStatus, String lineStatus, String dx) {
+        Demographic patient = new Demographic();
+        patient.setFirstName("FAKE-Pat");
+        patient.setLastName("FAKE-Patient");
+        patient.setPatientStatus("AC");
+        patient.setSex("F");
+        hibernateTemplate.save(patient);
+        hibernateTemplate.flush();
+        BillingONCHeader1 bill = createAndPersist(patient.getDemographicNo(), PROVIDER_NO, billStatus, today);
+        BillingONItem line = createItem(bill.getId(), "A001A", dx, today);
+        line.setStatus(lineStatus);
+        entityManager.persist(line);
+        entityManager.flush();
+        return patient.getDemographicNo();
     }
 
     // ========================================================================
