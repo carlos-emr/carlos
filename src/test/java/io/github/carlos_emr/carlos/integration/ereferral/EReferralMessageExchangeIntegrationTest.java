@@ -1255,7 +1255,8 @@ class EReferralMessageExchangeIntegrationTest {
 
     private MockHttpServletRequest openDetails() throws Exception {
         var action = new ViewEReferralDetail2Action(
-                security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao);
+                security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao,
+                configDao, new SdcQuestionnaireService());
         action.setServiceRequestId(SR);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ereferral/viewDetail");
         assertThat(run(action, request, new MockHttpServletResponse())).isEqualTo("success");
