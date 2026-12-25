@@ -37,7 +37,7 @@ import java.util.Set;
 final class NoteParser {
 
     /** Verbs that hold a drug for some time. */
-    static final String[] HOLDS = {"hold", "withhold", "skip", "omit", "stop", "pause"};
+    static final Set<String> HOLDS = Set.of("hold", "withhold", "skip", "omit", "stop", "pause");
 
     /** What a sentence about the patient's complaint opens with. */
     private static final String[] COMPLAINTS = {"symptoms", "sx", "hx", "history", "had", "has", "having",
@@ -54,17 +54,17 @@ final class NoteParser {
             "press", "wait"};
 
     /** Verbs of advice that is followed for some time: {@code wear sling x 2 weeks}. */
-    static final String[] LASTING = {"wear", "sleep", "rest", "elevate", "stay", "remain", "avoid", "ice",
-            "soak", "limit", "refrain", "abstain", "drive", "drink", "swim", "exercise", "work"};
+    static final Set<String> LASTING = Set.of("wear", "sleep", "rest", "elevate", "stay", "remain", "avoid", "ice",
+            "soak", "limit", "refrain", "abstain", "drive", "drink", "swim", "exercise", "work");
     /** {@code no sex x 7 days}. */
-    static final String[] ABSTAINED_FROM = {"sex", "sexual", "intercourse", "alcohol", "sports", "gym",
-            "swimming", "lifting", "driving", "work", "school", "exercise"};
+    static final Set<String> ABSTAINED_FROM = Set.of("sex", "sexual", "intercourse", "alcohol", "sports", "gym",
+            "swimming", "lifting", "driving", "work", "school", "exercise");
     /** What is kept dry or clean for some time, unlike a bottle that is kept in the fridge. */
     private static final String[] KEPT = {"dressing", "area", "cast", "splint", "brace", "sling", "site", "incision",
             "bandage", "skin", "off", "still", "elevated"};
 
     /** Words that open a check of something measured. */
-    static final String[] CHECKS = {"check", "recheck", "monitor", "measure", "test", "record", "track"};
+    static final Set<String> CHECKS = Set.of("check", "recheck", "monitor", "measure", "test", "record", "track");
 
     /** Words of something that is measured or done some time later. */
     static final Set<String> LATER = Set.of("follow", "followup", "follow-up", "fu", "f", "rtc", "rv", "appt",
@@ -129,7 +129,7 @@ final class NoteParser {
             return false;                                                          // "BID with weekly INR x 30 days"
         }
         opens = tokens.skip(opens, "please", "also", "with", "to");
-        if (opens >= i || tokens.is(opens, CHECKS)) {
+        if (opens >= i || tokens.in(opens, CHECKS)) {
             return opens < i;
         }
         boolean often = isMeasured(opens);
@@ -239,10 +239,10 @@ final class NoteParser {
         while (tokens.is(before, "dose", "doses", "it", "the", "drug", "medication", "med", "for")) {
             before--;
         }
-        if (tokens.is(before, HOLDS)) {
+        if (tokens.in(before, HOLDS)) {
             return true;
         }
-        boolean names = tokens.is(opened, HOLDS);
+        boolean names = tokens.in(opened, HOLDS);
         for (int at = opened + 1; names && at < i; at++) {
             names = tokens.isWord(at)
                     && !tokens.is(at, "if", "when", "unless", "for", "before", "until", "while", "during", "as", "and");
@@ -271,8 +271,8 @@ final class NoteParser {
     boolean isLengthOfAdvice(int opened, int i) {
         int at = tokens.skip(opened, "please", "also", "and", "do", "not", "don't", "no", "to");
         int kept = tokens.skip(at + 1, "the", "your", "affected", "all");
-        boolean lasting = tokens.is(at, LASTING) && !tokens.is(at + 1, "upright", "seated", "sitting")
-                || tokens.is(at - 1, "no") && tokens.is(at, ABSTAINED_FROM) && tokens.clauseStart(opened) == opened
+        boolean lasting = tokens.in(at, LASTING) && !tokens.is(at + 1, "upright", "seated", "sitting")
+                || tokens.is(at - 1, "no") && tokens.in(at, ABSTAINED_FROM) && tokens.clauseStart(opened) == opened
                 || tokens.is(at, "keep") && (tokens.is(kept, KEPT) || ComplaintWords.contains(tokens.at(kept).word()));
         for (int k = opened; k < i && lasting; k++) {
             // "keep ear upward 5 minutes x 7 days"

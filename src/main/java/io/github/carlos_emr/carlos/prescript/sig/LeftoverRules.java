@@ -22,9 +22,12 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.SigToken.Kind;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Rules for what no other rule could use: numbers, dosing words and words without a meaning.
@@ -49,6 +52,19 @@ final class LeftoverRules {
 
     /** How far a bracket is looked for around a number, in tokens. */
     private static final int LONGEST_BRACKET = 20;
+
+    private static final Set<String> EXTRA_WITHOUT_AMOUNT_WORDS = Set.of("extra", "additional", "double");
+
+    static final Spec LEFTOVER_NUMBER_SPEC = PhraseRuleTable.specOn("LeftoverRules.leftoverNumber",
+            LeftoverRules::leftoverNumber, Kind.NUMBER, Kind.RATIO, Kind.UNREADABLE_NUMBER, Kind.CLOCK_TIME);
+    static final Spec EXTRA_WITHOUT_AMOUNT_SPEC = PhraseRuleTable.specWords("LeftoverRules.extraWithoutAmount",
+            LeftoverRules::extraWithoutAmount, EXTRA_WITHOUT_AMOUNT_WORDS);
+    static final Spec LEFTOVER_RATIO_SPEC = PhraseRuleTable.specWords("LeftoverRules.leftoverRatio",
+            LeftoverRules::leftoverRatio, "every", "each", "per");
+    static final Spec LEFTOVER_SCHEDULING_WORD_SPEC = PhraseRuleTable.specWords("LeftoverRules.leftoverSchedulingWord",
+            LeftoverRules::leftoverSchedulingWord, SigVocabulary.SCHEDULING_WORDS);
+    static final Spec UNKNOWN_TIME_SPEC = PhraseRuleTable.specOn("LeftoverRules.unknownTime",
+            LeftoverRules::unknownTime, Kind.WORD, Kind.MEASUREMENT);
 
     private LeftoverRules() {
     }
@@ -118,7 +134,7 @@ final class LeftoverRules {
 
     /** {@code double check}, {@code extra care}: such a word without an amount after it. */
     static int extraWithoutAmount(SigPhraseScan scan, int i) {
-        boolean note = scan.tokens.is(i, "extra", "additional", "double") && !scan.tokens.is(i + 1, "dose", "doses")
+        boolean note = scan.tokens.in(i, EXTRA_WITHOUT_AMOUNT_WORDS) && !scan.tokens.is(i + 1, "dose", "doses")
                 && DoseUnit.of(scan.tokens.at(i + 1).word()) == null && scan.amounts.amount(i + 1) == null;
         if (note && !scan.tokens.is(i, "double") && OccasionRules.isAddedToSchedule(scan, i)) {
             scan.doubt(SigDoubt.EXTRA_DOSE, i);                                    // "BID and extra for pain"

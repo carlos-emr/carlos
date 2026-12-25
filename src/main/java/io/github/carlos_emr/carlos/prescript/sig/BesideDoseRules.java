@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
 
 import java.util.Set;
@@ -47,6 +48,37 @@ final class BesideDoseRules {
     private static final Set<String> OTHER_MEDICINES = Set.of("med", "meds", "medication", "medications", "medicine",
             "medicines", "drugs", "vitamins", "supplements", "prescriptions");
 
+    private static final Set<String> GIVEN_WITH_WORDS = Set.of("in", "by", "via", "from", "using", "through", "with");
+    private static final Set<String> TESTING_WORDS = Set.of("check", "test", "monitor", "measure");
+    private static final Set<String> MONITORING_WORDS = Set.of("blood", "bloodwork", "lab", "labs", "lytes", "ecg",
+            "ekg", "monitoring", "testing");
+    private static final Set<String> TEST_SUPPLY_WORDS = Set.of("strip", "strips", "lancet", "lancets");
+
+    static final Spec OTHER_INTAKE_SPEC = PhraseRuleTable.specWordsAnd("BesideDoseRules.otherIntake",
+            BesideDoseRules::otherIntake, PhraseRuleTable.PUNCTUATION_ONLY,
+            "and", "or", "any", "all", "the", "your", "other");
+    static final Spec WITH_ANOTHER_PRODUCT_SPEC = PhraseRuleTable.specWordsAnd("BesideDoseRules.withAnotherProduct",
+            BesideDoseRules::withAnotherProduct, PhraseRuleTable.PUNCTUATION_ONLY, "with", "alongside", "plus");
+    static final Spec WITH_ANOTHER_DRUG_SPEC = PhraseRuleTable.specWords("BesideDoseRules.withAnotherDrug",
+            BesideDoseRules::withAnotherDrug,
+            PhraseRuleTable.union(SigVocabulary.METHODS, "on", "with", "alongside", "witnessed", "supervised",
+                    "observed", "dose", "ingestion"));
+    static final Spec GIVEN_WITH_SPEC = PhraseRuleTable.specWords("BesideDoseRules.givenWith",
+            BesideDoseRules::givenWith, GIVEN_WITH_WORDS);
+    static final Spec TESTING_SPEC = PhraseRuleTable.specWords("BesideDoseRules.testing",
+            BesideDoseRules::testing, TESTING_WORDS);
+    static final Spec SCHEDULED_CHECK_SPEC = PhraseRuleTable.specAny("BesideDoseRules.scheduledCheck",
+            BesideDoseRules::scheduledCheck);
+    static final Spec CHECKS_BESIDE_DOSE_SPEC = PhraseRuleTable.specWords("BesideDoseRules.checksBesideDose",
+            BesideDoseRules::checksBesideDose, "with");
+    static final Spec TEST_STRIPS_BESIDE_DRUG_SPEC = PhraseRuleTable.specWordsAnd(
+            "BesideDoseRules.testStripsBesideDrug", BesideDoseRules::testStripsBesideDrug,
+            PhraseRuleTable.NUMBER_AND_MEASUREMENT,
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, TEST_SUPPLY_WORDS,
+                    "blood", "glucose", "test", "ketone", "urine"));
+    static final Spec MONITORING_SPEC = PhraseRuleTable.specWordsAnd("BesideDoseRules.monitoring",
+            BesideDoseRules::monitoring, PhraseRuleTable.MEASUREMENT_ONLY, MONITORING_WORDS);
+
     private static final int LONGEST_LIST_OF_FOOD = 8;
 
     private BesideDoseRules() {
@@ -55,7 +87,7 @@ final class BesideDoseRules {
     /** {@code using the syringe}, {@code in a prefilled pen}, {@code via spacer}: what the dose is given with. */
     static int givenWith(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!scan.hasStarted() || !tokens.is(i, "in", "by", "via", "from", "using", "through", "with")) {
+        if (!scan.hasStarted() || !tokens.in(i, GIVEN_WITH_WORDS)) {
             return NOT_MINE;
         }
         int at = tokens.skip(i + 1, "a", "an", "the", "your", "oral", "dosing", "measuring", "medicine", "same", "new");
@@ -182,7 +214,7 @@ final class BesideDoseRules {
 
     /** {@code 1 strip to test blood glucose TID}: the schedule after it is the schedule of the strips. */
     static int testing(SigPhraseScan scan, int i) {
-        if (!scan.tokens.is(i, "check", "test", "monitor", "measure") || !hasStripsAwaitingSchedule(scan, i)) {
+        if (!scan.tokens.in(i, TESTING_WORDS) || !hasStripsAwaitingSchedule(scan, i)) {
             return NOT_MINE;
         }
         int next = i + 1;
@@ -207,7 +239,7 @@ final class BesideDoseRules {
     }
 
     private static boolean isTestSupply(SigTokens tokens, int i) {
-        return tokens.is(i, "strip", "strips", "lancet", "lancets");
+        return tokens.in(i, TEST_SUPPLY_WORDS);
     }
 
     /** {@code use test strips daily}, beside a drug: the strips are not the product. */
@@ -215,7 +247,7 @@ final class BesideDoseRules {
         boolean beside = scan.hasStarted() && !scan.product.is(ProductForm.Trait.TEST_SUPPLY);
         int next = beside ? afterTestStrips(scan, i) : NOT_MINE;
         if (next > 0) {
-            scan.openNote(false, true);
+            scan.openNegatedNote();
         }
         return next;
     }
@@ -241,8 +273,7 @@ final class BesideDoseRules {
     /** {@code ... x 7 days BP daily}, {@code BID, BP check weekly}: monitoring written after the direction. */
     static int monitoring(SigPhraseScan scan, int i) {
         boolean measured = scan.tokens.at(i).kind() == SigToken.Kind.MEASUREMENT
-                || scan.tokens.is(i, "blood", "bloodwork", "lab", "labs", "lytes", "ecg", "ekg",
-                        "monitoring", "testing");
+                || scan.tokens.in(i, MONITORING_WORDS);
         if (measured && scan.tokens.is(i - 1, "for") && scan.schedules.schedule(i + 1) == null
                 && !scan.tokens.is(i + 1, "check", "checks", "test", "tests", "testing", "monitoring", "readings")) {
             return i + 1;                                                          // "for BP", "for blood clot"

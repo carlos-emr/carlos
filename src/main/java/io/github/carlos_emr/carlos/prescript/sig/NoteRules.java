@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
 
 import java.util.Set;
@@ -46,6 +47,50 @@ final class NoteRules {
     /** Verbs that say how to take a dose and, without an amount, open a remark. */
     private static final Set<String> HANDLING = Set.of("drink", "swallow", "suck", "chew", "dissolve", "place",
             "put", "massage", "rub");
+    private static final Set<String> PURPOSE_WORDS = Set.of("increase", "decrease", "reduce", "adjust");
+    private static final Set<String> PROHIBITION_WORDS = Set.of("do", "don't", "dont", "never", "avoid", "no", "not",
+            "cannot", "can't", "without");
+    private static final Set<String> CONDITION_WORDS = Set.of("if", "unless", "when", "should", "while");
+
+    static final Spec PURPOSE_SPEC = PhraseRuleTable.specWords("NoteRules.purpose", NoteRules::purpose, PURPOSE_WORDS);
+    static final Spec REST_BETWEEN_DOSES_SPEC = PhraseRuleTable.specWords("NoteRules.restBetweenDoses",
+            NoteRules::restBetweenDoses, CycleParser.REST_LEADERS);
+    static final Spec TECHNIQUE_SPEC = PhraseRuleTable.specWords("NoteRules.technique",
+            NoteRules::technique, PhraseRuleTable.union(SigVocabulary.TECHNIQUES, "change", "replace"));
+    static final Spec PROHIBITION_SPEC = PhraseRuleTable.specWords("NoteRules.prohibition",
+            NoteRules::prohibition, PROHIBITION_WORDS);
+    static final Spec CONDITION_OPENS_SPEC = PhraseRuleTable.specWords("NoteRules.conditionOpens",
+            NoteRules::conditionOpens, PhraseRuleTable.union(CONDITION_WORDS, "once"));
+    static final Spec OTHER_INSTRUCTION_SPEC = PhraseRuleTable.specWords("NoteRules.otherInstruction",
+            NoteRules::otherInstruction, SigVocabulary.METHODS);
+    static final Spec EVEN_THOUGH_SPEC = PhraseRuleTable.specWords("NoteRules.evenThough",
+            NoteRules::evenThough, "even", "including");
+    static final Spec HANDLING_SPEC = PhraseRuleTable.specWords("NoteRules.handling",
+            NoteRules::handling, PhraseRuleTable.union(HANDLING, "pump", "off", "wash"));
+    static final Spec ADVICE_SPEC = PhraseRuleTable.specWords("NoteRules.advice",
+            NoteRules::advice, PhraseRuleTable.union(SigVocabulary.ADVICE, "repeated"));
+    static final Spec LENGTH_OF_STATE_SPEC = PhraseRuleTable.specWords("NoteRules.lengthOfState",
+            NoteRules::lengthOfState, "for", "x");
+    static final Spec DOSE_AFTER_CONDITION_SPEC = PhraseRuleTable.specWords("NoteRules.doseAfterCondition",
+            NoteRules::doseAfterCondition, "then");
+    static final Spec DOSE_INSIDE_NOTE_SPEC = PhraseRuleTable.specAny("NoteRules.doseInsideNote",
+            NoteRules::doseInsideNote);
+    static final Spec CHANGE_INSIDE_NOTE_SPEC = PhraseRuleTable.specAny("NoteRules.changeInsideNote",
+            NoteRules::changeInsideNote);
+    static final Spec EXCLUDED_SITE_SPEC = PhraseRuleTable.specAny("NoteRules.excludedSite", NoteRules::excludedSite);
+    static final Spec LATE_SITE_SPEC = PhraseRuleTable.specAny("NoteRules.lateSite", NoteRules::lateSite);
+    static final Spec LATE_LENGTH_SPEC = PhraseRuleTable.specWords("NoteRules.lateLength",
+            NoteRules::lateLength, "x", "for");
+    static final Spec LENGTH_IN_CONDITION_SPEC = PhraseRuleTable.specAny("NoteRules.lengthInCondition",
+            NoteRules::lengthInCondition);
+    static final Spec INSTRUCTION_AFTER_NOTE_SPEC = PhraseRuleTable.specWords("NoteRules.instructionAfterNote",
+            NoteRules::instructionAfterNote, SigVocabulary.METHODS);
+    static final Spec DOSE_AFTER_NOTE_SPEC = PhraseRuleTable.specWords("NoteRules.doseAfterNote",
+            NoteRules::doseAfterNote, PhraseRuleTable.union(SigVocabulary.METHODS, "please", "and", "then"));
+    static final Spec FIRST_DOSE_AFTER_NOTE_SPEC = PhraseRuleTable.specAny("NoteRules.firstDoseAfterNote",
+            NoteRules::firstDoseAfterNote);
+    static final Spec SCHEDULE_AFTER_NAME_SPEC = PhraseRuleTable.specAny("NoteRules.scheduleAfterName",
+            NoteRules::scheduleAfterName);
 
     private NoteRules() {
     }
@@ -322,7 +367,7 @@ final class NoteRules {
     /** {@code to increase appetite}: a purpose, not a change of dose. */
     static int purpose(SigPhraseScan scan, int i) {
         boolean purpose = scan.tokens.is(i - 1, "to") && scan.isAfterPreposition()
-                && scan.tokens.is(i, "increase", "decrease", "reduce", "adjust");
+                && scan.tokens.in(i, PURPOSE_WORDS);
         return purpose ? i + 1 : NOT_MINE;
     }
 
@@ -345,8 +390,7 @@ final class NoteRules {
         if (scan.tokens.is(i, "drink")) {
             scan.add(new SigPhrase.Route("PO"));                                   // "mix 17 g in water and drink"
         }
-        scan.enter(Mode.REMARK);
-        scan.openRemark();
+        scan.enterOpenRemark();
         return i + 1;
     }
 
@@ -361,14 +405,18 @@ final class NoteRules {
         if (!fits) {
             scan.doubt(SigDoubt.DAYS_OFF, i);
         }
-        scan.openNote(false, scan.hasStarted());
+        if (scan.hasStarted()) {
+            scan.openNegatedNote();
+        } else {
+            scan.openAdvisoryNote();
+        }
         return rest.next();
     }
 
     /** {@code do not crush}, {@code avoid alcohol}, but {@code do not take on dialysis days} leaves out doses. */
     static int prohibition(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!tokens.is(i, "do", "don't", "dont", "never", "avoid", "no", "not", "cannot", "can't", "without")) {
+        if (!tokens.in(i, PROHIBITION_WORDS)) {
             return NOT_MINE;
         }
         int rest = tokens.skip(i, "do", "don't", "dont", "never", "no", "not", "take", "give", "use", "apply", "it",
@@ -391,7 +439,7 @@ final class NoteRules {
     static int conditionOpens(SigPhraseScan scan, int i) {
         boolean once = scan.tokens.is(i, "once") && scan.tokens.is(i + 1, "you", "symptoms", "a", "opened")
                 && scan.schedules.schedule(i) == null;
-        if (!once && !scan.tokens.is(i, "if", "unless", "when", "should", "while")) {
+        if (!once && !scan.tokens.in(i, CONDITION_WORDS)) {
             return NOT_MINE;
         }
         if (scan.tokens.is(i, "if", "when") && OccasionRules.isAddedToSchedule(scan, i)
@@ -407,7 +455,7 @@ final class NoteRules {
         if (scan.tokens.is(i, "if", "when") && scan.isAwaitingSchedule()) {
             scan.add(new SigPhrase.OnOccasion());
         }
-        scan.openNote(true, false);
+        scan.openConditionalNote();
         return i + 1;
     }
 
@@ -464,7 +512,7 @@ final class NoteRules {
         } else if (scan.firstDose() == null) {
             scan.openNameNote();                                                   // "Rub into rash TID"
         } else {
-            scan.openNote(false, true);
+            scan.openNegatedNote();
         }
         return i + 1;
     }
@@ -508,7 +556,11 @@ final class NoteRules {
         }
         boolean nothingPrescribed = !may && (scan.hasStarted() || stop) || tokens.is(i, "repeat")
                 || may && tokens.is(i + 1, "repeat");
-        scan.openNote(false, nothingPrescribed);
+        if (nothingPrescribed) {
+            scan.openNegatedNote();
+        } else {
+            scan.openAdvisoryNote();
+        }
         return i + 1;
     }
 

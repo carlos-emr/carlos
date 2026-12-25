@@ -254,8 +254,9 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule; doubtful when a week has fewer days
      */
     static Schedule daysAWeek(int count) {
-        return new Schedule(ScheduleCodes.daysWeekly(count), Basis.DAYS, count, WEEK, 1, Set.of(), Set.of(),
-                count > WEEK ? SigDoubt.SCHEDULES_DIFFER : null);
+        int clamped = Math.clamp(count, 1, WEEK);
+        return new Schedule(ScheduleCodes.daysWeekly(count), Basis.DAYS, clamped, WEEK, 1, Set.of(), Set.of(),
+                count < 1 || count > WEEK ? SigDoubt.SCHEDULES_DIFFER : null);
     }
 
     /**

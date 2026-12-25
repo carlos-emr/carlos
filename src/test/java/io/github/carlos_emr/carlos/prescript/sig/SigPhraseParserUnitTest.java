@@ -245,7 +245,7 @@ class SigPhraseParserUnitTest {
                 assertThat(entry.kinds()).isNotEmpty();
             });
             for (SigToken.Kind kind : SigToken.Kind.values()) {
-                PhraseRuleTable.Entry[] bucket = table.entriesFor(kind);
+                java.util.List<PhraseRuleTable.Entry> bucket = table.entriesFor(kind);
                 int prevIdx = -1;
                 for (PhraseRuleTable.Entry entry : bucket) {
                     int idx = all.indexOf(entry);
@@ -256,10 +256,10 @@ class SigPhraseParserUnitTest {
             }
             // Verify word-indexed Kind.WORD buckets preserve exact precedence order and shrink wildcard probing.
             assertThat(table.indexedWords()).isNotEmpty();
-            assertThat(table.wildcardWordEntries().length)
-                    .isLessThan(table.entriesFor(SigToken.Kind.WORD).length / 2);
+            assertThat(table.wildcardWordEntries().size())
+                    .isLessThan(table.entriesFor(SigToken.Kind.WORD).size() / 2);
             for (String word : table.indexedWords()) {
-                PhraseRuleTable.Entry[] bucket = table.entriesForWord(word);
+                java.util.List<PhraseRuleTable.Entry> bucket = table.entriesForWord(word);
                 int prevIdx = -1;
                 for (PhraseRuleTable.Entry entry : bucket) {
                     int idx = all.indexOf(entry);
@@ -316,9 +316,81 @@ class SigPhraseParserUnitTest {
     }
 
     @Test
+    void shouldMatchLinearRuleDispatchBitForBit_acrossGateDirectionsPxCorpusAndSyntheticProbes()
+            throws java.io.IOException {
+        int gateChecked = verifyLinearParity(SigAnswerTable.ROOT.resolve("gate-directions.tsv"));
+        assertThat(gateChecked).isGreaterThan(8_000);
+
+        int pxChecked = verifyLinearParity(SigAnswerTable.ROOT.resolve("recorded/pxcorpus.tsv"));
+        assertThat(pxChecked).isGreaterThan(1_500);
+
+        // Probe every word indexed in either table across dosing, note, bracket, and separator modes.
+        java.util.Set<String> allIndexed = new java.util.TreeSet<>();
+        allIndexed.addAll(SigPhraseParser.directionTable().indexedWords());
+        allIndexed.addAll(SigPhraseParser.noteTable().indexedWords());
+        ProductForm tablet = ProductForm.of("TABLET");
+        ProductForm drops = ProductForm.of("DROPS");
+        for (String word : allIndexed) {
+            for (String probe : new String[] {
+                    word + " 1 tab BID x 7 days",
+                    "Take 1 tab BID " + word + " 2 days",
+                    "Take 1 tab BID, do not " + word + " 2 tabs",
+                    "Take 1 tab BID (" + word + " 1 tab)"
+            }) {
+                SigTokens tokens = SigLexer.tokenize(SigText.of(probe).text());
+                assertThat(SigPhraseParser.parseWithSkipped(tokens, tablet))
+                        .as("tablet probe: %s", probe)
+                        .isEqualTo(SigPhraseParser.parseLinearForVerification(tokens, tablet));
+                assertThat(SigPhraseParser.parseWithSkipped(tokens, drops))
+                        .as("drops probe: %s", probe)
+                        .isEqualTo(SigPhraseParser.parseLinearForVerification(tokens, drops));
+            }
+        }
+    }
+
+    private static int verifyLinearParity(java.nio.file.Path file) throws java.io.IOException {
+        int checked = 0;
+        for (SigAnswerTable.Row row : SigAnswerTable.rows(file)) {
+            SigText text = SigText.of(row.directions());
+            if (text.text().isBlank() || text.tooLong()) {
+                continue;
+            }
+            ProductContext product = row.product();
+            ProductForm form = ProductForm.of(product);
+            ProductStrength strength = ProductStrength.of(product);
+            SigTokens tokens = SigParser.tokenize(text.text(), product, strength);
+            SigPhraseParser.Result indexed = SigPhraseParser.parseWithSkipped(tokens, form);
+            SigPhraseParser.Result linear = SigPhraseParser.parseLinearForVerification(tokens, form);
+            assertThat(indexed).as("%s \"%s\"", row.place(), row.directions()).isEqualTo(linear);
+            checked++;
+        }
+        return checked;
+    }
+
+    @Test
+    void shouldEnforceUnmodifiableViewsAndKeepIndexInSync_whenWithholdingText() {
+        PhraseBuffer buffer = new PhraseBuffer();
+        buffer.append(new SigPhrase.Route("PO"));
+        buffer.openStep(0);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> buffer.phrases().add(new SigPhrase.Stop()))
+                .isInstanceOf(UnsupportedOperationException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> buffer.steps().clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+
+        SigTokens tokens = SigLexer.tokenize(SigText.of("Take 1 tab BID xyzzy").text());
+        SigPhraseScan scan = new SigPhraseScan(tokens, ProductForm.of("TABLET"));
+        scan.recordWithheld(SigDoubt.UNKNOWN_WORD, "xyzzy");
+        assertThat(scan.has(SigPhrase.Doubtful.class)).isTrue();
+        assertThat(scan.countOf(SigPhrase.Doubtful.class)).isEqualTo(1);
+        assertThat(scan.last(SigPhrase.Doubtful.class))
+                .isEqualTo(new SigPhrase.Doubtful(SigDoubt.UNKNOWN_WORD, "xyzzy"));
+    }
+
+    @Test
     void shouldRestoreOuterClauseState_acrossNestedBrackets() {
         ScanState state = new ScanState();
-        state.openNote(true, true);
+        state.openConditionalNote();
+        state.openNegatedNotePreservingCondition();
         assertThat(state.mode()).isEqualTo(ScanState.Mode.NOTE);
         assertThat(state.isConditional()).isTrue();
         assertThat(state.isNegated()).isTrue();

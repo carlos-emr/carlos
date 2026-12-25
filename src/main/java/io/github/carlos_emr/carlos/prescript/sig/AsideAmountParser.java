@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.Set;
+
 /**
  * Recognises amounts, measures, totals, patch wear windows, cycle names, and dates that appear in
  * written directions alongside doses without stating the dose itself.
@@ -36,8 +38,12 @@ final class AsideAmountParser {
     private static final int HOURS_A_DAY = 24;
 
     /** Verbs that name the first dose: {@code start with 2 tabs}. */
-    private static final String[] STARTS = {"start", "starting", "starts", "started", "begin", "beginning", "commence",
-            "commencing", "initiate", "initiating"};
+    private static final Set<String> START_WORDS = Set.of("start", "starting", "starts", "started", "begin",
+            "beginning", "commence", "commencing", "initiate", "initiating");
+
+    /** Words that can open {@link #leadToFirstDose(int)}. */
+    static final Set<String> FIRST_DOSE_LEADERS = Set.of("start", "starting", "starts", "started", "begin",
+            "beginning", "commence", "commencing", "initiate", "initiating", "initially");
 
     private final SigTokens tokens;
     private final AmountParser amounts;
@@ -152,7 +158,7 @@ final class AsideAmountParser {
 
     /** {@code with a full glass of juice}, {@code in 8 oz}, {@code with 1 tab} of another drug. */
     private int takenWith(int i) {
-        if (tokens.is(i, "with") && tokens.is(i - 1, STARTS)) {
+        if (tokens.is(i, "with") && tokens.in(i - 1, START_WORDS)) {
             return NONE;                                                           // "start with 2 tabs"
         }
         int measured = tokens.is(i, "in", "with", "into") ? afterMeasure(i + 1) : NONE;
@@ -172,7 +178,7 @@ final class AsideAmountParser {
      * @return int the position after them, or -1
      */
     int leadToFirstDose(int i) {
-        boolean start = tokens.is(i, STARTS) && tokens.is(i + 1, "with", "at");
+        boolean start = tokens.in(i, START_WORDS) && tokens.is(i + 1, "with", "at");
         return start ? tokens.skip(i + 2, "only", "just", "taking") : tokens.is(i, "initially") ? i + 1 : NONE;
     }
 

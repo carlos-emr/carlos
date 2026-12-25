@@ -190,6 +190,21 @@ final class SigTokens {
     }
 
     /**
+     * Skips words belonging to a set, up to the fixed lookahead cap.
+     *
+     * @param i     int position
+     * @param words Set of String words to pass over
+     * @return int the first position that holds none of them
+     */
+    int skip(int i, Set<String> words) {
+        int next = i;
+        while (next < i + MOST_SKIPPED && in(next, words)) {
+            next++;
+        }
+        return next;
+    }
+
+    /**
      * Where the clause around a position opens: after the last sentence end or opening bracket.
      *
      * @param i int position

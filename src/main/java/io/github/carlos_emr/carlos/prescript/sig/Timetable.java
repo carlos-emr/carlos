@@ -43,6 +43,18 @@ import java.util.Set;
  */
 record Timetable(List<int[]> cycles, Set<DayOfWeek> weekdays, int some, int each) {
 
+    /** Validates invariant bounds and defensively copies collection components. */
+    Timetable {
+        if (each < 1) {
+            throw new IllegalArgumentException("each must be at least 1");
+        }
+        if (some < 0) {
+            throw new IllegalArgumentException("some must not be negative");
+        }
+        cycles = List.copyOf(cycles);
+        weekdays = Set.copyOf(weekdays);
+    }
+
     /** Ten years. A longer course or period is a typing mistake, and is not counted day by day. */
     static final ExactAmount LONGEST = ExactAmount.of(3660);
 
@@ -154,7 +166,7 @@ record Timetable(List<int[]> cycles, Set<DayOfWeek> weekdays, int some, int each
         all.addAll(inner.cycles);
         int perDay = inner.cycles.isEmpty() || inner.cycles.getFirst().length == 0 ? 1 : inner.cycles.getFirst()[0];
         return new Timetable(all, weekdays.isEmpty() ? inner.weekdays : weekdays,
-                some > 0 ? some * perDay : inner.some, Math.max(each, inner.each));
+                some > 0 ? Math.multiplyExact(some, perDay) : inner.some, Math.max(each, inner.each));
     }
 
     /**

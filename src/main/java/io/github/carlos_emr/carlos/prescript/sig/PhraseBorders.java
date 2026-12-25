@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -60,9 +59,8 @@ final class PhraseBorders {
      */
     void check(int i, int next, boolean inNote, int known) {
         SigTokens tokens = scan.tokens;
-        List<SigPhrase> phrases = scan.phrases();
-        boolean read = phrases.size() > known;
-        SigPhrase last = read ? phrases.getLast() : null;
+        boolean read = scan.phraseCount() > known;
+        SigPhrase last = read ? scan.last() : null;
         boolean oneDay = read && wordPassed && next == i + 2 && tokens.is(i, "day", "d");
         boolean limit = last instanceof SigPhrase.OnCondition && tokens.is(next - 2, LIMITS);
         boolean cut = (limit || last instanceof SigPhrase.Dispensed) && tokens.isNumber(next - 1)

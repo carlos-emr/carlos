@@ -22,8 +22,9 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
 
 import java.util.Set;
 
@@ -40,6 +41,31 @@ import java.util.Set;
 final class PharmacyRules {
 
     private static final int NOT_MINE = SigPhraseScan.NOT_MINE;
+
+    private static final Set<String> REPEAT_WORDS = Set.of("repeats", "refill", "refills", "rf", "rfs", "rpt", "rpts",
+            "r\u00e9p\u00e9titions", "repetitions");
+    private static final Set<String> REGISTRATION_CODES = Set.of("lu", "din", "tel", "phone", "fax");
+    private static final Set<String> REGISTRATION_WORDS = PhraseRuleTable.union(REPEAT_WORDS, REGISTRATION_CODES,
+            "repeat", "r", "code");
+    private static final Set<String> GIVE_WORDS = Set.of("give", "provide", "prescribe");
+
+    static final Spec REGISTRATION_NUMBER_SPEC = PhraseRuleTable.specWords("PharmacyRules.registrationNumber",
+            PharmacyRules::registrationNumber, REGISTRATION_WORDS);
+    static final Spec TOTAL_COUNT_SPEC = PhraseRuleTable.specWordsAnd("PharmacyRules.totalCount",
+            PharmacyRules::totalCount, PhraseRuleTable.PUNCT_COMP_NUMBER,
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, "for", "total"));
+    static final Spec DISPENSED_SPEC = PhraseRuleTable.specAny("PharmacyRules.dispensed", PharmacyRules::dispensed);
+    static final Spec CONTAINERS_AT_THE_END_SPEC = PhraseRuleTable.specWordsAnd("PharmacyRules.containersAtTheEnd",
+            PharmacyRules::containersAtTheEnd, PhraseRuleTable.NUMBER_ONLY,
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, "x"));
+    static final Spec AMOUNT_AT_THE_END_SPEC = PhraseRuleTable.specWordsAnd("PharmacyRules.amountAtTheEnd",
+            PharmacyRules::amountAtTheEnd, PhraseRuleTable.NUMBER_ONLY,
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, GIVE_WORDS, "x"));
+    static final Spec AMOUNT_ONLY_SPEC = PhraseRuleTable.specWordsAnd("PharmacyRules.amountOnly",
+            PharmacyRules::amountOnly, PhraseRuleTable.NUMBER_ONLY,
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, "only"));
+    static final Spec PACKING_SPEC = PhraseRuleTable.specWords("PharmacyRules.packing",
+            PharmacyRules::packing, SigVocabulary.PACKING_WORDS);
 
     /** Words before a number that is the name of something: {@code Rx #445566}, {@code Step #2}. */
     private static final Set<String> NUMBERED = Set.of("rx", "script", "prescription", "order", "file", "lot", "batch",
@@ -88,7 +114,7 @@ final class PharmacyRules {
         }
         if (isNumberOfSomethingElse(scan, i)) {
             if (scan.hasStarted()) {
-                scan.openNote(false, true);
+                scan.openNegatedNote();
             } else {
                 scan.enter(Mode.OPENING);                                          // "Rx #445566 Take 1 tab BID"
             }
@@ -100,7 +126,7 @@ final class PharmacyRules {
         PhraseMatch<Course> length = parts > 0 ? scan.courses.course(parts, false)
                 : supply < 0 ? null : scan.courses.supplied(containers > 0 ? containers : supply);
         boolean only = length != null && scan.hasStarted() && !scan.has(Course.class)
-                && scan.steps().isEmpty();
+                && !scan.hasSteps();
         if (only) {
             return scan.dosing(length);
         }
@@ -110,17 +136,17 @@ final class PharmacyRules {
                     && (containers < 0 || scan.product.is(ProductForm.Trait.ORAL_SOLID));
             int all = one ? CourseRules.lengthOfSupply(scan, length) : NOT_MINE;
             if (all > 0) {
-                scan.openNote(false, true);
+                scan.openNegatedNote();
                 return all;
             }
             if (one) {
                 scan.add(new SigPhrase.Supply(length.phrase()));
             }
-            scan.openNote(false, true);
+            scan.openNegatedNote();
             return length.next();
         }
         if (parts > 0 || scan.supplies.isPart(i)) {
-            scan.openNote(false, true);
+            scan.openNegatedNote();
             return Math.max(parts, supply);
         }
         if (containers > 0) {
@@ -214,7 +240,7 @@ final class PharmacyRules {
         boolean part = i > 0 && (bracket || dosed || tokens.is(i - 1, ",") || tokens.endsSentence(i - 1));
         boolean open = part && !scan.has(SigPhrase.Dispensed.class);
         PhraseMatch<SigPhrase.Dispensed> amount = open ? scan.supplies.amountInAll(dosed && tokens.is(i, "x") ? i + 1 : i) : null;
-        if (amount == null && open && scan.has(Schedule.class) && tokens.is(i, "give", "provide", "prescribe")) {
+        if (amount == null && open && scan.has(Schedule.class) && tokens.in(i, GIVE_WORDS)) {
             amount = scan.supplies.amountToGive(i + 1);                            // "1 enema every 3 days. Give 12."
         }
         if (amount == null || bracket && !tokens.is(amount.next(), ")")) {
@@ -342,19 +368,18 @@ final class PharmacyRules {
      * something, or for the pharmacy.
      */
     static int registrationNumber(SigPhraseScan scan, int i) {
-        boolean repeats = scan.tokens.is(i, "repeats", "refill", "refills", "rf", "rfs", "rpt", "rpts",
-                "r\u00e9p\u00e9titions", "repetitions")
+        boolean repeats = scan.tokens.in(i, REPEAT_WORDS)
                 || scan.tokens.is(i, "repeat", "r") && scan.tokens.is(i + 1, ":")
                 || (scan.isAfterJoint() || scan.last() instanceof Course) && scan.tokens.is(i, "r")
                 && scan.tokens.is(i + 1, "x");
         boolean none = repeats && scan.tokens.is(i - 1, "no", "not", "zero");      // "no refills x 30 days"
-        boolean name = repeats || scan.tokens.is(i, "lu", "din", "tel", "phone", "fax")
+        boolean name = repeats || scan.tokens.in(i, REGISTRATION_CODES)
                 || scan.tokens.is(i, "code") && scan.tokens.is(i + 1, ":");
         int number = name ? scan.tokens.skip(i + 1, "code", ":", "#", "number", "no", ".", "=", "x") : i;
         if (!name || none || !scan.tokens.isNumber(number)) {
             return NOT_MINE;
         }
-        scan.openNote(false, true);
+        scan.openNegatedNote();
         return number + 1;
     }
 
@@ -369,7 +394,7 @@ final class PharmacyRules {
                 return next;                                                       // "1 tab in blister pack BID x 7 days"
             }
         }
-        scan.openNote(false, true);
+        scan.openNegatedNote();
         return i + 1;
     }
 

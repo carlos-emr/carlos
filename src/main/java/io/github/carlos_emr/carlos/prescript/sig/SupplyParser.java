@@ -22,7 +22,9 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Reads the limits and counts written beside a dose: the most that may be taken, and how many the
@@ -34,7 +36,25 @@ final class SupplyParser {
 
     private static final String[] HANDED_OUT = {"dispense", "dispensed", "disp", "supply"};
 
+    private static final Set<String> MAX_NAMED_WORDS = Set.of("the", "max", "maximum", "total", "daily", "dose",
+            "dosage");
+    private static final Set<String> MAX_DIRECT_WORDS = Set.of("max", "maximum", "limit");
+    private static final Set<String> MAX_NEGATION_WORDS = Set.of("not", "never", "no", "do", "don't");
+
+    /** Words that can open {@link #afterMaximumWords(int)}. */
+    static final Set<String> MAX_LEADERS = unionSets(MAX_NAMED_WORDS, MAX_DIRECT_WORDS, MAX_NEGATION_WORDS);
+
+    /** Words that can open {@link #limitedUse(int)}. */
+    static final Set<String> LIMITED_USE_LEADERS = Set.of("no", "not", "max", "maximum");
+
     private static final int HOURS_A_DAY = 24;
+
+    private static Set<String> unionSets(Set<String> first, Set<String> second, Set<String> third) {
+        Set<String> merged = new HashSet<>(first);
+        merged.addAll(second);
+        merged.addAll(third);
+        return Set.copyOf(merged);
+    }
 
     private final SigTokens tokens;
     private final AmountParser amounts;
@@ -140,7 +160,7 @@ final class SupplyParser {
      * {@code daily dose should not exceed}, or -1.
      */
     int afterMaximumWords(int i) {
-        int named = tokens.skip(i, "the", "max", "maximum", "total", "daily", "dose", "dosage");
+        int named = tokens.skip(i, MAX_NAMED_WORDS);
         if (named > i && tokens.is(named, "should", "must", "may", "can", "cannot", "to", "is", "not")) {
             int verb = tokens.skip(named, "should", "must", "may", "can", "cannot", "is", "not", "to", "be");
             if (tokens.is(verb, "exceed", "exceeding")) {
@@ -150,10 +170,10 @@ final class SupplyParser {
                 return verb + 2;
             }
         }
-        if (tokens.is(i, "max", "maximum", "limit")) {
+        if (tokens.in(i, MAX_DIRECT_WORDS)) {
             return tokens.skip(tokens.is(i + 1, ".") ? i + 2 : i + 1, "of", "to", "dose", "daily", "is", ":", "=");
         }
-        if (!tokens.is(i, "not", "never", "no", "do", "don't")) {
+        if (!tokens.in(i, MAX_NEGATION_WORDS)) {
             return -1;
         }
         int at = tokens.skip(i, "not", "never", "no", "do", "don't", "to", "take", "use", "give", "for");
@@ -238,7 +258,7 @@ final class SupplyParser {
      * @return LimitedUse the limit, or {@code null}
      */
     LimitedUse limitedUse(int i) {
-        if (!tokens.is(i, "no", "not", "max", "maximum")) {
+        if (!tokens.in(i, LIMITED_USE_LEADERS)) {
             return null;
         }
         AmountParser.Range count =

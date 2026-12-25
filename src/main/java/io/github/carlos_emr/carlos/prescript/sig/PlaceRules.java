@@ -24,8 +24,9 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
 
 import java.util.Set;
 
@@ -44,6 +45,38 @@ final class PlaceRules {
     /** Verbs that prepare a dose and open one when an amount follows: {@code crush 1 tablet}. */
     private static final Set<String> PREPARING = Set.of("crush", "measure", "drink", "wear",
             "remove", "dissolve", "wash", "mix", "dilute");
+    private static final Set<String> PATCH_CHANGE_VERBS = Set.of("change", "changed", "replace", "replaced", "reapply");
+    private static final Set<String> ONE_PATCH_VERBS = Set.of("change", "replace", "apply", "use", "wear",
+            "place", "put");
+    private static final Set<String> ALTERNATING_WORDS = Set.of("alternate", "alternating");
+    private static final Set<String> BODY_PART_PREPOSITIONS = Set.of("to", "on", "onto", "over");
+
+    static final Spec WORN_EVERY_DAY_SPEC = PhraseRuleTable.specAny("PlaceRules.wornEveryDay",
+            PlaceRules::wornEveryDay);
+    static final Spec BETWEEN_TWO_TIMES_SPEC = PhraseRuleTable.specAny("PlaceRules.betweenTwoTimes",
+            PlaceRules::betweenTwoTimes);
+    static final Spec PATCH_CHANGED_SPEC = PhraseRuleTable.specWords("PlaceRules.patchChanged",
+            PlaceRules::patchChanged, PhraseRuleTable.union(PATCH_CHANGE_VERBS, "remove"));
+    static final Spec ONE_PATCH_SPEC = PhraseRuleTable.specWords("PlaceRules.onePatch",
+            PlaceRules::onePatch, PhraseRuleTable.union(ONE_PATCH_VERBS, "patch"));
+    static final Spec METHOD_SPEC = PhraseRuleTable.specWords("PlaceRules.method",
+            PlaceRules::method, SigVocabulary.METHODS);
+    static final Spec PREPARATION_SPEC = PhraseRuleTable.specWords("PlaceRules.preparation",
+            PlaceRules::preparation, PREPARING);
+    static final Spec NEXT_STEP_AFTER_SPEC = PhraseRuleTable.specWords("PlaceRules.nextStepAfter",
+            PlaceRules::nextStepAfter, "after");
+    static final Spec TAKING_TURNS_SPEC = PhraseRuleTable.specAny("PlaceRules.takingTurns", PlaceRules::takingTurns);
+    static final Spec ALTERNATING_SITES_SPEC = PhraseRuleTable.specWords("PlaceRules.alternatingSites",
+            PlaceRules::alternatingSites, ALTERNATING_WORDS);
+    static final Spec RIGHT_EYE_SPEC = PhraseRuleTable.specWords("PlaceRules.rightEye", PlaceRules::rightEye, "od");
+    static final Spec PLACE_OF_COMPLAINT_SPEC = PhraseRuleTable.specAny("PlaceRules.placeOfComplaint",
+            PlaceRules::placeOfComplaint);
+    static final Spec SITE_SPEC = PhraseRuleTable.specAny("PlaceRules.site", PlaceRules::site);
+    static final Spec OTHER_SIDE_SPEC = PhraseRuleTable.specWords("PlaceRules.otherSide",
+            PlaceRules::otherSide, "left", "right");
+    static final Spec BODY_PART_SPEC = PhraseRuleTable.specWords("PlaceRules.bodyPart",
+            PlaceRules::bodyPart, BODY_PART_PREPOSITIONS);
+    static final Spec ROUTE_SPEC = PhraseRuleTable.specAny("PlaceRules.route", PlaceRules::route);
 
     private static final String[] SITES_OF_DROPS = {"eye", "eyes", "eyelid", "eyelids", "ear",
             "ears", "nose", "nostril",
@@ -102,9 +135,7 @@ final class PlaceRules {
         }
         scan.dropJoint();
         scan.add(length.phrase());
-        scan.join(Link.THEN);
-        scan.openStep(i);
-        scan.open();
+        scan.startNextStep(i);
         return tokens.skip(length.next(), ",");
     }
 
@@ -128,7 +159,7 @@ final class PlaceRules {
 
     /** {@code alternating nostrils}. */
     static int alternatingSites(SigPhraseScan scan, int i) {
-        if (!scan.tokens.is(i, "alternate", "alternating")) {
+        if (!scan.tokens.in(i, ALTERNATING_WORDS)) {
             return NOT_MINE;
         }
         PhraseMatch<Site> place = scan.sites.site(i);
@@ -218,9 +249,10 @@ final class PlaceRules {
             scan.doubt(SigDoubt.SITE_OF_AN_ORAL_PRODUCT, i);                    // "1 cap q6h OU", "1 tab BID both eyes"
             return scan.dosing(site);
         }
-        scan.enter(Mode.REMARK);
         if (reason) {
-            scan.openRemark();
+            scan.enterOpenRemark();
+        } else {
+            scan.enter(Mode.REMARK);
         }
         return next < 0 ? site.next() : next;
     }
@@ -277,7 +309,7 @@ final class PlaceRules {
         SigTokens tokens = scan.tokens;
         int verb = tokens.is(i, "remove") ? tokens.skip(i + 1, "it", "the", "old", "patch", "and", "&", "then") : i;
         if (!scan.product.is(ProductForm.Trait.PATCH) || !scan.has(Dose.class)
-                || !tokens.is(verb, "change", "changed", "replace", "replaced", "reapply")) {
+                || !tokens.in(verb, PATCH_CHANGE_VERBS)) {
             return null;
         }
         return scan.schedules.schedule(tokens.skip(verb + 1, "it", "the", "your", "patch", "with", "by", "a", "new",
@@ -288,7 +320,7 @@ final class PlaceRules {
     static int onePatch(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         boolean verb = scan.product.is(ProductForm.Trait.PATCH) && !scan.hasStarted()
-                && tokens.is(i, "change", "replace", "apply", "use", "wear", "place", "put");
+                && tokens.in(i, ONE_PATCH_VERBS);
         int patch = verb ? tokens.skip(i + 1, "the", "your", "a", "new", "one") : i;
         boolean on = scan.product.is(ProductForm.Trait.PATCH) && !scan.hasStarted() && scan.mode() == Mode.OPENING
                 && tokens.is(i, "patch") && tokens.is(i + 1, "on");                // "patch on at 0800, off at 2000"
@@ -415,7 +447,7 @@ final class PlaceRules {
      */
     static int bodyPart(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        int at = tokens.is(i, "to", "on", "onto", "over") && scan.mode() != Mode.OPENING
+        int at = tokens.in(i, BODY_PART_PREPOSITIONS) && scan.mode() != Mode.OPENING
                 ? tokens.skip(i + 1, "the", "your", "both", "each", "affected") : i;
         if (at == i || !tokens.in(at, SigVocabulary.SKIN) && !tokens.in(at, SigVocabulary.LIMBS)
                 || tokens.is(at + 1, "effect", "effects")) {
@@ -429,8 +461,7 @@ final class PlaceRules {
             scan.add(eachOrAll ? new Site(Site.Organ.ELSEWHERE, Site.UNKNOWN, Site.Side.UNSTATED)
                     : new SigPhrase.OnBody());
         }
-        scan.enter(Mode.REMARK);
-        scan.openRemark();
+        scan.enterOpenRemark();
         return at + 1;
     }
 

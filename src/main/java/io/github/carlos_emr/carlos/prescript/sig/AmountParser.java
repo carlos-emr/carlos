@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.Set;
+
 /**
  * Reads amounts, ranges of amounts and the units written after them.
  *
@@ -76,6 +78,12 @@ final class AmountParser {
     record Unit(DoseUnit unit, int scale, int next) {
     }
 
+    /** Words that can open {@link #amount(int)} as a {@link SigToken.Kind#WORD}. */
+    private static final Set<String> AMOUNT_WORDS = Set.of("a", "an", "full");
+
+    /** Words that can open {@link #range(int)} as a {@link SigToken.Kind#WORD}. */
+    static final Set<String> RANGE_WORDS = Set.of("between", "a", "an", "full");
+
     /** Words for one filled syringe or pen when a number stands before them. */
     private static final String[] INJECTIONS = {"injection", "injections", "inj", "shot", "shots", "autoinjector",
             "autoinjectors"};
@@ -107,7 +115,7 @@ final class AmountParser {
             boolean part = !token.value().isZero() && ExactAmount.ONE.isAbove(token.value());
             return new Amount(token.value(), part ? afterOfOne(i + 1) : i + 1);
         }
-        Unit unit = token.is("a", "an", "full") ? unit(i + 1) : null;
+        Unit unit = AMOUNT_WORDS.contains(token.word()) ? unit(i + 1) : null;
         boolean one = unit != null && (!token.is("full") || unit.unit().isCounted());  // "then full tab daily"
         return one ? new Amount(ExactAmount.ONE, i + 1) : null;
     }

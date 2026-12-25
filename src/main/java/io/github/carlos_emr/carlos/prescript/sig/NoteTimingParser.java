@@ -39,6 +39,16 @@ final class NoteTimingParser {
     private static final int MOST_MEALS = 6;
     private static final String UNLESS = "unless";
 
+    /** Meal timing abbreviations: {@code ac}, {@code pc}, {@code cc}. */
+    private static final Set<String> MEAL_CODES = Set.of("ac", "pc", "cc");
+
+    /** Prepositions that open a meal timing phrase: {@code with meals}, {@code before each meal}. */
+    private static final Set<String> MEAL_PREPOSITIONS = Set.of("with", "before", "after", "during", "at", "w");
+
+    /** All words that can open {@link #countedMeals(int)} or {@link #meals(int)}. */
+    static final Set<String> MEAL_LEADERS = Set.of("ac", "pc", "cc", "with", "before", "after", "during", "at", "w",
+            "the", "your", "each", "every", "all", "main", "meals");
+
     /** What stands before a dose on top of the others: {@code another tablet}, {@code a second dose}. */
     private static final String[] FURTHER = {"another", "extra", "additional", "second", "third", "fourth"};
     /** What follows {@code another} and {@code one more} when no unit does. */
@@ -378,7 +388,7 @@ final class NoteTimingParser {
      * @return PhraseMatch the schedule, or {@code null}
      */
     PhraseMatch<Schedule> countedMeals(int i) {
-        int at = tokens.is(i, "with", "before", "after", "during", "at", "w")
+        int at = tokens.in(i, MEAL_PREPOSITIONS)
                 ? tokens.skip(i + 1, "each", "every", "all", "of", "the", "your") : tokens.size();
         int count = tokens.isNumber(at) ? tokens.at(at).wholeValue() : 0;
         int meals = tokens.skip(at + 1, "main", "largest", "biggest", "daily");
@@ -403,10 +413,10 @@ final class NoteTimingParser {
      * @return PhraseMatch the meals, or {@code null}
      */
     PhraseMatch<SigPhrase.WithMeals> meals(int i) {
-        if (tokens.is(i, "ac", "pc", "cc")) {
+        if (tokens.in(i, MEAL_CODES)) {
             return new PhraseMatch<>(new SigPhrase.WithMeals(false), i + 1);
         }
-        int at = tokens.is(i, "with", "before", "after", "during", "at", "w") ? i + 1 : i;
+        int at = tokens.in(i, MEAL_PREPOSITIONS) ? i + 1 : i;
         at = tokens.skip(at, "the", "your");
         boolean each = tokens.is(at, "each", "every", "all");
         at = each ? at + 1 : at;

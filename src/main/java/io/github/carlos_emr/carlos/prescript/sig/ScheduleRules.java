@@ -24,11 +24,14 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.SigToken.Kind;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Rules for how often a dose is taken, and for the most that may be taken.
@@ -47,6 +50,32 @@ final class ScheduleRules {
 
     /** Counts in {@code 1-0-1-0}: morning, noon, evening and bedtime. */
     private static final int MOST_COUNTS = 4;
+
+    private static final Set<String> WHOLE_DOSE_SPLIT = Set.of("split", "divided", "divide", "shared");
+    private static final Set<String> WHOLE_DOSE_TOTAL = Set.of("total", "combined", "altogether", "together");
+
+    static final Spec MEALS_SPEC = PhraseRuleTable.specWords("ScheduleRules.meals",
+            ScheduleRules::meals, NoteTimingParser.MEAL_LEADERS);
+    static final Spec WAKING_HOURS_SPEC = PhraseRuleTable.specAny("ScheduleRules.wakingHours",
+            ScheduleRules::wakingHours);
+    static final Spec LIMITED_USE_SPEC = PhraseRuleTable.specWords("ScheduleRules.limitedUse",
+            ScheduleRules::limitedUse, SupplyParser.LIMITED_USE_LEADERS);
+    static final Spec LONGEST_COURSE_SPEC = PhraseRuleTable.specWords("ScheduleRules.longestCourse",
+            ScheduleRules::longestCourse, SupplyParser.MAX_LEADERS);
+    static final Spec MAXIMUM_SPEC = PhraseRuleTable.specWordsAnd("ScheduleRules.maximum",
+            ScheduleRules::maximum, PhraseRuleTable.NUMBER_ONLY,
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, SupplyParser.MAX_LEADERS, "up"));
+    static final Spec WHOLE_DOSE_SPEC = PhraseRuleTable.specWords("ScheduleRules.wholeDose",
+            ScheduleRules::wholeDose, PhraseRuleTable.union(WHOLE_DOSE_SPLIT, WHOLE_DOSE_TOTAL, "same", "in"));
+    static final Spec AS_NEEDED_SPEC = PhraseRuleTable.specWords("ScheduleRules.asNeeded",
+            ScheduleRules::asNeeded, "prn", "as", "if", "when");
+    static final Spec COUNTS_THROUGH_THE_DAY_SPEC = PhraseRuleTable.specOn("ScheduleRules.countsThroughTheDay",
+            ScheduleRules::countsThroughTheDay, Kind.NUMBER);
+    static final Spec HOURS_BETWEEN_SPEC = PhraseRuleTable.specOn("ScheduleRules.hoursBetween",
+            ScheduleRules::hoursBetween, Kind.NUMBER);
+    static final Spec MEAL_IN_PART_OF_DAY_SPEC = PhraseRuleTable.specWords("ScheduleRules.mealInPartOfDay",
+            ScheduleRules::mealInPartOfDay, "before", "after");
+    static final Spec SCHEDULE_SPEC = PhraseRuleTable.specAny("ScheduleRules.schedule", ScheduleRules::schedule);
 
     private ScheduleRules() {
     }
@@ -191,9 +220,8 @@ final class ScheduleRules {
         if (!several) {
             return false;
         }
-        List<SigPhrase> after = scan.phrases().subList(scan.phrases().lastIndexOf(often) + 1, scan.phrases().size());
-        return after.stream().noneMatch(phrase -> phrase instanceof Dose || phrase instanceof Course
-                || phrase instanceof SigPhrase.Joint) && !scan.doses.opensDose(next);
+        return scan.phrasesAfterLast(Schedule.class).stream().noneMatch(phrase -> phrase instanceof Dose
+                || phrase instanceof Course || phrase instanceof SigPhrase.Joint) && !scan.doses.opensDose(next);
     }
 
     /** {@code 1 g and rub in BID}, {@code 1 tab and a glass of water daily}: how often the dose itself is used. */
@@ -232,7 +260,7 @@ final class ScheduleRules {
             return scan.dosing(new PhraseMatch<>(new SigPhrase.ForSleep(), i + 1));
         }
         if (scan.tokens.is(i + 1, "on", "with", "in", "upright")) {
-            scan.openNote(false, false);                                           // "Sleep on your left side"
+            scan.openAdvisoryNote();                                               // "Sleep on your left side"
         } else {
             scan.enter(Mode.REMARK);
         }
@@ -427,7 +455,7 @@ final class ScheduleRules {
      */
     static int wholeDose(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        boolean divided = tokens.is(i, "split", "divided", "divide", "shared")
+        boolean divided = tokens.in(i, WHOLE_DOSE_SPLIT)
                 && (tokens.is(i + 1, "evenly", "equally", "between", "among")
                         || tokens.is(i + 1, "as", "into", ":") && scan.doses.dose(tokens.skip(i + 2, "(")) != null);
         if (divided || isSameContainer(scan, i)) {
@@ -435,7 +463,7 @@ final class ScheduleRules {
         }
         int word = tokens.is(i, "in") ? i + 1 : i;
         boolean all = word > i && tokens.is(word, "all") && !tokens.is(word + 1, "of", "the");
-        if (!all && !tokens.is(word, "total", "combined", "altogether", "together")) {
+        if (!all && !tokens.in(word, WHOLE_DOSE_TOTAL)) {
             return NOT_MINE;
         }
         int next = word + 1;

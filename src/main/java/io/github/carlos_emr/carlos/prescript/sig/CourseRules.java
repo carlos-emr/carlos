@@ -24,8 +24,10 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.SigToken.Kind;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,7 +48,58 @@ final class CourseRules {
     /** More times of day than an amount is shared over. */
     private static final int MOST_PARTS = 6;
     /** Names of a dose that is taken once, before the others. */
-    private static final String[] LOADING = {"loading", "initial", "starting"};
+    private static final Set<String> LOADING = Set.of("loading", "initial", "starting");
+    private static final Set<String> LONGER_COURSE_WORDS = Set.of("may", "can", "continue", "extend", "prolong",
+            "carry", "keep", "longer", "as");
+    private static final Set<String> FIRST_DAY_WORDS = Set.of("on", "the", "for");
+    private static final Set<String> DIVIDED_WORDS = Set.of("divided", "split", "div");
+
+    static final Spec LENGTH_OF_ALL_STEPS_SPEC = PhraseRuleTable.specAny("CourseRules.lengthOfAllSteps",
+            CourseRules::lengthOfAllSteps);
+    static final Spec CYCLES_SPEC = PhraseRuleTable.specAny("CourseRules.cycles", CourseRules::cycles);
+    static final Spec LONGER_COURSE_SPEC = PhraseRuleTable.specWords("CourseRules.longerCourse",
+            CourseRules::longerCourse, LONGER_COURSE_WORDS);
+    static final Spec AGAIN_SPEC = PhraseRuleTable.specWords("CourseRules.again",
+            CourseRules::again, CourseParser.AGAIN_LEADERS);
+    static final Spec DAYS_OFF_SPEC = PhraseRuleTable.specAny("CourseRules.daysOff", CourseRules::daysOff);
+    static final Spec CYCLE_SPEC = PhraseRuleTable.specAny("CourseRules.cycle", CourseRules::cycle);
+    static final Spec DOSES_OF_SPEC = PhraseRuleTable.specOn("CourseRules.dosesOf",
+            CourseRules::dosesOf, Kind.NUMBER);
+    static final Spec STEP_DOWN_SPEC = PhraseRuleTable.specWords("CourseRules.stepDown",
+            CourseRules::stepDown, ConditionParser.STEP_DOWN_LEADERS);
+    static final Spec STEP_NUMBER_SPEC = PhraseRuleTable.specWords("CourseRules.stepNumber",
+            CourseRules::stepNumber, "step");
+    static final Spec STEP_NAME_SPEC = PhraseRuleTable.specWords("CourseRules.stepName",
+            CourseRules::stepName, PhraseRuleTable.union(LOADING, "first", "maintenance"));
+    static final Spec DAYS_OF_MONTH_SPEC = PhraseRuleTable.specAny("CourseRules.daysOfMonth",
+            CourseRules::daysOfMonth);
+    static final Spec FIRST_DAY_SPEC = PhraseRuleTable.specWords("CourseRules.firstDay",
+            CourseRules::firstDay, FIRST_DAY_WORDS);
+    static final Spec LISTED_DAYS_SPEC = PhraseRuleTable.specAny("CourseRules.listedDays", CourseRules::listedDays);
+    static final Spec UNCOUNTED_DAYS_SPEC = PhraseRuleTable.specAny("CourseRules.uncountedDays",
+            CourseRules::uncountedDays);
+    static final Spec NUMBERED_DAYS_SPEC = PhraseRuleTable.specAny("CourseRules.numberedDays",
+            CourseRules::numberedDays);
+    static final Spec LENGTH_TO_LAST_SPEC = PhraseRuleTable.specWords("CourseRules.lengthToLast",
+            CourseRules::lengthToLast, CourseParser.TO_LAST_LEADERS);
+    static final Spec LENGTH_TO_COMPLETE_SPEC = PhraseRuleTable.specWords("CourseRules.lengthToComplete",
+            CourseRules::lengthToComplete, CourseParser.TO_COMPLETE_LEADERS);
+    static final Spec SINGLE_DOSE_SPEC = PhraseRuleTable.specWordsAnd("CourseRules.singleDose",
+            CourseRules::singleDose, PhraseRuleTable.NUMBER_ONLY,
+            PhraseRuleTable.union(LOADING, "as", "in", "for", "a", "an", "the", "first", "single"));
+    static final Spec DIVIDED_THROUGH_THE_DAY_SPEC = PhraseRuleTable.specWords("CourseRules.dividedThroughTheDay",
+            CourseRules::dividedThroughTheDay, PhraseRuleTable.union(DIVIDED_WORDS, "in"));
+    static final Spec DIVIDED_DOSES_SPEC = PhraseRuleTable.specWordsAnd("CourseRules.dividedDoses",
+            CourseRules::dividedDoses, PhraseRuleTable.NUMBER_ONLY,
+            "in", "as", "into", "equally", "equal", "evenly", "divided", "split");
+    static final Spec TIMES_ONE_SPEC = PhraseRuleTable.specWords("CourseRules.timesOne",
+            CourseRules::timesOne, "x");
+    static final Spec COUNT_OF_DOSES_SPEC = PhraseRuleTable.specOn("CourseRules.countOfDoses",
+            CourseRules::countOfDoses, Kind.NUMBER);
+    static final Spec DOSE_COUNT_SPEC = PhraseRuleTable.specAny("CourseRules.doseCount", CourseRules::doseCount);
+    static final Spec LENGTH_OF_ALL_DOSES_SPEC = PhraseRuleTable.specAny("CourseRules.lengthOfAllDoses",
+            CourseRules::lengthOfAllDoses);
+    static final Spec COURSE_SPEC = PhraseRuleTable.specAny("CourseRules.course", CourseRules::course);
 
     private CourseRules() {
     }
@@ -157,7 +210,7 @@ final class CourseRules {
     static int stepName(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         boolean opens = scan.mode() == Mode.OPENING || scan.last() instanceof SigPhrase.Method;
-        boolean first = !scan.has(Dose.class) && (tokens.is(i, LOADING) || tokens.is(i, "first"));
+        boolean first = !scan.has(Dose.class) && (tokens.in(i, LOADING) || tokens.is(i, "first"));
         boolean named = opens && (first || tokens.is(i, "maintenance")) && tokens.is(i + 1, "dose");
         int next = tokens.skip(i + 2, "of", ":", "=", "is", "-");
         if (!named || scan.doses.dose(next) == null) {
@@ -192,7 +245,7 @@ final class CourseRules {
                 "starting", "start", "beyond", "past")) {
             return NOT_MINE;
         }
-        int next = scan.tokens.is(i, "on", "the", "for") ? scan.courses.firstDay(i) : NOT_MINE;
+        int next = scan.tokens.in(i, FIRST_DAY_WORDS) ? scan.courses.firstDay(i) : NOT_MINE;
         return scan.dosing(Course.of(ExactAmount.ONE, 1).everyDay(), next);
     }
 
@@ -248,7 +301,7 @@ final class CourseRules {
             return NOT_MINE;
         }
         boolean last = scan.cycles.isLastDay(i);
-        if (last && (scan.has(Course.class) || !scan.steps().isEmpty()) && scan.cycles.lastDayBefore(i) == 0) {
+        if (last && (scan.has(Course.class) || scan.hasSteps()) && scan.cycles.lastDayBefore(i) == 0) {
             scan.doubt(SigDoubt.LENGTH_OPEN, i);                                   // "x 3 days, then daily until day 10"
         }
         int leftOut = last ? 0 : scan.cycles.daysLeftOut(i);
@@ -282,7 +335,7 @@ final class CourseRules {
         if (length == null) {
             return null;
         }
-        List<SigPhrase> after = scan.phrases().subList(scan.phrases().lastIndexOf(length), scan.phrases().size());
+        List<SigPhrase> after = scan.phrasesFromLast(Course.class);
         int then = after.indexOf(new SigPhrase.Joint(SigPhrase.Link.THEN));
         boolean nextStep = then >= 0 && after.stream().skip(then).anyMatch(Schedule.class::isInstance);
         return nextStep || after.stream().anyMatch(Dose.class::isInstance) ? null : length;
@@ -361,7 +414,7 @@ final class CourseRules {
         }
         int one = tokens.is(i, "as", "in", "for") ? i + 1 : i;
         int at = tokens.is(one, "a", "an", "the") || tokens.at(one).wholeValue() == 1 ? one + 1 : one;
-        boolean loading = tokens.is(at, LOADING) || one > i && tokens.is(at, "first");
+        boolean loading = tokens.in(at, LOADING) || one > i && tokens.is(at, "first");
         if (loading && tokens.is(at + 1, "dose") && scan.lastBeforeJoint() instanceof Dose) {
             return scan.dosing(new SigPhrase.SingleDose(true), at + 2);
         }
@@ -417,7 +470,7 @@ final class CourseRules {
     static int dividedThroughTheDay(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         int at = tokens.is(i, "in") ? i + 1 : i;
-        Schedule day = tokens.is(at, "divided", "split", "div") ? scan.last(Schedule.class) : null;
+        Schedule day = tokens.in(at, DIVIDED_WORDS) ? scan.last(Schedule.class) : null;
         Dose dose = scan.last(Dose.class);
         boolean daily = day != null && day.days() == 1 && day.times() == 1 && day.moments().isEmpty()
                 && dose != null && dose.isFixed() && scan.hasOneDose() && !scan.has(Course.class);
@@ -517,8 +570,7 @@ final class CourseRules {
      */
     static int longerCourse(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!scan.has(Course.class) || !tokens.is(i, "may", "can", "continue", "extend", "prolong", "carry", "keep",
-                "longer", "as")) {
+        if (!scan.has(Course.class) || !tokens.in(i, LONGER_COURSE_WORDS)) {
             return NOT_MINE;
         }
         int verb = tokens.skip(i, "may", "can");
@@ -651,7 +703,7 @@ final class CourseRules {
                     open = false;
                     single |= phrase instanceof Schedule;
                     schedules = 0;
-                } else if (phrase instanceof Dose || phrase instanceof Schedule && (open || !scan.steps().isEmpty())) {
+                } else if (phrase instanceof Dose || phrase instanceof Schedule && (open || scan.hasSteps())) {
                     open = true;
                     later |= !days.isZero();
                     schedules += phrase instanceof Schedule ? 1 : 0;

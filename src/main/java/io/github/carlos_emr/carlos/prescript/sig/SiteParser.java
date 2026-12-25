@@ -42,9 +42,17 @@ import java.util.Set;
  */
 final class SiteParser {
 
-    private static final Map<String, String> ROUTES = new HashMap<>();
-    private static final Map<String, Side> SIDES = new HashMap<>();
-    private static final Map<String, Organ> ORGANS = new HashMap<>();
+    private static final Map<String, String> ROUTES = buildRoutes();
+    private static final Map<String, Side> SIDES = Map.ofEntries(
+            Map.entry("right", Side.RIGHT), Map.entry("r", Side.RIGHT), Map.entry("rt", Side.RIGHT),
+            Map.entry("left", Side.LEFT), Map.entry("l", Side.LEFT), Map.entry("lt", Side.LEFT),
+            Map.entry("both", Side.BOTH), Map.entry("each", Side.EACH), Map.entry("ea", Side.EACH),
+            Map.entry("either", Side.EITHER), Map.entry("affected", Side.AFFECTED), Map.entry("one", Side.ONE));
+    private static final Map<String, Organ> ORGANS = Map.of(
+            "eye", Organ.EYE, "eyes", Organ.EYE,
+            "ear", Organ.EAR, "ears", Organ.EAR,
+            "nostril", Organ.NOSTRIL, "nostrils", Organ.NOSTRIL,
+            "nare", Organ.NOSTRIL, "nares", Organ.NOSTRIL);
 
     /** What the word {@code OD} means where it stands. */
     enum Od {
@@ -66,25 +74,20 @@ final class SiteParser {
     /** Words that turn {@code as} and {@code ad} back into ordinary words. */
     private static final Set<String> AFTER_AS = Set.of("needed", "directed", "required", "per", "a", "an", "bedtime");
 
-    static {
-        routes("PO", "po vo orally oral");
-        routes("SL", "sl sublingually");
-        routes("IM", "im intramuscularly intramuscular");
-        routes("SC", "sc sq subq subcut subcutaneously subcutaneous");
-        routes("IV", "iv intravenously");
-        routes("INH", "inh inhaled");
-        routes("PR", "pr rectally");
-        routes("PV", "pv vaginally intravaginally");
-        routes("TOP.", "top topically topical");
-        routes("NAS", "nasally intranasally");
-        routes("TD", "td transdermal transdermally");
-        SIDES.putAll(Map.of("right", Side.RIGHT, "r", Side.RIGHT, "rt", Side.RIGHT, "left", Side.LEFT, "l", Side.LEFT,
-                "lt", Side.LEFT, "both", Side.BOTH, "each", Side.EACH, "either", Side.EITHER,
-                "affected", Side.AFFECTED));
-        SIDES.put("ea", Side.EACH);
-        SIDES.put("one", Side.ONE);
-        ORGANS.putAll(Map.of("eye", Organ.EYE, "eyes", Organ.EYE, "ear", Organ.EAR, "ears", Organ.EAR,
-                "nostril", Organ.NOSTRIL, "nostrils", Organ.NOSTRIL, "nare", Organ.NOSTRIL, "nares", Organ.NOSTRIL));
+    private static Map<String, String> buildRoutes() {
+        Map<String, String> map = new HashMap<>();
+        routes(map, "PO", "po vo orally oral");
+        routes(map, "SL", "sl sublingually");
+        routes(map, "IM", "im intramuscularly intramuscular");
+        routes(map, "SC", "sc sq subq subcut subcutaneously subcutaneous");
+        routes(map, "IV", "iv intravenously");
+        routes(map, "INH", "inh inhaled");
+        routes(map, "PR", "pr rectally");
+        routes(map, "PV", "pv vaginally intravaginally");
+        routes(map, "TOP.", "top topically topical");
+        routes(map, "NAS", "nasally intranasally");
+        routes(map, "TD", "td transdermal transdermally");
+        return Map.copyOf(map);
     }
 
     private final SigTokens tokens;
@@ -160,9 +163,9 @@ final class SiteParser {
         return unit != null && unit.unit() == DoseUnit.DROP;
     }
 
-    private static void routes(String code, String words) {
+    private static void routes(Map<String, String> target, String code, String words) {
         for (String word : words.split(" ")) {
-            ROUTES.put(word, code);
+            target.put(word, code);
         }
     }
 

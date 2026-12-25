@@ -44,6 +44,15 @@ final class CourseParser {
             "qty", "quantity", "refill",
             "refills", "repeats", "start", "starting", "take", "use", "max", "maximum", "until", "no", "do");
 
+    static final Set<String> TO_LAST_PREFIXES = Set.of("to", "must", "should", "will", "needs", "has", "is", "meant");
+    static final Set<String> TO_LAST_LEADERS = Set.of("to", "must", "should", "will", "needs", "has", "is", "meant",
+            "lasts", "lasting");
+    static final Set<String> TO_COMPLETE_PREFIXES = Set.of("to", "must", "please", "should");
+    static final Set<String> TO_COMPLETE_VERBS = Set.of("complete", "completing", "finish", "finishing", "completes");
+    static final Set<String> TO_COMPLETE_LEADERS = Set.of("to", "must", "please", "should",
+            "complete", "completing", "finish", "finishing", "completes");
+    static final Set<String> AGAIN_LEADERS = Set.of("repeat", "repeated");
+
     private static final int HOURS_A_DAY = 24;
     private static final int MINUTES_AN_HOUR = 60;
     private static final int DAYS_A_YEAR = 365;
@@ -231,7 +240,7 @@ final class CourseParser {
      * @return PhraseMatch the length, or {@code null}
      */
     PhraseMatch<Course> toLast(int i) {
-        int at = tokens.skip(i, "to", "must", "should", "will", "needs", "has", "is", "meant");
+        int at = tokens.skip(i, TO_LAST_PREFIXES);
         boolean last = at > i && tokens.is(at, "last") || tokens.is(at, "lasts", "lasting");
         return last ? length(tokens.skip(at + 1, "for", "at", "least", "the", "a", "minimum", "of"), true) : null;
     }
@@ -243,8 +252,8 @@ final class CourseParser {
      * @return PhraseMatch the length, or {@code null}
      */
     PhraseMatch<Course> toComplete(int i) {
-        int at = tokens.skip(i, "to", "must", "please", "should");
-        return tokens.is(at, "complete", "completing", "finish", "finishing", "completes")
+        int at = tokens.skip(i, TO_COMPLETE_PREFIXES);
+        return tokens.in(at, TO_COMPLETE_VERBS)
                 ? length(tokens.skip(at + 1, "a", "the", "all", "full", "entire", "total", "of", "x"), true) : null;
     }
 
@@ -477,7 +486,7 @@ final class CourseParser {
      * @return PhraseMatch of SigPhrase.Again with the parsed repeat delay and next token index, or {@code null}
      */
     PhraseMatch<SigPhrase.Again> again(int i) {
-        if (!tokens.is(i, "repeat", "repeated")) {
+        if (!tokens.in(i, AGAIN_LEADERS)) {
             return null;
         }
         int at = tokens.skip(i + 1, "dose", "the", "same", "treatment", "course", "regimen");

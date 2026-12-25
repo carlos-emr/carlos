@@ -24,9 +24,11 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
 
 import java.time.DayOfWeek;
+import java.util.Set;
 
 /**
  * Rules for the moment of a dose beside its schedule: {@code with food}, {@code 30 minutes before breakfast},
@@ -41,13 +43,35 @@ final class OccasionRules {
     /** A menstrual cycle, a month and many cycles of chemotherapy last four weeks. */
     private static final ExactAmount USUAL_CYCLE = ExactAmount.of(28);
 
+    private static final Set<String> STARTING_DAY_WORDS = Set.of("starting", "start", "beginning", "begin",
+            "commencing", "commence");
+    private static final Set<String> FOOD_LEADERS = Set.of("without", "regardless", "irrespective");
+    private static final Set<String> ADVERB_RIGHT = Set.of("right", "just", "shortly", "immediately");
+    private static final Set<String> ADVERB_USUALLY = Set.of("usually", "normally", "typically");
+    private static final Set<String> STARTS_NOW_WORDS = Set.of("stat", "now", "immediately", "today", "tonight");
+    private static final Set<String> NAMED_DOSE_WORDS = Set.of("first", "last", "next", "missed", "loading", "initial",
+            "starting", "maintenance", "treatment");
+
+    static final Spec WITH_OR_WITHOUT_FOOD_SPEC = PhraseRuleTable.specWords("OccasionRules.withOrWithoutFood",
+            OccasionRules::withOrWithoutFood, PhraseRuleTable.union(FOOD_LEADERS, "with"));
+    static final Spec STARTING_DAY_SPEC = PhraseRuleTable.specWords("OccasionRules.startingDay",
+            OccasionRules::startingDay, STARTING_DAY_WORDS);
+    static final Spec ASIDE_SPEC = PhraseRuleTable.specAny("OccasionRules.aside", OccasionRules::aside);
+    static final Spec ADVERB_OF_TIME_SPEC = PhraseRuleTable.specWords("OccasionRules.adverbOfTime",
+            OccasionRules::adverbOfTime, PhraseRuleTable.union(ADVERB_RIGHT, ADVERB_USUALLY));
+    static final Spec NAMED_DOSE_SPEC = PhraseRuleTable.specWords("OccasionRules.namedDose",
+            OccasionRules::namedDose, NAMED_DOSE_WORDS);
+    static final Spec STARTS_NOW_SPEC = PhraseRuleTable.specWords("OccasionRules.startsNow",
+            OccasionRules::startsNow, STARTS_NOW_WORDS);
+    static final Spec TIMING_SPEC = PhraseRuleTable.specAny("OccasionRules.timing", OccasionRules::timing);
+
     private OccasionRules() {
     }
 
     /** Read a written starting weekday before the general rule for dates and remarks. */
     static int startingDay(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!tokens.is(i, "starting", "start", "beginning", "begin", "commencing", "commence")) {
+        if (!tokens.in(i, STARTING_DAY_WORDS)) {
             return NOT_MINE;
         }
         int at = tokens.skip(i + 1, "on", "date", ":");
@@ -86,7 +110,7 @@ final class OccasionRules {
      */
     private static int startingTime(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        boolean starts = tokens.is(i, "starting", "start", "beginning", "begin", "commencing", "commence");
+        boolean starts = tokens.in(i, STARTING_DAY_WORDS);
         if (!scan.isScheduled() || !starts && !tokens.is(i, "from")) {
             return NOT_MINE;
         }
@@ -106,7 +130,7 @@ final class OccasionRules {
     static int withOrWithoutFood(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         boolean either = tokens.is(i, "with") && tokens.is(i + 1, "or", "and", "/") && tokens.is(i + 2, "without");
-        if (!either && !tokens.is(i, "without", "regardless", "irrespective")) {
+        if (!either && !tokens.in(i, FOOD_LEADERS)) {
             return NOT_MINE;
         }
         int at = tokens.skip(either ? i + 3 : i + 1, "of", "any", "regard", "regards", "respect", "to", "for", "the");
@@ -122,9 +146,9 @@ final class OccasionRules {
         SigTokens tokens = scan.tokens;
         boolean side = tokens.is(i - 1, "and", "&", "or", "/", "+", "the", "to", "in")
                 || tokens.is(i - 1, ",") && scan.has(Site.class);
-        boolean right = tokens.is(i, "right", "just", "shortly", "immediately") && !side
+        boolean right = tokens.in(i, ADVERB_RIGHT) && !side
                 && tokens.is(i + 1, "before", "after");
-        boolean usually = tokens.is(i, "usually", "normally", "typically") && scan.isScheduled()
+        boolean usually = tokens.in(i, ADVERB_USUALLY) && scan.isScheduled()
                 && (tokens.is(i + 1, "at", "in", "with", "before", "after")
                 || SigVocabulary.DAY_PARTS.containsKey(tokens.at(i + 1).word()));
         return scan.hasStarted() && (right || usually) ? i + 1 : NOT_MINE;
@@ -161,12 +185,11 @@ final class OccasionRules {
         int named = scan.tokens.skip(next, "the", "your", "dose", "of");
         boolean event = scan.tokens.is(next - 1, "before", "after", "to", "each", "any")
                 && (isUnknownWord(scan.tokens, named) || scan.tokens.in(named, SigVocabulary.EVENTS));
-        if (event || scan.isIn(Mode.OPENING, Mode.CONTINUING)) {
-            scan.enter(Mode.REMARK);
-        }
         if (event) {
             // "30 minutes before each dose of chemo"
-            scan.openRemark();
+            scan.enterOpenRemark();
+        } else if (scan.isIn(Mode.OPENING, Mode.CONTINUING)) {
+            scan.enter(Mode.REMARK);
         }
         return next;
     }
@@ -211,7 +234,7 @@ final class OccasionRules {
      */
     static int startsNow(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!tokens.is(i, "stat", "now", "immediately", "today", "tonight")) {
+        if (!tokens.in(i, STARTS_NOW_WORDS)) {
             return NOT_MINE;
         }
         if (scan.isScheduled() && !scan.isAfterThen()) {
@@ -243,15 +266,14 @@ final class OccasionRules {
                 && scan.doses.dose(scan.tokens.skip(i + 2, "of", ":", "=", "is")) == null;
         boolean one = scan.tokens.is(i, "first", "last", "next") && scan.tokens.at(i + 1).isWordOne();
         boolean named = about && !scan.tokens.is(i - 1, "for") && (one || scan.tokens.is(i + 1, "dose", "doses")
-                && scan.tokens.is(i, "first", "last", "next", "missed", "loading", "initial", "starting",
-                        "maintenance", "treatment"));
+                && scan.tokens.in(i, NAMED_DOSE_WORDS));
         if (!named) {
             return NOT_MINE;
         }
         if (scan.tokens.is(i, "first") && leadsToRest(scan, i + 2)) {
             scan.doubt(SigDoubt.TIMES_UNCLEAR, i);                                 // "first dose tonight, then daily"
         }
-        scan.openNote(false, false);
+        scan.openAdvisoryNote();
         return i + 2;
     }
 

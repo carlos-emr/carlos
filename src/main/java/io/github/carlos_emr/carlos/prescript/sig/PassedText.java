@@ -22,10 +22,11 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import java.util.Arrays;
 import java.util.BitSet;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -40,20 +41,20 @@ final class PassedText {
 
     /** The kinds of note that may say so of something else, and the words that name them. */
     private enum Note {
-        PAUSE(EnumSet.of(Said.LENGTH, Said.MOMENT, Said.OFTEN), words("miss missed forget forgot"), Set.of(NoteParser.HOLDS)),
+        PAUSE(EnumSet.of(Said.LENGTH, Said.MOMENT, Said.OFTEN), words("miss missed forget forgot"), NoteParser.HOLDS),
         LESS(EnumSet.of(Said.AMOUNT, Said.OFTEN, Said.CHANGE), words("reduce decrease halve lower less")),
         SUPPLY(EnumSet.of(Said.AMOUNT, Said.OFTEN, Said.DAY, Said.LENGTH, Said.CHANGE), words("refill refills renew renewal"
                 + " repeat repeats supply carry carries part strip strips lancets"), SigVocabulary.PACKING_WORDS),
         MEASUREMENT(EnumSet.of(Said.AMOUNT, Said.OFTEN, Said.MOMENT, Said.DAY, Said.LENGTH, Said.CHANGE), words("bloodwork bloods bw labs"
                 + " lab level levels k k+ sodium potassium lytes cr weight weights weigh iop pressure readings results monitoring"
                 + " checks checked rechecked checking monitored cuff urine culture swab ecg ekg u/s"
-                + " ultrasound trough sugar symptoms"), SigVocabulary.MEASUREMENTS, Set.of(NoteParser.CHECKS)),
+                + " ultrasound trough sugar symptoms"), SigVocabulary.MEASUREMENTS, NoteParser.CHECKS),
         VISIT(EnumSet.of(Said.OFTEN, Said.MOMENT, Said.DAY, Said.LENGTH, Said.CHANGE), words("come er follow followup"
                 + " follow-up fu f/u rtc rv appt appointment return review reassess re-assess reevaluate re-evaluate see seen"
                 + " call book report contact visit referral refer consult")),
         CARE(EnumSet.of(Said.OFTEN, Said.MOMENT, Said.DAY, Said.LENGTH), words("sun contraception remove throw store keep off"
                 + " replace discard"),
-                Set.of(NoteParser.LASTING), Set.of(NoteParser.ABSTAINED_FROM)),
+                NoteParser.LASTING, NoteParser.ABSTAINED_FROM),
         DRINK(EnumSet.of(Said.AMOUNT, Said.OFTEN, Said.CHANGE), words("flush water"), SigVocabulary.DRINKS,
                 SigVocabulary.OTHER_MEASURES),
         TOTAL(EnumSet.of(Said.AMOUNT, Said.OFTEN, Said.LENGTH), words("acetaminophen tylenol apap sources")),   // "3 g a day from all sources"
@@ -62,12 +63,16 @@ final class PassedText {
                 + " starting"));
 
         private final Set<Said> may;
-        private final Set<String> names = new HashSet<>();
+        private final Set<String> names;
 
         @SafeVarargs
         Note(Set<Said> may, Set<String>... names) {
-            this.may = may;
-            Arrays.stream(names).forEach(this.names::addAll);
+            this.may = Set.copyOf(may);
+            Set<String> collected = new HashSet<>();
+            for (Set<String> group : names) {
+                collected.addAll(group);
+            }
+            this.names = Set.copyOf(collected);
         }
 
         private static Set<String> words(String spaced) {
@@ -250,14 +255,14 @@ final class PassedText {
      *
      * @return List of String distinct skipped text fragments in written order
      */
-    java.util.List<String> skipped() {
+    List<String> skipped() {
         if (passed.isEmpty()) {
-            return java.util.List.of();
+            return List.of();
         }
         if (partStarts == null) {
             indexParts();
         }
-        java.util.LinkedHashSet<String> kept = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> kept = new LinkedHashSet<>();
         for (int i = passed.nextSetBit(0); i >= 0; i = passed.nextSetBit(i + 1)) {
             if (isDoubtedPart(i)) {
                 continue;
@@ -274,7 +279,7 @@ final class PassedText {
                 }
             }
         }
-        return java.util.List.copyOf(kept);
+        return List.copyOf(kept);
     }
 
     /** Precomputes part boundaries in one linear pass so long unbroken clauses stay O(N) (P19). */
@@ -312,8 +317,8 @@ final class PassedText {
         if (from >= to) {
             return;
         }
-        scan.phrases().add(new SigPhrase.Doubtful(SigDoubt.UNREAD_AMOUNT, tokens.text()
-                .substring(tokens.at(from).start(), tokens.at(to - 1).end())));
+        scan.recordWithheld(SigDoubt.UNREAD_AMOUNT,
+                tokens.text().substring(tokens.at(from).start(), tokens.at(to - 1).end()));
     }
 
     /** The kind of note a word stands in: {@code BP, twice weekly for 4 weeks} goes on after the comma. */

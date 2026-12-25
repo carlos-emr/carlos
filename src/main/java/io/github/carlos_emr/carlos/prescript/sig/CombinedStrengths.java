@@ -149,7 +149,8 @@ final class CombinedStrengths {
     }
 
     private boolean namesTheProduct(Group group, int i) {
-        boolean combination = strength.ingredients().size() > 1;
+        boolean combination = strength.ingredients().size() > 1 && !strength.isNumberOnly()
+                && strength.ingredients().getFirst().unit().isStrength();
         if (combination && isOnRecord(group)) {
             return group.unit() != null || !isLength(group);
         }
@@ -164,6 +165,9 @@ final class CombinedStrengths {
 
     /** Whether every amount is that of another ingredient. Of three or more ingredients two are enough. */
     private boolean isOnRecord(Group group) {
+        if (strength.isNumberOnly()) {
+            return false;
+        }
         List<ProductStrength.Ingredient> left = new ArrayList<>(strength.ingredients());
         for (ExactAmount amount : group.amounts()) {
             ProductStrength.Ingredient same = left.stream().filter(each -> isSame(each, amount, group.unit()))

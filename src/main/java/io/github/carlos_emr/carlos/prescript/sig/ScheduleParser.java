@@ -44,7 +44,7 @@ final class ScheduleParser {
     record Period(int days, int next) {
     }
 
-    private static final Map<String, Schedule> CODES = new HashMap<>();
+    private static final Map<String, Schedule> CODES = buildCodes();
 
     /** Count words and how many each means. */
     private static final Map<String, Integer> COUNT_WORDS = Map.of("once", 1, "twice", 2, "thrice", 3);
@@ -63,28 +63,30 @@ final class ScheduleParser {
     private static final int SHORTEST_INTERVAL = 4;
     private static final int LARGEST_DAILY_COUNT = 8;
 
-    static {
-        code("bid bd bds", Schedule.rate(2, 1));
-        code("tid tds", Schedule.rate(3, 1));
-        code("qid qds", Schedule.rate(4, 1));
-        code("od", Schedule.rate(1, 1).withFromOd());
-        code("qd daily everyday qday qdaily die", Schedule.rate(1, 1));
-        code("qwk qw weekly qweekly qweek q1week", Schedule.rate(1, 7));
-        code("fortnightly q2week", Schedule.rate(1, 14));
-        code("monthly qmonthly qmonth q1month", Schedule.rate(1, 30));
-        code("q3month", Schedule.rate(1, 90));
-        code("qod eod", Schedule.everyDays(2));
-        code("qow eow", Schedule.alternateWeeks());
-        code("biweekly biw", Schedule.rate(1, 7).doubted(SigDoubt.BIWEEKLY));
-        code("mwf", Schedule.on(EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)));
-        code("tiw", Schedule.rate(3, 7));
-        code("weekdays", Schedule.on(EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)));
-        code("stat now immediately today tonight", Schedule.once());
-        code("hourly qhourly qh", Schedule.everyHours(1));
-        code("qhs hs nightly", DayTimeParser.partOfDay(DayMoment.Part.BEDTIME));
-        code("qam", DayTimeParser.partOfDay(DayMoment.Part.MORNING));
-        code("qnoon", DayTimeParser.partOfDay(DayMoment.Part.NOON));
-        code("qpm", DayTimeParser.partOfDay(DayMoment.Part.EVENING));
+    private static Map<String, Schedule> buildCodes() {
+        Map<String, Schedule> map = new HashMap<>();
+        code(map, "bid bd bds", Schedule.rate(2, 1));
+        code(map, "tid tds", Schedule.rate(3, 1));
+        code(map, "qid qds", Schedule.rate(4, 1));
+        code(map, "od", Schedule.rate(1, 1).withFromOd());
+        code(map, "qd daily everyday qday qdaily die", Schedule.rate(1, 1));
+        code(map, "qwk qw weekly qweekly qweek q1week", Schedule.rate(1, 7));
+        code(map, "fortnightly q2week", Schedule.rate(1, 14));
+        code(map, "monthly qmonthly qmonth q1month", Schedule.rate(1, 30));
+        code(map, "q3month", Schedule.rate(1, 90));
+        code(map, "qod eod", Schedule.everyDays(2));
+        code(map, "qow eow", Schedule.alternateWeeks());
+        code(map, "biweekly biw", Schedule.rate(1, 7).doubted(SigDoubt.BIWEEKLY));
+        code(map, "mwf", Schedule.on(EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)));
+        code(map, "tiw", Schedule.rate(3, 7));
+        code(map, "weekdays", Schedule.on(EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)));
+        code(map, "stat now immediately today tonight", Schedule.once());
+        code(map, "hourly qhourly qh", Schedule.everyHours(1));
+        code(map, "qhs hs nightly", DayTimeParser.partOfDay(DayMoment.Part.BEDTIME));
+        code(map, "qam", DayTimeParser.partOfDay(DayMoment.Part.MORNING));
+        code(map, "qnoon", DayTimeParser.partOfDay(DayMoment.Part.NOON));
+        code(map, "qpm", DayTimeParser.partOfDay(DayMoment.Part.EVENING));
+        return Map.copyOf(map);
     }
 
     /** Reads the times of day. */
@@ -104,9 +106,9 @@ final class ScheduleParser {
         dayTimes = new DayTimeParser(tokens, amounts);
     }
 
-    private static void code(String words, Schedule schedule) {
+    private static void code(Map<String, Schedule> target, String words, Schedule schedule) {
         for (String word : words.split(" ")) {
-            CODES.put(word, schedule);
+            target.put(word, schedule);
         }
     }
 
@@ -410,7 +412,7 @@ final class ScheduleParser {
         }
         Integer days = SigVocabulary.DAYS_IN.get(tokens.at(i + 3).word());
         int periodDays = days == null ? -1 : SigText.safeMultiplyDays(length, days);
-        return periodDays < 1 ? null : new PhraseMatch<>(Schedule.rate(count, periodDays), i + 4);
+        return periodDays < 1 ? null : new PhraseMatch<>(countedRate(count, periodDays), i + 4);
     }
 
     /**

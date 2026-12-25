@@ -52,6 +52,10 @@ final class ScheduleCombiner {
      * @return Schedule the combined schedule of both, or {@code null} when it has no code of its own
      */
     static Schedule and(Schedule first, Schedule second) {
+        return carryDoubt(combineAnd(first, second), first, second);
+    }
+
+    private static Schedule combineAnd(Schedule first, Schedule second) {
         if (first.isMoments() && second.isMoments()
                 && union(first.moments(), second.moments()) == null
                 && !ScheduleCodes.areApart(first.moments(), second.moments())) {
@@ -95,11 +99,20 @@ final class ScheduleCombiner {
      * @return Schedule what both say together, or {@code null} when they contradict each other
      */
     static Schedule with(Schedule first, Schedule second) {
-        Schedule combined = combine(first, second);
-        if (combined == null) {
+        return carryDoubt(combine(first, second), first, second);
+    }
+
+    private static Schedule carryDoubt(Schedule result, Schedule first, Schedule second) {
+        if (result == null) {
             return null;
         }
-        return (first.fromOd() || second.fromOd()) && !combined.fromOd() ? combined.withFromOd() : combined;
+        if (result.doubt() == null) {
+            SigDoubt inherited = first.doubt() != null ? first.doubt() : second.doubt();
+            if (inherited != null) {
+                result = result.doubted(inherited);
+            }
+        }
+        return (first.fromOd() || second.fromOd()) && !result.fromOd() ? result.withFromOd() : result;
     }
 
     private static Schedule combine(Schedule first, Schedule second) {

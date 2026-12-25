@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -80,7 +81,7 @@ final class ProductForm {
     private static final Set<Trait> KINDS = Set.of(Trait.EYE, Trait.EAR, Trait.DROPS, Trait.PATCH, Trait.ORAL_SOLID,
             Trait.SUPPOSITORY, Trait.TOPICAL, Trait.LIQUID, Trait.POWDER, Trait.SPRAYED);
     /** For a unit, the kinds of product that may be taken in it. The other units say nothing about the product. */
-    private static final Map<DoseUnit, Set<Trait>> TAKEN_FROM = new EnumMap<>(Map.ofEntries(
+    private static final Map<DoseUnit, Set<Trait>> TAKEN_FROM = Collections.unmodifiableMap(new EnumMap<>(Map.ofEntries(
             Map.entry(DoseUnit.TABLET, Set.of(Trait.ORAL_SOLID)),
             Map.entry(DoseUnit.CAPSULE, Set.of(Trait.ORAL_SOLID)),
             Map.entry(DoseUnit.LOZENGE, Set.of(Trait.ORAL_SOLID)),
@@ -98,7 +99,7 @@ final class ProductForm {
             Map.entry(DoseUnit.APPLICATION, Set.of(Trait.TOPICAL, Trait.LIQUID, Trait.DROPS, Trait.EYE, Trait.EAR,
                     Trait.SPRAYED, Trait.PATCH, Trait.POWDER)),
             Map.entry(DoseUnit.PUMP, Set.of(Trait.TOPICAL, Trait.LIQUID, Trait.SPRAYED)),
-            Map.entry(DoseUnit.SCOOP, Set.of(Trait.POWDER))));
+            Map.entry(DoseUnit.SCOOP, Set.of(Trait.POWDER)))));
 
     private static final Set<String> TOPICAL_WORDS =
             Set.of("cream", "ointment", "gel", "jelly", "lotion", "paste", "foam", "shampoo", "toothpaste");

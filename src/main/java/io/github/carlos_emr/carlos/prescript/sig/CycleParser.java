@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.BitSet;
+import java.util.Set;
 
 /**
  * Reads treatment that is not taken on every day of the whole course: cycles with days of rest, days that are numbered
@@ -40,6 +41,8 @@ final class CycleParser {
     /** No numbered days stand before these. */
     static final int NOT_COUNTED = Integer.MIN_VALUE;
     private static final int DAYS_A_MONTH = 30;
+
+    static final Set<String> REST_LEADERS = Set.of("rest", "wait", "skip", "pause", "allow", "leave");
 
     /** Reads weeks that are named by a number. */
     final NumberedWeekParser weeks;
@@ -263,7 +266,7 @@ final class CycleParser {
      * @return PhraseMatch the days between two doses, or {@code null}
      */
     PhraseMatch<SigPhrase.DaysOff> restBetweenDoses(int i) {
-        int number = tokens.is(i, "rest", "wait", "skip", "pause", "allow", "leave")
+        int number = tokens.in(i, REST_LEADERS)
                 ? tokens.skip(i + 1, "for", "at", "least") : tokens.size();
         AmountParser.Range count = amounts.range(number);
         int name = count == null ? tokens.skip(number, "a") : count.next();
@@ -478,7 +481,7 @@ final class CycleParser {
         for (int at = nextDay(next, last, tokens.is(start, "days")); at > 0;
                 at = nextDay(next, last, tokens.is(start, "days"))) {
             int day = dayAt(at);
-            days.set(tokens.is(next, SigVocabulary.RANGE) ? last : day, day + 1);
+            days.set(tokens.in(next, SigVocabulary.RANGE) ? last : day, day + 1);
             last = day;
             next = at + 1;
         }
@@ -487,7 +490,7 @@ final class CycleParser {
 
     /** The position of the next number of a list of days, or -1. */
     private int nextDay(int i, int last, boolean several) {
-        int range = tokens.is(i, SigVocabulary.RANGE) ? i + 1 : i;
+        int range = tokens.in(i, SigVocabulary.RANGE) ? i + 1 : i;
         int at = tokens.skip(range, ",", "and", "&", "+", "day", "then", "repeat", "again", "on");
         if (at == i || dayAt(at) <= last || dayAt(at) > MOST_DAYS_NUMBERED) {
             return -1;
@@ -498,7 +501,7 @@ final class CycleParser {
                 || tokens.is(at + 1, "x") && tokens.isNumber(at + 2) && amounts.unit(at + 3) != null
                 || tokens.is(i, "+") && tokens.is(at + 1, "on") && tokens.is(at + 2, "day", "days")
                 // "1 tab on day 1 and 2 BID", but "2 tabs on days 1 and 2 BID"
-                || !several && !tokens.is(i, SigVocabulary.RANGE) && often != null && often.phrase().days() == 1;
+                || !several && !tokens.in(i, SigVocabulary.RANGE) && often != null && often.phrase().days() == 1;
         return dose ? -1 : at;
     }
 

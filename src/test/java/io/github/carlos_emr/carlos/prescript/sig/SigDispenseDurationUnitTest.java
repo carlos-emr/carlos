@@ -311,6 +311,42 @@ class SigDispenseDurationUnitTest {
         assertThat(DoseUnit.comparableDispensingUnit("ampoules")).isEqualTo("ampoule");
     }
 
+    @Test
+    void shouldFailClosedOnOutOfBoundsAmounts_acrossDurationWeeksAndDispenseConflicts() {
+        BigDecimal huge = new BigDecimal("1E500");
+        BigDecimal tiny = new BigDecimal("1E-500");
+        BigDecimal minScale = BigDecimal.valueOf(1, Integer.MIN_VALUE);
+
+        assertThat(SigParser.lengthCoveredBy("1 tab BID", ProductContext.ofForm("TABLET"), huge)).isNull();
+        assertThat(SigParser.lengthCoveredBy("1 tab BID", ProductContext.ofForm("TABLET"), minScale)).isNull();
+
+        assertThat(SigDispense.durationCoveredBy(huge, BigDecimal.ONE, "BID", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy(BigDecimal.TEN, tiny, "BID", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy(minScale, BigDecimal.ONE, "BID", "D")).isNull();
+        assertThat(SigDispense.durationCoveredBy(BigDecimal.TEN, minScale, "BID", "D")).isNull();
+
+        assertThat(SigDispense.wholeWeeksCoveredBy(huge, ExactAmount.ONE, "Q1Week")).isNull();
+        assertThat(SigDispense.wholeWeeksCoveredBy(minScale, ExactAmount.ONE, "Q1Week")).isNull();
+
+        assertThat(DispenseCountParser.conflicts("Take 1 tab BID x 7 days", huge, "tabs")).isFalse();
+        assertThat(DispenseCountParser.conflicts("Dispense 30 tablets", huge, "tabs")).isTrue();
+        assertThat(DispenseCountParser.conflicts("Dispense 30 tablets", minScale, "tabs")).isTrue();
+    }
+
+    @Test
+    void shouldIgnoreDoubtfulStoredDirections_whenComputingLegacyDispenseAmount() {
+        // Doubtful stored directions must not override the schedule basis for a fractional-day preview.
+        SigDispense.DispenseRequest cleanQ24h = new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "OD", null, ExactAmount.parse("1.5"), "D",
+                "Take 1 tab q24h", ProductContext.ofForm("TABLET"));
+        SigDispense.DispenseRequest doubtfulQ24h = new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "OD", null, ExactAmount.parse("1.5"), "D",
+                "Take 1 tab q24h, increase as tolerated", ProductContext.ofForm("TABLET"));
+        // Clean Q24H is hourly (1.5 days -> ceil = 2), whereas doubtful directions fall back to OD (daily rate = 1.5).
+        assertThat(SigDispense.dispenseAmount(cleanQ24h).sameValue(ExactAmount.of(2))).isTrue();
+        assertThat(SigDispense.dispenseAmount(doubtfulQ24h).sameValue(ExactAmount.parse("1.5"))).isTrue();
+    }
+
     private static ParsedSig parse(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

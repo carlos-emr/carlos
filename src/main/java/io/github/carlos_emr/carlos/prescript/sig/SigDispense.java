@@ -112,8 +112,9 @@ public final class SigDispense {
                                            String durationUnit) {
         Schedule schedule = scheduleOf(frequency);
         int unitDays = Timetable.daysInUnit(durationUnit);
-        if (quantity == null || quantity.signum() < 0 || dose == null || schedule == null
-                || dose.signum() <= 0 || unitDays == 0) {
+        if (quantity == null || quantity.signum() < 0 || !ExactAmount.isWithinBounds(quantity)
+                || dose == null || dose.signum() <= 0 || !ExactAmount.isWithinBounds(dose)
+                || schedule == null || unitDays == 0) {
             return null;
         }
         BigDecimal administrations = wholeWhenNearly(quantity.divide(dose, MathContext.DECIMAL64));
@@ -132,7 +133,8 @@ public final class SigDispense {
      */
     public static String wholeWeeksCoveredBy(BigDecimal quantity, ExactAmount dose, String frequency) {
         Schedule schedule = scheduleOf(frequency);
-        if (schedule == null || schedule.days() % 7 != 0 || quantity == null || quantity.signum() <= 0
+        if (schedule == null || schedule.days() % 7 != 0
+                || quantity == null || quantity.signum() <= 0 || !ExactAmount.isWithinBounds(quantity)
                 || dose == null || dose.compareValueTo(ExactAmount.ZERO) <= 0) {
             return null;
         }
@@ -321,7 +323,7 @@ public final class SigDispense {
         ProductStrength strength = ProductStrength.of(ctx);
         SigTokens tokens = SigParser.tokenize(text.text(), ctx, strength);
         SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, form));
-        if (reading.steps().size() != 1) {
+        if (!reading.doubts().isEmpty() || reading.steps().size() != 1) {
             return null;
         }
         Schedule stored = reading.steps().getFirst().schedule();

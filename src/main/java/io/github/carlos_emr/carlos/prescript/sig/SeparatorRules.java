@@ -22,8 +22,12 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.SigToken.Kind;
+
+import java.util.Set;
 
 /**
  * Rules for what stands between the parts of a direction: sentence ends, commas, brackets,
@@ -40,6 +44,43 @@ final class SeparatorRules {
 
     /** A larger number before a bracket or a full stop is not the number of an item in a list. */
     private static final ExactAmount LONGEST_LIST = ExactAmount.of(9);
+
+    private static final Set<String> THEN_WORDS = Set.of("then", "thereafter", "afterwards");
+    private static final Set<String> LIST_IN_REMARK_WORDS = Set.of("and", "or");
+    private static final Set<String> BESIDE_WORDS = Set.of("with", "also");
+    private static final Set<String> AND_WORDS = Set.of("and", "plus");
+    private static final Set<String> OR_WORDS = Set.of("or", "ou");
+
+    static final Spec SENTENCE_END_SPEC = PhraseRuleTable.specOn("SeparatorRules.sentenceEnd",
+            SeparatorRules::sentenceEnd, Kind.PUNCTUATION, Kind.LINE_BREAK);
+    static final Spec LIST_NUMBER_SPEC = PhraseRuleTable.specOn("SeparatorRules.listNumber",
+            SeparatorRules::listNumber, Kind.NUMBER);
+    static final Spec LIST_IN_REMARK_SPEC = PhraseRuleTable.specWordsAnd("SeparatorRules.listInRemark",
+            SeparatorRules::listInRemark, PhraseRuleTable.PUNCTUATION_ONLY, LIST_IN_REMARK_WORDS);
+    static final Spec THEN_SPEC = PhraseRuleTable.specWords("SeparatorRules.then",
+            SeparatorRules::then, THEN_WORDS);
+    static final Spec COMMA_SPEC = PhraseRuleTable.specOn("SeparatorRules.comma",
+            SeparatorRules::comma, Kind.PUNCTUATION);
+    static final Spec BESIDE_SPEC = PhraseRuleTable.specWords("SeparatorRules.beside",
+            SeparatorRules::beside, BESIDE_WORDS);
+    static final Spec AND_SPEC = PhraseRuleTable.specWordsAnd("SeparatorRules.and",
+            SeparatorRules::and, PhraseRuleTable.PUNCTUATION_ONLY, AND_WORDS);
+    static final Spec COUNT_AFTER_STRENGTH_SPEC = PhraseRuleTable.specOn("SeparatorRules.countAfterStrength",
+            SeparatorRules::countAfterStrength, Kind.PUNCTUATION);
+    static final Spec DAILY_TOTAL_SPEC = PhraseRuleTable.specOn("SeparatorRules.dailyTotal",
+            SeparatorRules::dailyTotal, Kind.PUNCTUATION, Kind.COMPARISON);
+    static final Spec SUM_OF_DOSE_SPEC = PhraseRuleTable.specWordsAnd("SeparatorRules.sumOfDose",
+            SeparatorRules::sumOfDose, PhraseRuleTable.PUNCT_AND_COMPARISON, "total");
+    static final Spec OPENING_BRACKET_SPEC = PhraseRuleTable.specOn("SeparatorRules.openingBracket",
+            SeparatorRules::openingBracket, Kind.PUNCTUATION);
+    static final Spec CLOSING_BRACKET_SPEC = PhraseRuleTable.specOn("SeparatorRules.closingBracket",
+            SeparatorRules::closingBracket, Kind.PUNCTUATION);
+    static final Spec SLASH_BETWEEN_DOSES_SPEC = PhraseRuleTable.specOn("SeparatorRules.slashBetweenDoses",
+            SeparatorRules::slashBetweenDoses, Kind.PUNCTUATION);
+    static final Spec STRAY_SYMBOL_SPEC = PhraseRuleTable.specOn("SeparatorRules.straySymbol",
+            SeparatorRules::straySymbol, Kind.PUNCTUATION, Kind.COMPARISON);
+    static final Spec OR_SPEC = PhraseRuleTable.specWords("SeparatorRules.or",
+            SeparatorRules::or, OR_WORDS);
 
     private SeparatorRules() {
     }
@@ -60,7 +101,7 @@ final class SeparatorRules {
 
     /** {@code then}, {@code thereafter}: the next step. */
     static int then(SigPhraseScan scan, int i) {
-        if (!scan.tokens.is(i, "then", "thereafter", "afterwards")) {
+        if (!scan.tokens.in(i, THEN_WORDS)) {
             return NOT_MINE;
         }
         boolean monitoring = scan.mode() == Mode.NOTE && scan.notes.isAboutMeasurement(i)
@@ -80,16 +121,14 @@ final class SeparatorRules {
         if (scan.isAwaitingSchedule() && scan.schedules.schedule(i + 1) != null) {
             scan.doubt(SigDoubt.UNKNOWN_WORD, i - 1);                              // "1 tab right away then BID"
         }
-        scan.join(Link.THEN);
-        scan.openStep(i);
-        scan.open();
+        scan.startNextStep(i);
         return scan.tokens.skip(i + 1, ",", ":");
     }
 
     /** {@code for pain and fever BID}, {@code on tongue or nipple}: a list inside a remark. */
     static int listInRemark(SigPhraseScan scan, int i) {
         boolean inRemark = scan.mode() == Mode.REMARK && scan.isAfterPreposition()
-                && scan.tokens.is(i, "and", "&", "or", ",", "/");
+                && (scan.tokens.in(i, LIST_IN_REMARK_WORDS) || scan.tokens.is(i, "&", ",", "/"));
         int next = scan.tokens.is(i, ",") && scan.tokens.is(i + 1, "and", "&", "or") ? i + 2 : i + 1;
         String word = scan.tokens.at(next).word();
         boolean unknown = scan.tokens.at(next).isWord() && !SigVocabulary.hasMeaning(word) && !DoseUnit.isNearly(word)
@@ -169,7 +208,7 @@ final class SeparatorRules {
 
     /** {@code x 10 days with 1 tab at bedtime x 30 days}: a course that runs beside the one before it. */
     static int beside(SigPhraseScan scan, int i) {
-        if (scan.mode() == Mode.NOTE || !scan.hasLength() || !scan.tokens.is(i, "with", "also")
+        if (scan.mode() == Mode.NOTE || !scan.hasLength() || !scan.tokens.in(i, BESIDE_WORDS)
                 || !scan.doses.opensDose(i + 1)) {
             return NOT_MINE;
         }
@@ -180,7 +219,7 @@ final class SeparatorRules {
 
     /** {@code and}, {@code plus}. */
     static int and(SigPhraseScan scan, int i) {
-        if (!scan.tokens.is(i, "and", "&", "+", "plus")) {
+        if (!scan.tokens.in(i, AND_WORDS) && !scan.tokens.is(i, "&", "+")) {
             return NOT_MINE;
         }
         // "BID (with food and at bedtime)": the bedtime may be one of the two times
@@ -206,9 +245,8 @@ final class SeparatorRules {
     /** {@code TID x 14 days, before meals and at hs}: three times a day, or four. */
     private static boolean addsTimeToMeals(SigPhraseScan scan, int i) {
         Schedule often = scan.last() instanceof SigPhrase.WithMeals ? scan.last(Schedule.class) : null;
-        Course length = often == null ? null : scan.last(Course.class);
-        return length != null && often.isDailyRate() && often.times() < 4
-                && scan.phrases().lastIndexOf(length) > scan.phrases().lastIndexOf(often)
+        return often != null && often.isDailyRate() && often.times() < 4
+                && scan.isAfter(Course.class, Schedule.class)
                 && scan.schedules.dayTimes.timesOfDay(i + 1) != null;
     }
 
@@ -349,7 +387,7 @@ final class SeparatorRules {
                 && scan.isUnknownWord(i + 2) && scan.doses.dose(i + 3) != null;
         if (otherDrug || scan.tokens.at(i + 1).kind() == SigToken.Kind.MEASUREMENT
                 || scan.tokens.in(i + 1, SigVocabulary.ADVICE)) {
-            scan.openNote(scan.isConditional(), true);
+            scan.openNegatedNotePreservingCondition();
         } else {
             scan.enter(Mode.CONTINUING);
         }

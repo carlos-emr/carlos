@@ -67,42 +67,44 @@ enum DoseUnit {
     record Written(DoseUnit unit, int scale) {
     }
 
-    private static final Map<String, Written> WORDS = new HashMap<>();
+    private static final Map<String, Written> WORDS = buildWords();
 
-    static {
-        words(TABLET, 1, "tab tabs tablet tablets tabl table tables pill pills caplet caplets cp cpr cprs");
-        words(CAPSULE, 1, "cap caps capsule capsules");
-        words(PATCH, 1, "patch patches");
-        words(SUPPOSITORY, 1, "supp supps suppository suppositories");
-        words(PUFF, 1, "puff puffs inhalation inhalations");
-        words(SPRAY, 1, "spray sprays spr sprs squirt squirts");
-        words(DROP, 1, "drop drops gtt gtts gtte gttes");
-        words(LOZENGE, 1, "lozenge lozenges troche troches pastille pastilles");
-        words(SACHET, 1, "sachet sachets packet packets");
-        words(VIAL, 1, "vial vials amp amps ampoule ampoules ampule ampules nebule nebules neb nebs syringe syringes"
+    private static Map<String, Written> buildWords() {
+        Map<String, Written> map = new HashMap<>();
+        words(map, TABLET, 1, "tab tabs tablet tablets tabl table tables pill pills caplet caplets cp cpr cprs");
+        words(map, CAPSULE, 1, "cap caps capsule capsules");
+        words(map, PATCH, 1, "patch patches");
+        words(map, SUPPOSITORY, 1, "supp supps suppository suppositories");
+        words(map, PUFF, 1, "puff puffs inhalation inhalations");
+        words(map, SPRAY, 1, "spray sprays spr sprs squirt squirts");
+        words(map, DROP, 1, "drop drops gtt gtts gtte gttes");
+        words(map, LOZENGE, 1, "lozenge lozenges troche troches pastille pastilles");
+        words(map, SACHET, 1, "sachet sachets packet packets");
+        words(map, VIAL, 1, "vial vials amp amps ampoule ampoules ampule ampules nebule nebules neb nebs syringe syringes"
                 + " pen pens");
-        words(APPLICATOR, 1, "applicator applicators applicatorful");
-        words(APPLICATION, 1, "application applications");
-        words(PIECE, 1, "strip strips lancet lancets film films wafer wafers gummy gummies ring rings insert inserts"
+        words(map, APPLICATOR, 1, "applicator applicators applicatorful");
+        words(map, APPLICATION, 1, "application applications");
+        words(map, PIECE, 1, "strip strips lancet lancets film films wafer wafers gummy gummies ring rings insert inserts"
                 + " pessary pessaries ovule ovules enema enemas fleet tampon tampons bottle bottles tube tubes cans"
                 + " piece pieces");
-        words(PUMP, 1, "pump pumps");
-        words(SCOOP, 1, "scoop scoops scoopful scoopfuls capful capfuls");
-        words(MILLILITRE, 1, "ml mls cc milliliter milliliters millilitre millilitres");
-        words(MILLILITRE, 5, "tsp tsps teaspoon teaspoons teaspoonful teaspoonfuls teaspoonsful");
-        words(MILLILITRE, 15, "tbsp tbsps tablespoon tablespoons tablespoonful tablespoonfuls");
-        words(MILLIGRAM, 1, "mg mgs milligram milligrams");
-        words(MICROGRAM, 1, "mcg mcgs \u00b5g \u03bcg ug microgram micrograms");
-        words(GRAM, 1, "g gm gms gram grams");
-        words(INTERNATIONAL_UNIT, 1, "iu unit units");
-        words(MILLIEQUIVALENT, 1, "meq milliequivalent milliequivalents");
-        words(MILLIMOLE, 1, "mmol millimole millimoles");
-        words(DOSE, 1, "dose doses");
+        words(map, PUMP, 1, "pump pumps");
+        words(map, SCOOP, 1, "scoop scoops scoopful scoopfuls capful capfuls");
+        words(map, MILLILITRE, 1, "ml mls cc milliliter milliliters millilitre millilitres");
+        words(map, MILLILITRE, 5, "tsp tsps teaspoon teaspoons teaspoonful teaspoonfuls teaspoonsful");
+        words(map, MILLILITRE, 15, "tbsp tbsps tablespoon tablespoons tablespoonful tablespoonfuls");
+        words(map, MILLIGRAM, 1, "mg mgs milligram milligrams");
+        words(map, MICROGRAM, 1, "mcg mcgs \u00b5g \u03bcg ug microgram micrograms");
+        words(map, GRAM, 1, "g gm gms gram grams");
+        words(map, INTERNATIONAL_UNIT, 1, "iu unit units");
+        words(map, MILLIEQUIVALENT, 1, "meq milliequivalent milliequivalents");
+        words(map, MILLIMOLE, 1, "mmol millimole millimoles");
+        words(map, DOSE, 1, "dose doses");
+        return Map.copyOf(map);
     }
 
-    private static void words(DoseUnit unit, int scale, String spellings) {
+    private static void words(Map<String, Written> target, DoseUnit unit, int scale, String spellings) {
         for (String spelling : spellings.split(" ")) {
-            WORDS.put(spelling, new Written(unit, scale));
+            target.put(spelling, new Written(unit, scale));
         }
     }
 
@@ -119,9 +121,9 @@ enum DoseUnit {
     /**
      * Every written unit word.
      *
-     * @return Iterable of String agreed spellings
+     * @return Set of String agreed spellings
      */
-    static Iterable<String> spellings() {
+    static Set<String> spellings() {
         return WORDS.keySet();
     }
 
@@ -175,15 +177,17 @@ enum DoseUnit {
      * The usual abbreviation of an amount of drug.
      *
      * @return String for example {@code mg}
+     * @throws IllegalStateException when called on a non-strength unit
      */
     String symbol() {
         return switch (this) {
+            case MILLIGRAM -> "mg";
             case MICROGRAM -> "mcg";
             case GRAM -> "g";
             case INTERNATIONAL_UNIT -> "units";
             case MILLIEQUIVALENT -> "meq";
             case MILLIMOLE -> "mmol";
-            default -> "mg";
+            default -> throw new IllegalStateException("No strength symbol for " + this);
         };
     }
 
@@ -267,8 +271,12 @@ enum DoseUnit {
      * @param amount ExactAmount an amount in this unit
      * @param other  DoseUnit the other unit
      * @return ExactAmount the amount in the other unit
+     * @throws IllegalArgumentException when {@code this} and {@code other} do not share a measure
      */
     ExactAmount inUnitOf(ExactAmount amount, DoseUnit other) {
+        if (!measuresSameAs(other)) {
+            throw new IllegalArgumentException("Cannot convert " + this + " to " + other);
+        }
         return this == other ? amount : inBaseUnits(amount).dividedBy(other.inBaseUnits(ExactAmount.ONE));
     }
 

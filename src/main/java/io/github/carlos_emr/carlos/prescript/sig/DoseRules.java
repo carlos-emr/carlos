@@ -24,8 +24,10 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.SigToken.Kind;
 
 import java.util.List;
 import java.util.Set;
@@ -44,6 +46,20 @@ final class DoseRules {
 
     /** {@code 1 tab of hafl BID} does not name a product. */
     private static final Set<String> PARTS = Set.of("half", "quarter");
+
+    static final Spec COUNTS_AT_TIMES_SPEC = PhraseRuleTable.specOn("DoseRules.countsAtTimes",
+            DoseRules::countsAtTimes, Kind.NUMBER);
+    static final Spec ROUGH_AMOUNT_SPEC = PhraseRuleTable.specWordsAnd("DoseRules.roughAmount",
+            DoseRules::roughAmount, PhraseRuleTable.NUMBER_ONLY,
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, SigVocabulary.ROUGH_SIZES,
+                    "ftu", "ftus", "fingertip", "fingertips"));
+    static final Spec DOSE_AFTER_TIME_SPEC = PhraseRuleTable.specWordsAnd("DoseRules.doseAfterTime",
+            DoseRules::doseAfterTime, PhraseRuleTable.NUMBER_AND_RATIO, AmountParser.RANGE_WORDS);
+    static final Spec COUNT_BESIDE_STRENGTH_SPEC = PhraseRuleTable.specWordsAnd("DoseRules.countBesideStrength",
+            DoseRules::countBesideStrength, PhraseRuleTable.NUMBER_AND_RATIO, AmountParser.RANGE_WORDS);
+    static final Spec DOSE_SPEC = PhraseRuleTable.specAny("DoseRules.dose", DoseRules::dose);
+    static final Spec PRODUCT_NAME_SPEC = PhraseRuleTable.specWords("DoseRules.productName",
+            DoseRules::productName, "of", "vitamin", "vit");
 
     private DoseRules() {
     }

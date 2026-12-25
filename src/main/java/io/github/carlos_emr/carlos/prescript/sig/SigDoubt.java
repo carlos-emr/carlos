@@ -213,7 +213,7 @@ enum SigDoubt {
     SigDoubt(NoQuantityReason reason, SigClarification eyeQuestion, Effect... effects) {
         this.reason = reason;
         this.eyeQuestion = eyeQuestion;
-        this.effects = effects.length == 0 ? Set.of() : EnumSet.of(effects[0], effects);
+        this.effects = effects.length == 0 ? Set.of() : Set.copyOf(EnumSet.of(effects[0], effects));
     }
 
     /**

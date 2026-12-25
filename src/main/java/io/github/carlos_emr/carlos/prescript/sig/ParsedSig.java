@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * What a direction comes to for the prescription card: the dose, the schedule, the length and, when
@@ -77,8 +78,19 @@ public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method,
     public static final ParsedSig UNREADABLE = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "",
             false, false, 0, NoQuantityReason.UNCLEAR, "", List.of(), null, 0, "", false, "", "", false, List.of());
 
-    /** Keeps the lists from changing. */
+    /** Enforces non-null component invariants and keeps the lists from changing. */
     public ParsedSig {
+        Objects.requireNonNull(minDose, "minDose must not be null");
+        Objects.requireNonNull(maxDose, "maxDose must not be null");
+        Objects.requireNonNull(method, "method must not be null");
+        Objects.requireNonNull(route, "route must not be null");
+        Objects.requireNonNull(frequencyCode, "frequencyCode must not be null");
+        Objects.requireNonNull(duration, "duration must not be null");
+        Objects.requireNonNull(durationUnit, "durationUnit must not be null");
+        Objects.requireNonNull(unreadText, "unreadText must not be null");
+        Objects.requireNonNull(pairedPlace, "pairedPlace must not be null");
+        Objects.requireNonNull(suggestedQuantityText, "suggestedQuantityText must not be null");
+        Objects.requireNonNull(quantityUnit, "quantityUnit must not be null");
         clarifications = List.copyOf(clarifications);
         skippedWords = List.copyOf(skippedWords);
     }

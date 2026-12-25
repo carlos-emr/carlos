@@ -24,7 +24,10 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+
+import java.util.Set;
 
 /**
  * Rules for a dose that changes, pauses or begins smaller: {@code start with 1 tab}, {@code may increase to 2 tabs},
@@ -38,6 +41,30 @@ import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
  * @since 2026-12-22
  */
 final class ChangeRules {
+
+    private static final Set<String> NEXT_DOSE_LEADERS = Set.of("go", "return", "stay", "remain", "keep", "hold",
+            "maintain", "come");
+
+    static final Spec ON_AND_OFF_SPEC = PhraseRuleTable.specWords("ChangeRules.onAndOff", ChangeRules::onAndOff, "on");
+    static final Spec STARTING_DOSE_SPEC = PhraseRuleTable.specWords("ChangeRules.startingDose",
+            ChangeRules::startingDose, AsideAmountParser.FIRST_DOSE_LEADERS);
+    static final Spec FIRST_DAYS_OF_COURSE_SPEC = PhraseRuleTable.specGuard("ChangeRules.firstDaysOfCourse",
+            ChangeRules::firstDaysOfCourse);
+    static final Spec CONDITION_ON_DOSE_SPEC = PhraseRuleTable.specAny("ChangeRules.conditionOnDose",
+            ChangeRules::conditionOnDose);
+    static final Spec GOING_UP_TO_SPEC = PhraseRuleTable.specWords("ChangeRules.goingUpTo",
+            ChangeRules::goingUpTo, "up");
+    static final Spec SKIPPED_DAYS_SPEC = PhraseRuleTable.specAny("ChangeRules.skippedDays", ChangeRules::skippedDays);
+    static final Spec SKIPPED_DAYS_IN_NOTE_SPEC = SKIPPED_DAYS_SPEC.onlyWords(ConditionParser.HOLD_VERBS);
+    static final Spec NEXT_DOSE_SPEC = PhraseRuleTable.specWords("ChangeRules.nextDose",
+            ChangeRules::nextDose, NEXT_DOSE_LEADERS);
+    static final Spec HOLD_SPEC = PhraseRuleTable.specWords("ChangeRules.hold",
+            ChangeRules::hold, ConditionParser.HOLD_VERBS);
+    static final Spec MORE_OR_LESS_SPEC = PhraseRuleTable.specWords("ChangeRules.moreOrLess",
+            ChangeRules::moreOrLess, PhraseRuleTable.union(SigVocabulary.METHODS, "more", "up"));
+    static final Spec CHANGE_SPEC = PhraseRuleTable.specWords("ChangeRules.change",
+            ChangeRules::change, PhraseRuleTable.union(SigVocabulary.CHANGES, ConditionParser.LOWERED_TO_LEADERS,
+                    "tapering", "weaning"));
 
     private ChangeRules() {
     }
@@ -76,8 +103,7 @@ final class ChangeRules {
         boolean less = dose != null && isWithin(dose.phrase(), known)
                 && (often == null || often.phrase().isOnce() || often.phrase().sameRate(usual));
         if (!less || scan.courses.course(next, false) != null || scan.courses.dayHeader(next) != null) {
-            scan.doubt(SigDoubt.LENGTH_OPEN, i);
-            scan.openNote(false, true);
+            scan.doubtAndOpenNegatedNote(SigDoubt.LENGTH_OPEN, i);
             return next;
         }
         int increase = scan.tokens.skip(next, ",", "and", "&", "then", "may", "can");
@@ -96,7 +122,7 @@ final class ChangeRules {
         if (most != null) {
             return after;
         }
-        scan.openNote(false, true);
+        scan.openNegatedNote();
         return after;
     }
 
@@ -143,7 +169,7 @@ final class ChangeRules {
     /** {@code skip on Sundays}: the dose is taken on the other days. */
     static int skippedDays(SigPhraseScan scan, int i) {
         // "call us, not on weekends": inside a note only a verb that holds a dose is about the dose.
-        boolean verb = scan.mode() != Mode.NOTE || scan.tokens.is(i, "hold", "skip", "omit", "withhold");
+        boolean verb = scan.mode() != Mode.NOTE || scan.tokens.in(i, ConditionParser.HOLD_VERBS);
         PhraseMatch<Schedule> others = scan.isScheduled() && verb ? scan.conditions.daysWithAnotherDose(i) : null;
         if (others != null) {
             scan.add(others.phrase());                                             // "1 tab daily except 2 on Sundays"
@@ -186,7 +212,7 @@ final class ChangeRules {
      * leaves out a dose every day and {@code skip on dialysis days} some days of each week, so then it is not.
      */
     static int hold(SigPhraseScan scan, int i) {
-        if (!scan.tokens.is(i, "hold", "withhold", "skip", "omit")) {
+        if (!scan.tokens.in(i, ConditionParser.HOLD_VERBS)) {
             return NOT_MINE;
         }
         if (scan.hasStarted() && (scan.conditions.leavesOutPartOfTheDay(i)
@@ -202,8 +228,7 @@ final class ChangeRules {
     static int nextDose(SigPhraseScan scan, int i) {
         int dose = scan.hasStarted() && scan.isAfterThen() ? goesOnAt(scan, i) : NOT_MINE;
         if (dose > 0) {
-            scan.enter(Mode.DOSING);
-            scan.endThen();
+            scan.resumeDosingAfterThen();
         }
         return dose;
     }
@@ -211,7 +236,7 @@ final class ChangeRules {
     /** The position of the dose in {@code go to 1 tab daily}, {@code keep taking 1 tab daily}, or -1. */
     static int goesOnAt(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        int at = tokens.is(i, "go", "return", "stay", "remain", "keep", "hold", "maintain", "come")
+        int at = tokens.in(i, NEXT_DOSE_LEADERS)
                 ? tokens.skip(i + 1, "back", "down", "up", "to", "on", "at", "with", "taking", "using") : i;
         return at > i && (scan.doses.dose(at) != null || scan.doses.bareDose(at) != null) ? at : NOT_MINE;
     }
@@ -227,7 +252,7 @@ final class ChangeRules {
             return NOT_MINE;
         }
         scan.doubtChange(i);
-        scan.openNote(false, true);
+        scan.openNegatedNote();
         return either ? i + 3 : i + 2;
     }
 
@@ -237,7 +262,7 @@ final class ChangeRules {
         boolean open = scan.tokens.isEnd(at) || scan.tokens.endsSentence(at)
                 || scan.tokens.is(at, "as", "off", "per", "over", "after", "when", "if", ",");
         return scan.hasStarted() && scan.tokens.is(i, "taper", "tapering", "wean", "weaning") && open
-                && scan.phrases().stream().filter(Dose.class::isInstance).count() == 1;
+                && scan.hasOneDose();
     }
 
     /** {@code increase as tolerated}, {@code then increase to 2 tabs daily}, {@code then down to 1 tab daily}. */
@@ -254,8 +279,7 @@ final class ChangeRules {
         }
         ConditionParser.Change change = scan.conditions.change(i, scan.isAfterThen(), scan.hasStarted());
         if (change == ConditionParser.Change.STEP) {
-            scan.enter(Mode.DOSING);
-            scan.endThen();
+            scan.resumeDosingAfterThen();
             return scan.tokens.skip(i + 1, lowered ? new String[] {"down", "back", "to"}
                     : new String[] {"to", "dose", "the"});
         }
@@ -274,7 +298,7 @@ final class ChangeRules {
         if (less == null) {
             return NOT_MINE;
         }
-        scan.openNote(false, true);
+        scan.openNegatedNote();
         return less.next();
     }
 
@@ -287,7 +311,7 @@ final class ChangeRules {
             return NOT_MINE;
         }
         scan.doubtChange(i);
-        scan.openNote(false, true);
+        scan.openNegatedNote();
         return i + 2;
     }
 }

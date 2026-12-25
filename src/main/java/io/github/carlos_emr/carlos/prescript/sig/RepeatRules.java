@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
 
 import java.util.Set;
@@ -37,6 +38,17 @@ import java.util.Set;
  * @since 2026-12-23
  */
 final class RepeatRules {
+
+    static final Spec ADVICE_ON_EXTRA_DOSES_SPEC = PhraseRuleTable.specWords("RepeatRules.adviceOnExtraDoses",
+            RepeatRules::adviceOnExtraDoses, "extra", "additional");
+    static final Spec EXTRA_DOSE_SPEC = PhraseRuleTable.specAny("RepeatRules.extraDose", RepeatRules::extraDose);
+    static final Spec MORE_ALLOWED_SPEC = PhraseRuleTable.specWords("RepeatRules.moreAllowed",
+            RepeatRules::moreAllowed, "may", "can");
+    static final Spec NUMBERED_UNIT_SPEC = PhraseRuleTable.specAny("RepeatRules.numberedUnit",
+            RepeatRules::numberedUnit);
+    static final Spec LATER_DOSE_SPEC = PhraseRuleTable.specAny("RepeatRules.laterDose", RepeatRules::laterDose);
+    static final Spec REPEAT_INSIDE_NOTE_SPEC = PhraseRuleTable.specAny("RepeatRules.repeatInsideNote",
+            RepeatRules::repeatInsideNote);
 
     private RepeatRules() {
     }
@@ -81,7 +93,7 @@ final class RepeatRules {
         }
         Dose previous = scan.last(Dose.class);
         Dose one = same ? previous : Dose.of(ExactAmount.ONE, ExactAmount.ONE, unit.unit(), false);
-        long before = scan.phrases().stream().filter(Dose.class::isInstance).count();
+        int before = scan.countOf(Dose.class);
         Schedule often = scan.last(Schedule.class);
         boolean sameDose = one != null && previous != null && one.sameAmount(previous)
                 && one.unit() == previous.unit() && one.reversed() == previous.reversed();
@@ -125,7 +137,7 @@ final class RepeatRules {
         if (scan.last() instanceof Dose) {
             scan.add(later.phrase());
         } else if (scan.last() instanceof SigPhrase.Joint) {
-            if (scan.phrases().stream().filter(Dose.class::isInstance).count() == 1) {
+            if (scan.hasOneDose()) {
                 ExactAmount after = laterDelay(scan, i, later);
                 scan.add(new SigPhrase.Again(after));
             } else {
@@ -199,7 +211,11 @@ final class RepeatRules {
             }
             int end = further.next();
             int needed = counted ? scan.doses.asNeeded(end) : -1;
-            scan.openNote(false, !counted);
+            if (counted) {
+                scan.openAdvisoryNote();
+            } else {
+                scan.openNegatedNote();
+            }
             return needed > 0 ? needed : end;
         }
         boolean more = scan.hasStarted() && (tokens.isNumber(i) || tokens.is(i, "a", "an"))
@@ -209,13 +225,13 @@ final class RepeatRules {
         boolean behind = dose != null && tokens.is(dose.next(), "extra", "additional");       // "1 tab extra if pain"
         if (more || behind) {
             scan.doubtExtraDose(i + 1);
-            scan.openNote(false, true);
+            scan.openNegatedNote();
             return more ? i + 3 : dose.next() + 1;
         }
         int needed = moreAsNeeded(scan, i);
         if (needed > 0) {
             scan.doubtExtraDose(i);
-            scan.openNote(false, true);
+            scan.openNegatedNote();
             return needed;
         }
         if (!tokens.in(i, SigVocabulary.METHODS)) {
@@ -231,7 +247,7 @@ final class RepeatRules {
             return scan.note(i);                                                   // "an extra 2 glasses of water"
         }
         scan.doubtExtraDose(extra);
-        scan.openNote(false, true);
+        scan.openNegatedNote();
         return i + 2;
     }
 
@@ -303,7 +319,7 @@ final class RepeatRules {
             if (later && !scan.has(Course.class)) {
                 scan.doubt(SigDoubt.LENGTH_OPEN, i);                               // "in 7 days may reduce to 1 tab"
             }
-            scan.openNote(false, true);
+            scan.openNegatedNote();
             return less == null ? i + 2 : less.next();
         }
         boolean verb = tokens.in(i + 1, SigVocabulary.METHODS) || tokens.is(i + 1, "add", "have", "need", "require");
@@ -321,7 +337,7 @@ final class RepeatRules {
         if (!extra && !oftener && !twice && !added && asOften) {
             PhraseMatch<Dose> less = verb ? smallerDose(scan, at) : null;
             if (less != null) {
-                scan.openNote(false, true);
+                scan.openNegatedNote();
             }
             return less == null ? NOT_MINE : less.next();
         }
@@ -330,7 +346,7 @@ final class RepeatRules {
         } else {
             scan.doubtChange(i + 1);
         }
-        scan.openNote(false, true);
+        scan.openNegatedNote();
         return i + 1;
     }
 

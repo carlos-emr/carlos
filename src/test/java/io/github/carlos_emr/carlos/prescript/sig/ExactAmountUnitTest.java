@@ -147,4 +147,58 @@ class ExactAmountUnitTest {
         assertThat(ExactAmount.parsePositivePlainDecimal("1".repeat(40))).isNull();
         assertThat(ExactAmount.parsePositivePlainDecimal(null)).isNull();
     }
+
+    @Test
+    void shouldEnforceComponentScaleBoundsAndConstantTimeQuotients_onExtremeAmounts() {
+        // Scale / magnitude bounds reject unbounded scales including Integer.MIN_VALUE without int abs overflow.
+        assertThatThrownBy(() -> new ExactAmount(new BigDecimal("1E129"), BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ExactAmount(new BigDecimal("1E-129"), BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ExactAmount(BigDecimal.ONE, new BigDecimal("1E-129")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ExactAmount(BigDecimal.valueOf(1, Integer.MIN_VALUE), BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ExactAmount(BigDecimal.valueOf(1, Integer.MAX_VALUE), BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Valid high-scale bounds remain accepted and evaluate quotients accurately in O(1).
+        ExactAmount twoBillion = new ExactAmount(new BigDecimal("1E10"), BigDecimal.valueOf(5));
+        assertThat(twoBillion.wholeValue()).isEqualTo(2_000_000_000);
+        assertThat(twoBillion.floorUnits()).isEqualTo(2_000_000_000);
+        assertThat(twoBillion.ceilingUnits()).isEqualTo(2_000_000_000);
+
+        ExactAmount huge = new ExactAmount(new BigDecimal("1E100"), new BigDecimal("1E-100"));
+        assertThat(huge.wholeValue()).isEqualTo(-1);
+        assertThat(huge.floorUnits()).isEqualTo(Integer.MAX_VALUE);
+        assertThat(huge.ceilingUnits()).isEqualTo(Integer.MAX_VALUE);
+
+        ExactAmount tiny = new ExactAmount(new BigDecimal("1E-100"), new BigDecimal("1E100"));
+        assertThat(tiny.wholeValue()).isEqualTo(-1);
+        assertThat(tiny.floorUnits()).isZero();
+        assertThat(tiny.ceilingUnits()).isEqualTo(1);
+
+        ExactAmount nineTenths = new ExactAmount(BigDecimal.valueOf(9), BigDecimal.TEN);
+        assertThat(nineTenths.wholeValue()).isEqualTo(-1);
+        assertThat(nineTenths.floorUnits()).isZero();
+        assertThat(nineTenths.ceilingUnits()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRequireNonNullComponents_whenConstructingParsedSig() {
+        assertThatThrownBy(() -> new ParsedSig(null, ExactAmount.ZERO, "", "", "", "0", "", false, false, 0,
+                null, "", java.util.List.of(), null, 0, "", false, "", "", false, java.util.List.of()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, null, "", "", "0", "", false, false,
+                0, null, "", java.util.List.of(), null, 0, "", false, "", "", false, java.util.List.of()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "", false, false,
+                0, null, "", java.util.List.of(), null, 0, "", false, null, "", false, java.util.List.of()))
+                .isInstanceOf(NullPointerException.class);
+        // Nullable fields (noQuantityReason and saveBlocker) remain permitted.
+        ParsedSig valid = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "", false, false, 0,
+                null, "", java.util.List.of(), null, 0, "", false, "", "", false, java.util.List.of());
+        assertThat(valid.noQuantityReason()).isNull();
+        assertThat(valid.saveBlocker()).isNull();
+    }
 }

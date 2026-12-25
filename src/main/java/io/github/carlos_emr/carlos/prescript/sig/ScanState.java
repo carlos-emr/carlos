@@ -104,12 +104,28 @@ final class ScanState {
         negated = false;
     }
 
-    void openNote(boolean isConditional, boolean isNegated) {
+    private void openNote(boolean isConditional, boolean isNegated) {
         noteStart = position;
         mode = Mode.NOTE;
         conditional = isConditional;
         negated = isNegated;
         inName = false;
+    }
+
+    void openNegatedNote() {
+        openNote(false, true);
+    }
+
+    void openConditionalNote() {
+        openNote(true, false);
+    }
+
+    void openAdvisoryNote() {
+        openNote(false, false);
+    }
+
+    void openNegatedNotePreservingCondition() {
+        openNote(conditional, true);
     }
 
     void openNameNote() {

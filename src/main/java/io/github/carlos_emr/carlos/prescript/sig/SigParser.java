@@ -67,7 +67,9 @@ public final class SigParser {
      */
     public static Length lengthCoveredBy(String written, ProductContext product, BigDecimal quantity) {
         SigText text = SigText.of(written);
-        if (product == null || text.text().isBlank() || text.tooLong() || quantity == null || quantity.signum() <= 0) {
+        ExactAmount boundedQuantity = ExactAmount.ofBounded(quantity);
+        if (product == null || text.text().isBlank() || text.tooLong()
+                || boundedQuantity == null || boundedQuantity.compareValueTo(ExactAmount.ZERO) <= 0) {
             return null;
         }
         ProductForm form = ProductForm.of(product);
@@ -75,7 +77,7 @@ public final class SigParser {
         SigTokens tokens = tokenize(text.text(), product, strength);
         SigAnswerComposer.Length length = SigAnswerComposer.lengthCoveredBy(tokens,
                 SigStepComposer.compose(SigPhraseParser.parse(tokens, form)),
-                product, form, strength, ExactAmount.of(quantity));
+                product, form, strength, boundedQuantity);
         return length == null ? null : new Length(length.amount(), length.unit());
     }
 

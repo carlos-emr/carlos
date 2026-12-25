@@ -531,4 +531,21 @@ class ProductUnitTest {
             assertThat(fromName.is(ProductForm.Trait.SPLITTABLE)).as("name " + form).isFalse();
         }
     }
+
+    @Test
+    void shouldGuardSymbolAndUnitConversion_forNumberOnlyProductsAndIncompatibleUnits() {
+        ProductContext advair = new ProductContext("INHALER", "250/50", "", "", false, "Advair 250/50");
+        ParsedSig parsed = SigParser.parse("Inhale 1 puff (250/50) BID x 30 days", advair);
+        assertThat(parsed).isNotNull();
+        assertThat(parsed.suggestedQuantity()).isEqualTo(60);
+
+        assertThat(DoseUnit.MILLIGRAM.symbol()).isEqualTo("mg");
+        org.assertj.core.api.Assertions.assertThatThrownBy(DoseUnit.UNSTATED::symbol)
+                .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(DoseUnit.TABLET::symbol)
+                .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> DoseUnit.MILLIGRAM.inUnitOf(ExactAmount.ONE, DoseUnit.MILLILITRE))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

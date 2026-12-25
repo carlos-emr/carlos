@@ -55,12 +55,17 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
     private static final BigDecimal MAX_INT = BigDecimal.valueOf(Integer.MAX_VALUE);
     /** A number with fewer digits always fits an {@code int}. */
     private static final int DIGITS_OF_MAX_INT = 10;
+    private static final int MAX_DECIMAL_TEXT_LENGTH = 64;
+    private static final int MAX_EXPONENT_SCALE = 32;
+    static final int MAX_COMPONENT_SCALE = 128;
 
     /**
-     * Validates that both components are non-null and the denominator is strictly positive.
+     * Validates that both components are non-null, within scale/magnitude bounds, and the denominator is strictly
+     * positive.
      *
      * @throws NullPointerException     if {@code numerator} or {@code denominator} is {@code null}
-     * @throws IllegalArgumentException if {@code denominator} is zero or negative
+     * @throws IllegalArgumentException if {@code denominator} is zero or negative, or if either component's scale or
+     *                                  magnitude exceeds {@link #MAX_COMPONENT_SCALE}
      */
     public ExactAmount {
         Objects.requireNonNull(numerator, "numerator must not be null");
@@ -68,10 +73,37 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
         if (denominator.signum() <= 0) {
             throw new IllegalArgumentException("denominator must be strictly positive");
         }
+        if (!isWithinBounds(numerator) || !isWithinBounds(denominator)) {
+            throw new IllegalArgumentException("amount scale or magnitude exceeds bounds");
+        }
     }
 
-    private static final int MAX_DECIMAL_TEXT_LENGTH = 64;
-    private static final int MAX_EXPONENT_SCALE = 32;
+    /**
+     * Whether a {@link BigDecimal} component has bounded scale and magnitude safe for exact rational arithmetic.
+     *
+     * @param value BigDecimal candidate component, possibly {@code null}
+     * @return boolean {@code true} when non-null and within {@link #MAX_COMPONENT_SCALE}
+     */
+    static boolean isWithinBounds(BigDecimal value) {
+        if (value == null) {
+            return false;
+        }
+        long scale = value.scale();
+        if (Math.abs(scale) > MAX_COMPONENT_SCALE) {
+            return false;
+        }
+        return value.signum() == 0 || (long) value.precision() - scale <= MAX_COMPONENT_SCALE;
+    }
+
+    /**
+     * Converts a {@link BigDecimal} to an {@link ExactAmount} when within component bounds, or returns {@code null}.
+     *
+     * @param value BigDecimal candidate value, possibly {@code null}
+     * @return ExactAmount bounded exact value, or {@code null} when {@code null} or out of bounds
+     */
+    static ExactAmount ofBounded(BigDecimal value) {
+        return isWithinBounds(value) ? new ExactAmount(value, BigDecimal.ONE) : null;
+    }
 
     /**
      * Parses a decimal string ({@code 2}, {@code 0.5}, {@code .5}) or a fraction ({@code 5/6})
@@ -195,10 +227,11 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
 
     private static BigDecimal parseWithinScaleBounds(String trimmed) {
         BigDecimal parsed = new BigDecimal(trimmed);
-        if (Math.abs(parsed.scale()) > MAX_EXPONENT_SCALE) {
+        long scale = parsed.scale();
+        if (Math.abs(scale) > MAX_EXPONENT_SCALE) {
             return null;
         }
-        if (parsed.signum() != 0 && (long) parsed.precision() - parsed.scale() > MAX_EXPONENT_SCALE) {
+        if (parsed.signum() != 0 && (long) parsed.precision() - scale > MAX_EXPONENT_SCALE) {
             return null;
         }
         return parsed;
@@ -356,6 +389,11 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
         return compareValueTo(other) > 0;
     }
 
+    /** Base-10 exponent {@code floor(log10(|value|))} of a non-zero {@link BigDecimal}. */
+    private static long exponent(BigDecimal value) {
+        return (long) value.precision() - (long) value.scale() - 1L;
+    }
+
     /**
      * The value of a whole number.
      *
@@ -363,13 +401,23 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
      *         otherwise {@code -1}
      */
     public int wholeValue() {
+        int sign = numerator.signum();
+        if (sign < 0) {
+            return -1;
+        }
+        if (sign == 0) {
+            return 0;
+        }
         if (numerator.scale() == 0 && numerator.precision() < DIGITS_OF_MAX_INT
                 && denominator.compareTo(BigDecimal.ONE) == 0) {
-            return Math.max(numerator.intValue(), -1);                             // nearly every written number
+            return numerator.intValue();                                           // nearly every written number
+        }
+        long expDiff = exponent(numerator) - exponent(denominator);
+        if (expDiff <= -1 || expDiff >= 11) {
+            return -1;
         }
         BigDecimal[] parts = numerator.divideAndRemainder(denominator);
-        return parts[1].signum() != 0 || parts[0].signum() < 0 || parts[0].compareTo(MAX_INT) > 0
-                ? -1 : parts[0].intValue();
+        return parts[1].signum() != 0 || parts[0].compareTo(MAX_INT) > 0 ? -1 : parts[0].intValue();
     }
 
     /**
@@ -378,8 +426,17 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
      * @return int downward-rounded whole unit count
      */
     int floorUnits() {
+        if (numerator.signum() <= 0) {
+            return 0;
+        }
+        long expDiff = exponent(numerator) - exponent(denominator);
+        if (expDiff <= -1) {
+            return 0;
+        }
+        if (expDiff >= 11) {
+            return Integer.MAX_VALUE;
+        }
         return numerator.divide(denominator, 0, RoundingMode.FLOOR)
-                .max(BigDecimal.ZERO)
                 .min(MAX_INT)
                 .intValue();
     }
@@ -393,8 +450,17 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
      * @return int upward-rounded whole unit count, from {@code 0} to {@link Integer#MAX_VALUE}
      */
     public int ceilingUnits() {
+        if (numerator.signum() <= 0) {
+            return 0;
+        }
+        long expDiff = exponent(numerator) - exponent(denominator);
+        if (expDiff <= -1) {
+            return 1;
+        }
+        if (expDiff >= 11) {
+            return Integer.MAX_VALUE;
+        }
         return numerator.divide(denominator, 0, RoundingMode.CEILING)
-                .max(BigDecimal.ZERO)
                 .min(MAX_INT)
                 .intValue();
     }

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
+
 import java.util.Set;
 
 /**
@@ -39,6 +41,8 @@ final class MixtureRules {
     /** Words that say a drug is mixed with something. */
     private static final Set<String> MIXING = Set.of("dissolve", "dissolved", "mix", "mixed", "dilute", "diluted",
             "reconstitute", "reconstituted", "stir", "stirred");
+    static final Spec DILUENT_SPEC = PhraseRuleTable.specWords("MixtureRules.diluent",
+            MixtureRules::diluent, PhraseRuleTable.union(MIXING, "in", "into", "with", "to"));
     private static final String[] INFUSIONS = {"iv", "ns", "d5w", "normal", "saline", "dextrose", "sterile"};
     private static final String[] INTO_THE_BODY = {"iv", "im", "sc"};
 

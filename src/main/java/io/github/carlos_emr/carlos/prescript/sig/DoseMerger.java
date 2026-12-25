@@ -44,15 +44,15 @@ final class DoseMerger {
     }
 
     void expectWholeDose(SigPhrase.WholeDose whole) {
-        totalAhead = whole.ofNext() && state.current.dose != null;
-        state.current.wholeDose |= !totalAhead && state.step.total == null;
+        totalAhead = whole.ofNext() && state.current().dose != null;
+        state.current().wholeDose |= !totalAhead && state.step().total == null;
     }
 
     void add(Dose stated) {
         if (stated.reversed() && !stated.isPairOrRange()) {
             state.doubt(SigDoubt.REVERSED_RANGE);
         }
-        Dose known = state.current.dose;
+        Dose known = state.current().dose;
         if (known != null && isAmountForAllPlaces(known, stated)) {
             return;
         }
@@ -72,39 +72,36 @@ final class DoseMerger {
             state.doubt(SigDoubt.NUMBER_UNCLEAR);
             return;                                                            // "BID x 2 weeks, 60 mL": the bottle
         }
-        if (state.current.schedule != null && link == Link.STOP
+        if (state.current().schedule != null && link == Link.STOP
                 && cursor.beforeNextDose(Schedule.class) instanceof Schedule later
-                && !ScheduleCombiner.namesTimesOf(state.current.schedule, later)) {
+                && !ScheduleCombiner.namesTimesOf(state.current().schedule, later)) {
             state.doubt(SigDoubt.TIMES_UNCLEAR);                               // "30 min before breakfast. 2 tabs QHS"
         }
-        state.current.dose = stated;
-        state.step.doses.add(state.current);
+        state.attachFirstDose(stated);
     }
 
     private boolean handleLinkedSecondDose(Dose known, Dose stated, Link link) {
         if (link == Link.OR) {
             state.doubt(SigDoubt.ALTERNATIVE_DOSE);
-            if (state.step.isComplete()) {                                     // "... or 1 tab TID x 5 days"
-                state.openStep();
-                state.step.opening = Link.OR;
-                state.addTo(state.step, stated, Link.NONE);
+            if (state.step().isComplete()) {                                   // "... or 1 tab TID x 5 days"
+                state.openStepWithDose(Link.OR, stated);
             }
             return true;
         }
-        if (link == Link.BRACKET && state.current.schedule != null) {
+        if (link == Link.BRACKET && state.current().schedule != null) {
             if (known.unit().isCounted() && stated.unit().isStrength() && !(cursor.next() instanceof Schedule)) {
-                state.current.dose = together(known, stated);                  // "1 tab in the morning (50 mg)"
+                state.current().dose = together(known, stated);                // "1 tab in the morning (50 mg)"
             } else {
-                state.addTo(state.step, stated, Link.BRACKET);
+                state.addDose(stated, Link.BRACKET);
             }
             return true;
         }
         if (link == Link.THEN) {
             if (cursor.beforeNextDose(Schedule.class) instanceof Schedule later && state.isLaterThatDay(later)) {
-                state.addTo(state.step, stated, Link.AND);
+                state.addDose(stated, Link.AND);
             } else {
                 state.openStep();
-                state.addTo(state.step, stated, Link.NONE);
+                state.addDose(stated, Link.NONE);
             }
             return true;
         }
@@ -113,19 +110,17 @@ final class DoseMerger {
 
     private void addUnlinkedSecondDose(Dose known, Dose stated, Link link) {
         // "1 tab for sleep (5 mg)"
-        boolean untimed = state.current.isUntimed()
-                || state.current.forSleep && state.current.schedule == null && link == Link.BRACKET;
-        boolean combinesIntoCurrent = untimed && state.current.site == null
-                && (state.underHeader || !state.step.isComplete() || link == Link.BRACKET
+        boolean untimed = state.current().isUntimed()
+                || state.current().forSleep && state.current().schedule == null && link == Link.BRACKET;
+        boolean combinesIntoCurrent = untimed && state.current().site == null
+                && (state.isUnderHeader() || !state.step().isComplete() || link == Link.BRACKET
                         || link == Link.COMMA && known.unit().isCounted() && stated.unit().isStrength());
         if (combinesIntoCurrent) {
-            state.current.dose = together(known, stated);                      // "1 tab x 5 days (500 mg)"
-        } else if (state.step.isComplete() && !state.underHeader) {
-            state.openStep();
-            state.step.opening = link;
-            state.addTo(state.step, stated, Link.NONE);
+            state.current().dose = together(known, stated);                    // "1 tab x 5 days (500 mg)"
+        } else if (state.step().isComplete() && !state.isUnderHeader()) {
+            state.openStepWithDose(link, stated);
         } else {
-            state.addTo(state.step, stated, link);
+            state.addDose(stated, link);
         }
     }
 
@@ -134,15 +129,15 @@ final class DoseMerger {
      * be what is handed out. {@code TID x 10 days, 500 mg} and {@code BID x 7 days, 1 tab} can only be the dose.
      */
     private boolean maySayTotal(Dose stated) {
-        boolean late = state.current.schedule != null && state.step.course != null
-                && !cursor.isAfterVerb() && !state.underHeader
+        boolean late = state.current().schedule != null && state.step().course != null
+                && !cursor.isAfterVerb() && !state.isUnderHeader()
                 && cursor.beforeNextDose(Schedule.class) == null;
         if (!late) {
             return false;
         }
         boolean bulk = (stated.unit() == DoseUnit.GRAM || stated.unit() == DoseUnit.MILLILITRE)
                 && stated.max().isAbove(ExactAmount.of(2));
-        ExactAmount times = state.step.course.administrations(state.current.schedule, state.step.startDay);
+        ExactAmount times = state.step().course.administrations(state.current().schedule, state.step().startDay);
         return bulk || stated.unit().isCounted() && times != null && !times.isAbove(stated.max());
     }
 
@@ -151,24 +146,24 @@ final class DoseMerger {
      * checked against the amount for each. {@code 2 drops each eye, 2 drops OU} says the same dose again.
      */
     private boolean isAmountForAllPlaces(Dose known, Dose stated) {
-        boolean ofAll = totalAhead || cursor.next() instanceof SigPhrase.WholeDose && state.current.site != null;
+        boolean ofAll = totalAhead || cursor.next() instanceof SigPhrase.WholeDose && state.current().site != null;
         totalAhead = false;
         if (!known.unit().isCounted()) {
             return false;
         }
         if (isShareOf(known, stated)) {
-            state.step.total = known;
-            state.current.wholeDose = false;
-            state.current.dose = Dose.of(stated.min(), stated.max(), known.unit(), stated.reversed());
+            state.step().total = known;
+            state.current().wholeDose = false;
+            state.current().dose = Dose.of(stated.min(), stated.max(), known.unit(), stated.reversed());
             return true;
         }
-        if (!state.current.isUntimed() || known.unit() != stated.unit()) {
+        if (!state.current().isUntimed() || known.unit() != stated.unit()) {
             return false;
         }
-        if (state.current.wholeDose && state.current.site == null) {
-            state.step.total = known;
-            state.current.wholeDose = false;
-            state.current.dose = stated;
+        if (state.current().wholeDose && state.current().site == null) {
+            state.step().total = known;
+            state.current().wholeDose = false;
+            state.current().dose = stated;
             return true;
         }
         if (ofAll) {
@@ -179,8 +174,8 @@ final class DoseMerger {
     }
 
     private void recordTotalForAllPlaces(Dose stated) {
-        boolean same = state.step.total == null || state.step.total.sameAmount(stated);
-        state.step.total = same ? stated : state.step.total;
+        boolean same = state.step().total == null || state.step().total.sameAmount(stated);
+        state.step().total = same ? stated : state.step().total;
         if (!same) {
             state.doubt(SigDoubt.TOTAL_DIFFERS);
         }
@@ -188,13 +183,13 @@ final class DoseMerger {
 
     private boolean isRestatedTotalOrSite(Dose known, Dose stated) {
         Link link = cursor.link();
-        if (state.step.total != null && link != Link.AND && cursor.next() instanceof Schedule
-                && (stated.sameAmount(state.step.total) || stated.sameAmount(known))) {
+        if (state.step().total != null && link != Link.AND && cursor.next() instanceof Schedule
+                && (stated.sameAmount(state.step().total) || stated.sameAmount(known))) {
             return true;                                                           // "2 drops total, 1 each eye, 2 BID"
         }
-        return state.current.site != null && link != Link.AND && link != Link.THEN && state.step.course == null
+        return state.current().site != null && link != Link.AND && link != Link.THEN && state.step().course == null
                 && known.sameAmount(stated) && cursor.next() instanceof Site again
-                && again.isSamePlaces(state.current.site);
+                && again.isSamePlaces(state.current().site);
     }
 
     /**
@@ -207,12 +202,12 @@ final class DoseMerger {
         boolean timed = cursor.following().size() > 1 && cursor.following().get(1) instanceof Schedule;
         Link link = cursor.link();
         boolean restated = (link == Link.COMMA || link == Link.STOP) && !timed;
-        boolean beside = link == Link.BRACKET || state.current.isUntimed() && link != Link.AND && link != Link.OR
+        boolean beside = link == Link.BRACKET || state.current().isUntimed() && link != Link.AND && link != Link.OR
                 && link != Link.THEN || restated;
         if (!unit || !beside || !(cursor.next() instanceof Site each) || each.places() < 2) {
             return false;
         }
-        boolean samePlace = state.current.site == null || state.current.site.isSamePlaces(each)
+        boolean samePlace = state.current().site == null || state.current().site.isSamePlaces(each)
                 && (link == Link.BRACKET || each.side() == Site.Side.EACH);
         return samePlace && stated.max().times(each.places()).sameValue(known.max())
                 && stated.min().times(each.places()).sameValue(known.min());

@@ -304,6 +304,48 @@ class ScheduleUnitTest {
         assertThat(combined.atItsTime().fromOd()).isTrue();
     }
 
+    @Test
+    void shouldPreserveDoubtsAcrossCombination_andEnforceTimetableAndRateBounds() {
+        // ScheduleCombiner.with preserves doubts from either input across all branches.
+        Schedule doubtedRate = Schedule.rate(1, 1).doubted(SigDoubt.IMPLAUSIBLE_RATE);
+        Schedule combinedWith = ScheduleCombiner.with(doubtedRate, Schedule.at(Set.of(DayMoment.Part.MORNING)));
+        assertThat(combinedWith).isNotNull();
+        assertThat(combinedWith.doubt()).isEqualTo(SigDoubt.IMPLAUSIBLE_RATE);
+
+        Schedule doubtedDay = Schedule.daysAWeek(8);
+        assertThat(doubtedDay.times()).isEqualTo(7);
+        assertThat(doubtedDay.doubt()).isEqualTo(SigDoubt.SCHEDULES_DIFFER);
+        Schedule combinedDay = ScheduleCombiner.with(doubtedDay, Schedule.rate(2, 1));
+        assertThat(combinedDay).isNotNull();
+        assertThat(combinedDay.doubt()).isEqualTo(SigDoubt.SCHEDULES_DIFFER);
+
+        Schedule zeroDay = Schedule.daysAWeek(0);
+        assertThat(zeroDay.times()).isEqualTo(1);
+        assertThat(zeroDay.doubt()).isEqualTo(SigDoubt.SCHEDULES_DIFFER);
+
+        // ScheduleCombiner.and preserves doubts from either input.
+        Schedule doubtedAm = Schedule.at(Set.of(DayMoment.Part.MORNING)).doubted(SigDoubt.TIMES_UNCLEAR);
+        Schedule combinedAnd = ScheduleCombiner.and(doubtedAm, Schedule.at(Set.of(DayMoment.Part.EVENING)));
+        assertThat(combinedAnd).isNotNull();
+        assertThat(combinedAnd.doubt()).isEqualTo(SigDoubt.TIMES_UNCLEAR);
+
+        // Timetable rejects invalid invariants and guards nested multiplication against int overflow.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new Timetable(java.util.List.of(), Set.of(), 0, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new Timetable(java.util.List.of(), Set.of(), -1, 7))
+                .isInstanceOf(IllegalArgumentException.class);
+        Timetable outer = new Timetable(java.util.List.of(), Set.of(), 5, 7);
+        Timetable hugeInner = Timetable.one(new int[] {1_000_000_000});
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> outer.nested(hugeInner))
+                .isInstanceOf(ArithmeticException.class);
+
+        // Huge countInHours rate combined with weekly pattern fails closed quickly without overflow or hang.
+        ParsedSig hugeRate = SigParser.parse("Take 1 tab 1000000000 in 1 day 5 days a week x 7 days",
+                ProductContext.ofForm("TABLET"));
+        assertThat(hugeRate.suggestedQuantity()).isZero();
+        assertThat(hugeRate.noQuantityReason()).isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+    }
+
     private static Schedule read(String words) {
         return SigPhraseParser.parse(SigLexer.tokenize("1 tab " + words), ProductForm.of("TABLET")).stream()
                 .filter(Schedule.class::isInstance).map(Schedule.class::cast)

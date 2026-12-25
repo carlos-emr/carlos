@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
 
 import java.util.Set;
@@ -42,18 +43,44 @@ final class RemarkRules {
     private static final int FOUR_WEEKS = 28;
 
     /** Words before a number that says something about the patient or the claim. */
-    private static final String[] FACTS = {"age", "aged", "wt", "weight", "ht", "height", "bmi",
-            "bsa", "section", "sect", "pregnant"};
+    private static final Set<String> FACTS = Set.of("age", "aged", "wt", "weight", "ht", "height", "bmi",
+            "bsa", "section", "sect", "pregnant");
 
     /** Words before {@code dose} that only describe the dose in the direction. */
-    private static final String[] DESCRIBES_A_DOSE = {"new", "current", "present", "low", "lower",
-            "high", "higher", "reduced",
-            "increased", "decreased", "renal", "elderly", "pediatric", "paediatric", "adult"};
+    private static final Set<String> DESCRIBES_A_DOSE = Set.of("new", "current", "present", "low", "lower",
+            "high", "higher", "reduced", "increased", "decreased", "renal", "elderly", "pediatric", "paediatric",
+            "adult");
 
     /** What happened to a dose: {@code dose reduced}, {@code reduced from 2 tabs}, {@code reduced to 1 tab}. */
-    private static final String[] CHANGED = {"increased", "decreased", "reduced", "changed",
-            "switched", "lowered", "raised",
-            "titrated", "tapered", "doubled", "converted", "adjusted"};
+    private static final Set<String> CHANGED = Set.of("increased", "decreased", "reduced", "changed",
+            "switched", "lowered", "raised", "titrated", "tapered", "doubled", "converted", "adjusted");
+
+    private static final Set<String> CHANGED_DOSE_LEADERS = PhraseRuleTable.union(CHANGED, "switch", "change");
+    private static final Set<String> SAME_TIME_PREFIX = Set.of("at", "about", "around", "on", "the", "a");
+    private static final Set<String> SAME_TIME_ADJECTIVES = Set.of("same", "fixed", "set", "regular");
+    private static final Set<String> CHOICE_LEADERS = Set.of("depending", "dependent", "according", "based");
+
+    static final Spec FACT_SPEC = PhraseRuleTable.specWordsAnd("RemarkRules.fact", RemarkRules::fact,
+            PhraseRuleTable.NUMBER_ONLY, PhraseRuleTable.union(AmountParser.RANGE_WORDS, FACTS));
+    static final Spec STRENGTH_LABEL_SPEC = PhraseRuleTable.specWords("RemarkRules.strengthLabel",
+            RemarkRules::strengthLabel, "strength");
+    static final Spec SICK_DAY_RULES_SPEC = PhraseRuleTable.specWords("RemarkRules.sickDayRules",
+            RemarkRules::sickDayRules, "sick");
+    static final Spec HISTORY_SPEC = PhraseRuleTable.specWords("RemarkRules.history", RemarkRules::history, "on");
+    static final Spec PREVIOUS_DOSE_SPEC = PhraseRuleTable.specWords("RemarkRules.previousDose",
+            RemarkRules::previousDose, PhraseRuleTable.union(CHANGED, "instead", "in", "up", "down", "switch",
+                    "change", "was", "previously", "formerly", "replaces", "replacing"));
+    static final Spec PREVIOUS_DOSE_IN_NOTE_SPEC = PREVIOUS_DOSE_SPEC.onlyWords("was");
+    static final Spec CHANGED_DOSE_SPEC = PhraseRuleTable.specWords("RemarkRules.changedDose",
+            RemarkRules::changedDose, CHANGED_DOSE_LEADERS);
+    static final Spec DESCRIBED_DOSE_SPEC = PhraseRuleTable.specWords("RemarkRules.describedDose",
+            RemarkRules::describedDose, PhraseRuleTable.union(DESCRIBES_A_DOSE, "dose", "dosage", "change"));
+    static final Spec SAME_TIME_SPEC = PhraseRuleTable.specWords("RemarkRules.sameTime", RemarkRules::sameTime,
+            PhraseRuleTable.union(SAME_TIME_PREFIX, SAME_TIME_ADJECTIVES, "new"));
+    static final Spec CHOICE_BY_NEED_SPEC = PhraseRuleTable.specWords("RemarkRules.choiceByNeed",
+            RemarkRules::choiceByNeed, CHOICE_LEADERS);
+    static final Spec DAY_OF_TREATMENT_SPEC = PhraseRuleTable.specWords("RemarkRules.dayOfTreatment",
+            RemarkRules::dayOfTreatment, "day");
 
     /** What people do about a day when they are ill: {@code sick day rules}. */
     private static final String[] GUIDANCE = {"rules", "rule", "plan", "guidance", "guideline",
@@ -79,7 +106,7 @@ final class RemarkRules {
                 && tokens.is(weeks.next() + 1, "pregnant", "gestation")) {
             return weeks.next() + 2;
         }
-        AmountParser.Range value = tokens.is(i, FACTS)
+        AmountParser.Range value = tokens.in(i, FACTS)
                 ? scan.amounts.range(tokens.skip(i + 1, ":", "=", "is", "of", "about")) : null;
         if (value == null) {
             return NOT_MINE;
@@ -166,7 +193,7 @@ final class RemarkRules {
         if (tokens.is(i, "in") && tokens.is(i + 1, "place") && tokens.is(i + 2, "of")) {
             return i + 3;
         }
-        if ((tokens.is(i, CHANGED) || tokens.is(i, "up", "down", "switch", "change")) && tokens.is(i + 1, "from")) {
+        if ((tokens.in(i, CHANGED) || tokens.is(i, "up", "down", "switch", "change")) && tokens.is(i + 1, "from")) {
             return i + 2;
         }
         return tokens.is(i, "was", "previously", "formerly", "replaces", "replacing") ? i + 1 : NOT_MINE;
@@ -178,7 +205,7 @@ final class RemarkRules {
      */
     static int changedDose(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        boolean changed = scan.hasStarted() && (tokens.is(i, CHANGED) || tokens.is(i, "switch", "change"))
+        boolean changed = scan.hasStarted() && tokens.in(i, CHANGED_DOSE_LEADERS)
                 && tokens.is(i + 1, "to");
         PhraseMatch<Dose> dose = changed ? scan.doses.dose(i + 2) : null;
         PhraseMatch<Schedule> often = changed ? scan.schedules.schedule(dose == null ? i + 2 : dose.next()) : null;
@@ -186,8 +213,7 @@ final class RemarkRules {
             return NOT_MINE;
         }
         if (scan.isAfterThen() && dose != null && tokens.is(i, "switch", "change")) {
-            scan.endThen();
-            scan.enter(Mode.DOSING);
+            scan.resumeDosingAfterThen();
             return i + 2;                                                      // "then switch to 2 tabs daily x 3 days"
         }
         Dose known = scan.last(Dose.class);
@@ -203,12 +229,12 @@ final class RemarkRules {
     /** {@code new dose}, {@code dose reduced}, {@code renal dose}: a name for the dose that stands in the direction. */
     static int describedDose(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        boolean before = tokens.is(i, DESCRIBES_A_DOSE) && tokens.is(i + 1, "dose", "dosage", "dosing");
-        boolean after = tokens.is(i, "dose", "dosage") && (tokens.is(i + 1, CHANGED)
+        boolean before = tokens.in(i, DESCRIBES_A_DOSE) && tokens.is(i + 1, "dose", "dosage", "dosing");
+        boolean after = tokens.is(i, "dose", "dosage") && (tokens.in(i + 1, CHANGED)
                 || tokens.is(i + 1, "change", "increase", "reduction", "adjustment", "decrease"));
         after |= tokens.is(i, "change") && tokens.is(i + 1, "in") && tokens.is(i + 2, "dose", "dosage");
         int next = tokens.is(i + 1, "in") ? i + 3 : i + 2;
-        if (after && tokens.is(next, "from") && tokens.is(i + 1, CHANGED)) {
+        if (after && tokens.is(next, "from") && tokens.in(i + 1, CHANGED)) {
             // "dose increased from 1 tab": the rest is read next
             return i + 1;
         }
@@ -227,8 +253,8 @@ final class RemarkRules {
         if (renewed) {
             return i + 2;                                                          // "21 mg patch, new one every AM"
         }
-        int at = tokens.skip(i, "at", "about", "around", "on", "the", "a");
-        boolean hour = tokens.is(at, "same", "fixed", "set", "regular") && tokens.is(at + 1, "time", "times", "hour");
+        int at = tokens.skip(i, SAME_TIME_PREFIX);
+        boolean hour = tokens.in(at, SAME_TIME_ADJECTIVES) && tokens.is(at + 1, "time", "times", "hour");
         boolean day = tokens.is(at, "same") && tokens.is(at + 1, "day", "days", "date", "weekday");
         if (!day && !hour) {
             return NOT_MINE;
@@ -259,7 +285,7 @@ final class RemarkRules {
      */
     static int choiceByNeed(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        boolean words = tokens.is(i, "depending", "dependent", "according", "based")
+        boolean words = tokens.in(i, CHOICE_LEADERS)
                 && tokens.is(i + 1, "on", "upon", "to");
         int need = tokens.skip(i + 2, "the", "your", "severity", "intensity", "level", "degree", "of");
         boolean named = ComplaintWords.contains(tokens.at(need).word())

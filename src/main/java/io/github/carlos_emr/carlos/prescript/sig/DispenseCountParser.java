@@ -57,8 +57,15 @@ public final class DispenseCountParser {
                 && !isCounted(DoseUnit.of(SigLexer.tokenize(unit).at(0).word()))) {
             return false;
         }
-        ExactAmount quantity = ExactAmount.of(proposed);
-        return ordered(SigLexer.tokenize(text.text())).stream().anyMatch(count -> !count.sameValue(quantity));
+        List<ExactAmount> counts = ordered(SigLexer.tokenize(text.text()));
+        if (counts.isEmpty()) {
+            return false;
+        }
+        ExactAmount quantity = proposed.signum() == 0 ? ExactAmount.ZERO : ExactAmount.ofBounded(proposed);
+        if (quantity == null) {
+            return true;
+        }
+        return counts.stream().anyMatch(count -> !count.sameValue(quantity));
     }
 
     /**

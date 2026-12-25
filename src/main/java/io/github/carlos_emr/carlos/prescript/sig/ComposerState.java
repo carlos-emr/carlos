@@ -26,66 +26,145 @@ import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Doubtful;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Maximum;
 
+import java.time.DayOfWeek;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * Shared step-draft timeline and whole-direction flags mutated by the focused composition helpers
- * ({@link DoseMerger}, {@link ScheduleMerger}, and {@link CourseStepFinalizer}).
+ * Encapsulated step-draft timeline and whole-direction state coordinated across
+ * {@link SigStepComposer}, {@link DoseMerger}, {@link ScheduleMerger}, and
+ * {@link CourseStepFinalizer}.
  *
  * @since 2026-12-25
  */
 final class ComposerState {
 
-    final List<StepDraft> steps = new ArrayList<>();
-    final List<Doubtful> doubts = new ArrayList<>();
-    final List<Maximum> maxima = new ArrayList<>();
-    final List<String> routes = new ArrayList<>();
-    final List<Site> excludedSites = new ArrayList<>();
+    private final List<StepDraft> steps = new ArrayList<>();
+    private final List<Doubtful> doubts = new ArrayList<>();
+    private final List<Maximum> maxima = new ArrayList<>();
+    private final List<String> routes = new ArrayList<>();
+    private final List<Site> excludedSites = new ArrayList<>();
 
-    StepDraft step = new StepDraft();
+    private StepDraft step = new StepDraft();
     /** The dose that schedules and places belong to now. It joins its step when its amount is read. */
-    StepDraft.TimedDose current = new StepDraft.TimedDose();
+    private StepDraft.TimedDose current = new StepDraft.TimedDose();
     /** The step names a schedule after its length: {@code x 7 days, at bedtime}. */
-    boolean scheduledAgain;
+    private boolean scheduledAgain;
     /** The step was opened by a header such as {@code Days 2-5:}, so its length is known from the start. */
-    boolean underHeader;
+    private boolean underHeader;
     /** Whether a dose count in this direction was dated: {@code at 0, 2 and 6 weeks}. */
-    boolean dated;
+    private boolean dated;
     /** The place of the dose that follows: the second eye in {@code R eye 1 gtt BID, L eye 1 gtt HS}. */
-    Site placeAhead;
+    private Site placeAhead;
     /** Link that introduced {@link #placeAhead}, preserved if {@link CourseStepFinalizer#finish()} merges it. */
-    Link placeAheadLink = Link.NONE;
+    private Link placeAheadLink = Link.NONE;
     /** The last step got its schedule after its length, so it may be that of all steps. */
-    boolean scheduledAtTheEnd;
+    private boolean scheduledAtTheEnd;
     /** The length in {@code x 21 days q28d}: one course, unless more is written. */
-    Course repeatedCourse;
+    private Course repeatedCourse;
 
-    SigPhrase.Method method = SigPhrase.Method.NONE;
-    boolean onBody;
-    boolean asNeeded;
+    private SigPhrase.Method method = SigPhrase.Method.NONE;
+    private boolean onBody;
+    private boolean asNeeded;
     /** A condition decides whether the dose is taken. */
-    boolean onCondition;
+    private boolean onCondition;
     /** A dose without a schedule is taken each time something happens. */
-    boolean onOccasion;
-    boolean wakingHours;
-    int cycles;
-    int daysOff;
-    boolean again;
-    ExactAmount againAfter;
-    SigPhrase.StepDown stepDown;
+    private boolean onOccasion;
+    private boolean wakingHours;
+    private int cycles;
+    private int daysOff;
+    private boolean again;
+    private ExactAmount againAfter;
+    private SigPhrase.StepDown stepDown;
     /** The step that the reduction starts from. */
-    StepDraft reduced;
-    SigPhrase.Dispensed dispensed;
+    private StepDraft reduced;
+    private SigPhrase.Dispensed dispensed;
     /** How long the pharmacy's supply lasts: {@code dispense 30 days}. */
-    Course supply;
+    private Course supply;
 
     ComposerState() {
         steps.add(step);
     }
 
+    // ---- accessors
+
+    List<StepDraft> steps() {
+        return Collections.unmodifiableList(steps);
+    }
+
+    int stepCount() {
+        return steps.size();
+    }
+
+    StepDraft step() {
+        return step;
+    }
+
+    StepDraft.TimedDose current() {
+        return current;
+    }
+
+    boolean isScheduledAgain() {
+        return scheduledAgain;
+    }
+
+    boolean isUnderHeader() {
+        return underHeader;
+    }
+
+    boolean isDated() {
+        return dated;
+    }
+
+    boolean isScheduledAtTheEnd() {
+        return scheduledAtTheEnd;
+    }
+
+    Course repeatedCourse() {
+        return repeatedCourse;
+    }
+
+    int cycles() {
+        return cycles;
+    }
+
+    SigPhrase.StepDown stepDown() {
+        return stepDown;
+    }
+
+    StepDraft reducedStep() {
+        return reduced;
+    }
+
+    List<Site> excludedSites() {
+        return Collections.unmodifiableList(excludedSites);
+    }
+
+    Course supply() {
+        return supply;
+    }
+
+    boolean isWakingHours() {
+        return wakingHours;
+    }
+
+    boolean isAsNeededOrConditional() {
+        return asNeeded || onCondition;
+    }
+
+    boolean hasPeriodMaximum() {
+        return maxima.stream().anyMatch(maximum -> maximum.days() != Maximum.ONE_DOSE);
+    }
+
+    // ---- mutations
+
     void doubt(SigDoubt why) {
         doubts.add(new Doubtful(why, ""));
+    }
+
+    void addDoubt(Doubtful doubtful) {
+        doubts.add(doubtful);
     }
 
     void openStep() {
@@ -94,7 +173,12 @@ final class ComposerState {
         steps.add(step);
     }
 
-    void addTo(StepDraft target, Dose dose, Link connection) {
+    void openStep(Link opening) {
+        openStep();
+        step.opening = opening;
+    }
+
+    void addDose(Dose dose, Link connection) {
         current = new StepDraft.TimedDose();
         current.dose = dose;
         current.link = connection;
@@ -102,7 +186,45 @@ final class ComposerState {
         current.odSite = placeAhead != null && placeAhead.fromOd();
         placeAhead = null;
         placeAheadLink = Link.NONE;
-        target.doses.add(current);
+        step.doses.add(current);
+    }
+
+    void openStepWithDose(Link opening, Dose dose) {
+        openStep(opening);
+        addDose(dose, Link.NONE);
+    }
+
+    void openStepForSite(Link opening, Dose sameDose, Site site) {
+        openStep(opening == Link.NONE ? Link.COMMA : opening);
+        addDose(sameDose, Link.NONE);
+        current.site = site;
+        current.odSite = site.fromOd();
+    }
+
+    void attachFirstDose(Dose dose) {
+        current.dose = dose;
+        step.doses.add(current);
+    }
+
+    void holdPlaceAhead(Site site, Link link) {
+        placeAhead = site;
+        placeAheadLink = link;
+    }
+
+    void flushPlaceAhead() {
+        if (placeAhead == null) {
+            return;
+        }
+        current.odSite |= placeAhead.fromOd();
+        if (current.site == null) {
+            current.site = placeAhead;
+        } else if (placeAheadLink == Link.OR) {
+            current.site = current.site.or(placeAhead);
+        } else {
+            current.site = current.site.and(placeAhead);
+        }
+        placeAhead = null;
+        placeAheadLink = Link.NONE;
     }
 
     void keepScheduleWithoutDose() {
@@ -115,10 +237,9 @@ final class ComposerState {
     void repeatDose(Schedule schedule, Link opening) {
         StepDraft.TimedDose same = current;
         keepScheduleWithoutDose();                                                 // "apply BID x 2 weeks then daily"
-        openStep();
-        step.opening = opening == Link.NONE ? Link.COMMA : opening;
+        openStep(opening == Link.NONE ? Link.COMMA : opening);
         step.hasSameDose = true;
-        addTo(step, same.dose, Link.NONE);
+        addDose(same.dose, Link.NONE);
         current.site = same.site;
         current.schedule = schedule;
     }
@@ -132,7 +253,125 @@ final class ComposerState {
         underHeader = true;
     }
 
-    void addDispensed(SigPhrase.Dispensed count) {
+    void recordMethod(SigPhrase.Method verb, boolean ofNextDose) {
+        if (method == SigPhrase.Method.NONE && !ofNextDose) {
+            method = verb;
+        }
+    }
+
+    void recordStartDay(DayOfWeek day, boolean afterThen) {
+        if (step.startDay != null && step.startDay != day || afterThen) {
+            doubt(SigDoubt.CALENDAR_UNRESOLVED);
+        }
+        step.startDay = day;
+    }
+
+    void markDivided() {
+        current.divided = true;
+    }
+
+    void markSingleDose(boolean loading) {
+        current.single = true;
+        current.loading = loading;
+    }
+
+    void addExcludedSite(Site site) {
+        excludedSites.add(site);
+    }
+
+    void markOnBody() {
+        onBody = true;
+    }
+
+    void markForSleep() {
+        current.forSleep = true;
+    }
+
+    void addRoute(String code) {
+        routes.add(code);
+    }
+
+    void recordDoseCount(SigPhrase.DoseCount count) {
+        dated |= count.dated();
+        addDoseCount(count.count());
+    }
+
+    void markAsNeeded() {
+        asNeeded = true;
+    }
+
+    void markOnCondition() {
+        onCondition = true;
+        onOccasion |= current.isUntimed();
+    }
+
+    void markOnOccasion() {
+        onOccasion |= current.isUntimed();
+    }
+
+    void addMaximum(Maximum maximum) {
+        maxima.add(maximum);
+    }
+
+    void recordDispensed(SigPhrase.Dispensed count) {
+        if (count.beside() && step.counted == null) {
+            step.counted = count;
+        } else {
+            addDispensed(count);
+        }
+    }
+
+    void promoteSingleStepCounted() {
+        if (steps.size() == 1 && step.counted != null) {
+            addDispensed(step.counted);
+        }
+    }
+
+    void recordSupply(Course course) {
+        supply = course;
+    }
+
+    void recordRepeatedCourse(Course course) {
+        repeatedCourse = course;
+    }
+
+    void addDaysOff(int days) {
+        daysOff += days;
+    }
+
+    void clearDaysOff() {
+        daysOff = 0;
+    }
+
+    void recordMeals(SigPhrase.WithMeals meals) {
+        current.meals = meals;
+    }
+
+    void recordStepDown(SigPhrase.StepDown reduction) {
+        stepDown = reduction;
+        reduced = step;
+    }
+
+    void markWakingHours(boolean afterDose) {
+        wakingHours = true;
+        current.daytime |= afterDose;
+    }
+
+    void noteScheduledAgain(boolean scheduled) {
+        scheduledAgain |= scheduled;
+    }
+
+    void noteScheduledAtTheEnd() {
+        scheduledAtTheEnd = step.course != null && steps.size() > 1;
+    }
+
+    void consumeCyclesIntoCourse(Schedule schedule) {
+        step.course = Course.of(ExactAmount.of((long) cycles * schedule.days()), 1);
+        cycles = 0;
+        daysOff = 0;
+    }
+
+    private void addDispensed(SigPhrase.Dispensed count) {
         if (dispensed != null && dispensed.countsSameAs(count.unit())
                 && !dispensed.amount().sameValue(count.amount())) {
             doubt(SigDoubt.DISPENSED_DIFFERS);
@@ -140,7 +379,7 @@ final class ComposerState {
         dispensed = count;
     }
 
-    void addDoseCount(int count) {
+    private void addDoseCount(int count) {
         if (count == 1 && current.dose != null && current.schedule == null && step.course == null) {
             current.schedule = Schedule.once();                                    // "4 tabs x 1, repeat on day 8"
         }
@@ -182,5 +421,11 @@ final class ComposerState {
         int on = step.course == null ? 0 : step.course.days().wholeValue();
         boolean cycle = on > 0 && daysOff > 0 && step.onlyDose() != null && step.onlyDose().schedule != null;
         return cycle ? ScheduleCombiner.with(step.onlyDose().schedule, Schedule.cycle(on, on + daysOff)) : null;
+    }
+
+    SigReading toReading(List<SigReading.Step> read) {
+        return new SigReading(read, method, List.copyOf(routes), onBody, asNeeded,
+                onOccasion, cycles, daysOff, again, againAfter,
+                List.copyOf(maxima), dispensed, List.copyOf(doubts));
     }
 }

@@ -54,6 +54,29 @@ final class ConditionParser {
     private static final Set<String> CHANGES_DOWN = Set.of("decrease", "reduce", "taper", "wean",
             "halve", "split", "cut");
 
+    /** Verbs starting a {@link #stepDown(int)} clause when followed by {@code down}/{@code back}. */
+    private static final Set<String> STEP_DOWN_GOES = Set.of("go", "come", "step", "cut");
+
+    /** Direct verbs starting a {@link #stepDown(int)} clause. */
+    private static final Set<String> STEP_DOWN_VERBS = Set.of("decrease", "reduce", "taper", "wean", "lower",
+            "decreasing", "tapering", "reducing");
+
+    /** All words that can open {@link #stepDown(int)}. */
+    static final Set<String> STEP_DOWN_LEADERS = Set.of("go", "come", "step", "cut", "decrease", "reduce", "taper",
+            "wean", "lower", "decreasing", "tapering", "reducing");
+
+    /** Direct words that open {@link #isLoweredTo(int)} without {@code down}/{@code back}. */
+    private static final Set<String> LOWERED_DIRECT = Set.of("drop", "lower", "down");
+
+    /** Movement words that open {@link #isLoweredTo(int)} before {@code down}/{@code back}. */
+    private static final Set<String> LOWERED_MOVE = Set.of("go", "step", "come");
+
+    /** All words that can open {@link #isLoweredTo(int)}. */
+    static final Set<String> LOWERED_TO_LEADERS = Set.of("drop", "lower", "down", "go", "step", "come");
+
+    /** Verbs that hold, skip, omit, or withhold a dose. */
+    static final Set<String> HOLD_VERBS = Set.of("hold", "skip", "omit", "withhold");
+
     /** How many tokens after {@code if} a comparison is looked for. */
     private static final int CONDITION_REACH = 5;
 
@@ -297,7 +320,7 @@ final class ConditionParser {
      */
     boolean isLoweredTo(int i) {
         int to = tokens.skip(i + 1, "down", "back");
-        boolean lowered = tokens.is(i, "drop", "lower", "down") || to > i + 1 && tokens.is(i, "go", "step", "come");
+        boolean lowered = tokens.in(i, LOWERED_DIRECT) || to > i + 1 && tokens.in(i, LOWERED_MOVE);
         // "1 drop to 1 eye"
         return lowered && tokens.is(to, "to")
                 && (tokens.is(i, "drop") ? doses.dose(to + 1) != null : doses.opensDose(to + 1));
@@ -394,9 +417,8 @@ final class ConditionParser {
      * @return PhraseMatch the reduction, or {@code null}
      */
     PhraseMatch<SigPhrase.StepDown> stepDown(int i) {
-        boolean goes = tokens.is(i, "go", "come", "step", "cut") && tokens.is(i + 1, "down", "back");
-        if (!goes && !tokens.is(i, "decrease", "reduce", "taper", "wean", "lower", "decreasing", "tapering",
-                "reducing")) {
+        boolean goes = tokens.in(i, STEP_DOWN_GOES) && tokens.is(i + 1, "down", "back");
+        if (!goes && !tokens.in(i, STEP_DOWN_VERBS)) {
             return null;
         }
         int at = tokens.skip(i + 1, "the", "dose", "dosage", "down", "back", "gradually", "slowly");

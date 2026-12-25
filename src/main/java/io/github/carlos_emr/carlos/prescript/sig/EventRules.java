@@ -24,7 +24,10 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
+import io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.Spec;
 import io.github.carlos_emr.carlos.prescript.sig.ScanState.Mode;
+
+import java.util.Set;
 
 /**
  * Rules for doses that belong to an event: {@code 1 tab the night before surgery}, {@code the day after methotrexate}.
@@ -35,6 +38,14 @@ final class EventRules {
 
     private static final String[] STARTS_OR_ENDS = {"starting", "start", "begin", "beginning", "from", "until", "till",
         "stop", "last"};
+    private static final Set<String> EVENT_DAY_WORDS = Set.of("day", "days", "week", "night", "morning", "evening");
+
+    static final Spec SERIES_OF_DOSES_SPEC = PhraseRuleTable.specAny("EventRules.seriesOfDoses",
+            EventRules::seriesOfDoses);
+    static final Spec DOSES_FOR_AN_EVENT_SPEC = PhraseRuleTable.specAny("EventRules.dosesForAnEvent",
+            EventRules::dosesForAnEvent);
+    static final Spec DAY_BESIDE_AN_EVENT_SPEC = PhraseRuleTable.specWords("EventRules.dayBesideAnEvent",
+            EventRules::dayBesideAnEvent, PhraseRuleTable.union(EVENT_DAY_WORDS, "on", "the"));
 
     private EventRules() {
     }
@@ -139,7 +150,7 @@ final class EventRules {
     static int dayBesideAnEvent(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         int at = tokens.skip(i, "on", "the");
-        boolean beside = tokens.is(at, "day", "days", "week", "night", "morning", "evening")
+        boolean beside = tokens.in(at, EVENT_DAY_WORDS)
                 && tokens.is(at + 1, "after", "before", "following", "prior") && scan.has(Schedule.class);
         // "in the morning and evening after meals", "morning and evening before bed": a time of its own.
         boolean everyDay = tokens.is(at, "night", "morning", "evening")
@@ -157,8 +168,7 @@ final class EventRules {
         if (someDays) {
             scan.doubt(SigDoubt.DAYS_OFF, i);
         }
-        scan.enter(Mode.REMARK);
-        scan.openRemark();
+        scan.enterOpenRemark();
         return at + 2;
     }
 }

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,17 @@ import java.util.Map;
  */
 final class PhraseBuffer {
 
+    /**
+     * Position of a {@code then} separator and the number of phrases read before it.
+     *
+     * @param tokenIndex  int position of the {@code then} token
+     * @param phraseCount int size of the phrase ledger when the step opened
+     */
+    record StepMark(int tokenIndex, int phraseCount) {
+    }
+
     private final List<SigPhrase> phrases = new ArrayList<>();
+    private final List<SigPhrase> phrasesView = Collections.unmodifiableList(phrases);
     /** Positions of phrases of each kind, in order, so lookups never walk back across a long text (P19). */
     private final Map<Class<?>, List<Integer>> indices = new HashMap<>();
     /** Positions of phrases other than joints, in order. */
@@ -48,7 +59,8 @@ final class PhraseBuffer {
      */
     private final List<String> unexplained = new ArrayList<>();
     /** Position and number of phrases read at each {@code then}. */
-    private final List<int[]> steps = new ArrayList<>();
+    private final List<StepMark> steps = new ArrayList<>();
+    private final List<StepMark> stepsView = Collections.unmodifiableList(steps);
 
     void append(SigPhrase phrase) {
         int index = phrases.size();
@@ -100,15 +112,27 @@ final class PhraseBuffer {
     }
 
     void openStep(int tokenIndex) {
-        steps.add(new int[] {tokenIndex, phrases.size()});
+        steps.add(new StepMark(tokenIndex, phrases.size()));
     }
 
-    List<int[]> steps() {
-        return steps;
+    List<StepMark> steps() {
+        return stepsView;
+    }
+
+    boolean hasSteps() {
+        return !steps.isEmpty();
     }
 
     List<SigPhrase> phrases() {
-        return phrases;
+        return phrasesView;
+    }
+
+    List<SigPhrase> snapshot() {
+        return List.copyOf(phrases);
+    }
+
+    int size() {
+        return phrases.size();
     }
 
     SigPhrase last() {
@@ -129,9 +153,29 @@ final class PhraseBuffer {
         return list != null && !list.isEmpty();
     }
 
+    int countOf(Class<? extends SigPhrase> kind) {
+        List<Integer> list = indices.get(kind);
+        return list == null ? 0 : list.size();
+    }
+
+    boolean isAfter(Class<? extends SigPhrase> later, Class<? extends SigPhrase> earlier) {
+        int laterIdx = lastIndex(later);
+        int earlierIdx = lastIndex(earlier);
+        return laterIdx >= 0 && earlierIdx >= 0 && laterIdx > earlierIdx;
+    }
+
+    List<SigPhrase> phrasesAfterLast(Class<? extends SigPhrase> kind) {
+        int k = lastIndex(kind);
+        return k < 0 ? List.of() : Collections.unmodifiableList(phrases.subList(k + 1, phrases.size()));
+    }
+
+    List<SigPhrase> phrasesFromLast(Class<? extends SigPhrase> kind) {
+        int k = lastIndex(kind);
+        return k < 0 ? List.of() : Collections.unmodifiableList(phrases.subList(k, phrases.size()));
+    }
+
     boolean hasOneDose() {
-        List<Integer> list = indices.get(Dose.class);
-        return list != null && list.size() == 1;
+        return countOf(Dose.class) == 1;
     }
 
     boolean isAfterJoint() {

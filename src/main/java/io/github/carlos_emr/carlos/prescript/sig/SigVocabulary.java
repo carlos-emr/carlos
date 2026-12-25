@@ -48,7 +48,7 @@ import java.util.Set;
 final class SigVocabulary {
 
     /** Words between the first and the last of numbered days or weeks. */
-    static final String[] RANGE = {"-", "to", "through", "thru", "until", "till", "til"};
+    static final Set<String> RANGE = Set.of("-", "to", "through", "thru", "until", "till", "til");
 
     /** Words that say how a dose is given; one of them opens a dose. */
     static final Set<String> METHODS = words("take takes taking took apply instill inhale insert use inject give"
@@ -210,14 +210,14 @@ final class SigVocabulary {
             "fortnight fortnights", 14);
 
     /** Days of the week as written. */
-    static final Map<String, DayOfWeek> WEEKDAYS = new HashMap<>();
+    static final Map<String, DayOfWeek> WEEKDAYS = buildWeekdays();
 
     /** Months as written in a date. */
     static final Set<String> MONTHS = words("january february march april may june july august september october"
             + " november december jan feb mar apr jun jul aug sep sept oct nov dec");
 
     /** Named parts of the day as written; a meal stands for its time of day. */
-    static final Map<String, DayMoment.Part> DAY_PARTS = new HashMap<>();
+    static final Map<String, DayMoment.Part> DAY_PARTS = buildDayParts();
 
     /** Parts of the body that come in pairs or more and are not eyes, ears or nostrils. */
     static final Set<String> LIMBS = words("knee knees arm arms hand hands foot feet leg legs elbow elbows shoulder"
@@ -236,21 +236,6 @@ final class SigVocabulary {
             "blood glucose", "blood sugar", "blood sugars", "blood work", "blood test", "blood tests", "o2 sat",
             "o2 sats");
 
-    static {
-        weekdays(DayOfWeek.MONDAY, "mon monday mondays qmon qmonday");
-        weekdays(DayOfWeek.TUESDAY, "tue tues tuesday tuesdays qtue qtues qtuesday");
-        weekdays(DayOfWeek.WEDNESDAY, "wed weds wednesday wednesdays qwed qwednesday");
-        weekdays(DayOfWeek.THURSDAY, "thu thur thurs thursday thursdays qthu qthur qthurs qthursday");
-        weekdays(DayOfWeek.FRIDAY, "fri friday fridays qfri qfriday");
-        weekdays(DayOfWeek.SATURDAY, "sat saturday saturdays qsat qsaturday");
-        weekdays(DayOfWeek.SUNDAY, "sun sunday sundays qsun qsunday");
-        dayParts(DayMoment.Part.MORNING, "morning mornings morn am breakfast qam mane");
-        dayParts(DayMoment.Part.NOON, "noon lunch lunchtime midday");
-        dayParts(DayMoment.Part.AFTERNOON, "afternoon");
-        dayParts(DayMoment.Part.EVENING, "evening evenings eve pm supper suppertime dinner dinnertime qpm");
-        dayParts(DayMoment.Part.BEDTIME, "bedtime bed night nights nightly hs qhs nighttime sleep qnight nocte");
-    }
-
     /** Codes and count words that are read by the schedule rules alone. */
     static final Set<String> SCHEDULE_CODES = words("bid bd bds tid tds qid qds od qd daily everyday qhs hs"
             + " nightly qam qpm qod eod qow eow qday qdaily qwk qw weekly qweekly qweek monthly qmonthly qmonth"
@@ -260,18 +245,7 @@ final class SigVocabulary {
             + " ears nostril nostrils nare nares or no not do then off cycle max maximum exceed more than if when"
             + " unless");
 
-    private static final Set<String> KNOWN = new HashSet<>();
-
-    static {
-        for (Collection<String> group
-                : List.of(METHODS, PREPOSITIONS, TECHNIQUES, EVENTS, REMARKS, LINKING_WORDS, ADVICE,
-                OTHER_MEASURES, SCHEDULING_WORDS, CHANGES, PACKING_WORDS, CONTAINERS, ROUGH_SIZES, ROUGH_AMOUNTS,
-                UNIT_ADJECTIVES, HOUR_WORDS, SHORT_TIME_WORDS,
-                DAYS_IN.keySet(), WEEKDAYS.keySet(), MONTHS, DAY_PARTS.keySet(), LIMBS, MEASUREMENTS, SCHEDULE_CODES)) {
-            KNOWN.addAll(group);
-        }
-        DoseUnit.spellings().forEach(KNOWN::add);
-    }
+    private static final Set<String> KNOWN = buildKnown();
 
     private SigVocabulary() {
     }
@@ -348,15 +322,50 @@ final class SigVocabulary {
         return Map.copyOf(all);
     }
 
-    private static void weekdays(DayOfWeek day, String spellings) {
+    private static Map<String, DayOfWeek> buildWeekdays() {
+        Map<String, DayOfWeek> map = new HashMap<>();
+        weekdays(map, DayOfWeek.MONDAY, "mon monday mondays qmon qmonday");
+        weekdays(map, DayOfWeek.TUESDAY, "tue tues tuesday tuesdays qtue qtues qtuesday");
+        weekdays(map, DayOfWeek.WEDNESDAY, "wed weds wednesday wednesdays qwed qwednesday");
+        weekdays(map, DayOfWeek.THURSDAY, "thu thur thurs thursday thursdays qthu qthur qthurs qthursday");
+        weekdays(map, DayOfWeek.FRIDAY, "fri friday fridays qfri qfriday");
+        weekdays(map, DayOfWeek.SATURDAY, "sat saturday saturdays qsat qsaturday");
+        weekdays(map, DayOfWeek.SUNDAY, "sun sunday sundays qsun qsunday");
+        return Map.copyOf(map);
+    }
+
+    private static Map<String, DayMoment.Part> buildDayParts() {
+        Map<String, DayMoment.Part> map = new HashMap<>();
+        dayParts(map, DayMoment.Part.MORNING, "morning mornings morn am breakfast qam mane");
+        dayParts(map, DayMoment.Part.NOON, "noon lunch lunchtime midday");
+        dayParts(map, DayMoment.Part.AFTERNOON, "afternoon");
+        dayParts(map, DayMoment.Part.EVENING, "evening evenings eve pm supper suppertime dinner dinnertime qpm");
+        dayParts(map, DayMoment.Part.BEDTIME, "bedtime bed night nights nightly hs qhs nighttime sleep qnight nocte");
+        return Map.copyOf(map);
+    }
+
+    private static Set<String> buildKnown() {
+        Set<String> set = new HashSet<>();
+        for (Collection<String> group
+                : List.of(METHODS, PREPOSITIONS, TECHNIQUES, EVENTS, REMARKS, LINKING_WORDS, ADVICE,
+                OTHER_MEASURES, SCHEDULING_WORDS, CHANGES, PACKING_WORDS, CONTAINERS, ROUGH_SIZES, ROUGH_AMOUNTS,
+                UNIT_ADJECTIVES, HOUR_WORDS, SHORT_TIME_WORDS,
+                DAYS_IN.keySet(), WEEKDAYS.keySet(), MONTHS, DAY_PARTS.keySet(), LIMBS, MEASUREMENTS, SCHEDULE_CODES)) {
+            set.addAll(group);
+        }
+        DoseUnit.spellings().forEach(set::add);
+        return Set.copyOf(set);
+    }
+
+    private static void weekdays(Map<String, DayOfWeek> target, DayOfWeek day, String spellings) {
         for (String word : spellings.split(" ")) {
-            WEEKDAYS.put(word, day);
+            target.put(word, day);
         }
     }
 
-    private static void dayParts(DayMoment.Part part, String spellings) {
+    private static void dayParts(Map<String, DayMoment.Part> target, DayMoment.Part part, String spellings) {
         for (String word : spellings.split(" ")) {
-            DAY_PARTS.put(word, part);
+            target.put(word, part);
         }
     }
 }

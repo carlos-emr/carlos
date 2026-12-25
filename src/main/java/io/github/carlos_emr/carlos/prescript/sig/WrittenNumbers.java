@@ -38,7 +38,7 @@ import java.util.Map;
  */
 final class WrittenNumbers {
 
-    private static final Map<String, Integer> WORDS = new HashMap<>();
+    private static final Map<String, Integer> WORDS = buildWords();
 
     private static final Map<String, ExactAmount> PARTS = Map.of("half", ExactAmount.fraction(1, 2),
             "halves", ExactAmount.fraction(1, 2), "quarter", ExactAmount.fraction(1, 4),
@@ -48,18 +48,20 @@ final class WrittenNumbers {
     private static final Map<String, String> ORDINALS = Map.of("1st", "first", "2nd", "second", "3rd", "third",
             "4th", "fourth");
 
-    static {
+    private static Map<String, Integer> buildWords() {
+        Map<String, Integer> map = new HashMap<>();
         String[] small = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen"
                 + " fifteen"
                 + " sixteen seventeen eighteen nineteen")
                 .split(" ");
         for (int i = 0; i < small.length; i++) {
-            WORDS.put(small[i], i);
+            map.put(small[i], i);
         }
         String[] tens = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
         for (int i = 0; i < tens.length; i++) {
-            WORDS.put(tens[i], 10 * (i + 2));
+            map.put(tens[i], 10 * (i + 2));
         }
+        return Map.copyOf(map);
     }
 
     private WrittenNumbers() {

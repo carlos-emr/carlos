@@ -130,6 +130,10 @@ final class SigPhraseScan {
         add(new SigPhrase.Doubtful(why, tokens.at(i).text()));
     }
 
+    void recordWithheld(SigDoubt why, String text) {
+        buffer.append(new SigPhrase.Doubtful(why, text));
+    }
+
     void doubtChange(int i) {
         boolean other = conditions.namesFrequency(i, buffer.last(Schedule.class));
         doubt(other ? SigDoubt.FREQUENCY_CHANGE : SigDoubt.DOSE_CHANGE, i);
@@ -205,6 +209,30 @@ final class SigPhraseScan {
         return buffer.phrases();
     }
 
+    List<SigPhrase> phraseSnapshot() {
+        return buffer.snapshot();
+    }
+
+    int phraseCount() {
+        return buffer.size();
+    }
+
+    int countOf(Class<? extends SigPhrase> kind) {
+        return buffer.countOf(kind);
+    }
+
+    boolean isAfter(Class<? extends SigPhrase> later, Class<? extends SigPhrase> earlier) {
+        return buffer.isAfter(later, earlier);
+    }
+
+    List<SigPhrase> phrasesAfterLast(Class<? extends SigPhrase> kind) {
+        return buffer.phrasesAfterLast(kind);
+    }
+
+    List<SigPhrase> phrasesFromLast(Class<? extends SigPhrase> kind) {
+        return buffer.phrasesFromLast(kind);
+    }
+
     SigPhrase last() {
         return buffer.last();
     }
@@ -244,8 +272,18 @@ final class SigPhraseScan {
         state.markAfterThen();
     }
 
-    List<int[]> steps() {
+    void startNextStep(int i) {
+        join(SigPhrase.Link.THEN);
+        openStep(i);
+        open();
+    }
+
+    List<PhraseBuffer.StepMark> steps() {
         return buffer.steps();
+    }
+
+    boolean hasSteps() {
+        return buffer.hasSteps();
     }
 
     // ---- where the reader is
@@ -270,12 +308,39 @@ final class SigPhraseScan {
         state.enterDosingUnlessNote();
     }
 
+    void enterOpenRemark() {
+        state.enter(Mode.REMARK);
+        state.setAfterPreposition(true);
+    }
+
+    void resumeDosingAfterThen() {
+        state.endThen();
+        state.enter(Mode.DOSING);
+    }
+
     void open() {
         state.open();
     }
 
-    void openNote(boolean isConditional, boolean isNegated) {
-        state.openNote(isConditional, isNegated);
+    void openNegatedNote() {
+        state.openNegatedNote();
+    }
+
+    void openConditionalNote() {
+        state.openConditionalNote();
+    }
+
+    void openAdvisoryNote() {
+        state.openAdvisoryNote();
+    }
+
+    void openNegatedNotePreservingCondition() {
+        state.openNegatedNotePreservingCondition();
+    }
+
+    void doubtAndOpenNegatedNote(SigDoubt why, int i) {
+        doubt(why, i);
+        state.openNegatedNote();
     }
 
     int noteStart() {
@@ -411,7 +476,7 @@ final class SigPhraseScan {
     }
 
     int note(int i) {
-        state.openNote(false, true);
+        state.openNegatedNote();
         return i + 1;
     }
 }

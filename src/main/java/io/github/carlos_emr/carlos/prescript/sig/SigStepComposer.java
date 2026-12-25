@@ -75,35 +75,30 @@ final class SigStepComposer {
             // "and take 2 tabs": still "and"
             case SigPhrase.Method verb -> {
                 // "1 tab BID x 7 days. Use 2 puffs before exercise": the verb of another dose
-                boolean ofNextDose = state.current.dose != null && state.current.schedule != null
+                boolean ofNextDose = state.current().dose != null && state.current().schedule != null
                         && cursor.next() instanceof Dose;
-                if (cursor.before() instanceof Dose size && state.current.isUntimed()
+                if (cursor.before() instanceof Dose size && state.current().isUntimed()
                         && size.isPackFor(verb.verb())) {
                     state.doubt(SigDoubt.PACKAGE_SIZE);                            // "30 g. Apply BID"
                 }
-                state.method = state.method == SigPhrase.Method.NONE && !ofNextDose ? verb : state.method;
+                state.recordMethod(verb, ofNextDose);
                 cursor.markAfterVerb();
                 return;
             }
             case SigPhrase.StartDay start -> {
-                if (state.step.startDay != null && state.step.startDay != start.day()
-                        || cursor.link() == Link.THEN) {
-                    state.doubt(SigDoubt.CALENDAR_UNRESOLVED);
-                }
-                state.step.startDay = start.day();
+                state.recordStartDay(start.day(), cursor.link() == Link.THEN);
                 return;
             }
             case SigPhrase.Divided _ -> {
-                state.current.divided = true;
+                state.markDivided();
                 return;
             }
             case SigPhrase.SingleDose single -> {
-                state.current.single = true;
-                state.current.loading = single.loading();
+                state.markSingleDose(single.loading());
                 return;
             }
             case SigPhrase.ExcludedSite excluded -> {
-                state.excludedSites.add(excluded.site());
+                state.addExcludedSite(excluded.site());
                 return;
             }
             case SigPhrase.WholeDose whole -> {
@@ -111,11 +106,11 @@ final class SigStepComposer {
                 return;
             }
             case SigPhrase.OnBody _ -> {
-                state.onBody = true;
+                state.markOnBody();
                 return;
             }
             case SigPhrase.ForSleep _ -> {
-                state.current.forSleep = true;
+                state.markForSleep();
                 return;
             }
             case Dose dose -> doses.add(dose);
@@ -127,15 +122,12 @@ final class SigStepComposer {
             }
             case Site site -> finalizer.addSite(site);
             case Course course -> finalizer.addCourse(course);
-            case Doubtful doubtful -> state.doubts.add(doubtful);
+            case Doubtful doubtful -> state.addDoubt(doubtful);
             case SigPhrase.DayHeader header -> state.openHeader(header);
-            case SigPhrase.Route way -> state.routes.add(way.code());
-            case SigPhrase.DoseCount count -> {
-                state.dated |= count.dated();
-                state.addDoseCount(count.count());
-            }
+            case SigPhrase.Route way -> state.addRoute(way.code());
+            case SigPhrase.DoseCount count -> state.recordDoseCount(count);
             case SigPhrase.AsNeeded needed -> {
-                state.asNeeded = true;
+                state.markAsNeeded();
                 if (needed.besides() && cursor.next() instanceof Schedule) {
                     return;                                                        // "BID and if needed at bedtime"
                 }
@@ -143,40 +135,27 @@ final class SigStepComposer {
                     state.doubt(SigDoubt.MAY_REPEAT);
                 }
             }
-            case SigPhrase.OnCondition _ -> {
-                state.onCondition = true;
-                state.onOccasion |= state.current.isUntimed();
-            }
-            case SigPhrase.OnOccasion _ -> state.onOccasion |= state.current.isUntimed();
-            case Maximum maximum -> state.maxima.add(maximum);
-            case SigPhrase.Dispensed count -> {
-                if (count.beside() && state.step.counted == null) {
-                    state.step.counted = count;
-                } else {
-                    state.addDispensed(count);
-                }
-            }
+            case SigPhrase.OnCondition _ -> state.markOnCondition();
+            case SigPhrase.OnOccasion _ -> state.markOnOccasion();
+            case Maximum maximum -> state.addMaximum(maximum);
+            case SigPhrase.Dispensed count -> state.recordDispensed(count);
             case SigPhrase.Supply handedOut -> {
-                state.supply = handedOut.course();
+                state.recordSupply(handedOut.course());
                 return;
             }
-            case SigPhrase.RepeatedCourse repeated -> state.repeatedCourse = repeated.course();
+            case SigPhrase.RepeatedCourse repeated -> state.recordRepeatedCourse(repeated.course());
             case SigPhrase.Cycles count -> state.addCycles(count.count());
             case SigPhrase.DaysOff off -> {
                 boolean last = cursor.onlyJointsFollow();
                 // "daily x 21 days, 7 days off": one course, and nothing says that it is taken again
-                state.daysOff += last && cursor.before() instanceof Course ? 0 : off.days();
+                if (!last || !(cursor.before() instanceof Course)) {
+                    state.addDaysOff(off.days());
+                }
             }
             case SigPhrase.Again repeat -> state.addAgain(repeat);
-            case SigPhrase.WithMeals meals -> state.current.meals = meals;
-            case SigPhrase.StepDown reduction -> {
-                state.stepDown = reduction;
-                state.reduced = state.step;
-            }
-            case SigPhrase.WakingHours _ -> {
-                state.wakingHours = true;
-                state.current.daytime |= cursor.before() instanceof Dose;
-            }
+            case SigPhrase.WithMeals meals -> state.recordMeals(meals);
+            case SigPhrase.StepDown reduction -> state.recordStepDown(reduction);
+            case SigPhrase.WakingHours _ -> state.markWakingHours(cursor.before() instanceof Dose);
             case SigPhrase.Stop _ -> {
                 // "then stop" adds nothing: a step without a length is missing one either way.
             }

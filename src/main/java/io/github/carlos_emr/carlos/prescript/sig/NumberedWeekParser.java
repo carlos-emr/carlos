@@ -152,7 +152,7 @@ final class NumberedWeekParser {
         boolean inARow = true;
         for (int more = nextWeek(next); more > next && isNumberOfWeek(more); more = nextWeek(next)) {
             int week = tokens.at(more).wholeValue();
-            inARow &= week > last && (tokens.is(next, SigVocabulary.RANGE) || week == last + 1);
+            inARow &= week > last && (tokens.in(next, SigVocabulary.RANGE) || week == last + 1);
             last = week;
             next = more + 1;
         }
@@ -160,7 +160,7 @@ final class NumberedWeekParser {
     }
 
     private int nextWeek(int i) {
-        int at = tokens.is(i, SigVocabulary.RANGE) ? i + 1 : tokens.skip(i, ",", "and", "&");
+        int at = tokens.in(i, SigVocabulary.RANGE) ? i + 1 : tokens.skip(i, ",", "and", "&");
         return at > i && !tokens.is(i, ",") && tokens.is(at, WEEK) ? at + 1 : at;  // "week 1 and week 2"
     }
 
