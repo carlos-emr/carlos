@@ -270,8 +270,9 @@ not take the address from the request, because whoever sends a request can choos
 - **Switch Off** refuses the application everything, also with access it was given before, until it
   is switched on again. Saving its registration does not switch it on.
 - **Revoke All ONE ID-Backed SMART Grants** ends the access of every application that was opened
-  from a ONE ID session. CARLOS asks first, then says how many grants it revoked, and the audit log
-  keeps who did it.
+  from a ONE ID session. CARLOS asks first, then says how many grants it revoked. The audit log keeps
+  who did it, and the general log (`log`, content `smart grants`) also whose access it was and how many
+  grants ended.
 
 ## How long a partner can report back
 

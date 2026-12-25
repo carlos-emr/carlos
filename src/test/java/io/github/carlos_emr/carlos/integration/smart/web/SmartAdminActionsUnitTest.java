@@ -9,6 +9,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,6 +25,8 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Instant;
@@ -43,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -61,11 +65,11 @@ class SmartAdminActionsUnitTest {
     private final SmartAdminService service = mock(SmartAdminService.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/admin/smart");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final LoggedInInfo administrator = new LoggedInInfo();
 
     @BeforeEach
     void signIn() {
         when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), any(), eq((String) null))).thenReturn(true);
-        LoggedInInfo administrator = new LoggedInInfo();
         Provider provider = new Provider();
         provider.setProviderNo("999998");
         administrator.setLoggedInProvider(provider);
@@ -205,13 +209,35 @@ class SmartAdminActionsUnitTest {
 
         SmartAuditService audit = mock(SmartAuditService.class);
 
-        new RevokeSmartGrants2Action(security, ontario, grants, audit).execute();
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            new RevokeSmartGrants2Action(security, ontario, grants, audit).execute();
+            log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
+                    "ONE ID", null, "revoked=" + revoked));
+        }
         showPageAfterRedirect();
 
-        verify(audit).record("999998", null, "SMART_GRANTS_REVOKED", "ADMIN", null, "SUCCESS", null, null);
-
+        verify(audit).record("999998", null, "SMART_ONEID_GRANTS_REVOKED", "ADMIN", null, "SUCCESS", null, null);
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.revoked");
         assertThat(request.getAttribute("smartOutcomeCount")).isEqualTo(revoked);
+    }
+
+    @Test
+    @DisplayName("should record whose grants were revoked, how many and by whom")
+    void shouldRecordTarget_whenOneProviderIsRevoked() throws Exception {
+        SmartGrantRevocationCollaborator grants = mock(SmartGrantRevocationCollaborator.class);
+        when(grants.revokeByProviderNo(eq("999997"), any())).thenReturn(3);
+        SmartAuditService audit = mock(SmartAuditService.class);
+        RevokeSmartGrants2Action action = new RevokeSmartGrants2Action(security, ontario, grants, audit);
+        action.setTargetProviderNo(" 999997 ");
+
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            action.execute();
+            log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
+                    "provider 999997", null, "revoked=3"));
+        }
+
+        verify(audit).record("999998", null, "SMART_PROVIDER_GRANTS_REVOKED", "ADMIN", null, "SUCCESS", null, null);
+        verify(grants, never()).revokeAllOneIdBacked(any());
     }
 
     @Test

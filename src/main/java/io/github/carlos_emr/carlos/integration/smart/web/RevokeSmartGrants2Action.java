@@ -27,6 +27,8 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
@@ -34,6 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -47,6 +50,9 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 public class RevokeSmartGrants2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+
+    /** Length of the column {@code contentId} of the log. */
+    private static final int MAX_LOGGED_TARGET = 80;
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
@@ -91,13 +97,22 @@ public class RevokeSmartGrants2Action extends ActionSupport {
         }
 
         int revoked;
+        String operation;
+        String target;
         if (targetProviderNo != null && !targetProviderNo.isBlank()) {
-            revoked = revocationCollaborator.revokeByProviderNo(targetProviderNo.trim(), "ADMIN_SMART_REVOKE");
+            String providerNo = targetProviderNo.trim();
+            revoked = revocationCollaborator.revokeByProviderNo(providerNo, "ADMIN_SMART_REVOKE");
+            operation = "SMART_PROVIDER_GRANTS_REVOKED";
+            target = "provider " + providerNo;
         } else {
             revoked = revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
+            operation = "SMART_ONEID_GRANTS_REVOKED";
+            target = "ONE ID";
         }
-        auditService.record(loggedInInfo.getLoggedInProviderNo(), null, "SMART_GRANTS_REVOKED",
-                "ADMIN", null, "SUCCESS", null, null);
+        auditService.record(loggedInInfo.getLoggedInProviderNo(), null, operation, "ADMIN", null, "SUCCESS", null, null);
+        // The audit of SMART events has no place for the target and the number, so the general log keeps them.
+        LogAction.addLogSynchronous(loggedInInfo, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
+                StringUtils.left(target, MAX_LOGGED_TARGET), null, "revoked=" + revoked);
 
         redirectToClients(request, response, revoked);
         return NONE;
