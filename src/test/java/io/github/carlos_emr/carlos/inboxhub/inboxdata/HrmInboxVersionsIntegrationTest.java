@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.inboxhub.inboxdata;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -49,6 +50,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -248,6 +251,28 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         assertThat(count(COLLEAGUE, NEW)).isEqualTo(2);
     }
 
+    @ParameterizedTest(name = "reports that cannot be read are listed: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldListTheNewestVersionInTheChart_whenItWasStoredFromAnotherRecipientsCopy(boolean withUnreadable)
+            throws Exception {
+        int original = report("FAKE-1", "20261201080000", "S", 1, "D123456", null);
+        int cancellation = report("FAKE-1", "20261202080000", "C", 2, "D654321", original);
+        int unlinked = report("FAKE-1", "20261203080000", "S", 3, "D777777", null);
+        int alsoInAnotherChart = report("FAKE-1", "20261204080000", "S", 4, "D888888", original);
+        fileTo(patient + 1, alsoInAnotherChart);
+        int damaged = report("FAKE-1", "20261205080000", "S", 5, "D999999", original);
+        Files.writeString(documentDirectory.resolve(documents.find(damaged).getReportFile()), "<OmdCds");
+        em.flush();
+
+        List<String> expected = new ArrayList<>(
+                List.of(alsoInAnotherChart + " ", unlinked + " ", cancellation + " " + original));
+        if (withUnreadable) {
+            expected.addFirst(damaged + " ");
+        }
+        assertThat(chartList(withUnreadable)).as("each report with its earlier versions")
+                .containsExactlyElementsOf(expected);
+    }
+
     @Test
     void shouldListBothReports_whenOneIsMarkedAsIndependent() throws Exception {
         int first = report("FAKE-1", "20261201080000", "S", 1);
@@ -371,14 +396,21 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         em.flush();
     }
 
-    /** The patient's chart list, newest first: each report shown with the IDs of its earlier versions. */
     private List<String> chartList() {
+        return chartList(false);
+    }
+
+    /** The patient's chart list, newest first: each report shown with the IDs of its earlier versions. */
+    private List<String> chartList(boolean withUnreadable) {
         String region = CarlosProperties.getInstance().getProperty("billregion");
         CarlosProperties.getInstance().setProperty("billregion", "ON");
         SecurityInfoManager security = permissive();
         try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            return HRMUtil.listHRMDocuments(new LoggedInInfo(), "time_received", false, String.valueOf(patient), true)
+            String chart = String.valueOf(patient);
+            return (withUnreadable
+                    ? HRMUtil.listHRMDocumentsWithUnreadable(new LoggedInInfo(), "time_received", false, chart)
+                    : HRMUtil.listHRMDocuments(new LoggedInInfo(), "time_received", false, chart, true))
                     .stream().map(row -> row.get("id") + " " + row.get("duplicateLabIds")).toList();
         } finally {
             if (region == null) {
@@ -393,7 +425,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.hasPrivilegeReadOnly(any(), anyString(), anyString(), anyString())).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(any(), eq(patient))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         return security;
     }
 
@@ -457,12 +489,16 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         document.setTimeReceived(received);
         document.setParentReport(original);
         documents.persist(document);
-        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
-        link.setHrmDocumentId(document.getId());
-        link.setDemographicNo(patient);
-        patientLinks.persist(link);
+        fileTo(patient, document.getId());
         em.flush();
         return document.getId();
+    }
+
+    private void fileTo(int chart, int document) {
+        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+        link.setHrmDocumentId(document);
+        link.setDemographicNo(chart);
+        patientLinks.persist(link);
     }
 
     private HRMDocumentToProvider route(int document, String provider, int signedOff) {

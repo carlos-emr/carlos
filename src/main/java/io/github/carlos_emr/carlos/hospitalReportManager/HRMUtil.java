@@ -125,8 +125,8 @@ public final class HRMUtil {
      *                         {@code "report_type"}, or {@code "category"})
      * @param sortAsc          boolean {@code true} for ascending order, {@code false} for descending
      * @param demographicNo    String patient demographic ID
-     * @param filterDuplicates boolean when {@code true}, groups report versions by
-     *                         {@link HrmVersionService.ReportGroup} and selects the newest version
+     * @param filterDuplicates boolean when {@code true}, puts the versions of a report together as the inbox
+     *                         does ({@link HrmVersionService#groupVersions}) and selects the newest one
      * @return ArrayList of metadata maps conforming to the chart/eForm/consultation contract
      */
     public static ArrayList<HashMap<String, ? extends Object>> listHRMDocuments(
@@ -258,8 +258,7 @@ public final class HRMUtil {
                 }
             }
 
-            HrmVersionService.ReportGroup group = HrmVersionService.ReportGroup.forLinks(report, docLinks, doc);
-            loadedByDocId.put(docId, new LoadedEntry(docId, doc, report, group));
+            loadedByDocId.put(docId, new LoadedEntry(docId, doc, report, linkedPatients));
         }
 
         if (loadedByDocId.isEmpty()) {
@@ -271,11 +270,8 @@ public final class HRMUtil {
                 : Locale.ENGLISH;
 
         if (filterDuplicates) {
-            Map<HrmVersionService.ReportGroup, List<LoadedEntry>> grouped = new LinkedHashMap<>();
-            for (LoadedEntry entry : loadedByDocId.values()) {
-                grouped.computeIfAbsent(entry.group(), ignored -> new ArrayList<>()).add(entry);
-            }
-            for (List<LoadedEntry> versionsOfReport : grouped.values()) {
+            for (List<LoadedEntry> versionsOfReport
+                    : HrmVersionService.groupVersions(loadedByDocId, LoadedEntry::sharedByVersions)) {
                 List<LoadedEntry> groupEntries = HrmVersionOrdering.newestFirst(versionsOfReport, LoadedEntry::version);
 
                 LoadedEntry winner = groupEntries.get(0);
@@ -345,7 +341,11 @@ public final class HRMUtil {
             Integer docId,
             HRMDocument document,
             HRMReport report,
-            HrmVersionService.ReportGroup group) {
+            Set<Integer> patients) {
+
+        List<Object> sharedByVersions() {
+            return HrmVersionService.sharedByVersions(document, report, patients);
+        }
 
         HrmVersionOrdering.VersionKey version() {
             return HrmVersionOrdering.VersionKey.of(docId, report);

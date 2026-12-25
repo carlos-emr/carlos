@@ -15,6 +15,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.text.DateFormat;
 import java.text.MessageFormat;
 import java.util.*;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 
 /** Validated history rows; a display order never changes HRM's current-version selection rule. */
@@ -114,12 +115,8 @@ public class HrmVersionService {
      * date or page: an older version must not take the place of a newer one that was filed or falls outside
      * the dates. A provider who was never sent the newer version keeps the older one.
      *
-     * <p>Reports filed to the same patients are versions of one another when their files form one
-     * {@link ReportGroup}, or when they are stored with the same original. The link is needed because only
-     * the first recipient's copy of each version is kept: the files of two versions can name different
-     * recipients although both versions went to both. Only the link counts for a report marked as independent.</p>
-     *
-     * <p>A report whose file cannot be read is no version of any other, so it never hides one.</p>
+     * <p>{@link #groupVersions} says which reports are versions of one another, as for the chart. A report
+     * whose file cannot be read is no version of any other, so it never hides one.</p>
      *
      * @param providerNo provider number, {@code "-1"} for unclaimed reports, null or {@code "%"} for any provider
      * @param signedOff  0 or 1 when the view lists only that sign-off state, which saves reading the other files
@@ -133,29 +130,19 @@ public class HrmVersionService {
             reports.put(candidate.documentId(), candidate);
             patientsOf.computeIfAbsent(candidate.documentId(), id -> new HashSet<>()).add(candidate.demographicNo());
         }
-        List<HrmVersionOrdering.VersionKey> keys = new ArrayList<>();
-        Map<Object, Integer> firstWith = new HashMap<>();
-        Map<Integer, Integer> sameReportAs = new HashMap<>();
+        Map<Integer, HrmVersionOrdering.VersionKey> keys = new LinkedHashMap<>();
+        Map<Integer, List<Object>> shared = new HashMap<>();
         reports.forEach((document, candidate) -> {
             StoredVersion version = versions.get(new StoredFile(document, candidate.reportFile()), HrmVersionService::read);
             if (version == null) return;
-            keys.add(version.key());
             Set<Integer> patients = patientsOf.get(document);
-            Object linked = new LinkedVersions(candidate.originalId(), patients);
-            for (Object shared : candidate.independent() ? List.of(linked) : List.of(linked,
-                    ReportGroup.of(version.facility(), version.reportNumber(), version.recipient(), patients, document))) {
-                int other = representative(sameReportAs, firstWith.computeIfAbsent(shared, first -> document));
-                int self = representative(sameReportAs, document);
-                if (self != other) sameReportAs.put(self, other);
-            }
+            keys.put(document, version.key());
+            shared.put(document, sharedByVersions(candidate.originalId(), candidate.independent(), ReportGroup.of(
+                    version.facility(), version.reportNumber(), version.recipient(), patients, document), patients));
         });
-        Map<Integer, List<HrmVersionOrdering.VersionKey>> groups = new HashMap<>();
-        for (var key : keys) {
-            groups.computeIfAbsent(representative(sameReportAs, key.documentId()), ignored -> new ArrayList<>()).add(key);
-        }
         Map<Integer, List<Integer>> earlierByNewest = new HashMap<>();
         Set<Integer> cancellationUndecided = new HashSet<>();
-        for (var group : groups.values()) {
+        for (var group : groupVersions(keys, key -> shared.get(key.documentId()))) {
             if (group.size() < 2) continue;
             var newestFirst = HrmVersionOrdering.newestFirst(group, key -> key);
             Integer newest = newestFirst.getFirst().documentId();
@@ -164,6 +151,46 @@ public class HrmVersionService {
             if (HrmVersionOrdering.isCancellationUndecided(newestFirst)) cancellationUndecided.add(newest);
         }
         return new InboxVersions(earlierByNewest, cancellationUndecided);
+    }
+
+    /**
+     * Puts the versions of one report together, for the inbox and for the chart.
+     *
+     * <p>Reports filed to the same patients are versions of one another when their files form one
+     * {@link ReportGroup}, or when they are stored with the same original. The link is needed because only
+     * the first recipient's copy of each version is kept: the files of two versions can name different
+     * recipients although both versions went to both. Only the link counts for a report marked as independent.</p>
+     *
+     * @param reports          the reports of one list by their document ID
+     * @param sharedByVersions what a report has in common with its other versions, from {@link #sharedByVersions}
+     * @return the same reports, those of each list being versions of one report, in the order of their first one
+     */
+    static <T> Collection<List<T>> groupVersions(Map<Integer, T> reports, Function<T, List<Object>> sharedByVersions) {
+        Map<Object, Integer> firstWith = new HashMap<>();
+        Map<Integer, Integer> sameReportAs = new HashMap<>();
+        reports.forEach((document, report) -> {
+            for (Object shared : sharedByVersions.apply(report)) {
+                int other = representative(sameReportAs, firstWith.computeIfAbsent(shared, first -> document));
+                int self = representative(sameReportAs, document);
+                if (self != other) sameReportAs.put(self, other);
+            }
+        });
+        Map<Integer, List<T>> groups = new LinkedHashMap<>();
+        reports.forEach((document, report) -> groups.computeIfAbsent(
+                representative(sameReportAs, document), first -> new ArrayList<>()).add(report));
+        return groups.values();
+    }
+
+    /** Empty for a report whose file cannot be read, or that is filed to no patient: it stays by itself. */
+    static List<Object> sharedByVersions(HRMDocument document, HRMReport report, Set<Integer> patients) {
+        if (report == null || patients.isEmpty()) return List.of();
+        return sharedByVersions(originalOf(document), document.isIndependent(),
+                ReportGroup.of(report, patients, document.getId()), patients);
+    }
+
+    private static List<Object> sharedByVersions(int original, boolean independent, ReportGroup group, Set<Integer> patients) {
+        Object link = new LinkedVersions(original, patients);
+        return independent ? List.of(link) : List.of(link, group);
     }
 
     /**
