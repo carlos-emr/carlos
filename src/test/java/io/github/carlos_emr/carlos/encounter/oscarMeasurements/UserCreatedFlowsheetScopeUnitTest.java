@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
@@ -126,6 +127,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         // Disable and Enable in Manage Flowsheets store a record of their own when there is none yet.
         doAnswer(call -> store(call.getArgument(0))).when(settings).persist(any());
         doAnswer(call -> store(call.getArgument(0))).when(settings).merge(any());
+        when(settings.findDisabledNames(any())).thenCallRealMethod();
         registerMock(FlowsheetDao.class, settings);
         registerMock(FlowSheetUserCreatedDao.class, storedRows());
         importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
@@ -359,6 +361,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenAnswer(call ->
                 !forbidden.contains(call.<String>getArgument(1).replace("_flowsheet.", "")));
         registerMock(MeasurementGroupStyleDao.class, mock(MeasurementGroupStyleDao.class));
+        registerMock(MeasurementDao.class, mock(MeasurementDao.class));
         registerMock(AdmissionDao.class, mock(AdmissionDao.class));
         SecObjPrivilegeDao ownRights = mock(SecObjPrivilegeDao.class);
         when(ownRights.findByObjectNames(any())).thenAnswer(call -> forbidden.stream()
