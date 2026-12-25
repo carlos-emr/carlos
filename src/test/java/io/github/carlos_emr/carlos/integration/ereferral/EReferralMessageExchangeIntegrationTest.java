@@ -5,11 +5,14 @@
 package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
@@ -42,10 +45,12 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrec
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
+import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
@@ -950,6 +955,62 @@ class EReferralMessageExchangeIntegrationTest {
         messaging.processInboundMessage(withVersionedReferences(withdrawal), app(EVERY_SCOPE), "corr");
 
         assertThat(stored().isRevoked()).isTrue();
+    }
+
+    // ---- what the audit keeps of a refused or repeated message ------------------------------------------------------
+
+    @ParameterizedTest
+    @EnumSource(value = EReferralEventCode.class, mode = EnumSource.Mode.EXCLUDE, names = "ADD_SERVICE_REQUEST")
+    void shouldAuditTheRefusal_underThePatientOfTheReferral(EReferralEventCode event) {
+        receiveReferralOfSam();
+        when(security.isAllowedAccessToPatientRecord(any(), eq(OTHER_CHART))).thenReturn(false);
+
+        // The sender is told that the referral is unknown, or that its withdrawal was noted.
+        catchThrowable(() -> receive(messageAbout(event, SAMS_SR)));
+
+        verifyRefusalAudited(event, OTHER_CHART, "CHART_ACCESS_DENIED");
+    }
+
+    @ParameterizedTest
+    @EnumSource(EReferralEventCode.class)
+    void shouldAuditTheRefusal_ofACallerWithoutPermissionOrRight(EReferralEventCode event) {
+        refused(messageAbout(event, SR), app("user/Patient.rs"));
+        verifyRefusalAudited(event, null, "INSUFFICIENT_SCOPE");
+
+        when(security.hasPrivilege(any(), eq("_con"), eq("w"), any())).thenReturn(false);
+        refused(messageAbout(event, SR), app(EVERY_SCOPE));
+        verifyRefusalAudited(event, null, "CONSULTATION_ACCESS_DENIED");
+    }
+
+    @Test
+    void shouldAuditARepeatedMessage_underThePatientOfTheReferral() {
+        receiveReferralOfSam();
+        Bundle update = messageAbout(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, SAMS_SR);
+
+        receive(update);
+        receive(update);
+
+        verify(audit).record(eq("999998"), eq(OTHER_CHART), contains("notify-update-service-request"), any(),
+                eq("client-1"), eq("SUCCESS"), eq("corr"), isNull());
+        verify(audit).record(eq("999998"), eq(OTHER_CHART), contains("notify-update-service-request"), any(),
+                eq("client-1"), eq("IDEMPOTENT_REPLAY"), eq("corr"), isNull());
+    }
+
+    @Test
+    void shouldAuditTheRefusal_ofAnUnreadMessage() {
+        var request = new MockHttpServletRequest("POST", "/carlos/fhir/r4/$process-message");
+
+        assertThatThrownBy(() -> new FhirProcessMessageDispatcher(messaging).handle(
+                request, new MockHttpServletResponse(), app("user/Patient.rs"), "/$process-message", "corr"))
+                .isInstanceOf(SmartProtocolException.class);
+
+        verify(audit).record(eq("999998"), isNull(), eq("FHIR_PROCESS_MESSAGE:UNREAD"), isNull(), eq("client-1"),
+                eq("DENIED"), eq("corr"), eq("INSUFFICIENT_SCOPE"));
+    }
+
+    private void verifyRefusalAudited(EReferralEventCode event, Integer chart, String reason) {
+        verify(audit).record(eq("999998"), eq(chart), eq("FHIR_PROCESS_MESSAGE:" + event.getCode()), any(),
+                eq("client-1"), eq("DENIED"), eq("corr"), eq(reason));
     }
 
     // ---- referrals the sender may not know about -------------------------------------------------------------------

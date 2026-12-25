@@ -156,6 +156,7 @@ public class EReferralDirectMessagingService {
     private static final String SR_REFERENCE = "ServiceRequest/";
     private static final String UUID_ADDRESS = "urn:uuid:";
     private static final String ERR_SR_NOT_FOUND = "SERVICE_REQUEST_NOT_FOUND";
+    private static final String OUTCOME_DENIED = "DENIED";
     private static final String MSG_SR_NOT_FOUND = "Referenced ServiceRequest not found";
     private static final String ACK_PREFIX = "ack-";
     private static final String APPOINTMENT_OVERTAKEN =
@@ -181,7 +182,9 @@ public class EReferralDirectMessagingService {
             boolean systemOnly,
             String clientId,
             String providerNo,
-            Integer boundDemographicNo) {
+            Integer boundDemographicNo,
+            EReferralEventCode event,
+            String correlationId) {
     }
 
     private final SmartFeatureAvailability availability;
@@ -294,7 +297,8 @@ public class EReferralDirectMessagingService {
             String rawJson,
             SmartAuthorizationService.SmartPrincipal principal,
             String correlationId) {
-        return processInboundInternal(rawJson, eventCode -> buildCallerAuthorization(principal, eventCode), correlationId);
+        return processInboundInternal(
+                rawJson, eventCode -> buildCallerAuthorization(principal, eventCode, correlationId), correlationId);
     }
 
     /**
@@ -309,7 +313,7 @@ public class EReferralDirectMessagingService {
             Integer defaultDemographicNo,
             String correlationId) {
         CallerAuthorization caller = new CallerAuthorization(
-                false, false, true, clientId, actorProviderNo, defaultDemographicNo);
+                false, false, true, clientId, actorProviderNo, defaultDemographicNo, null, correlationId);
         return processInboundInternal(rawJson, eventCode -> caller, correlationId);
     }
 
@@ -428,11 +432,12 @@ public class EReferralDirectMessagingService {
             }
             if (bundleId != null && bundleId.equals(log.getBundleId()) && log.getResponseJson() != null
                     && !canNowBeWithdrawn(log, caller)) {
-                if (!EReferralMessageLog.OUTCOME_WITHDRAWAL_RECORDED.equals(log.getOutcome())) {
-                    requirePermittedReferral(
-                            requestDao.findByFhirServiceRequestId(log.getServiceRequestRef()), caller);
-                }
-                recordAudit(caller.providerNo(), caller.boundDemographicNo(), eventCode.getCode(),
+                // A withdrawal was only noted when the referral is unknown or closed to the caller.
+                Integer patient = EReferralMessageLog.OUTCOME_WITHDRAWAL_RECORDED.equals(log.getOutcome()) ? null
+                        : requirePermittedReferral(
+                                requestDao.findByFhirServiceRequestId(log.getServiceRequestRef()), caller)
+                                .getDemographicNo();
+                recordAudit(caller.providerNo(), patient, eventCode.getCode(),
                         eventCode.getReceiverRole(), caller.clientId(), "IDEMPOTENT_REPLAY", corr, null);
                 return new ProcessMessageResult(
                         200, log.getResponseJson(), messageHeaderId, eventCode.getCode(), log.getServiceRequestRef(), true);
@@ -1178,7 +1183,7 @@ public class EReferralDirectMessagingService {
      * behind the token must be allowed to change consultations, as on the pages of CARLOS.
      */
     private CallerAuthorization buildCallerAuthorization(
-            SmartAuthorizationService.SmartPrincipal principal, EReferralEventCode eventCode) {
+            SmartAuthorizationService.SmartPrincipal principal, EReferralEventCode eventCode, String correlationId) {
         if (principal == null || principal.grantedScopes() == null || principal.grantedScopes().isBlank()) {
             throw new EReferralMessageValidationException(
                     403, ISSUE_FORBIDDEN, "INSUFFICIENT_SCOPE", "SMART principal and write scope required");
@@ -1188,6 +1193,7 @@ public class EReferralDirectMessagingService {
         boolean userWrite = allowsEventInContext(parsed, "user", eventCode);
         boolean systemWrite = allowsEventInContext(parsed, "system", eventCode);
         if (!patientWrite && !userWrite && !systemWrite) {
+            recordRefusal(principal, eventCode, correlationId, "INSUFFICIENT_SCOPE");
             throw new EReferralMessageValidationException(
                     403, ISSUE_FORBIDDEN, "INSUFFICIENT_SCOPE", "SMART write scope required for $process-message");
         }
@@ -1195,6 +1201,7 @@ public class EReferralDirectMessagingService {
         boolean systemOnly = systemWrite && !patientWrite && !userWrite;
         boolean withoutClinician = principal.providerNo() == null || principal.providerNo().isBlank();
         if (!(systemOnly && withoutClinician) && !mayWriteConsultations(principal.providerNo())) {
+            recordRefusal(principal, eventCode, correlationId, "CONSULTATION_ACCESS_DENIED");
             throw new EReferralMessageValidationException(
                     403, ISSUE_FORBIDDEN, "CONSULTATION_ACCESS_DENIED",
                     "Clinician may not change consultation requests");
@@ -1205,7 +1212,27 @@ public class EReferralDirectMessagingService {
                 systemOnly,
                 principal.clientId(),
                 principal.providerNo(),
-                principal.demographicNo());
+                principal.demographicNo(),
+                eventCode,
+                correlationId);
+    }
+
+    /**
+     * Audits a message that was refused before it was known which patient it is about.
+     *
+     * @param principal     SmartPrincipal the refused caller
+     * @param eventCode     EReferralEventCode the event, or null when the message was not read
+     * @param correlationId String request correlation id
+     * @param reason        String fixed reason code
+     */
+    public void recordRefusal(
+            SmartAuthorizationService.SmartPrincipal principal,
+            EReferralEventCode eventCode,
+            String correlationId,
+            String reason) {
+        recordAudit(principal.providerNo(), null, eventCode == null ? "UNREAD" : eventCode.getCode(),
+                eventCode == null ? null : eventCode.getReceiverRole(), principal.clientId(),
+                OUTCOME_DENIED, correlationId, reason);
     }
 
     private static boolean allowsEventInContext(
@@ -1244,6 +1271,18 @@ public class EReferralDirectMessagingService {
         if (!caller.enforced()) {
             return;
         }
+        try {
+            requireAccessToPatient(caller, targetDemographicNo);
+        } catch (EReferralMessageValidationException refusal) {
+            // The sender may be told that the referral is unknown. The audit says what happened, and to whose record.
+            recordAudit(caller.providerNo(), targetDemographicNo, caller.event().getCode(),
+                    caller.event().getReceiverRole(), caller.clientId(), OUTCOME_DENIED, caller.correlationId(),
+                    refusal.getErrorCategory());
+            throw refusal;
+        }
+    }
+
+    private void requireAccessToPatient(CallerAuthorization caller, Integer targetDemographicNo) {
         if (targetDemographicNo == null || targetDemographicNo <= 0) {
             throw new EReferralMessageValidationException(
                     403, ISSUE_FORBIDDEN, "PATIENT_CONTEXT_REQUIRED",

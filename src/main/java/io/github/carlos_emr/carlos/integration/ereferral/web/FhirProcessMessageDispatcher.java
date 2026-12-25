@@ -79,6 +79,9 @@ public class FhirProcessMessageDispatcher implements FhirR4EndpointDispatcher {
             String subPath,
             String correlationId) throws IOException {
         if (!hasMessageWriteScope(principal)) {
+            if (principal != null) {
+                messagingService.recordRefusal(principal, null, correlationId, "INSUFFICIENT_SCOPE");
+            }
             throw new SmartProtocolException(
                     403, "insufficient_scope", "SMART write scope required for $process-message");
         }
