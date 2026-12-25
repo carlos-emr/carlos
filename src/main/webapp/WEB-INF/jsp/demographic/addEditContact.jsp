@@ -65,7 +65,7 @@
     <head>
         <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js" integrity="sha384-xSu44FQMVjJz7TS0OYJXl0iRoDwEe2UoGbWeUZ46CQCBUvhT2aEKZwqznJGe3l0H"></script>
         <title><fmt:message key="demographic.contactForm.title"/></title>
         <script src="${pageContext.request.contextPath}/js/demographic/contact-editor.js" integrity="sha384-DIz+4X4sFBNKa0f+4z9r1HSFJhN1/qnHyiwo0r+69mE7FJbwd8ZpdX4iQBHI2nDv"
                 data-contact-last-name-required="${carlos:forHtmlAttribute(contactLastNameRequired)}"

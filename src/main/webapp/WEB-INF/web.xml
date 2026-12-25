@@ -713,6 +713,10 @@
 			<param-name>mappedfile</param-name>
 			<param-value>false</param-value>
 		</init-param>
+        <init-param>
+			<param-name>genStringAsCharArray</param-name>
+			<param-value>true</param-value>
+		</init-param>
 
 		<multipart-config>
 			<max-file-size>52428800</max-file-size>
