@@ -34,7 +34,7 @@
     </bean>
 
     <!-- DataSource - same structure as production but with H2 -->
-    <bean id="dataSource" class="org.apache.commons.dbcp2.BasicDataSource" destroy-method="close">
+    <bean id="dataSource" class="io.github.carlos_emr.carlos.utility.CarlosDataSource" destroy-method="close">
         <property name="driverClassName" value="${db_driver}" />
         <property name="url" value="${db_uri}${db_name}" />
         <property name="defaultAutoCommit" value="true" />

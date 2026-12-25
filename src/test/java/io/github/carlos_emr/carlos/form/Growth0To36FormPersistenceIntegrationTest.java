@@ -500,7 +500,7 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
         Properties configuration = CarlosProperties.getInstance();
         String previousEnabled = configuration.getProperty("save_as_xml");
         String previousPath = configuration.getProperty("form_record_path");
-        org.apache.commons.dbcp2.BasicDataSource pool = (org.apache.commons.dbcp2.BasicDataSource) source;
+        io.github.carlos_emr.carlos.utility.CarlosDataSource pool = (io.github.carlos_emr.carlos.utility.CarlosDataSource) source;
         int previousMax = pool.getMaxTotal();
         java.time.Duration previousWait = pool.getMaxWaitDuration();
         java.util.List<java.sql.Connection> held = new java.util.ArrayList<>();

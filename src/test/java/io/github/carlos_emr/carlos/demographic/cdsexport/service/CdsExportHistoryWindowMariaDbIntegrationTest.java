@@ -40,7 +40,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -75,7 +75,7 @@ class CdsExportHistoryWindowMariaDbIntegrationTest {
     private static final List<String> TAGS =
             List.of("FamHistory", "MedHistory", "Concerns", "RiskFactors", "Reminders", "SocHistory");
 
-    private BasicDataSource source;
+    private CarlosDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
     private TransactionTemplate read;
@@ -98,7 +98,7 @@ class CdsExportHistoryWindowMariaDbIntegrationTest {
                 || !settings.getProperty("jdbcUrl", "")
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?"))
             throw new IllegalArgumentException("Owned disposable history database required");
-        source = new BasicDataSource();
+        source = new CarlosDataSource();
         source.setMaxTotal(4);
         source.setUrl(settings.getProperty("jdbcUrl"));
         source.setUsername(settings.getProperty("jdbcUser"));

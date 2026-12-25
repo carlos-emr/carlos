@@ -32,14 +32,21 @@
 package io.github.carlos_emr.carlos.PMmodule.dao;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 
@@ -53,13 +60,27 @@ public class SecUserRoleDaoImpl extends AbstractJpaDao implements SecUserRoleDao
 
     private static Logger log = MiscUtils.getLogger();
 
+    private static final String USER_ROLES_KEY_PREFIX = "pm:userRoles:";
+    private static final String HAS_ADMIN_KEY_PREFIX = "pm:hasAdmin:";
+
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache authCache() {
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.SEC_USER_ROLES);
+    }
+
     /** Convert a {@code Secuserrole} JPA entity to the DTO used by callers. */
     private static SecUserRole toDTO(Secuserrole s) {
         if (s == null) return null;
         SecUserRole r = new SecUserRole(s.getRoleName(), s.getProviderNo());
         r.setActive(s.getActiveyn() != null && s.getActiveyn() == 1);
         r.setOrgCd(s.getOrgcd());
-        r.setLastUpdateDate(s.getLastUpdateDate());
+        r.setLastUpdateDate(DaoCacheSupport.copyDate(s.getLastUpdateDate()));
         return r;
     }
 
@@ -69,23 +90,47 @@ public class SecUserRoleDaoImpl extends AbstractJpaDao implements SecUserRoleDao
         return out;
     }
 
+    private static List<SecUserRole> copyDTOList(List<SecUserRole> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<SecUserRole> out = new ArrayList<>(source.size());
+        for (SecUserRole r : source) {
+            out.add(SecUserRole.copyOf(r));
+        }
+        return out;
+    }
+
     @Override
+    @SuppressWarnings("unchecked")
     public List<SecUserRole> getUserRoles(String providerNo) {
         if (providerNo == null) {
             throw new IllegalArgumentException();
         }
 
+        Cache cache = authCache();
+        String cacheKey = USER_ROLES_KEY_PREFIX + providerNo;
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyDTOList((List<SecUserRole>) wrapper.get());
+            }
+        }
+
         // Only active (activeyn = 1) role assignments grant access; inactive (0) or legacy NULL
         // rows must not authorize OAuth notes, inbox queues, or encounter views.
         String sSQL = "from Secuserrole s where s.providerNo = ?1 and s.activeyn = 1";
-        @SuppressWarnings("unchecked")
         List<Secuserrole> entities = (List<Secuserrole>) JpqlQueryHelper.find(entityManager(), sSQL, providerNo);
 
         if (log.isDebugEnabled()) {
             log.debug("getUserRoles: providerNo=" + providerNo + ",# of results=" + entities.size());
         }
 
-        return toDTOList(entities);
+        List<SecUserRole> dtos = toDTOList(entities);
+        if (cache != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyDTOList(dtos)));
+        }
+        return dtos;
     }
 
     @Override
@@ -102,6 +147,15 @@ public class SecUserRoleDaoImpl extends AbstractJpaDao implements SecUserRoleDao
             throw new IllegalArgumentException();
         }
 
+        Cache cache = authCache();
+        String cacheKey = HAS_ADMIN_KEY_PREFIX + providerNo;
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return Boolean.TRUE.equals(wrapper.get());
+            }
+        }
+
         // An inactive admin assignment (activeyn = 0 or legacy NULL) must not grant admin access.
         String sSQL = "from Secuserrole s where s.providerNo = ?1 and s.roleName = 'admin' and s.activeyn = 1";
         @SuppressWarnings("unchecked")
@@ -112,6 +166,9 @@ public class SecUserRoleDaoImpl extends AbstractJpaDao implements SecUserRoleDao
             log.debug("hasAdminRole: providerNo=" + providerNo + ",result=" + result);
         }
 
+        if (cache != null) {
+            cache.put(cacheKey, result);
+        }
         return result;
     }
 
@@ -123,6 +180,7 @@ public class SecUserRoleDaoImpl extends AbstractJpaDao implements SecUserRoleDao
         return toDTO(entityManager().find(Secuserrole.class, id.intValue()));
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public List<String> getRecordsAddedAndUpdatedSinceTime(Date date) {
         String sSQL = "select p.providerNo From Secuserrole p WHERE p.lastUpdateDate > ?1";

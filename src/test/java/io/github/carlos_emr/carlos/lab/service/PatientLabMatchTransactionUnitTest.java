@@ -19,7 +19,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.Collections;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +36,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
     private JdbcTemplate jdbc;
-    private BasicDataSource dataSource;
+    private CarlosDataSource dataSource;
     private DataSourceTransactionManager transactions;
     private Runnable queueFiling = () -> {};
     private MrpRoutingService service;
@@ -49,7 +49,7 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        dataSource = new BasicDataSource();
+        dataSource = new CarlosDataSource();
         dataSource.setDriverClassName("org.h2.Driver");
         dataSource.setUrl("jdbc:h2:mem:patient-mrp-" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         dataSource.setMaxTotal(1);

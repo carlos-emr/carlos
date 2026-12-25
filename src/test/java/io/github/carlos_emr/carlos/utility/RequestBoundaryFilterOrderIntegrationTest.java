@@ -125,7 +125,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
     private static Path baseDir;
     private static Tomcat tomcat;
     private static int port;
-    private static OscarTrackingBasicDataSource dataSource;
+    private static CarlosDataSource dataSource;
     private static BeanFactory previousBeanFactory;
     private static OscarLogDao oscarLogDao;
 
@@ -136,16 +136,16 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         copyResource("request-boundary-webapp/WEB-INF/jsp/boundary/leak.jsp", docBase);
         copyResource("request-boundary-webapp/WEB-INF/jsp/boundary/leak-then-fail.jsp", docBase);
 
-        dataSource = new OscarTrackingBasicDataSource();
+        dataSource = new CarlosDataSource();
         dataSource.setDriverClassName("org.h2.Driver");
-        // OscarTrackingBasicDataSource appends serverTimezone unless the URL names it; H2 ignores it.
+        // CarlosDataSource appends serverTimezone unless the URL names it; H2 ignores it.
         dataSource.setUrl("jdbc:h2:mem:request-boundary-" + UUID.randomUUID()
                 + ";DB_CLOSE_DELAY=-1;IGNORE_UNKNOWN_SETTINGS=TRUE;serverTimezone=UTC");
         dataSource.setMaxTotal(32);
         try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
             s.execute("CREATE TABLE boundary_note (id INT AUTO_INCREMENT PRIMARY KEY, note VARCHAR(40))");
         }
-        OscarTrackingBasicDataSource.releaseThreadConnections();
+        CarlosDataSource.releaseThreadConnections();
         Probe.dataSource = dataSource;
         Probe.transactionManager = new DataSourceTransactionManager(dataSource);
 
@@ -258,7 +258,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
         @DisplayName("should leave a transaction's connection to the transaction and release the rest after it commits")
         void shouldPreserveTransactionConnection_whenLegacyResourcesAreReleasedMidTransaction() throws Exception {
             try (LogCapture legacyLog = LogCapture.forLogger(LegacyJdbcQuery.class);
-                 LogCapture trackingLog = LogCapture.forLogger(OscarTrackingBasicDataSource.class)) {
+                 LogCapture trackingLog = LogCapture.forLogger(CarlosDataSource.class)) {
                 HttpResponse<String> response = get(newClient(), PRODUCTION + "/boundary/transaction");
 
                 assertThat(response.statusCode()).isEqualTo(200);
@@ -499,7 +499,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
      * and the Struts actions, which the container loads by name, call it.
      */
     public static final class Probe {
-        static volatile OscarTrackingBasicDataSource dataSource;
+        static volatile CarlosDataSource dataSource;
         static volatile DataSourceTransactionManager transactionManager;
         static final List<Connection> leaked = new CopyOnWriteArrayList<>();
         static final List<ProbeExit> exits = new CopyOnWriteArrayList<>();
@@ -784,7 +784,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
                 notes.add(rs.getString(1));
             }
         } finally {
-            OscarTrackingBasicDataSource.releaseThreadConnections();
+            CarlosDataSource.releaseThreadConnections();
         }
         return notes;
     }

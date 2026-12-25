@@ -18,7 +18,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -46,7 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @EnabledIfSystemProperty(named = "cds.export.test.properties", matches = ".+")
 class CdsExportSelectedPreventionBatchMariaDbIntegrationTest {
     private static final int PATIENT = 27, OTHER = 28, ROWS = 15_000;
-    private BasicDataSource admin, source;
+    private CarlosDataSource admin, source;
     private JdbcTemplate sql;
     private LocalContainerEntityManagerFactoryBean factory;
     private TransactionTemplate snapshot;
@@ -127,8 +127,8 @@ class CdsExportSelectedPreventionBatchMariaDbIntegrationTest {
         em = SharedEntityManagerCreator.createSharedEntityManager(emf);
     }
 
-    private static BasicDataSource pool(String url, Properties properties) {
-        var pool = new BasicDataSource();
+    private static CarlosDataSource pool(String url, Properties properties) {
+        var pool = new CarlosDataSource();
         pool.setUrl(url);
         pool.setUsername(properties.getProperty("jdbcUser"));
         pool.setPassword(properties.getProperty("jdbcPassword"));

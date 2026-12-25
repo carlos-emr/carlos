@@ -7,7 +7,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
 import org.junit.jupiter.api.AfterEach;
@@ -39,7 +39,7 @@ class TeleplanRemittanceLocksUnitTest {
     private final EntityManager manager = mock(EntityManager.class);
     private final SessionImplementor session = mock(SessionImplementor.class, RETURNS_DEEP_STUBS);
     private final Connection connection = mock(Connection.class);
-    private final BasicDataSource source = mock(BasicDataSource.class);
+    private final CarlosDataSource source = mock(CarlosDataSource.class);
     private final PreparedStatement acquire = mock(PreparedStatement.class);
     private final PreparedStatement release = mock(PreparedStatement.class);
     private final ResultSet result = mock(ResultSet.class);

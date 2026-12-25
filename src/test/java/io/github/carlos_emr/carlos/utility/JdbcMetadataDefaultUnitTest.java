@@ -22,7 +22,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainOrdinaryWarBehavior_withoutMetadataDefault() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setUrl(URL);
             assertThat(source.getUrl()).startsWith("jdbc:mariadb://127.0.0.1/fixture?");
             assertThat(options(source)).containsKey("connectiontimezone").doesNotContainKey("useinformationschema");
@@ -31,8 +31,8 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldApplyTheSameMetadataDefault_regardlessOfSetterOrder() throws Exception {
-        try (OscarTrackingBasicDataSource before = new OscarTrackingBasicDataSource();
-             OscarTrackingBasicDataSource after = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource before = new CarlosDataSource();
+             CarlosDataSource after = new CarlosDataSource()) {
             before.setDefaultUseInformationSchema(false);before.setUrl(URL);
             after.setUrl(URL);after.setDefaultUseInformationSchema(false);
             assertThat(before.getUrl()).isEqualTo(after.getUrl());
@@ -45,7 +45,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
         for (String query : new String[]{"useInformationSchema=true", "useInformationSchema=false",
                 "%75seInformationSchema=%74rue", "USEINFORMATIONSCHEMA=false"}) {
             for (boolean defaultValue : new boolean[]{false, true}) {
-                try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+                try (CarlosDataSource source = new CarlosDataSource()) {
                     source.setUrl(URL + "?" + query);source.setDefaultUseInformationSchema(defaultValue);
                     String expected = query.contains("true") || query.contains("%74rue") ? "true" : "false";
                     assertThat(options(source)).containsEntry("useinformationschema", expected)
@@ -57,7 +57,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecomputeFromOriginalUrl_whenMetadataDefaultChanges() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setUrl(URL + "?serverTimezone=America/Toronto&connectTimeout=1234");
             String original = source.getUrl();
             source.setDefaultUseInformationSchema(false);
@@ -72,7 +72,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldApplyDefaultsOnce_whenUrlIsRepeatedOrReplaced() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setDefaultUseInformationSchema(false);source.setUrl(URL);
             String first = source.getUrl();source.setUrl(URL);
             assertThat(source.getUrl()).isEqualTo(first);
@@ -85,7 +85,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPreferExplicitDriverProperties_overUrlDefaults() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setConnectionProperties("useInformationSchema=true;connectTimeout=1234");
             source.setDefaultUseInformationSchema(false);source.setUrl(URL);
             Properties properties = (Properties) ReflectionTestUtils.getField(source, "connectionProperties");
@@ -101,7 +101,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldIgnoreOptionText_insideAnotherValue() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setDefaultUseInformationSchema(false);
             source.setUrl(URL + "?label=useInformationSchema%3Dtrue");
             assertThat(options(source)).containsEntry("useinformationschema", "false")
@@ -111,7 +111,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectMalformedEncoding_beforeApplyingDefaults() throws Exception {
-        try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+        try (CarlosDataSource source = new CarlosDataSource()) {
             source.setDefaultUseInformationSchema(false);
             assertThatThrownBy(() -> source.setUrl(URL + "?%not-encoded=true")).isInstanceOf(IllegalArgumentException.class);
         }
@@ -120,7 +120,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSelectCompatibilityDriver_forLegacyAndNativeClassNames() throws Exception {
         for (String configured : new String[]{"com.mysql.cj.jdbc.Driver", "com.mysql.jdbc.Driver", "org.mariadb.jdbc.Driver"}) {
-            try (OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource()) {
+            try (CarlosDataSource source = new CarlosDataSource()) {
                 source.setDriverClassName(configured);
                 assertThat(source.getDriverClassName()).isEqualTo(MariaDbCompatibilityDriver.class.getName());
             }
@@ -142,7 +142,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainAnExplicitNativeTimezone_withoutAddingAJvmTimezoneDefault() throws Exception {
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             source.setUrl("jdbc:mariadb://127.0.0.1/fixture?timezone=UTC");
             assertThat(options(source)).containsEntry("timezone", "UTC").doesNotContainKey("connectiontimezone");
         }
@@ -150,7 +150,7 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseInvalidNativeSettings_beforeAddingTimezoneDefaults() throws Exception {
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             assertThatThrownBy(() -> source.setUrl("jdbc:mariadb://127.0.0.1/fixture?carlosLegacyMysqlScheme=false"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Invalid database connection configuration").hasNoCause();
@@ -159,13 +159,13 @@ class JdbcMetadataDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainOtherDriversUrls_withoutAddingMariaDbOptions() throws Exception {
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             source.setUrl("jdbc:h2:mem:FAKE-unchanged-driver");
             assertThat(source.getUrl()).isEqualTo("jdbc:h2:mem:FAKE-unchanged-driver");
         }
     }
 
-    private static java.util.Map<String, String> options(OscarTrackingBasicDataSource source) {
+    private static java.util.Map<String, String> options(CarlosDataSource source) {
         var result = new java.util.HashMap<String, String>();
         for (String option : source.getUrl().substring(source.getUrl().indexOf('?') + 1).split("&")) {
             String[] pair = option.split("=", 2);

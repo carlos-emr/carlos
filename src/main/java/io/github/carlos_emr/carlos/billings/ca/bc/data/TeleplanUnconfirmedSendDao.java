@@ -132,6 +132,7 @@ public class TeleplanUnconfirmedSendDao {
      * @param at when the upload starts; kept to the millisecond, as it is stored
      * @return the committed records, in the order of {@code batchIds}, equal to the ones a later read returns
      */
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public List<Row> addCommitted(Collection<Integer> batchIds, long attempt, Instant at) {
         Instant stored = at.truncatedTo(ChronoUnit.MILLIS);
@@ -159,6 +160,7 @@ public class TeleplanUnconfirmedSendDao {
      */
     // Read committed: a record changed between this read and its update is updated, not refused as changed since
     // the snapshot (MariaDB 11.8's innodb_snapshot_isolation, under repeatable read).
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public void markEnded(Collection<Integer> ids, Instant endedAt) {
         if (ids.isEmpty()) {
@@ -186,6 +188,7 @@ public class TeleplanUnconfirmedSendDao {
      *
      * @param ids the rows to remove; nothing is done when empty
      */
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
     public void delete(Collection<Integer> ids) {
         if (ids.isEmpty()) {
             return;

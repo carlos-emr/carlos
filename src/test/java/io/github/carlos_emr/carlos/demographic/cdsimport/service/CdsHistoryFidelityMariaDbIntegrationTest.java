@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
@@ -43,7 +43,7 @@ class CdsHistoryFidelityMariaDbIntegrationTest {
         try (var input = Files.newInputStream(Path.of(selector))) { jdbc.load(input); }
         assertThat(jdbc.getProperty("jdbcUrl"))
                 .matches("jdbc:(mysql|mariadb)://[^/]+/(carlos_cds_test|cds_full_test|cds_ledger_test)(\\?.*)?");
-        try (var dataSource = new BasicDataSource()) {
+        try (var dataSource = new CarlosDataSource()) {
             dataSource.setUrl(jdbc.getProperty("jdbcUrl"));
             dataSource.setUsername(jdbc.getProperty("jdbcUser"));
             dataSource.setPassword(jdbc.getProperty("jdbcPassword"));

@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportStatem
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState.Lease;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -44,11 +44,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Service
 public class CdsImportMaintenanceService {
-    private final OscarTrackingBasicDataSource dataSource;
+    private final CarlosDataSource dataSource;
     private final CdsImportConfigurationService configuration;
 
     public CdsImportMaintenanceService(
-            @Qualifier("dataSource") OscarTrackingBasicDataSource dataSource,
+            @Qualifier("dataSource") CarlosDataSource dataSource,
             CdsImportConfigurationService configuration) {
         this.dataSource = dataSource;
         this.configuration = configuration;

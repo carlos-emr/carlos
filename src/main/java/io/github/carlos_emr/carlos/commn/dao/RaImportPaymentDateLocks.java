@@ -35,7 +35,7 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.springframework.transaction.support.TransactionSynchronization;
 
 /**
@@ -146,13 +146,16 @@ final class RaImportPaymentDateLocks implements TransactionSynchronization {
     }
 
     private void discard() {
-        if (dataSource instanceof BasicDataSource pool) {
+        if (dataSource instanceof CarlosDataSource pool) {
             try {
                 pool.invalidateConnection(connection);
                 return;
             } catch (IllegalStateException exception) {
                 MiscUtils.getLogger().error("Could not invalidate the RA import database connection.", exception);
             }
+        } else if (dataSource instanceof com.zaxxer.hikari.HikariDataSource pool) {
+            pool.evictConnection(connection);
+            return;
         }
         try {
             connection.abort(Runnable::run);

@@ -6,7 +6,7 @@ package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -21,7 +21,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import javax.xml.parsers.DocumentBuilderFactory;
-import org.apache.commons.dbcp2.BasicDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -84,13 +83,13 @@ class ReportConnectionLeaseIntegrationTest {
     }
 
     private Path productionResources() throws Exception {
-        var root = Path.of(OscarTrackingBasicDataSource.class.getProtectionDomain()
+        var root = Path.of(CarlosDataSource.class.getProtectionDomain()
                 .getCodeSource().getLocation().toURI());
         assertTrue(Files.isDirectory(root), "Use the real compiled/installed datasource resource directory");
         return root;
     }
 
-    private BasicDataSource pool(Map<String, String> overrides) throws Exception {
+    private CarlosDataSource pool(Map<String, String> overrides) throws Exception {
         var defaults = new Properties();
         try (var input = Files.newInputStream(productionResources().resolve("carlos.properties"))) {
             defaults.load(input);
@@ -126,7 +125,7 @@ class ReportConnectionLeaseIntegrationTest {
             }
         }
         assertNotNull(selected);
-        var pool = (BasicDataSource) Class.forName(selected.getAttribute("class")).getConstructor().newInstance();
+        var pool = (CarlosDataSource) Class.forName(selected.getAttribute("class")).getConstructor().newInstance();
         var wrapper = new BeanWrapperImpl(pool);
         var properties = selected.getElementsByTagNameNS("http://www.springframework.org/schema/beans", "property");
         for (int i = 0; i < properties.getLength(); i++) {
@@ -164,7 +163,7 @@ class ReportConnectionLeaseIntegrationTest {
         }
     }
 
-    private static int borrowAndCountActive(BasicDataSource pool) throws SQLException {
+    private static int borrowAndCountActive(CarlosDataSource pool) throws SQLException {
         try (var pressure = pool.getConnection()) {
             assertFalse(pressure.isClosed());
             return pool.getNumActive();
@@ -229,32 +228,33 @@ class ReportConnectionLeaseIntegrationTest {
     }
 
     @Test
-    void shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride() throws Exception {
-        try (var executor = Executors.newSingleThreadScheduledExecutor();
-                var pool = pool(Map.of("db_remove_abandoned_timeout", "1"));
-                var idle = pool.getConnection(); var held = pool.getConnection()) {
+    void shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection() throws Exception {
+        try (var pool = pool(Map.of());
+                var leased = pool.getConnection(); var held = pool.getConnection()) {
             assertEquals(3, pool.getMaxTotal());
             assertEquals(2, pool.getNumActive());
-            assertEquals(0, pool.getNumIdle());
-            assertFalse(held.isClosed(), "The other loan must be active before the timeout");
-            long delay = pool.getRemoveAbandonedTimeoutDuration().plusSeconds(1).toMillis();
-            var pressure = executor.schedule(() -> borrowAndCountActive(pool), delay, TimeUnit.MILLISECONDS);
-            assertEquals(1, pressure.get(6, TimeUnit.SECONDS), "Both old leases must be retired before this new borrow");
-            // H2's JDBC abort is a no-op; actual MariaDB must also close the physical handle.
+            assertFalse(held.isClosed(), "The other loan must remain active");
+            pool.invalidateConnection(leased);
+            assertEquals(1, pool.getNumActive(), "Evicted lease must immediately free pool capacity");
+            assertEquals(2, borrowAndCountActive(pool));
             if (mariaDb) {
-                assertThrows(SQLException.class, () -> executeLeaseProbe(idle),
-                        "The retired physical lease should no longer execute queries");
+                assertThrows(SQLException.class, () -> executeLeaseProbe(leased),
+                        "The evicted physical lease should no longer execute queries");
             }
         }
     }
 
     @Test
-    void shouldHonorConfiguredTimeout_withoutDisablingLeakDetection() throws Exception {
-        try (var pool = pool(Map.of("db_remove_abandoned_timeout", "17"))) {
+    void shouldHonorConfiguredLeakDetectionAndTimeout_withoutDisablingGuardrails() throws Exception {
+        try (var pool = (CarlosDataSource) pool(Map.of(
+                "db_remove_abandoned_timeout", "17",
+                "db_leak_detection_threshold_ms", "15000"))) {
             assertEquals(17, pool.getRemoveAbandonedTimeoutDuration().getSeconds());
+            assertEquals(15000L, pool.getLeakDetectionThresholdMillis());
             assertTrue(pool.getRemoveAbandonedOnBorrow());
             assertTrue(pool.getRemoveAbandonedOnMaintenance());
             assertTrue(pool.getLogAbandoned());
+            assertFalse(pool.isCaptureAcquisitionTraces());
         }
     }
 }

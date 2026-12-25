@@ -40,7 +40,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -192,8 +192,8 @@ class CdsExportSchemaVisibilityMariaDbIntegrationTest {
         }
     }
 
-    private static BasicDataSource source(String url, String user, String password) {
-        var source = new BasicDataSource();
+    private static CarlosDataSource source(String url, String user, String password) {
+        var source = new CarlosDataSource();
         source.setUrl(url);
         source.setUsername(user);
         source.setPassword(password);
