@@ -144,15 +144,17 @@ public class OneIdLifecycleInvalidationService {
      * {@code account_generation}, and revoking all grants/tokens for {@code securityNo}.
      *
      * @param securityNo      Integer deleted security_no
+     * @param actorSecurityNo Integer admin security_no (nullable)
      * @param actorProviderNo String admin provider_no
      * @param remoteIp        String admin client IP
      */
     @Transactional
-    public void onSecurityDeleted(Integer securityNo, String actorProviderNo, String remoteIp) {
+    public void onSecurityDeleted(
+            Integer securityNo, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {
             return;
         }
-        severAccountLinkAndRevokeGrants(securityNo, "SECURITY_DELETED", actorProviderNo, remoteIp);
+        severAccountLinkAndRevokeGrants(securityNo, "SECURITY_DELETED", actorSecurityNo, actorProviderNo, remoteIp);
     }
 
     /**
@@ -164,6 +166,7 @@ public class OneIdLifecycleInvalidationService {
      * @param oldProviderNo   String previous provider_no
      * @param newProviderNo   String new provider_no
      * @param accountExpired  boolean {@code true} if the updated record is expired
+     * @param actorSecurityNo Integer admin security_no (nullable)
      * @param actorProviderNo String admin provider_no
      * @param remoteIp        String admin client IP
      */
@@ -173,6 +176,7 @@ public class OneIdLifecycleInvalidationService {
             String oldProviderNo,
             String newProviderNo,
             boolean accountExpired,
+            Integer actorSecurityNo,
             String actorProviderNo,
             String remoteIp) {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {
@@ -180,9 +184,10 @@ public class OneIdLifecycleInvalidationService {
         }
         boolean providerChanged = !Objects.equals(oldProviderNo, newProviderNo);
         if (providerChanged) {
-            severAccountLinkAndRevokeGrants(securityNo, "SECURITY_PROVIDER_REASSIGNED", actorProviderNo, remoteIp);
+            severAccountLinkAndRevokeGrants(
+                    securityNo, "SECURITY_PROVIDER_REASSIGNED", actorSecurityNo, actorProviderNo, remoteIp);
         } else if (accountExpired) {
-            bumpEpochAndRevokeGrantsOnly(securityNo, "SECURITY_EXPIRED", actorProviderNo, remoteIp);
+            bumpEpochAndRevokeGrantsOnly(securityNo, "SECURITY_EXPIRED", actorSecurityNo, actorProviderNo, remoteIp);
         }
     }
 
@@ -200,7 +205,7 @@ public class OneIdLifecycleInvalidationService {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {
             return;
         }
-        bumpEpochAndRevokeGrantsOnly(securityNo, "MFA_RESET", actorProviderNo, remoteIp);
+        bumpEpochAndRevokeGrantsOnly(securityNo, "MFA_RESET", null, actorProviderNo, remoteIp);
     }
 
     /**
@@ -221,7 +226,8 @@ public class OneIdLifecycleInvalidationService {
         }
         List<OneIdAccountLink> links = accountLinkDao.findByExpectedProviderNo(providerNo);
         for (OneIdAccountLink link : links) {
-            bumpEpochAndRevokeGrantsOnly(link.getSecurityNo(), "PROVIDER_OR_ROLE_CHANGED", actorProviderNo, remoteIp);
+            bumpEpochAndRevokeGrantsOnly(
+                    link.getSecurityNo(), "PROVIDER_OR_ROLE_CHANGED", null, actorProviderNo, remoteIp);
         }
     }
 
@@ -292,14 +298,16 @@ public class OneIdLifecycleInvalidationService {
                 severAccountLinkAndRevokeGrants(
                         link.getSecurityNo(),
                         "BULK_RECONCILE_MISMATCH",
-                        actorSecurityNo != null ? String.valueOf(actorSecurityNo) : "admin",
+                        actorSecurityNo,
+                        null,
                         remoteIp);
                 revokedLinks++;
             } else {
                 bumpEpochAndRevokeGrantsOnly(
                         link.getSecurityNo(),
                         safeCode,
-                        actorSecurityNo != null ? String.valueOf(actorSecurityNo) : "admin",
+                        actorSecurityNo,
+                        null,
                         remoteIp);
             }
         }
@@ -309,8 +317,8 @@ public class OneIdLifecycleInvalidationService {
                 "ONEID_DISABLE_AND_RECONCILE",
                 "SUCCESS",
                 safeCode,
-                actorSecurityNo,
                 null,
+                actorSecurityNo,
                 null,
                 remoteIp,
                 null,
@@ -320,7 +328,7 @@ public class OneIdLifecycleInvalidationService {
     }
 
     private void severAccountLinkAndRevokeGrants(
-            Integer securityNo, String reasonCode, String actorProviderNo, String remoteIp) {
+            Integer securityNo, String reasonCode, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
         Instant now = clock.instant();
         String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
@@ -341,14 +349,14 @@ public class OneIdLifecycleInvalidationService {
             history.setReasonCode(safeCode);
             history.setReasonNote(null);
             history.setSupportRef(OneIdSecurityAuditService.newSupportRef());
-            history.setActorSecurityNo(null);
+            history.setActorSecurityNo(actorSecurityNo);
             history.setEventTime(now);
             linkHistoryDao.persist(history);
 
             accountLinkDao.deleteByDeploymentAndSecurityNo(deployBytes, securityNo);
         }
 
-        bumpEpochAndRevokeGrantsOnly(securityNo, safeCode, actorProviderNo, remoteIp);
+        bumpEpochAndRevokeGrantsOnly(securityNo, safeCode, actorSecurityNo, actorProviderNo, remoteIp);
     }
 
     /**
@@ -358,20 +366,21 @@ public class OneIdLifecycleInvalidationService {
      *
      * @param securityNo      Integer CARLOS {@code security.security_no}
      * @param reasonCode      String non-PHI lifecycle reason token
+     * @param actorSecurityNo Integer acting user's security_no (nullable)
      * @param actorProviderNo String acting provider number (nullable)
      * @param remoteIp        String client address (nullable)
      */
     @Transactional
     public void onAccountGrantsRevoked(
-            Integer securityNo, String reasonCode, String actorProviderNo, String remoteIp) {
+            Integer securityNo, String reasonCode, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {
             return;
         }
-        bumpEpochAndRevokeGrantsOnly(securityNo, reasonCode, actorProviderNo, remoteIp);
+        bumpEpochAndRevokeGrantsOnly(securityNo, reasonCode, actorSecurityNo, actorProviderNo, remoteIp);
     }
 
     private void bumpEpochAndRevokeGrantsOnly(
-            Integer securityNo, String reasonCode, String actorProviderNo, String remoteIp) {
+            Integer securityNo, String reasonCode, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
         Instant now = clock.instant();
         String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
@@ -414,18 +423,21 @@ public class OneIdLifecycleInvalidationService {
             denyLatch.denySecurityNoUpToGeneration(securityNo, latchGen, false);
         }
 
+        // Some callers know only the provider number of the person who acted, so the detail keeps it.
+        String actor = actorProviderNo == null || actorProviderNo.isBlank()
+                ? "" : " actorProviderNo=" + actorProviderNo;
         try {
             auditService.record(
                     deploymentId,
                     "ONEID_LIFECYCLE_INVALIDATION",
                     "SUCCESS",
                     safeCode,
-                    null,
                     securityNo,
+                    actorSecurityNo,
                     null,
                     remoteIp,
                     null,
-                    "reasonCode=" + safeCode);
+                    "reasonCode=" + safeCode + actor);
         } catch (RuntimeException auditErr) {
             logger.warn("Lifecycle audit write failed after ONE ID invalidation: {}",
                     auditErr.getClass().getSimpleName());

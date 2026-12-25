@@ -252,7 +252,7 @@ class OneIdReleaseCoexistenceUnitTest extends CarlosUnitTestBase {
                 epochDao, grantDao, cleanupQueueDao, denyLatch, auditService,
                 securityDao, providerDao, Clock.fixed(NOW, ZoneOffset.UTC));
 
-        service.onAccountGrantsRevoked(501, "999998", "PASSWORD_CHANGED", "127.0.0.1");
+        service.onAccountGrantsRevoked(501, "PASSWORD_CHANGED", 42, "999998", "127.0.0.1");
 
         verifyNoInteractions(profileLoader, profileConfigDao, linkDao, linkHistoryDao,
                 epochDao, grantDao, cleanupQueueDao, auditService, securityDao, providerDao);

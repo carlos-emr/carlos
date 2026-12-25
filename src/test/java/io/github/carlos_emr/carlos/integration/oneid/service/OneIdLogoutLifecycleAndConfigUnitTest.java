@@ -374,11 +374,12 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         when(eDao.findBySecurityNoForUpdate(202)).thenReturn(Optional.of(epoch));
 
         // Reassigning provider_no severs ONLY this deployment's link, sets supportRef on history, bumps epoch to 4.
-        lifecycle.onSecurityUpdated(202, "999998", "777777", false, "admin1", "127.0.0.1");
+        lifecycle.onSecurityUpdated(202, "999998", "777777", false, 907, "admin1", "127.0.0.1");
         ArgumentCaptor<OneIdAccountLinkHistory> histCaptor = ArgumentCaptor.forClass(OneIdAccountLinkHistory.class);
         verify(hDao).persist(histCaptor.capture());
         assertThat(histCaptor.getValue().getSupportRef()).isNotBlank();
         assertThat(histCaptor.getValue().getReasonNote()).isNull();
+        assertThat(histCaptor.getValue().getActorSecurityNo()).isEqualTo(907);
         verify(lDao).deleteByDeploymentAndSecurityNo(deployBytes, 202);
         verify(lDao, never()).deleteBySecurityNo(any());
         verify(grantDao).revokeByDeploymentAndSecurityNo(deployBytes, 202, NOW);
@@ -392,6 +393,40 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         lifecycle.onMfaReset(202, "admin1", "127.0.0.1");
         assertThat(epoch.getAccountGeneration()).isEqualTo(5L);
         assertThat(cfg.getDirectModeGeneration()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("should name the affected account as subject and the administrator as actor in the audit")
+    void shouldNameTheAccountAndTheAdministrator_inTheAudit() {
+        OneIdAccountLinkDao links = mock(OneIdAccountLinkDao.class);
+        OneIdAccountLinkHistoryDao history = mock(OneIdAccountLinkHistoryDao.class);
+        OneIdFeatureAvailability ontario = mock(OneIdFeatureAvailability.class);
+        when(ontario.isOntarioBillingRegion()).thenReturn(true);
+        OneIdLifecycleInvalidationService lifecycle = new OneIdLifecycleInvalidationService(
+                ontario, profileLoader, mock(OneIdProfileConfigDao.class), links, history,
+                mock(OneIdSecurityEpochDao.class), grantDao, cleanupQueueDao, denyLatch, auditService,
+                securityDao, mock(ProviderDao.class), CLOCK);
+        byte[] deployment = OneIdExactBytes.toUtf8Bytes(DEPLOY_ID);
+
+        lifecycle.onAccountGrantsRevoked(202, "ADMIN_EDIT", 907, "900907", "192.0.2.7");
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_LIFECYCLE_INVALIDATION"), eq("SUCCESS"),
+                eq("ADMIN_EDIT"), eq(202), eq(907), isNull(), eq("192.0.2.7"), isNull(), contains("900907"));
+
+        // An account whose login is gone is unlinked by the maintenance run.
+        OneIdAccountLink orphan = new OneIdAccountLink();
+        orphan.setDeploymentId(deployment);
+        orphan.setSecurityNo(203);
+        orphan.setExpectedProviderNo("900203");
+        when(links.findAllByDeploymentId(deployment)).thenReturn(List.of(orphan));
+        when(links.findByDeploymentAndSecurityNo(deployment, 203)).thenReturn(Optional.of(orphan));
+        lifecycle.disableAndReconcileLinks(907, "ADMIN_RECOVERY", "192.0.2.7");
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_LIFECYCLE_INVALIDATION"), eq("SUCCESS"),
+                eq("BULK_RECONCILE_MISMATCH"), eq(203), eq(907), isNull(), eq("192.0.2.7"), isNull(), any());
+        verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DISABLE_AND_RECONCILE"), eq("SUCCESS"),
+                eq("ADMIN_RECOVERY"), isNull(), eq(907), isNull(), eq("192.0.2.7"), isNull(), any());
+        ArgumentCaptor<OneIdAccountLinkHistory> kept = ArgumentCaptor.forClass(OneIdAccountLinkHistory.class);
+        verify(history).persist(kept.capture());
+        assertThat(kept.getValue().getActorSecurityNo()).isEqualTo(907);
     }
 
     @Test

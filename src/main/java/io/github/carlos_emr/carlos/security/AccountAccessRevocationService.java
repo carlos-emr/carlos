@@ -240,7 +240,8 @@ public class AccountAccessRevocationService {
             var oneId = resolveOneIdLifecycleIfOntario();
             if (oneId != null && securityNo != null
                     && (reason == Reason.PASSWORD_CHANGED || reason == Reason.MFA_RESET || reason == Reason.ADMIN_EDIT)) {
-                oneId.onAccountGrantsRevoked(securityNo, reason.name(), resolveAuditProviderNo(actor, providerNo), null);
+                oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorSecurityNo(actor),
+                        resolveAuditProviderNo(actor, providerNo), actorAddress(actor));
             }
             revokedSessions = securityNo != null ? sessions.invalidateUserSessions(securityNo, keep) : 0;
         } finally {
@@ -358,7 +359,8 @@ public class AccountAccessRevocationService {
         // ON DELETE CASCADE cannot erase oneid_account_link prior to history archival.
         var oneId = resolveOneIdLifecycleIfOntario();
         if (oneId != null) {
-            oneId.onSecurityDeleted(current.getId(), resolveAuditProviderNo(actor, current.getProviderNo()), null);
+            oneId.onSecurityDeleted(current.getId(), actorSecurityNo(actor),
+                    resolveAuditProviderNo(actor, current.getProviderNo()), actorAddress(actor));
         }
         securityDao.remove(current);
         revokeAfterCommit(actor, current.getId(), current.getProviderNo(), current.getProviderNo(),
@@ -380,9 +382,11 @@ public class AccountAccessRevocationService {
         if (oneId != null && securityNo != null && reason != Reason.LOGIN_DELETED) {
             String actorProviderNo = resolveAuditProviderNo(actor, oldProviderNo);
             if (reason == Reason.ADMIN_EDIT && !Objects.equals(oldProviderNo, newProviderNo)) {
-                oneId.onSecurityUpdated(securityNo, oldProviderNo, newProviderNo, false, actorProviderNo, null);
+                oneId.onSecurityUpdated(securityNo, oldProviderNo, newProviderNo, false,
+                        actorSecurityNo(actor), actorProviderNo, actorAddress(actor));
             } else if (reason == Reason.MFA_RESET || reason == Reason.PASSWORD_CHANGED || reason == Reason.ADMIN_EDIT) {
-                oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorProviderNo, null);
+                oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorSecurityNo(actor),
+                        actorProviderNo, actorAddress(actor));
             }
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -477,7 +481,8 @@ public class AccountAccessRevocationService {
             }
             var oneId = resolveOneIdLifecycleIfOntario();
             if (oneId != null && (reason == Reason.PROVIDER_DEACTIVATED || reason == Reason.PROVIDER_REACTIVATED)) {
-                oneId.onProviderOrRoleChanged(providerNo, resolveAuditProviderNo(actor, providerNo), null);
+                oneId.onProviderOrRoleChanged(
+                        providerNo, resolveAuditProviderNo(actor, providerNo), actorAddress(actor));
             }
             logins = securityDao.findByProviderNo(providerNo);
             if (logins != null) {
@@ -662,6 +667,14 @@ public class AccountAccessRevocationService {
             // Never let an audit-table failure roll back committed SOAP/OAuth token deletions.
             logger.error("Audit log failed after account access revocation (reason={})", reason, e);
         }
+    }
+
+    private static Integer actorSecurityNo(LoggedInInfo actor) {
+        return actor == null || actor.getLoggedInSecurity() == null ? null : actor.getLoggedInSecurity().getId();
+    }
+
+    private static String actorAddress(LoggedInInfo actor) {
+        return actor == null ? null : actor.getIp();
     }
 
     private static String resolveAuditProviderNo(LoggedInInfo actor, String targetProviderNo) {
