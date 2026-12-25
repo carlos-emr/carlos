@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
@@ -107,6 +108,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
     private final transient OlisFhirBundleParser fhirBundleParser;
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
     private final transient OlisNomenclatureLoaderService nomenclatureService;
+    private final transient OlisInboxIngestionService ingestionService;
 
     /**
      * Constructs the OLIS query execution action.
@@ -119,6 +121,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
      * @param fhirBundleParser    OlisFhirBundleParser FHIR R4 bundle parser
      * @param consentCoordinator  OlisConsentOverrideCoordinator PCOI/CMS consent coordinator
      * @param nomenclatureService OlisNomenclatureLoaderService the clinic's copy of the provincial code lists
+     * @param ingestionService    OlisInboxIngestionService knows the reports that the laboratory sent itself
      */
     public ExecuteOlisQuery2Action(
             SecurityInfoManager securityInfoManager,
@@ -128,7 +131,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             OlisQueryGateway queryGateway,
             OlisFhirBundleParser fhirBundleParser,
             OlisConsentOverrideCoordinator consentCoordinator,
-            OlisNomenclatureLoaderService nomenclatureService) {
+            OlisNomenclatureLoaderService nomenclatureService,
+            OlisInboxIngestionService ingestionService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -137,6 +141,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         this.fhirBundleParser = Objects.requireNonNull(fhirBundleParser, "fhirBundleParser");
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
         this.nomenclatureService = Objects.requireNonNull(nomenclatureService, "nomenclatureService");
+        this.ingestionService = Objects.requireNonNull(ingestionService, "ingestionService");
     }
 
     /**
@@ -542,8 +547,13 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
 
     private List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports, Demographic chart) {
         List<Map<String, Object>> out = new ArrayList<>(reports.size());
+        List<OlisNormalizedReport> ofThisPatient = reports.stream()
+                .filter(report -> OlisPatientIdentity.compare(chart, report.patient()).matched()).toList();
+        List<OlisNormalizedReport> fromLaboratory = ofThisPatient.isEmpty() ? List.of()
+                : ingestionService.findReceivedFromLaboratory(ofThisPatient, chart.getDemographicNo());
         for (OlisNormalizedReport r : reports) {
             Map<String, Object> dto = new LinkedHashMap<>();
+            dto.put("receivedFromLaboratory", fromLaboratory.stream().anyMatch(known -> known == r));
             dto.put("placerGroupNumber", r.placerGroupNumber());
             dto.put("fillerOrderNumber", r.fillerOrderNumber());
             dto.put("accessionNumber", r.accessionNumber());

@@ -19,6 +19,7 @@ const VIEWLET = 'https://viewlet.example.test';
 const LANGUAGES = ['en', 'es', 'fr', 'pl', 'pt_BR'];
 const WORDS = ['collected', 'issued', 'discipline', 'status', 'specimen', 'ordered-by', 'attending', 'admitting',
     'copied-to', 'all', 'patient', 'matched', 'unmatched', 'not-stated', 'shown', 'none-match', 'searching',
+    'from-laboratory',
     ...['a', 'c', 'e', 'f', 'i', 'o', 'p', 'x'].map((code) => `status-${code}`),
     ...['n', 'w', 'x', 'z'].map((code) => `result-${code}`)];
 const PAGE_TEXTS = ['no-answer', 'import-unknown'];
@@ -169,6 +170,13 @@ test('each report names its patient and says whether it is the one of the chart'
 
     assert.ok(shown.includes('[patient]: |FAKE-Jane FAKE-Doe, 1980-05-06, F, 9999999999|[matched]'), shown);
     assert.ok(shown.includes('[patient]: |FAKE-Jane FAKE-Smith, 1980-05-06, F, 9999999999|[unmatched]'), shown);
+});
+
+test('a report that the laboratory has sent to the chart itself says so', async () => {
+    const shown = (await pageWith({...HEMATOLOGY, receivedFromLaboratory: true}, CHEMISTRY)).shown().join('|');
+
+    assert.ok(shown.includes('FAKE-1 (FINAL)|[from-laboratory]'), shown);
+    assert.ok(!shown.includes('FAKE-2 (FINAL)|[from-laboratory]'), shown);
 });
 
 test('the newest collection comes first, and a test without a date comes last', async () => {

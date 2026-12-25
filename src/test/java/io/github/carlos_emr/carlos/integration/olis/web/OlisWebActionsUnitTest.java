@@ -168,6 +168,7 @@ class OlisWebActionsUnitTest {
 
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-20T18:00:00Z"), ZoneOffset.UTC);
 
+    private final OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
     private SecurityInfoManager securityInfoManager;
     private OlisFeatureAvailability featureAvailability;
     private OlisConfigDao configDao;
@@ -445,7 +446,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), consentCoordinator, codeLists());
+                new OlisFhirBundleParser(), consentCoordinator, codeLists(), ingestion);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -781,7 +782,7 @@ class OlisWebActionsUnitTest {
     private ExecuteOlisQuery2Action queryAction(OlisFeatureAvailability availability, OlisQueryGateway gateway) {
         return new ExecuteOlisQuery2Action(
                 securityInfoManager, availability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists());
+                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists(), ingestion);
     }
 
     @Test
@@ -817,7 +818,7 @@ class OlisWebActionsUnitTest {
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class),
-                codeLists());
+                codeLists(), ingestion);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         JsonNode sent = new ObjectMapper().readTree(response.getContentAsString()).get("reports").get(0);
@@ -1011,6 +1012,14 @@ class OlisWebActionsUnitTest {
         assertThat(sent.at("/patient/matched").asBoolean()).isTrue();
     }
 
+    @ParameterizedTest
+    @CsvSource({"female, true", "male, false"})
+    void shouldMarkWhatTheLaboratoryHasSentItself_forThePatientOfTheChart(String gender, boolean marked) throws Exception {
+        when(ingestion.findReceivedFromLaboratory(any(), eq(1001))).thenAnswer(asked -> asked.getArgument(0));
+
+        assertThat(reportSentFor(fakePatient(), gender).path("receivedFromLaboratory").asBoolean(!marked)).isEqualTo(marked);
+    }
+
     @Test
     void shouldTellSomeResultsFromPreliminaryOnes_inTheResultList() throws Exception {
         JsonNode sent = reportSentFor(fakePatient(), "female");
@@ -1101,7 +1110,7 @@ class OlisWebActionsUnitTest {
 
         PrintOlisReport2Action action = new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao, msgDao, routingDao,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                new OlisFhirBundleParser(),
                 new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -1341,7 +1350,7 @@ class OlisWebActionsUnitTest {
         PrintOlisReport2Action printAction = new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao,
                 mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                new OlisFhirBundleParser(),
                 new OlisLabPdfComposer(), coordinator, FIXED_CLOCK);
 
         assertThat(printAction.execute()).isEqualTo(ActionSupport.NONE);
@@ -1404,7 +1413,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action queryAction = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), coordinator, codeLists());
+                new OlisFhirBundleParser(), coordinator, codeLists(), ingestion);
 
         assertThat(queryAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1706,7 +1715,7 @@ class OlisWebActionsUnitTest {
         return new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao,
                 mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                new OlisFhirBundleParser(),
                 new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
     }
 
@@ -1727,7 +1736,7 @@ class OlisWebActionsUnitTest {
 
         PrintOlisReport2Action action = new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao, msgDao, routingDao,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                new OlisFhirBundleParser(),
                 new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -1771,7 +1780,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists());
+                new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists(), ingestion);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

@@ -26,8 +26,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -48,14 +50,17 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -84,6 +89,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -350,6 +356,178 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
 
         assertThat(onChart()).containsExactly("7.7", "9.1");
+    }
+
+    private static final String CML = "OBX|1|ST|7010^FAKE GLUCOSE FASTING|H^CHEM|5.40|mmol/L|3.6-6.0|N|||F";
+    private static final String OLIS = "OBX|1|NM|4548-4^FAKE Glucose^LN|1|5.4|mmol/L|3.6 - 6.0|N|||F";
+
+    /** The laboratory's own copy, in the chart and in the inbox of 977002, who has signed it. */
+    private int laboratoryCopy(String accession, String day, String results) {
+        return tx.execute(status -> {
+            var message = new Hl7TextMessage();
+            message.setType("CML");
+            message.setServiceName("CML");
+            message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(String.join("\r",
+                    "MSH|^~\\&|Reports|CML|||202503051200-500||ORU^R01||1|2.3",
+                    "PID|1|||9999999997^^ON|" + placerGroup + "^FAKE-OLIS||19800102|F",
+                    "ORC|NW|" + accession + "|||F",
+                    "OBR|1|" + accession + "||111F^FAKE||" + day + "|" + day, results).getBytes(StandardCharsets.UTF_8)));
+            messages.persist(message);
+            reports.add(message.getId());
+            var info = new Hl7TextInfo();
+            info.setLabNumber(message.getId());
+            info.setAccessionNumber(accession);
+            info.setObrDate(day.replaceFirst("(....)(..)(..)", "$1-$2-$3 00:00:00"));
+            info.setReportStatus("F");
+            infos.persist(info);
+            patients.persist(new PatientLabRouting(message.getId(), "HL7", patient));
+            providers.persist(new ProviderLabRoutingModel("977002", message.getId(), "A", "", new Date(), "HL7"));
+            return message.getId();
+        });
+    }
+
+    private OlisNormalizedReport fetched(String reportStatus, String results) {
+        return released("20250305120000", reportStatus, results);
+    }
+
+    private OlisNormalizedReport released(String time, String reportStatus, String results) {
+        return new OlisHl7v251ResponseParser().parseSingleReport(String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|" + time + "||ORU^R01|FAKE-1|P|2.5.1",
+                "PID|1||9999999997^^^ON^JHN||" + placerGroup + "^FAKE-OLIS||19800102|F",
+                "ORC|RE||FAKE-FILL|" + placerGroup,
+                "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||" + reportStatus,
+                results));
+    }
+
+    private OlisIngestionResult importResults(String reportStatus, String results) {
+        return deliver(fetched(reportStatus, results), patient, "999998");
+    }
+
+    private OlisIngestionResult deliver(OlisNormalizedReport report, Integer chart, String providerNo) {
+        var result = ingestion.ingestNormalizedReport(report, chart, providerNo, providerNo);
+        reports.add(result.labNumber());
+        return result;
+    }
+
+    private List<String> inbox(int report) {
+        return tx.execute(status -> providers.findAllLabRoutingByIdandType(report, "HL7").stream()
+                .map(entry -> entry.getProviderNo() + ":" + entry.getStatus()).sorted().toList());
+    }
+
+    /** OLIS and the laboratory name most tests differently; three values that agree tell enough about a panel. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            CML + ";" + OLIS,
+            "OBX|1|ST|7010^FAKE GLUCOSE||5.40|mmol/L|FASTING||||F;OBX|1|NM|4548-4^FAKE Glucose^LN|1|5.4|mmol/L|Fasting|N|||F",
+            "OBX|1|ST|7010^FAKE GLUCOSE||7.40|mmol/L|3.6-6.0|H|||F;OBX|1|NM|4548-4^FAKE Glucose^LN|1|7.4|mmol/L|3.6 - 6.0|H|||F",
+            "OBX|1|ST|7010^FAKE WBC||5.4|x|||||F!OBX|2|ST|7011^FAKE RBC||4.61|x|||||F!OBX|3|ST|7012^FAKE HB||131|g/L|||||F;"
+                    + "OBX|1|NM|1-1^FAKE Hemoglobin^LN|1|131|g/L|||||F!OBX|2|NM|1-2^FAKE Leukocytes^LN|1|5.4|x|||||F"
+                    + "!OBX|3|NM|1-3^FAKE Erythrocytes^LN|1|4.61|x|||||F!OBX|4|NM|3142-7^FAKE Weight stated^LN|1|70|kg|||||Z"})
+    void shouldShowTheReportOnce_whenTheLaboratoryHasSentItItself(String sent, String fetched) {
+        int own = laboratoryCopy(placerGroup.substring(9), "20250304", sent.replace('!', '\r'));
+
+        var found = fetched("F", fetched.replace('!', '\r'));
+        assertThat(ingestion.findReceivedFromLaboratory(List.of(found), patient)).containsExactly(found);
+
+        List<String> logged = new ArrayList<>();
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            log.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), any(), any(), anyString()))
+                    .thenAnswer(entry -> logged.add(entry.getArgument(6)));
+            for (int time = 0; time < 2; time++) {
+                var imported = importResults("F", fetched.replace('!', '\r'));
+
+                assertThat(imported.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+                assertThat(imported.labNumber()).isEqualTo(own);
+                // Whoever asked OLIS for it finds it in the inbox, too.
+                assertThat(inbox(own)).containsExactly("977002:A", "999998:N");
+            }
+        }
+        assertThat(logged).isNotEmpty().allSatisfy(entry -> assertThat(entry)
+                .startsWith("reason=received from the laboratory; ").contains("ORC.4=" + placerGroup, "OBR.4=TR10101-1"));
+        assertThat(onChart()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "true; 20250304; F; 5.40; 5.41; ;",
+            "true; 20250304; F; mmol/L; mg/dL; ;",
+            "true; 20250304; F; 3.6-6.0; 3.6-5.0; ;",
+            "true; 20250304; F; |N|; |A|; ;",
+            "true; 20250304; F; |||F; |||C; ;",
+            "true; 20250304; F; GLUCOSE; POTASSIUM; ;",
+            "true; 20250303; F; ; ; ;",
+            "false; 20250304; F; ; ; ;",
+            "true; 20250304; P; ; ; ;",
+            "true; 20250304; F; ; ; !NTE|1|L|FAKE hemolyzed;",
+            "true; 20250304; F; ; ; !OBX|2|NM|1-4^FAKE Glucose 2h^LN|1|7.1|mmol/L|||||F;"})
+    void shouldStoreTheReport_whenItIsNotWhatTheLaboratoryHasSent(
+            boolean sameNumber, String day, String reportStatus, String was, String is, String more) {
+        int own = laboratoryCopy(sameNumber ? placerGroup.substring(9) : "OTHER-NUMBER", day,
+                was == null ? CML : CML.replace(was, is));
+
+        assertThat(ingestion.findReceivedFromLaboratory(
+                List.of(fetched(reportStatus, (more == null ? OLIS : OLIS + more).replace('!', '\r'))), patient)).isEmpty();
+
+        var imported = importResults(reportStatus, (more == null ? OLIS : OLIS + more).replace('!', '\r'));
+
+        assertThat(imported.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(inbox(imported.labNumber())).contains("999998:N");
+        assertThat(inbox(own)).containsExactly("977002:A");
+    }
+
+    /** How far a result is out of its range, and what the range is said to be, are a part of the result. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"3.6-6.0|H; 3.6 - 6.0|HH", "3.6-6.0|H; 3.6 - 6.0|L", "FASTING|H; SEE NOTE|H",
+            "<=6.0|H; <6.0|H", "3.6-6.0|H; 3.6-6.0 FASTING|H", "3.6-6.0|A; 3.6-6.0|"})
+    void shouldStoreTheReport_whenItsFlagOrRangeReadsDifferently(String sent, String fetched) {
+        laboratoryCopy(placerGroup.substring(9), "20250304", "OBX|1|ST|7010^FAKE GLUCOSE||7.4|mmol/L|" + sent + "|||F");
+        String result = "OBX|1|NM|4548-4^FAKE Glucose^LN|1|7.4|mmol/L|" + fetched + "|||F";
+
+        assertThat(ingestion.findReceivedFromLaboratory(List.of(fetched("F", result)), patient)).isEmpty();
+        assertThat(importResults("F", result).status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+    }
+
+    @Test
+    void shouldReachEveryoneWithTheLaboratorysCopy_whenOlisSendsACorrection() {
+        laboratoryCopy(placerGroup.substring(9), "20250304", CML);
+        importResults("F", OLIS);
+
+        var corrected = importResults("C", OLIS.replace("|5.4|", "|4.5|").replace("|||F", "|||C"));
+
+        assertThat(corrected.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(inbox(corrected.labNumber())).containsExactly("977002:N", "999998:N");
+    }
+
+    @Test
+    void shouldKeepTheCorrection_whenTheCopyThatEqualsTheLaboratorysComesOnceMore() {
+        int own = laboratoryCopy(placerGroup.substring(9), "20250304", CML);
+        importResults("F", OLIS);
+        String corrected = OLIS.replace("|5.4|", "|7.7|").replace("|||F", "|||C");
+        int correction = deliver(released("20250306120000", "C", corrected), patient, "999998").labNumber();
+
+        // A search page that was opened before the correction still holds the first copy.
+        var again = deliver(fetched("F", OLIS), patient, "999996");
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(own);
+        assertThat(onChart()).containsExactly("7.7");
+        // Whoever imported it gets the correction along with it.
+        assertThat(inbox(own)).containsExactly("977002:A", "999996:N", "999998:N");
+        assertThat(inbox(correction)).containsExactly("977002:N", "999996:N", "999998:N");
+
+        // Released after the correction, the same values are news.
+        assertThat(deliver(released("20250307120000", "F", OLIS), patient, "999998").status())
+                .isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(onChart()).containsExactly("5.4");
+    }
+
+    @Test
+    void shouldShowTheReportOnce_whenTheLaboratorysCopyIsInTheMergedChart() {
+        int own = laboratoryCopy(placerGroup.substring(9), "20250304", CML);
+        mergeTheChart();
+
+        assertThat(ingestion.findReceivedFromLaboratory(List.of(fetched("F", OLIS)), remainingChart)).hasSize(1);
+        assertThat(deliver(fetched("F", OLIS), null, "999998").labNumber()).isEqualTo(own);
     }
 
     @Test

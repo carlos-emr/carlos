@@ -40,6 +40,7 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.upload;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
@@ -56,13 +57,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopy;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMerged;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
@@ -173,6 +177,37 @@ public final class MessageUploader {
         }
 
         String obrDate = observationDateForStorage(h);
+        Integer limit = null;
+        boolean orderByLength = false;
+        String search = null;
+        if ("Spire".equals(type)) {
+            limit = Integer.valueOf(1);
+            orderByLength = true;
+            search = "provider_no";
+        }
+
+        if ( "MEDITECH".equals(type) || "ExcellerisON".equals(type) ) {
+            search = "practitionerNo"; // ie the college number <oscarDB>.Provider.practitionerNo
+        }
+
+        if ("IHAPOI".equals(type)) {
+            search = "hso_no";
+        }
+
+        PatientLabRoutingResult patient = matchPatient(loggedInInfo, lastName, firstName, sex, dob, hin);
+        Integer olisCopy = patient == null ? null : findOlisCopy(h, accessionNum, obrDate, patient.getDemographicNo());
+        if (olisCopy != null) {
+            routeStoredCopy(olisCopy, findProviders(docNums, search, limit, orderByLength), patient.getProviderNo(),
+                    loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo());
+            OscarAuditLogger.getInstance().log(loggedInInfo, "Lab", "Skip",
+                    "reason=received from OLIS as lab " + olisCopy + "; removal=system; downloaded from=" + type
+                            + "; accession=" + accessionNum + "; collected=" + obrDate);
+            if (results != null) {
+                results.segmentId = olisCopy;
+            }
+            return h.audit();
+        }
+
         String discipline = disciplineForStorage(h);
         Hl7TextMessage hl7TextMessage = new Hl7TextMessage();
         Hl7TextInfo hl7TextInfo = new Hl7TextInfo();
@@ -208,24 +243,7 @@ public final class MessageUploader {
 
         String demProviderNo = null;
 
-        demProviderNo = patientRouteReport(loggedInInfo, type, insertID, lastName, firstName, sex, dob, hin);
-
-        Integer limit = null;
-        boolean orderByLength = false;
-        String search = null;
-        if ("Spire".equals(type)) {
-            limit = Integer.valueOf(1);
-            orderByLength = true;
-            search = "provider_no";
-        }
-
-        if ( "MEDITECH".equals(type) || "ExcellerisON".equals(type) ) {
-            search = "practitionerNo"; // ie the college number <oscarDB>.Provider.practitionerNo
-        }
-
-        if ("IHAPOI".equals(type)) {
-            search = "hso_no";
-        }
+        demProviderNo = patientRouteReport(insertID, patient);
 
         providerRouteReport(String.valueOf(insertID), docNums, demProviderNo, type, search, limit, orderByLength,
                 loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo());
@@ -236,6 +254,70 @@ public final class MessageUploader {
 
         return (retVal);
 
+    }
+
+    /**
+     * The same report as OLIS delivered it to this chart, or {@code null}. OLIS and the laboratory can both send a
+     * report, and it is shown once (OntarioMD OLIS04.04). The newest copy from OLIS decides, and only when it says all
+     * that this one says. The laboratory's next version of a stored report is always stored, because nothing else
+     * replaces that report and its measurements.
+     */
+    private static Integer findOlisCopy(MessageHandler report, String accession, String collected, Integer demographicNo) {
+        // A report that was filed before a merge of charts is still linked to the old one.
+        var merges = new DemographicMergeResolver(SpringUtils.getBean(DemographicMergedDao.class));
+        Set<Integer> charts = merges.chartsOf(demographicNo);
+        List<Integer> newestFirst = charts.stream()
+                .flatMap(chart -> hl7TextInfoDao.findByDemographicId(chart).stream())
+                .map(row -> (Hl7TextInfo) row[0])
+                // The accession of a report from OLIS is its report number (ORC-4).
+                .filter(info -> OlisLaboratoryCopy.isSameReport(
+                        info.getAccessionNumber(), info.getObrDate(), accession, collected))
+                .map(Hl7TextInfo::getLabNumber).sorted(Comparator.reverseOrder()).toList();
+        for (Integer labNo : newestFirst) {
+            Hl7TextMessage stored = hl7TextMessageDao.find(labNo);
+            if (stored == null || !"OLIS_HL7".equals(stored.getType())) continue;
+            try {
+                MessageHandler olis = Factory.getHandler("OLIS_HL7",
+                        new String(Base64.getMimeDecoder().decode(stored.getBase64EncodedeMessage()), StandardCharsets.UTF_8));
+                return olis != null && OlisLaboratoryCopy.saysNothingNew(report, olis)
+                        && !hasEarlierVersion(accession, charts) ? labNo : null;
+            } catch (IllegalArgumentException unreadable) {
+                return null; // A stored text that cannot be read never keeps a report out.
+            }
+        }
+        return null;
+    }
+
+    /** Whether a laboratory has sent a report with this number before, for this patient or for one not matched yet. */
+    private static boolean hasEarlierVersion(String accession, Set<Integer> charts) {
+        return hl7TextInfoDao.searchByAccessionNumber(accession).stream().map(Hl7TextInfo::getLabNumber)
+                .filter(labNo -> {
+                    Hl7TextMessage stored = hl7TextMessageDao.find(labNo);
+                    return stored != null && !"OLIS_HL7".equals(stored.getType());
+                })
+                .anyMatch(labNo -> patientLabRoutingDao.findByLabNoAndLabType(labNo, "HL7").stream()
+                        .map(PatientLabRouting::getDemographicNo)
+                        .allMatch(chart -> chart == null || chart <= 0 || charts.contains(chart)));
+    }
+
+    /**
+     * Gives a stored report to those whom its second copy names. When the clinic knows none of them, nothing changes:
+     * somebody has the report already, or it waits in the unclaimed list.
+     */
+    private static void routeStoredCopy(int labNo, Set<String> named, String altProviderNo, String uploaderProviderNo)
+            throws SQLException {
+        MrpRoutingService mrpRouting = SpringUtils.getBean(MrpRoutingService.class);
+        named.removeIf(providerNo -> !mrpRouting.reachesActiveInbox(providerNo, "HL7"));
+        if (named.isEmpty()) {
+            return;
+        }
+        routeToProviders(String.valueOf(labNo), named, altProviderNo, new ProviderLabRouting(), mrpRouting, uploaderProviderNo);
+        for (ProviderLabRoutingModel unclaimed : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
+                labNo, "HL7", ProviderLabRoutingDao.UNCLAIMED_PROVIDER)) {
+            if (ProviderLabRoutingDao.STATUS.N.name().equals(unclaimed.getStatus())) {
+                providerLabRoutingDao.remove(unclaimed.getId());
+            }
+        }
     }
 
     /** The time a report is stored under in {@code hl7TextInfo.obr_date}. */
@@ -361,6 +443,12 @@ public final class MessageUploader {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static void providerRouteReport(String labId, ArrayList<String> docNums, String altProviderNo, String labType, String search_on, Integer limit, boolean orderByLength, String uploaderProviderNo) throws Exception {
+        routeToProviders(labId, findProviders(docNums, search_on, limit, orderByLength), altProviderNo, new ProviderLabRouting(),
+                SpringUtils.getBean(MrpRoutingService.class), uploaderProviderNo);
+    }
+
+    /** The providers whom the numbers in the message belong to, in match order. */
+    private static Set<String> findProviders(ArrayList<String> docNums, String search_on, Integer limit, boolean orderByLength) throws SQLException {
         // Using HashSet to avoid duplicate providers numbers
         LinkedHashSet<String> providerNums = new LinkedHashSet<>();
         LabRoutingLookupDao lookup = SpringUtils.getBean(LabRoutingLookupDao.class);
@@ -384,10 +472,7 @@ public final class MessageUploader {
                 }
             }
         }
-
-
-        routeToProviders(labId, providerNums, altProviderNo, new ProviderLabRouting(),
-                SpringUtils.getBean(MrpRoutingService.class), uploaderProviderNo);
+        return providerNums;
     }
 
     /**
@@ -444,12 +529,10 @@ public final class MessageUploader {
         }
     }
 
-    /**
-     * Attempt to match the patient from the lab to a demographic, return the patients providers which is to be used then no other providers can be found to match the patient to.
-     */
+    /** Attempt to match the patient from the lab to a demographic; {@code null} when none or more than one matches. */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String patientRouteReport(LoggedInInfo loggedInInfo, String labType, int labId, String lastName, String firstName, String sex, String dob, String hin) throws SQLException {
+    private static PatientLabRoutingResult matchPatient(LoggedInInfo loggedInInfo, String lastName, String firstName, String sex, String dob, String hin) throws SQLException {
         PatientLabRoutingResult result = null;
 
         List<LabRoutingLookupDao.Patient> matches = SpringUtils.getBean(LabRoutingLookupDao.class)
@@ -482,8 +565,13 @@ public final class MessageUploader {
                 }
             }
         }
+        return result;
+    }
 
-
+    /**
+     * Files the lab in the matched patient's chart and returns that patient's provider, who is used when no other provider can be found.
+     */
+    private static String patientRouteReport(int labId, PatientLabRoutingResult result) {
         if (result == null) {
             logger.info("Could not find patient for lab: " + labId);
         } else {

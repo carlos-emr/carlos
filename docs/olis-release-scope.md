@@ -16,6 +16,48 @@ The manual patient search over FHIR R4, with consent override, import into the i
 OLIS does not send the discipline of a test. The result list takes it from the test request nomenclature, so it reads
 "Not stated" until an administrator has uploaded that list.
 
+### Which chart and inbox a report goes to
+
+- A report goes into a chart on its own only when health number, birth date, sex and the letters of the last name agree
+  (OLIS04.09). A chart that was merged into another one leads to the remaining chart. Any other report waits for staff,
+  and the lab page says what differs or is missing.
+- An import into an open chart leaves out a report with another health number, birth date or sex. When only the last name
+  differs, or a detail is missing, the page asks first.
+- A practitioner is found by licence number, profession and province. A provider record without a licence type counts as
+  a physician of Ontario; the OLIS settings page lists these records, so that an administrator can complete them.
+
+### A report that arrives twice
+
+A copy of a stored report is not stored again. It goes to the inbox of whoever asked for it, once, and the audit log
+records it with the fields of OLIS06.03.
+
+The same holds for a report that a laboratory also sends over its own connection, whichever comes first (OLIS04.04).
+The two are the same report when they belong to one patient, have the same collection date and report number, and agree
+in every value, unit, reference range, abnormal flag and result status. Charts that were merged count as one patient. A
+comment that only the second one has makes it another report. OLIS puts characters before or after the number of some
+laboratories, so the laboratory's number has to be a part of the OLIS number.
+
+Test names and codes differ between OLIS and the laboratories. They are not compared when at least three different
+measured values agree. With fewer values the name of one test has to contain the words of the other.
+
+What stays apart, and is shown twice, because a result that nobody sees does more harm than one that is shown twice:
+
+- a report whose copies write a unit, a range, a flag or a text differently (`H` and `HH`), or name a single test
+  differently;
+- a report with an attached file, a blocked result or an unfinished result;
+- a report that is in no chart yet, or in the charts of different patients;
+- a correction that only one of the two has. The other copy keeps its values and measurements until its own correction
+  arrives;
+- the next version of a report (a correction, or the final report after a preliminary one) from OLIS or from the
+  laboratory when an earlier version from the same source is stored. It is stored even if the other source has already
+  sent the same, because only this version replaces the earlier one and its measurements;
+- a correction from GDML or MDS, because CARLOS reads the status "corrected" of these laboratories differently or not at
+  all;
+- a report from MDS that was received on another day than it was collected, because CARLOS stores the day of receipt.
+
+A copy that OLIS released before a correction which is already stored is not stored again when the laboratory's copy
+says the same. The correction stays the current version.
+
 ## Not offered
 
 - The HL7/SOAP connection.

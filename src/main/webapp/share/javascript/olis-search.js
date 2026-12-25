@@ -518,6 +518,9 @@
         if (report.overrideApplied) {
             header.appendChild(createTextNodeElement('span', 'badge text-bg-warning', 'Consent Override Applied'));
         }
+        if (report.receivedFromLaboratory) {
+            header.appendChild(createTextNodeElement('span', 'badge text-bg-info', word('from-laboratory')));
+        }
         card.appendChild(header);
 
         var body = createTextNodeElement('div', 'card-body p-2', null);

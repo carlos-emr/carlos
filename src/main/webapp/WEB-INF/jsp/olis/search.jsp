@@ -373,6 +373,7 @@
                  data-patient="<fmt:message key="olis.search.results.patient"/>"
                  data-matched="<fmt:message key="olis.search.results.matched"/>"
                  data-unmatched="<fmt:message key="olis.search.results.unmatched"/>"
+                 data-from-laboratory="<fmt:message key="olis.search.results.fromLaboratory"/>"
                  data-not-stated="<fmt:message key="olis.search.results.notStated"/>"
                  data-shown="<fmt:message key="olis.search.results.shown"/>"
                  data-none-match="<fmt:message key="olis.search.results.noneMatch"/>"
