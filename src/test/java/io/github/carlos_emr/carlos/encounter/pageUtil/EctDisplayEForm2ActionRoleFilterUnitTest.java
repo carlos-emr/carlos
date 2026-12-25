@@ -207,4 +207,65 @@ class EctDisplayEForm2ActionRoleFilterUnitTest extends CarlosUnitTestBase {
         assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), null, "dr002"))
                 .containsExactly(open);
     }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("should filter showLatestFormOnly eForms using batched winning ids and fall back when batch returns null")
+    void shouldFilterShowLatestFormOnly_usingBatchedIdsAndFallback() {
+        var action = spy(new EctDisplayEForm2Action());
+        doReturn("eForms").when(action).getText(anyString());
+        var winning = storedForm(301, "FAKE latest", null);
+        winning.setShowLatestFormOnly(true);
+        var superseded = storedForm(302, "FAKE older", null);
+        superseded.setShowLatestFormOnly(true);
+
+        try (var forms = mockStatic(EFormUtil.class)) {
+            forms.when(() -> EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, ROLE_NAME))
+                    .thenReturn(new ArrayList<>());
+            forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100))
+                    .thenReturn(List.of(winning, superseded));
+            forms.when(() -> EFormUtil.findLatestShowLatestFormOnlyIds(101))
+                    .thenReturn(java.util.Set.of(301));
+
+            var panel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(panel.numItems()).isEqualTo(1);
+            assertThat(panel.getItem(0).getURL()).contains("fdid=301");
+
+            // Fallback path when findLatestShowLatestFormOnlyIds returns null
+            forms.when(() -> EFormUtil.findLatestShowLatestFormOnlyIds(101)).thenReturn(null);
+            forms.when(() -> EFormUtil.isLatestShowLatestFormOnlyPatientForm(301)).thenReturn(true);
+            forms.when(() -> EFormUtil.isLatestShowLatestFormOnlyPatientForm(302)).thenReturn(false);
+
+            var fallbackPanel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, fallbackPanel)).isTrue();
+            assertThat(fallbackPanel.numItems()).isEqualTo(1);
+            assertThat(fallbackPanel.getItem(0).getURL()).contains("fdid=301");
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("should cache role checks per roleType in legacy filterRoles")
+    void shouldFilterRolesWithRoleTypeCache_inLegacyFilterRoles() {
+        var openNull = storedForm(401, "FAKE null role", null);
+        var openBlank = storedForm(402, "FAKE blank role", "");
+        var allowedFirst = storedForm(403, "FAKE allowed 1", "ALLOW_ROLE");
+        var allowedSecond = storedForm(404, "FAKE allowed 2", "ALLOW_ROLE");
+        var denied = storedForm(405, "FAKE denied", "DENY_ROLE");
+        var allowRights = new Vector<Object>(List.of(new Properties(), new Vector<String>(List.of("allow"))));
+        var denyRights = new Vector<Object>(List.of(new Properties(), new Vector<String>(List.of("deny"))));
+
+        try (var privileges = mockStatic(OscarRoleObjectPrivilege.class)) {
+            privileges.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_eform.ALLOW_ROLE")).thenReturn(allowRights);
+            privileges.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_eform.DENY_ROLE")).thenReturn(denyRights);
+            privileges.when(() -> OscarRoleObjectPrivilege.checkPrivilege(ROLE_NAME, allowRights, SecurityInfoManager.READ))
+                    .thenReturn(true);
+            privileges.when(() -> OscarRoleObjectPrivilege.checkPrivilege(ROLE_NAME, denyRights, SecurityInfoManager.READ))
+                    .thenReturn(false);
+
+            List<EFormData> filtered = EctDisplayEForm2Action.filterRoles(
+                    List.of(openNull, openBlank, allowedFirst, allowedSecond, denied), ROLE_NAME);
+            assertThat(filtered).containsExactly(openNull, openBlank, allowedFirst, allowedSecond);
+            privileges.verify(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_eform.ALLOW_ROLE"), times(1));
+        }
+    }
 }

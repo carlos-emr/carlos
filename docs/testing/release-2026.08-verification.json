@@ -2110,6 +2110,10 @@
             {
               "name": "shouldKeepAllHistoryTotalsConsistent_whenAmountsRequireExactSummationOrAreCorrupt",
               "container": ""
+            },
+            {
+              "name": "shouldExcludeInvalidStoredDates_onlyWhenFilteringServiceOrPaymentDates",
+              "container": ""
             }
           ]
         },
