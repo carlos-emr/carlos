@@ -156,7 +156,7 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             failure = ex;
         }
         long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
-        return answer(exchange, effectiveCap, failure, durationMs);
+        return answer(request, credentials, exchange, failure, durationMs);
     }
 
     /**
@@ -165,13 +165,18 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
      *
      * @throws OlisTransportException when no server answered
      */
-    private static OlisSoapResponse answer(
-            ExchangeRecorder exchange, int effectiveCap, Exception failure, long durationMs) {
+    private OlisSoapResponse answer(OlisSoapRequest request, OlisDecryptedSoapCredentials credentials,
+            ExchangeRecorder exchange, Exception failure, long durationMs) {
         Integer status = exchange.httpStatus != null ? exchange.httpStatus : OlisFailureCause.httpStatusOf(failure);
         OlisTransportException problem;
         try {
             if (exchange.body != null) {
-                return OlisSoapEnvelopeCodec.parseSoap11Response(exchange.body, effectiveCap, status, durationMs);
+                OlisSoapReply reply = OlisSoapEnvelopeCodec.parseSoap11Response(exchange.body, exchange.maxBytes);
+                return reply.faultCode() != null
+                        ? new OlisSoapResponse(false, status, null, null, reply.faultCode(),
+                                OlisFailureCause.SOAP_FAULT, durationMs)
+                        : new OlisSoapResponse(true, status, null, checkedMessage(request, reply, credentials), null,
+                                null, durationMs);
             }
             problem = OlisFailureCause.of(failure, exchange.secured);
         } catch (OlisTransportException ex) {
@@ -188,6 +193,29 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             throw problem;
         }
         return new OlisSoapResponse(false, status, null, null, code, category, durationMs);
+    }
+
+    /** Follows the receiving system procedure of the specification (R01.33, 11.5.4), steps 3 to 9. */
+    private String checkedMessage(
+            OlisSoapRequest request, OlisSoapReply reply, OlisDecryptedSoapCredentials credentials) {
+        if (reply.clientTransactionId() == null
+                || !request.clientTransactionId().equals(reply.clientTransactionId().trim())) {
+            throw answerToAnotherQuery("CLIENT_TRANSACTION_ID");
+        }
+        String hl7 = OlisSoapEnvelopeCodec.hl7Of(OlisSignedMessage.open(reply.signedData(),
+                OlisCredentialVaultService.validateTruststorePem(credentials.getTruststorePem()), clock.instant()));
+        // The transaction ID above is outside the signature. MSA-2 repeats it inside, so an older answer that was
+        // really signed by OLIS cannot be passed off as the answer to this query.
+        if (!OlisSoapEnvelopeCodec.acknowledges(hl7, request.clientTransactionId())) {
+            throw answerToAnotherQuery("MESSAGE_CONTROL_ID");
+        }
+        return hl7;
+    }
+
+    private static OlisTransportException answerToAnotherQuery(String code) {
+        return new OlisTransportException(OlisFailureCause.REPLY_TRANSACTION_MISMATCH, code,
+                "The answer of OLIS was refused: "
+                        + OlisFailureCause.inWords(OlisFailureCause.REPLY_TRANSACTION_MISMATCH));
     }
 
     /** OLIS would refuse the connection or the message, and not always with an alert that names the certificate. */

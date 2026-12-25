@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollingOrchestrator;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapReply;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
@@ -405,14 +406,14 @@ class OlisConformanceHarnessUnitTest {
     @Test
     void shouldRejectXxeSoapPayload_andMapSoapFaultWithoutLeakingXml() throws Exception {
         byte[] xxeBytes = readFixture("negative-xxe-soap.xml").getBytes(StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> OlisSoapEnvelopeCodec.parseSoap11Response(xxeBytes, 4_194_304, 200, 5L))
+        assertThatThrownBy(() -> OlisSoapEnvelopeCodec.parseSoap11Response(xxeBytes, 4_194_304))
                 .isInstanceOf(OlisTransportException.class)
                 .hasMessageContaining("parsed safely");
 
         byte[] faultBytes = readFixture("negative-soap-fault.xml").getBytes(StandardCharsets.UTF_8);
-        OlisSoapResponse faultResp = OlisSoapEnvelopeCodec.parseSoap11Response(faultBytes, 4_194_304, 500, 8L);
-        assertThat(faultResp.success()).isFalse();
-        assertThat(faultResp.faultCode()).isNotBlank();
+        OlisSoapReply fault = OlisSoapEnvelopeCodec.parseSoap11Response(faultBytes, 4_194_304);
+        assertThat(fault.faultCode()).isEqualTo("Server");
+        assertThat(fault.toString()).doesNotContain("FAKE-HIAL-FAULT");
     }
 
     @Test

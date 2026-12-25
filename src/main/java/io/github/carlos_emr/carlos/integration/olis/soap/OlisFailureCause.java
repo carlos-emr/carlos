@@ -13,6 +13,7 @@ import java.net.UnknownHostException;
 import java.security.GeneralSecurityException;
 import java.security.cert.CertificateExpiredException;
 import java.util.Map;
+import java.util.Set;
 import javax.net.ssl.SSLException;
 import org.apache.cxf.transport.http.HTTPException;
 
@@ -40,7 +41,13 @@ public final class OlisFailureCause {
     static final String HTTP_ERROR = "HTTP_ERROR";
     static final String SOAP_FAULT = "SOAP_FAULT";
     static final String RESPONSE_TOO_LARGE = "SOAP_RESPONSE_TOO_LARGE";
+    /** OLIS answered with an entry in the error list of the signed message; the code holds its number. */
+    static final String OLIS_ERROR = "OLIS_ERROR";
+    static final String REPLY_NOT_SIGNED = "REPLY_NOT_SIGNED";
+    static final String REPLY_ALTERED = "REPLY_ALTERED";
+    static final String REPLY_SIGNER_UNKNOWN = "REPLY_SIGNER_UNKNOWN";
     static final String REPLY_SIGNER_EXPIRED = "REPLY_SIGNER_EXPIRED";
+    static final String REPLY_TRANSACTION_MISMATCH = "REPLY_TRANSACTION_MISMATCH";
 
     static final String NO_ANSWER_IN_TIME = "NO_ANSWER_IN_TIME";
 
@@ -61,7 +68,16 @@ public final class OlisFailureCause {
             Map.entry(HTTP_ERROR, "a server answered with an HTTP error"),
             Map.entry(SOAP_FAULT, "OLIS answered with a SOAP fault"),
             Map.entry(RESPONSE_TOO_LARGE, "the answer is larger than the limit in the OLIS settings"),
-            Map.entry(REPLY_SIGNER_EXPIRED, "the certificate that signed the answer has expired"));
+            Map.entry(OLIS_ERROR, "OLIS reported an error with the message; the transaction log has its number"),
+            Map.entry(REPLY_NOT_SIGNED, "the answer has no signature that CARLOS can read"),
+            Map.entry(REPLY_ALTERED, "the answer was changed after it was signed"),
+            Map.entry(REPLY_SIGNER_UNKNOWN,
+                    "the answer is signed by someone whom the trusted certificates in the OLIS settings do not cover"),
+            Map.entry(REPLY_TRANSACTION_MISMATCH, "the answer belongs to another query"),
+            Map.entry(REPLY_SIGNER_EXPIRED, "the certificate that signed the answer has expired or is not valid yet"));
+
+    private static final Set<String> CERTIFICATE_PROBLEMS = Set.of(CERTIFICATE_EXPIRED, CERTIFICATE_REFUSED,
+            TLS_OR_SIGNATURE_ERROR, REPLY_NOT_SIGNED, REPLY_ALTERED, REPLY_SIGNER_UNKNOWN, REPLY_SIGNER_EXPIRED);
 
     private OlisFailureCause() {
     }
@@ -133,8 +149,7 @@ public final class OlisFailureCause {
      * @return boolean {@code true} for the categories about certificates and signatures
      */
     public static boolean isCertificateProblem(String category) {
-        return CERTIFICATE_EXPIRED.equals(category) || CERTIFICATE_REFUSED.equals(category)
-                || TLS_OR_SIGNATURE_ERROR.equals(category) || REPLY_SIGNER_EXPIRED.equals(category);
+        return category != null && CERTIFICATE_PROBLEMS.contains(category);
     }
 
     /**

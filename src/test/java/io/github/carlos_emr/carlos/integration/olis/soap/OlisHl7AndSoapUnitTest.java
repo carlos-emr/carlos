@@ -162,42 +162,27 @@ public class OlisHl7AndSoapUnitTest {
                 + "<soapenv:Body><Payload>&xxe;</Payload></soapenv:Body></soapenv:Envelope>";
 
         assertThatThrownBy(() -> OlisSoapEnvelopeCodec.parseSoap11Response(
-                xxePayload.getBytes(StandardCharsets.UTF_8), 1024 * 1024, 200, 10L))
+                xxePayload.getBytes(StandardCharsets.UTF_8), 1024 * 1024))
                 .isInstanceOfSatisfying(OlisTransportException.class,
                         ex -> assertThat(ex.getErrorCategory()).isEqualTo("SOAP_XML_PARSE_ERROR"));
 
         byte[] oversize = new byte[1024];
-        assertThatThrownBy(() -> OlisSoapEnvelopeCodec.parseSoap11Response(oversize, 512, 200, 10L))
+        assertThatThrownBy(() -> OlisSoapEnvelopeCodec.parseSoap11Response(oversize, 512))
                 .isInstanceOfSatisfying(OlisTransportException.class,
                         ex -> assertThat(ex.getErrorCategory()).isEqualTo("SOAP_RESPONSE_TOO_LARGE"));
     }
 
     @Test
-    void shouldParseValidHialResponseAndSoapFault_safely() {
-        String okXml = "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" "
-                + "xmlns:hial=\"http://www.ssha.ca/2005/HIAL\">"
-                + "<soapenv:Body><hial:HIALResponse>"
-                + "<hial:ServerTransactionID>FAKE-TX-999</hial:ServerTransactionID>"
-                + "<hial:Payload>MSH|^~\\&amp;|OLIS|OLIS|CARLOS|CLINIC|20261220||RSP^K11|1|P|2.5.1</hial:Payload>"
-                + "</hial:HIALResponse></soapenv:Body></soapenv:Envelope>";
-
-        OlisSoapResponse ok = OlisSoapEnvelopeCodec.parseSoap11Response(
-                okXml.getBytes(StandardCharsets.UTF_8), 1024 * 1024, 200, 25L);
-        assertThat(ok.success()).isTrue();
-        assertThat(ok.serverTransactionId()).isEqualTo("FAKE-TX-999");
-        assertThat(ok.hl7ResponsePayload()).startsWith("MSH|^~\\&|OLIS|");
-        assertThat(ok.toString()).doesNotContain("MSH|");
-
+    void shouldReadASoapFault_withoutItsText() {
         String faultXml = "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\">"
                 + "<soapenv:Body><soapenv:Fault>"
                 + "<faultcode>soapenv:Server</faultcode>"
                 + "<faultstring>FAKE fault text</faultstring>"
                 + "</soapenv:Fault></soapenv:Body></soapenv:Envelope>";
-        OlisSoapResponse fault = OlisSoapEnvelopeCodec.parseSoap11Response(
-                faultXml.getBytes(StandardCharsets.UTF_8), 1024 * 1024, 500, 12L);
-        assertThat(fault.success()).isFalse();
+        OlisSoapReply fault = OlisSoapEnvelopeCodec.parseSoap11Response(
+                faultXml.getBytes(StandardCharsets.UTF_8), 1024 * 1024);
         assertThat(fault.faultCode()).isEqualTo("Server");
-        assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
+        assertThat(fault.signedData()).isNull();
     }
 
     @Test

@@ -76,8 +76,10 @@ class OlisConnectionFailureUnitTest {
 
         OlisTransportException failure = connect(server, stranger.issue("FAKE client", null));
 
-        // Whether the server's alert arrives before the server closes the connection is a matter of luck.
-        assertThat(failure.getDiagnosticCode()).isIn("CLIENT_CERTIFICATE_REFUSED", "CLOSED_DURING_HANDSHAKE");
+        // The JDK offers no certificate that the server would not accept, so a TLS 1.2 server answers with the general
+        // alert "handshake_failure". Whether it arrives before the server closes the connection is a matter of luck.
+        assertThat(failure.getDiagnosticCode())
+                .isIn("CLIENT_CERTIFICATE_REFUSED", "TLS_HANDSHAKE_FAILED", "CLOSED_DURING_HANDSHAKE");
         assertThat(OlisFailureCause.isCertificateProblem(failure.getErrorCategory())).isTrue();
         assertThat(OlisFailureCause.mayHaveReachedOlis(failure)).isFalse();
     }
