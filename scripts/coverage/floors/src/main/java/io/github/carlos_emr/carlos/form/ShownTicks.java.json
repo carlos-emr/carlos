@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "03e76b5250c39360e127b251f9e22a32624ae1bf"
+  },
+  "evidenceSha256": "a02d6efd2388ecdb839de99891e14bd62a7ebf4af06a9b554fbb04fa632f1671"
+}

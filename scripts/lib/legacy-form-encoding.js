@@ -17,7 +17,9 @@
 // Left as they are, because they print no typed text:
 //   - a bare expression inside a tag on a checkbox or radio input: FrmRecordHelp loads a boolean column
 //     as the fixed attribute text checked='checked' (or ""), which the box needs unencoded;
+//   - a number or a picture that a function of the page makes of the value (PAGE_FUNCTIONS below);
 //   - a ternary whose branches are string literals (selected="", print-URL fragments): a constant;
+//   - the same state printed by <carlos:encode> bare in the tag of a checkbox or radio input;
 //   - expressions inside a JSP custom tag's attribute (<carlos:encode value='<%= ... %>'/>), which the
 //     tag already encodes.
 // Anything else (a saved value printed as bare JavaScript code, or into an event-handler attribute) is
@@ -44,12 +46,42 @@ const BC_LEGACY_FORM_PAGES = [
   'formbchppg1.jsp', 'formbchppg2.jsp',
 ];
 
+/** The pages of the Rourke records 2006 and 2009, corrected in the same way afterwards. */
+const ROURKE_FORM_PAGES = [
+  ...[1, 2, 3, 4].flatMap(guide => [`formrourke2006p${guide}.jsp`, `formrourke2009p${guide}.jsp`]), 'formrourke2009complete.jsp',
+];
+
+/** Every other form page that printed typed text without an encoder (#3050): 46 pages and prints. */
+const REMAINING_FORM_PAGES = [
+  'form2minwalk.jsp', 'formadfv2.jsp', 'formannualfemale.jsp', 'formannualfemaleV2.jsp', 'formannualmale.jsp',
+  'formannualmaleV2.jsp', 'formBCAR2020Attachments.jsp', 'formBCAR2020pg1.jsp', 'formBCAR2020pg2.jsp', 'formBCAR2020pg3.jsp',
+  'formBCAR2020pg4.jsp', 'formBCAR2020pg5.jsp', 'formcaregiver.jsp', 'formCESD.jsp', 'formchf.jsp', 'formcostquestionnaire.jsp',
+  'formcounsellorassessment.jsp', 'formDischargeSummary.jsp', 'formDischargeSummaryPrint.jsp', 'formfalls.jsp',
+  'formgripstrength.jsp', 'formhomefalls.jsp', 'formimmunallergy.jsp', 'formintakeinfo.jsp', 'formInternetAccess.jsp',
+  'formlabreqprint.jsp',
+  'formlatelifeFDIdisability.jsp', 'formlatelifeFDIfunction.jsp', 'formmmse.jsp', 'formperimenopausal.jsp',
+  'formPositionHazard.jsp', 'formreceptionassessment.jsp', 'formrourke2017complete.jsp', 'formrourke2017p3.jsp',
+  'formrourke2017p4.jsp', 'formrourke2020complete.jsp', 'formRourke2020p3.jsp', 'formRourke2020p4.jsp',
+  'formSatisfactionScale.jsp', 'formselfadministered.jsp', 'formSelfAssessment.jsp', 'formselfefficacy.jsp',
+  'formselfmanagement.jsp', 'formtreatmentpref.jsp', 'graphHeadCirc.jsp', 'graphLengthWeight.jsp',
+];
+
 const ENCODER_FOR = {
   ATTR: 'forHtmlAttribute',
   TEXT: 'forHtmlContent',
   JS_STRING: 'forJavaScript',
   // Inside a // or /* */ comment a raw newline (or */) would end the comment; forJavaScript escapes both.
   JS_COMMENT: 'forJavaScript',
+};
+
+// What a value may already be encoded with at each place. An encoder of another place leaves characters that end the value there.
+const FITTING_ENCODERS = {
+  ATTR: ['forHtmlAttribute', 'forHtml', 'htmlEscape', 'forUriComponent', 'forUri'],
+  ATTR_UNQUOTED: ['forHtmlUnquotedAttribute'],
+  ATTR_EVENT: ['forJavaScriptAttribute'],
+  TEXT: ['forHtmlContent', 'forHtml', 'forHtmlAttribute', 'htmlEscape'],
+  JS_STRING: ['forJavaScript', 'forJavaScriptBlock', 'forUriComponent'],
+  JS_COMMENT: ['forJavaScript'],
 };
 
 const SAFE_ENCODE_IMPORT = '<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>';
@@ -59,7 +91,8 @@ const SAFE_ENCODE_IMPORT = '<%@ page import="io.github.carlos_emr.carlos.utility
  * ctx is one of: TEXT, ATTR (quoted attribute value), ATTR_EVENT (quoted on* attribute), ATTR_UNQUOTED,
  * TAG_BARE (inside a tag, not in an attribute value), CUSTOM_TAG (an attribute of a JSP custom tag such as
  * carlos:encode), CUSTOM_TAG_IN_ATTR (an attribute of a custom tag that is itself inside a quoted attribute value; the
- * entry carries the tag's text as nestedText), JS_STRING (inside a <script> string literal), JS_COMMENT (inside a
+ * entry carries the tag's text as nestedText), CUSTOM_TAG_IN_TAG (the same, bare in the outer tag),
+ * CUSTOM_TAG_IN_SCRIPT (the same in a script), JS_STRING (inside a <script> string literal), JS_COMMENT (inside a
  * <script> comment) or JS_CODE (inside <script>, outside a string or comment).
  */
 function scanOutputs(src) {
@@ -73,6 +106,34 @@ function scanOutputs(src) {
   let closingTag = false;
   let tagStart = -1;
   let scriptComment = null; // '//' or '/*' inside a script block
+  /** Reads a JSP custom tag that starts at i inside another tag or a script. Returns its end, or 0 when there is none. */
+  const customTag = (ctx, attribute) => {
+    const name = src[i] === '<' && /^<([A-Za-z][\w.-]*:[\w.-]+)/.exec(src.slice(i, i + 64));
+    if (!name) return 0;
+    const found = [];
+    let j = i + name[0].length;
+    while (j < src.length) {
+      if (src.startsWith('<%=', j)) {
+        const end = src.indexOf('%>', j + 3);
+        if (end < 0) { j = src.length; break; }
+        const raw = src.slice(j + 3, end);
+        const lead = raw.length - raw.trimStart().length;
+        const expr = raw.trim();
+        found.push({
+          start: j, end: end + 2, exprStart: j + 3 + lead, exprEnd: j + 3 + lead + expr.length,
+          expr, ctx, attr: attribute, tagName: name[1], tagStart: i, outerStart: tagStart,
+        });
+        j = end + 2;
+        continue;
+      }
+      if (src.startsWith('/>', j)) { j += 2; break; }
+      if (src[j] === '>') { j++; break; }
+      j++;
+    }
+    const nestedText = src.slice(i, j);
+    for (const output of found) outputs.push({ ...output, nestedText });
+    return j;
+  };
   while (i < src.length) {
     if (src.startsWith('<%--', i)) {
       const end = src.indexOf('--%>', i);
@@ -108,6 +169,10 @@ function scanOutputs(src) {
     }
     const c = src[i];
     if (mode === 'script') {
+      // For a browser the closing tag ends the script anywhere, also in a comment or a string.
+      if (/^<\/script/i.test(src.slice(i, i + 8))) { mode = 'text'; quote = null; scriptComment = null; continue; }
+      const end = customTag('CUSTOM_TAG_IN_SCRIPT', '');
+      if (end) { i = end; continue; }
       if (scriptComment === '//') { if (c === '\n') scriptComment = null; i++; continue; }
       if (scriptComment === '/*') { if (src.startsWith('*/', i)) { scriptComment = null; i += 2; } else i++; continue; }
       if (quote) {
@@ -116,7 +181,6 @@ function scanOutputs(src) {
         i++;
         continue;
       }
-      if (/^<\/script/i.test(src.slice(i, i + 8))) { mode = 'text'; continue; }
       if (src.startsWith('//', i)) { scriptComment = '//'; i += 2; continue; }
       if (src.startsWith('/*', i)) { scriptComment = '/*'; i += 2; continue; }
       if (c === '"' || c === "'" || c === '`') quote = c;
@@ -124,36 +188,16 @@ function scanOutputs(src) {
       continue;
     }
     if (mode === 'tag') {
+      // A JSP custom tag inside a quoted value (value="<carlos:encode value='<%= v %>' context="htmlAttribute"/>"), or
+      // bare in the tag (the state of a tick), prints its own output there: its expressions are that tag's attributes.
+      const end = customTag(quote ? 'CUSTOM_TAG_IN_ATTR' : 'CUSTOM_TAG_IN_TAG', attr);
+      if (end) {
+        i = end;
+        // An unquoted attribute value made of the custom tag ends with it.
+        if (!quote && afterEquals) { afterEquals = false; attr = ''; }
+        continue;
+      }
       if (quote) {
-        // A JSP custom tag inside the quoted value (value="<carlos:encode value='<%= v %>' context="htmlAttribute"/>")
-        // prints its own output into this attribute: its expressions are that tag's attributes, not this value's text.
-        const nested = c === '<' && /^<([A-Za-z][\w.-]*:[\w.-]+)/.exec(src.slice(i, i + 64));
-        if (nested) {
-          const found = [];
-          let j = i + nested[0].length;
-          while (j < src.length) {
-            if (src.startsWith('<%=', j)) {
-              const end = src.indexOf('%>', j + 3);
-              if (end < 0) { j = src.length; break; }
-              const raw = src.slice(j + 3, end);
-              const lead = raw.length - raw.trimStart().length;
-              const expr = raw.trim();
-              found.push({
-                start: j, end: end + 2, exprStart: j + 3 + lead, exprEnd: j + 3 + lead + expr.length,
-                expr, ctx: 'CUSTOM_TAG_IN_ATTR', attr, tagName: nested[1], tagStart: i,
-              });
-              j = end + 2;
-              continue;
-            }
-            if (src.startsWith('/>', j)) { j += 2; break; }
-            if (src[j] === '>') { j++; break; }
-            j++;
-          }
-          const nestedText = src.slice(i, j);
-          for (const output of found) outputs.push({ ...output, nestedText });
-          i = j;
-          continue;
-        }
         if (c === quote) { quote = null; attr = ''; afterEquals = false; }
         i++;
         continue;
@@ -200,9 +244,55 @@ function readsSavedValue(expr) {
   return /\bprops\s*\.\s*getProperty\s*\(/.test(expr);
 }
 
-/** True when an expression is already encoded. */
+/** True when an expression is already encoded. The date boxes of the older Rourke pages do it with UtilMisc.htmlEscape. */
 function isEncoded(expr) {
-  return /^SafeEncode\.for[A-Za-z]+\(/.test(expr) || /\bEncode\.for[A-Za-z]+\(/.test(expr);
+  return /^SafeEncode\.for[A-Za-z]+\(/.test(expr) || /\bEncode\.for[A-Za-z]+\(/.test(expr) || /^UtilMisc\.htmlEscape\(/.test(expr);
+}
+
+const ENCODER_CALL = /\b(?:SafeEncode|Encode|UtilMisc)\.(?:for[A-Za-z]+|htmlEscape)\(/;
+const PARTLY = 'a part of the value is already encoded';
+
+/** True when an expression with an encoder reads another saved value outside of the encoder's brackets. */
+function hasOpenPart(expr) {
+  let rest = expr;
+  for (let call = ENCODER_CALL.exec(rest); call; call = ENCODER_CALL.exec(rest)) {
+    let end = call.index + call[0].length;
+    let quote = '';
+    for (let depth = 1; depth > 0 && end < rest.length; end++) {
+      const c = rest[end];
+      if (quote) {
+        if (c === '\\') end++;
+        else if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === '(') depth++;
+      else if (c === ')') depth--;
+    }
+    rest = rest.slice(0, call.index) + rest.slice(end);
+  }
+  return readsSavedValue(rest);
+}
+
+/** The encoder that an already encoded expression begins with, without its class. */
+function encoderOf(expr) {
+  return /\b(?:SafeEncode|Encode|UtilMisc)\.(\w+)\(/.exec(expr)[1];
+}
+
+/**
+ * Functions of the growth charts and of the women's annual print that take saved values and give no typed text back:
+ * a number, or one of two pictures of the page itself. An encoder would show the picture's tag as text.
+ * Each counts only in a page that declares it exactly like this.
+ */
+const PAGE_FUNCTIONS = [
+  { call: /^age\(props\.getProperty\("birthDate"\),\s*props\.getProperty\("\w+"\)\)$/, declared: /<%!\s*double age\(String dob, String today\) \{/, reason: 'number' },
+  {
+    call: /^checkMarks\(request\.getContextPath\(\), props\.getProperty\("\w+", ""\)\)$/,
+    declared: /String checkMarks\(String contextPath, String val\) \{\s*String ret = "<img src='" \+ contextPath \+ "\/form\/graphics\/notChecked\.gif'>";\s*if \(val\.equalsIgnoreCase\("checked='checked'"\)\) \{\s*ret = "<img src='" \+ contextPath \+ "\/form\/graphics\/checkmark\.gif'>";\s*\}\s*return ret;\s*\}/,
+    reason: 'picture',
+  },
+];
+
+function pageFunction(src, expr) {
+  return PAGE_FUNCTIONS.find(f => f.call.test(expr) && f.declared.test(src));
 }
 
 /** Splits "cond ? a : b" at its top-level ? and :, or returns null. */
@@ -230,14 +320,17 @@ function isConstantTernary(expr) {
   return literal.test(parts[1]) && literal.test(parts[2]);
 }
 
-/** The tag text an output sits in (from its '<' to the next '>' outside quotes), for checkbox checks. */
+/** The tag text an output sits in (from its '<' to its own '>' outside quotes), for checkbox checks. */
 function tagText(src, output) {
   let q = null;
+  let nested = false; // a custom tag bare inside this tag
   for (let i = output.tagStart; i < src.length; i++) {
     if (src.startsWith('<%', i)) { const end = src.indexOf('%>', i); i = end + 1; continue; }
     const c = src[i];
     if (q) { if (c === q) q = null; continue; }
     if (c === '"' || c === "'") { q = c; continue; }
+    if (c === '<' && i > output.tagStart) nested = true;
+    if (c === '>' && nested) { nested = false; continue; }
     if (c === '>') return src.slice(output.tagStart, i + 1);
   }
   return src.slice(output.tagStart);
@@ -263,9 +356,34 @@ function classify(src) {
       } else unhandled.push({ ...o, reason: `${o.tagName} inside the ${o.attr || 'quoted'} attribute without an attribute context` });
       continue;
     }
-    if (isEncoded(o.expr)) { kept.push({ ...o, reason: 'encoded' }); continue; }
-    if (o.ctx === 'CUSTOM_TAG') { kept.push({ ...o, reason: 'custom tag attribute' }); continue; }
+    if (o.ctx === 'CUSTOM_TAG_IN_SCRIPT') {
+      if (isEncoded(o.expr)) unhandled.push({ ...o, reason: `${o.tagName} encodes an already encoded value` });
+      else if (/\bcontext\s*=\s*["']javaScript(Block)?["']/.test(o.nestedText)) kept.push({ ...o, reason: 'custom tag encoding for this script' });
+      else unhandled.push({ ...o, reason: `${o.tagName} inside a script without a script context` });
+      continue;
+    }
+    if (o.ctx === 'CUSTOM_TAG_IN_TAG') {
+      // The state of a tick is a fixed text that the custom tag may encode once; no other value belongs there bare.
+      if (isEncoded(o.expr)) unhandled.push({ ...o, reason: `${o.tagName} encodes an already encoded value` });
+      else if (/\btype\s*=\s*["']?(checkbox|radio)\b/i.test(tagText(src, { tagStart: o.outerStart })) && !o.attr) kept.push({ ...o, reason: 'checkbox state' });
+      else unhandled.push({ ...o, reason: `${o.tagName} bare inside a tag that is not a checkbox or radio` });
+      continue;
+    }
+    if (o.ctx === 'CUSTOM_TAG') {
+      if (isEncoded(o.expr)) unhandled.push({ ...o, reason: 'a custom tag encodes an already encoded value' });
+      else kept.push({ ...o, reason: 'custom tag attribute' });
+      continue;
+    }
+    if (isEncoded(o.expr)) {
+      if (hasOpenPart(o.expr)) { unhandled.push({ ...o, reason: PARTLY }); continue; }
+      const fits = FITTING_ENCODERS[o.ctx]?.includes(encoderOf(o.expr));
+      (fits ? kept : unhandled).push({ ...o, reason: fits ? 'encoded' : `${encoderOf(o.expr)} does not fit ${o.ctx}` });
+      continue;
+    }
     if (isConstantTernary(o.expr)) { kept.push({ ...o, reason: 'constant' }); continue; }
+    const own = pageFunction(src, o.expr);
+    if (own) { kept.push({ ...o, reason: own.reason }); continue; }
+    if (ENCODER_CALL.test(o.expr)) { unhandled.push({ ...o, reason: PARTLY }); continue; }
     if (o.ctx === 'TAG_BARE') {
       if (/\btype\s*=\s*["']?(checkbox|radio)\b/i.test(tagText(src, o))) kept.push({ ...o, reason: 'checkbox state' });
       else unhandled.push({ ...o, reason: 'bare value inside a tag that is not a checkbox or radio' });
@@ -307,6 +425,6 @@ function lineOf(src, index) {
 }
 
 module.exports = {
-  BC_LEGACY_FORM_PAGES, FORM_DIR, SAFE_ENCODE_IMPORT,
+  BC_LEGACY_FORM_PAGES, FORM_DIR, REMAINING_FORM_PAGES, ROURKE_FORM_PAGES, SAFE_ENCODE_IMPORT,
   classify, ensureImport, isConstantTernary, lineOf, rewrite, scanOutputs,
 };

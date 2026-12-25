@@ -136,6 +136,10 @@ public final class Frm2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
+        var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
+        if (coverageWarning.isPresent()) {
+            return sendLabCoverageConflict(coverageWarning.get());
+        }
         String id = request.getParameter("formId");
         Integer formId = null;
 
@@ -200,6 +204,7 @@ public final class Frm2Action extends ActionSupport {
                     return NONE;
                 } else {
                     props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter("demographic_no")), formId);
+                    ShownTicks.clearAbsent(props, request);
 
                     String name;
                     for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
@@ -286,12 +291,19 @@ public final class Frm2Action extends ActionSupport {
                             props.remove(name);
                         }
                     }
+                    // The loop above finds the answers of a page by its name in theirs. Many ticks have no page in their name.
+                    ShownTicks.clearAbsent(props, request);
                 }
 
                 //update the current record
                 for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
                     name = (String) varEnum.nextElement();
                     props.setProperty(name, request.getParameter(name));
+                }
+
+                var mergedCoverageWarning = LabCoverage.warning(formClassName, props::getProperty);
+                if (mergedCoverageWarning.isPresent()) {
+                    return sendLabCoverageConflict(mergedCoverageWarning.get());
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
@@ -455,6 +467,16 @@ public final class Frm2Action extends ActionSupport {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private String sendLabCoverageConflict(String warning) {
+        response.setStatus(422);
+        try {
+            response.sendError(422, warning);
+        } catch (IOException e) {
+            log.error("Could not send 422 for conflicting lab coverage", e);
+        }
+        return NONE;
     }
 
     /**

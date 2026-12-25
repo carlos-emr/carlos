@@ -58,11 +58,6 @@ import java.util.stream.Stream;
 
 public class FrmBCAR2020Record extends FrmRecord {
 
-    private static final String REFERRAL_HOSPITAL = "t_plannedBirthReferralHospital";
-
-    /** Whether the page last read with {@link #getFormRecord} has been saved in this form before. */
-    private boolean pageSaved;
-
     public FrmBCAR2020Record() {
         this.dateFormat = "yyyy/MM/dd";
     }
@@ -137,11 +132,6 @@ public class FrmBCAR2020Record extends FrmRecord {
             records.addAll(bcar2020DataDao.findFieldsForPage(existingID, pageNo));
             textRecords.addAll(bcar2020TextDao.findFieldsForPage(existingID, pageNo));
             props = getRecordValuesAsProperties(records, textRecords);
-            pageSaved = records.stream().anyMatch(row -> Integer.valueOf(pageNo).equals(row.getPageNo()));
-            // Page 2 used to store a missing BCAR_hospital setting as the word "null"; neither page nor print may show it.
-            if ("null".equals(props.getProperty(REFERRAL_HOSPITAL))) {
-                props.setProperty(REFERRAL_HOSPITAL, "");
-            }
 
             // Reset certain fields every time, specifically the Patient Surname/GivenName/HIN and DOB 
             // PHSA did not want these to be "editable" and should stay in sync with the master demographic
@@ -159,17 +149,6 @@ public class FrmBCAR2020Record extends FrmRecord {
         }
 
         return props;
-    }
-
-    /**
-     * The referral hospital page 2 shows: the stored one, or the clinic's own until page 2 is saved for the first
-     * time. After that an empty box stays empty, because the clinician may have cleared it.
-     *
-     * @param props the properties {@link #getFormRecord} returned for page 2
-     * @param clinicHospital the {@code BCAR_hospital} setting, or null when the clinic has none
-     */
-    public String referralHospital(Properties props, String clinicHospital) {
-        return pageSaved ? props.getProperty(REFERRAL_HOSPITAL, "") : StringUtils.defaultString(clinicHospital);
     }
 
     /** The preferred name and pronoun as "name / pronoun", leaving out whichever is missing (not " / " or "null"). */

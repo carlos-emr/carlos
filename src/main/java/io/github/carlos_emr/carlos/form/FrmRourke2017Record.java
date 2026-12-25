@@ -43,25 +43,22 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import java.io.OutputStream;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.URISyntaxException;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.Enumeration;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +70,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
     private static final String HEAD_CIRCUMFERENCE_GRAPH = "HEAD_CIRC";
     private static final String LENGTH_GRAPH = "LENGTH";
+    private static final String DISPLAY_DATE = "dd/MM/yyyy";
 
     private String graphType;
 
@@ -183,211 +181,105 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
         return retval;
     }
 
+    private static FormRourke2017 stored(Rourke2017Dao dao, int patient, int revision) {
+        var row = dao.find(revision);
+        if (row == null || row.getDemographicNo() != patient) {
+            throw new SecurityException("Exact form revision unavailable");
+        }
+        return row;
+    }
+
+    @Override
     public Properties getGraph(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
-        String formClass = "Growth0_36";
         Properties props = new Properties();
 
         if (existingID == 0) {
             return props;
-        } else {
-            try {
-                String[] functions = {"getC_pName", "getC_birthDate", "getC_birthWeight", "getC_headCirc", "getCLength",
-                        "getP1Date1w", "getP1Date2w", "getP1Date1m", "getP2Date2m", "getP2Date4m", "getP2Date6m", "getP3Date9m", "getP3Date12m", "getP3Date15m", "getP4Date18m", "getP4Date24m",
-                        "getP1Hc1w", "getP1Hc2w", "getP1Hc1m", "getP2Hc2m", "getP2Hc4m", "getP2Hc6m", "getP3Hc9m", "getP3Hc12m", "getP3Hc15m", "getP4Hc18m", "getP4Hc24m",
-                        "getP1Wt1w", "getP1Wt2w", "getP1Wt1m", "getP2Wt2m", "getP2Wt4m", "getP2Wt6m", "getP3Wt9m", "getP3Wt12m", "getP3Wt15m", "getP4Wt18m", "getP4Wt24m",
-                        "getP1Ht1w", "getP1Ht2w", "getP1Ht1m", "getP2Ht2m", "getP2Ht4m", "getP2Ht6m", "getP3Ht9m", "getP3Ht12m", "getP3Ht15m", "getP4Ht18m", "getP4Ht24m"};
-                String[] names = {"c_pName", "c_birthDate", "c_birthWeight", "c_headCirc", "c_length",
-                        "p1_date1w", "p1_date2w", "p1_date1m", "p2_date2m", "p2_date4m", "p2_date6m", "p3_date9m", "p3_date12m", "p3_date15m", "p4_date18m", "p4_date24m",
-                        "p1_hc1w", "p1_hc2w", "p1_hc1m", "p2_hc2m", "p2_hc4m", "p2_hc6m", "p3_hc9m", "p3_hc12m", "p3_hc15m", "p4_hc18m", "p4_hc24m",
-                        "p1_wt1w", "p1_wt2w", "p1_wt1m", "p2_wt2m", "p2_wt4m", "p2_wt6m", "p3_wt9m", "p3_wt12m", "p3_wt15m", "p4_wt18m", "p4_wt24m",
-                        "p1_ht1w", "p1_ht2w", "p1_ht1m", "p2_ht2m", "p2_ht4m", "p2_ht6m", "p3_ht9m", "p3_ht12m", "p3_ht15m", "p4_ht18m", "p4_ht24m"};
+        }
+        String requestedGraph = graphType;
+        boolean lengthGraph = LENGTH_GRAPH.equals(requestedGraph);
+        if (!lengthGraph && !HEAD_CIRCUMFERENCE_GRAPH.equals(requestedGraph)) {
+            throw new IllegalArgumentException("Unknown growth graph");
+        }
+        Properties saved = stored(SpringUtils.getBean(Rourke2017Dao.class), demographicNo, existingID).toProperties();
+        LocalDate birth = RourkeGrowthHistory.addSnapshot(props, saved,
+                () -> demographicManager.getDemographic(loggedInInfo, demographicNo), demographicNo);
+        RourkeGrowthHistory.addLatest(props, loggedInInfo, demographicNo);
 
-                Rourke2017Dao rourkeDao = (Rourke2017Dao) SpringUtils.getBean(Rourke2017Dao.class);
-                FormRourke2017 frmRourke = rourkeDao.find(existingID);
+        MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
+        Date mDateHt, mDateWt;
+        String date;
+        int idx = 0;
+        var pages = new RourkeGrowthPages(java.sql.Date.valueOf(birth), ZoneId.systemDefault());
 
-                if (frmRourke != null) {
-                    Class cRourke = FormRourke2017.class;
-                    Object returnVal;
-                    String value;
-                    for (int idx = 0; idx < names.length; ++idx) {
-                        Method method = cRourke.getMethod(functions[idx]);
-                        returnVal = method.invoke(frmRourke);
+        List<Measurement> measurementsHt = measurementDao.findByType(demographicNo, "Ht");
+        List<Measurement> measurementsWt = measurementDao.findByType(demographicNo, "Wt");
 
-                        if (returnVal != null) {
-                            if (returnVal instanceof Date) {
-                                value = UtilDateUtilities.DateToString((Date) returnVal, "dd/MM/yyyy");
-                            } else {
-                                value = (String) returnVal;
-                            }
-                            props.setProperty(names[idx], value);
-                        }
-                    }
-                    Calendar cal = Calendar.getInstance();
-                    Date now = cal.getTime();
-                    Date dob = frmRourke.getC_birthDate();
-                    String age;
-                    if (dob != null) {
-                        age = String.valueOf((now.getTime() - dob.getTime()) / 1000L / 60L / 60L / 24L);
-                    } else {
-                        age = "";
-                    }
-
-                    props.setProperty("c_Age", age);
-
-                }//end if
-
-
-                //now we add measurements from formGrowth0_36 form
-
-                EctFormData.PatientForm[] pforms = EctFormData.getPatientFormsFromLocalAndRemote(loggedInInfo, String.valueOf(demographicNo), "formGrowth0_36");
-                if (pforms.length > 0) {
-                    EctFormData.PatientForm pfrm = pforms[0];
-                    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-
-                    try {
-                        Properties growthProps = rec.getFormRecord(loggedInInfo, demographicNo, pfrm.formId);
-                        Enumeration<Object> keys = growthProps.keys();
-                        String key;
-                        String value;
-                        String[] dates;
-                        String date;
-                        while (keys.hasMoreElements()) {
-                            key = (String) keys.nextElement();
-                            if (key.startsWith("date_")) {
-                                value = growthProps.getProperty(key, "");
-                                if (!value.equals("")) {
-                                    dates = value.split("\\/");
-                                    if (dates.length == 3) {
-                                        date = dates[2] + "/" + dates[1] + "/" + dates[0];
-                                        props.setProperty(key, date);
-                                    }
-                                }
-                            } else if (key.startsWith("weight_") || key.startsWith("length_") || key.startsWith("headCirc_")) {
-                                props.setProperty(key, growthProps.getProperty(key, ""));
-                            }
-
-                        }
-                    } catch (SQLException e) {
-
-                        MiscUtils.getLogger().error("", e);
-                    }
-                }
-
-                //now add measurements from Ht and Wt in measurements group
-                //first set up cutoff for first page = 2 years of age
-                //then set up cutoff for second page = 19 years of age
-                //then we can compare measurement dates and slot them accordingly
-                Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
-
-
-                MeasurementDao measurementDao = (MeasurementDao) SpringUtils.getBean(MeasurementDao.class);
-
-
-                Date mDateHt, mDateWt;
-                Date dob = demographic.getBirthDay().getTime();
-                String date;
-                int idx = 0;
-                String graphicPage;
-                float age;
-
-                //set startdate for second page as defined in config file
-                Calendar cal = Calendar.getInstance();
-                cal.setTime(dob);
-                cal.add(Calendar.YEAR, 2);
-                Date startDate = cal.getTime();
-                date = UtilDateUtilities.DateToString(startDate, "dd/MM/yyyy");
-                props.setProperty("__startDate", date);
-                List<Measurement> measurementsHt = measurementDao.findByType(demographicNo, "Ht");
-                List<Measurement> measurementsWt = measurementDao.findByType(demographicNo, "Wt");
-
-                for (Measurement mHt : measurementsHt) {
-                    graphicPage = null;
-
-
-                    if (mHt.getDateObserved() != null) {
-                        mDateHt = mHt.getDateObserved();
-                    } else {
-                        mDateHt = mHt.getCreateDate();
-                    }
-
-                    age = this.calcYears(dob, mDateHt);
-                    MiscUtils.getLogger().info("Age " + age);
-                    if (age <= 2) {
-                        graphicPage = "0";
-                    } else if (age <= 19) {
-                        graphicPage = "1";
-                    } else {
-                        continue;
-                    }
-
-                    if (graphType.equals(FrmRourke2017Record.HEAD_CIRCUMFERENCE_GRAPH)) {
-                        for (Measurement mWt : measurementsWt) {
-                            if (mWt.getDateObserved() != null) {
-                                mDateWt = mWt.getDateObserved();
-                            } else {
-                                mDateWt = mWt.getCreateDate();
-                            }
-
-                            if (mDateHt.compareTo(mDateWt) == 0) {
-                                //name = elementName_num_section_page
-                                props.setProperty("xVal_" + idx + "_1_" + graphicPage, mHt.getDataField());
-                                props.setProperty("yVal_" + idx + "_1_" + graphicPage, mWt.getDataField());
-                                break;
-                            }
-                        }
-                    } else if (graphType.equals(FrmRourke2017Record.LENGTH_GRAPH)) {
-                        date = UtilDateUtilities.DateToString(mDateHt, "dd/MM/yyyy");
-
-                        //name = elementName_num_section_page
-                        props.setProperty("xVal_" + idx + "_1_" + graphicPage, date);
-                        props.setProperty("yVal_" + idx + "_1_" + graphicPage, mHt.getDataField());
-                    }
-
-                    ++idx;
-                }
-
-
-                if (graphType.equals(FrmRourke2017Record.LENGTH_GRAPH)) {
-                    for (Measurement m : measurementsWt) {
-                        graphicPage = null;
-                        if (m.getDateObserved() != null) {
-                            mDateWt = m.getDateObserved();
-                        } else {
-                            mDateWt = m.getCreateDate();
-                        }
-
-                        age = this.calcYears(dob, mDateWt);
-                        if (age <= 2) {
-                            graphicPage = "0";
-                        } else if (age <= 19) {
-                            graphicPage = "1";
-                        } else {
-                            continue;
-                        }
-
-                        date = UtilDateUtilities.DateToString(mDateWt, "dd/MM/yyyy");
-
-
-                        props.setProperty("xVal_" + idx + "_0_" + graphicPage, date);
-                        props.setProperty("yVal_" + idx + "_0_" + graphicPage, m.getDataField());
-
-                        ++idx;
-                    }
-
-                }
-                //don't forget to set the xAxis scale for the 2 pages
-                props.setProperty("__xDateScale_1", String.valueOf(Calendar.MONTH));
-                props.setProperty("__xDateScale_2", String.valueOf(Calendar.YEAR));
-
-            } catch (NoSuchMethodException e) {
-                MiscUtils.getLogger().error("No Such Method Called", e);
-            } catch (IllegalAccessException e) {
-                MiscUtils.getLogger().error("Illegal Access of FormRourke Method", e);
-            } catch (InvocationTargetException e) {
-                MiscUtils.getLogger().error("Cannot Call Method on Target", e);
+        for (Measurement mHt : measurementsHt) {
+            if (mHt.getDateObserved() != null) {
+                mDateHt = mHt.getDateObserved();
+            } else {
+                mDateHt = mHt.getCreateDate();
             }
 
+            var page = pages.page(mDateHt);
+            if (page.isEmpty()) {
+                continue;
+            }
+            int graphicPage = page.getAsInt();
+
+            if (!lengthGraph) {
+                for (Measurement mWt : measurementsWt) {
+                    if (mWt.getDateObserved() != null) {
+                        mDateWt = mWt.getDateObserved();
+                    } else {
+                        mDateWt = mWt.getCreateDate();
+                    }
+
+                    if (mDateHt.compareTo(mDateWt) == 0) {
+                        //name = elementName_num_section_page
+                        props.setProperty("xVal_" + idx + "_1_" + graphicPage, mHt.getDataField());
+                        props.setProperty("yVal_" + idx + "_1_" + graphicPage, mWt.getDataField());
+                        break;
+                    }
+                }
+            } else {
+                date = UtilDateUtilities.DateToString(mDateHt, DISPLAY_DATE);
+
+                //name = elementName_num_section_page
+                props.setProperty("xVal_" + idx + "_1_" + graphicPage, date);
+                props.setProperty("yVal_" + idx + "_1_" + graphicPage, mHt.getDataField());
+            }
+
+            ++idx;
         }
+
+        if (lengthGraph) {
+            for (Measurement m : measurementsWt) {
+                if (m.getDateObserved() != null) {
+                    mDateWt = m.getDateObserved();
+                } else {
+                    mDateWt = m.getCreateDate();
+                }
+
+                var page = pages.page(mDateWt);
+                if (page.isEmpty()) {
+                    continue;
+                }
+                int graphicPage = page.getAsInt();
+
+                date = UtilDateUtilities.DateToString(mDateWt, DISPLAY_DATE);
+
+                props.setProperty("xVal_" + idx + "_0_" + graphicPage, date);
+                props.setProperty("yVal_" + idx + "_0_" + graphicPage, m.getDataField());
+
+                ++idx;
+            }
+        }
+        //don't forget to set the xAxis scale for the 2 pages
+        props.setProperty("__xDateScale_1", String.valueOf(Calendar.MONTH));
+        props.setProperty("__xDateScale_2", String.valueOf(Calendar.YEAR));
+
         return props;
     }
 
@@ -398,19 +290,6 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
     public String createActionURL(String where, String action, String demoId, String formId) throws SQLException {
         return ((new FrmRecordHelp()).createActionURL(where, action, demoId, formId));
-    }
-
-    private float calcYears(Date startDate, Date endDate) {
-        Calendar startCalendar = Calendar.getInstance();
-        startCalendar.setTime(startDate);
-
-        Calendar endCalendar = Calendar.getInstance();
-        endCalendar.setTime(endDate);
-
-        long time = endCalendar.getTimeInMillis() - startCalendar.getTimeInMillis();
-        float years = time / 1000.0f / 60.0f / 60.0f / 24.0f / 365.0f;
-
-        return years;
     }
 
     public String getGraphType() {

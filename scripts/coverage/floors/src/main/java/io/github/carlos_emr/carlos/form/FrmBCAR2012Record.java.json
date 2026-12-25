@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmBCAR2012Record.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 61,
-    "lines": 80.33,
-    "instructions": 82.87,
-    "branches": 60.0,
-    "sourceBlob": "d10c2e358057a94600d69af11baf30524c04d5ff"
+    "executableLines": 1,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "4aa9a90e489e1f4c931228100fd7a3b347000173"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a02d6efd2388ecdb839de99891e14bd62a7ebf4af06a9b554fbb04fa632f1671"
 }

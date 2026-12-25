@@ -50,6 +50,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String formClass = "ImmunAllergy";
     String formLink = "formimmunallergy.jsp";
@@ -333,9 +334,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -383,30 +384,30 @@
                 <tr>
                     <td align="right" width="50%"><fmt:message key='form.immunAllergy.dateOfAdministration'/></td>
                     <td><input type="text" name="dateAdmin" size="10" maxlength="10"
-                               value="<%= props.getProperty("dateAdmin", "") %>" @oscar.formDB
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dateAdmin", "")) %>" @oscar.formDB
                                dbType="date"/></td>
                 </tr>
                 <tr>
                     <td align="right"><fmt:message key='form.immunAllergy.tradeName'/></td>
                     <td><input type="text" name="tradeName" size="30" maxlength="50"
-                               value="<%= props.getProperty("tradeName", "") %>" @oscar.formDB/>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("tradeName", "")) %>" @oscar.formDB/>
                     </td>
                 </tr>
                 <tr>
                     <td align="right"><fmt:message key='form.immunAllergy.manufacturer'/></td>
                     <td><input type="text" name="manufacturer" size="30"
-                               maxlength="50" value="<%= props.getProperty("manufacturer", "") %>"
+                               maxlength="50" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manufacturer", "")) %>"
                                @oscar.formDB/></td>
                 </tr>
                 <tr>
                     <td align="right"><fmt:message key='form.immunAllergy.lotNumber'/></td>
                     <td><input type="text" name="lot" size="30" maxlength="50"
-                               value="<%= props.getProperty("lot", "") %>" @oscar.formDB/></td>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("lot", "")) %>" @oscar.formDB/></td>
                 </tr>
                 <tr>
                     <td align="right"><fmt:message key='form.immunAllergy.expiryDate'/></td>
                     <td><input type="text" name="expiDate" size="10" maxlength="10"
-                               value="<%= props.getProperty("expiDate", "") %>" @oscar.formDB
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("expiDate", "")) %>" @oscar.formDB
                                dbType="date"/></td>
                 </tr>
             </table>
@@ -425,7 +426,7 @@
                                 <%= props.getProperty("doseAdminml", "") %> @oscar.formDB
                                dbType="tinyint(1)"/> ml <input type="text" name="doseAdminTxtml"
                                                                size="10" maxlength="10"
-                                                               value="<%= props.getProperty("doseAdminTxtml", "") %>"
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doseAdminTxtml", "")) %>"
                                                                @oscar.formDB/>
 
                     </td>

@@ -248,6 +248,7 @@ public class WCBTeleplanSubmission {
         return this.Claim(logNo, "0", "19333", "N", bm, wcb);
     }
 
+    // A report that CARLOS saved with line breaks would send "??" in the place of each one, so a blank stands there (COR-207).
     private String Note2(String logNo, Billingmaster bm, WCB wcb) {
         return this.Note(logNo,
                 noteField(((wcb.getW_problem().compareTo("") == 0) ? "Intentionally left blank" : wcb.getW_problem()), 160), noteField(wcb.getW_capreason(), 240), bm, wcb);

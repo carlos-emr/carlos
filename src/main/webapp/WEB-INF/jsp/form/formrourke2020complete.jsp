@@ -110,7 +110,7 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script type="text/javascript"
             src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js"></script>
-    <title><%= "Rourke2020 Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("c_birthDate", "")%>
+    <title><%= SafeEncode.forHtmlContent("Rourke2020 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", ""))%>
     </title>
 
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
@@ -740,7 +740,7 @@
             //adjust height of divs/tables so they align properly
             adjustSizes();
 
-            var updated = "<%=props.getProperty("updated","")%>";
+            var updated = "<%=SafeEncode.forJavaScript(props.getProperty("updated",""))%>";
             if (updated == "true") {
                 alert("Synchronizing demographic information\nRemember to save changes");
             }

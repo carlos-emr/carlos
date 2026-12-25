@@ -158,4 +158,27 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getW_diagnosis()).isEqualTo("FAKE sprain left wrist");
         assertThat(saved.getValue().getW_ftreatment()).isEqualTo("FAKE clinic");
     }
+
+    /** Each text goes into one line of the claim, which sent "??" in the place of a line break. OSCAR 19 stores a blank as well. */
+    @Test
+    @DisplayName("should store one blank in the place of each line break")
+    void shouldStoreOneBlank_forEachLineBreak() throws Exception {
+        request.setMethod("POST");
+        WCBAction22Action action = postedForm();
+        action.setW_ftreatment("FAKE a\r\nb");
+        action.setW_problem("FAKE first line\r\nsecond line");
+        action.setW_diagnosis("FAKE c\nd");
+        action.setW_clinicinfo("FAKE one\r\n\r\ntwo");
+        action.setW_capreason("FAKE lifting\r\nbending");
+
+        action.execute();
+
+        ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
+        verify(billingmasterDao).save(saved.capture());
+        assertThat(saved.getValue().getW_ftreatment()).isEqualTo("FAKE a b");
+        assertThat(saved.getValue().getW_problem()).isEqualTo("FAKE first line second line");
+        assertThat(saved.getValue().getW_diagnosis()).isEqualTo("FAKE c d");
+        assertThat(saved.getValue().getW_clinicinfo()).isEqualTo("FAKE one  two");
+        assertThat(saved.getValue().getW_capreason()).isEqualTo("FAKE lifting bending");
+    }
 }
