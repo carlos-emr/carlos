@@ -408,6 +408,21 @@ class TestRefusalsLeaveNoAddressInTheErrorLog(unittest.TestCase):
                       "query string included", readme)
 
 
+class TestOneIdBodyLimit(unittest.TestCase):
+
+    def test_one_id_routes_take_a_token_not_an_upload(self):
+        # Anyone can reach these routes without signing in. The largest body the
+        # application takes there is a logout notice, up to 32 KiB
+        # (OneIdProtocolBoundaryFilter.MAX_LOGOUT_BYTES).
+        for path in ("/carlos/oneId/backchannelLogout", "/carlos/oneId/callback", "/carlos/oneId/login",
+                     "/carlos/oneId/directChallenge", "/carlos;x=1/oneId;y/connect"):
+            with self.subTest(path=path):
+                self.assertEqual(directives(route(path)[2], "client_max_body_size"), [["32k"]])
+
+    def test_the_settings_page_with_its_keystores_keeps_the_ordinary_limit(self):
+        self.assertEqual(directives(route("/carlos/admin/oneId/settings")[2], "client_max_body_size"), [])
+
+
 class TestUnknownHostCatchAll(unittest.TestCase):
 
     def test_first_server_is_a_444_catch_all_on_the_http_listeners(self):

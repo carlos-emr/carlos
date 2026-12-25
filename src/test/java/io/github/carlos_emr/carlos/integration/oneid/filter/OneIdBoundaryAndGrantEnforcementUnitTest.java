@@ -55,6 +55,8 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.persistence.PersistenceException;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -194,6 +196,131 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         assertThat(seenLogout.get()).isInstanceOf(SessionCreationForbiddenRequestWrapper.class);
         assertThat(seenLogout.get().getParameter("code")).isNull();
         assertThat(seenLogout.get().getSession(true)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "callback, multipart/form-data; boundary=FAKE, 415",
+            "callback, application/json, 415",
+            "callback, '', 415",
+            "backchannelLogout, multipart/form-data; boundary=FAKE, 400",
+            "backchannelLogout, application/jwt, 400",
+            "backchannelLogout, '', 400"})
+    @DisplayName("should refuse a body that is no form before anything reads it")
+    void shouldRefuseWithoutReading_whenBodyIsNoForm(String route, String contentType, int status) throws Exception {
+        CountingRequest request = new CountingRequest(route, contentType.isEmpty() ? null : contentType, 40_000_000L);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+        new OneIdProtocolBoundaryFilter().doFilter(request, response, (req, resp) -> chainCalled.set(true));
+
+        assertThat(chainCalled.get()).isFalse();
+        assertThat(request.bytesRead).isZero();
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    @DisplayName("should refuse a logout notice over 32 KiB after reading no more than that")
+    void shouldRefuseLogoutNotice_whenBodyIsTooLarge() throws Exception {
+        CountingRequest request = new CountingRequest("backchannelLogout", "application/x-www-form-urlencoded", 40_000_000L);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+        new OneIdProtocolBoundaryFilter().doFilter(request, response, (req, resp) -> chainCalled.set(true));
+
+        assertThat(chainCalled.get()).isFalse();
+        assertThat(request.bytesRead).isLessThanOrEqualTo(32 * 1024 + 1);
+        // OpenID Connect Back-Channel Logout 1.0, 2.8: an invalid logout request is answered with 400.
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getContentAsString()).isEqualTo("{\"error\":\"invalid_request\"}");
+    }
+
+    @Test
+    @DisplayName("should hand on the largest logout token the logout service accepts, with the values around it")
+    void shouldKeepLogoutToken_withinTheLimit() throws Exception {
+        String token = "a.b".repeat(5461) + "c";
+        assertThat(token).hasSize(16_384);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout") {
+            // As in Tomcat: the container parses no form body once the stream was read.
+            @Override
+            public String getParameter(String name) {
+                return null;
+            }
+        };
+        request.setContextPath("/carlos");
+        request.setContentType("application/x-www-form-urlencoded;charset=UTF-8");
+        request.setContent(("extra=x%20y&logout_token=" + token + "&token=legacy&flag").getBytes(StandardCharsets.US_ASCII));
+        AtomicReference<HttpServletRequest> seen = new AtomicReference<>();
+
+        new OneIdProtocolBoundaryFilter().doFilter(request, new MockHttpServletResponse(),
+                (req, resp) -> seen.set((HttpServletRequest) req));
+
+        assertThat(seen.get()).isInstanceOf(SessionCreationForbiddenRequestWrapper.class);
+        assertThat(seen.get().getParameter("logout_token")).isEqualTo(token);
+        assertThat(seen.get().getParameterValues("extra")).containsExactly("x y");
+        assertThat(seen.get().getParameterMap()).containsOnlyKeys("extra", "logout_token", "flag");
+        assertThat(seen.get().getParameter("token")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"callback", "backchannelLogout", "connect"})
+    @DisplayName("should pass a POST without a body on, so that the page answers it itself")
+    void shouldPassOn_whenThereIsNoBody(String route) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/" + route);
+        request.setContextPath("/carlos");
+        AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+        new OneIdProtocolBoundaryFilter().doFilter(request, new MockHttpServletResponse(), (req, resp) -> chainCalled.set(true));
+
+        assertThat(chainCalled.get()).isTrue();
+    }
+
+    /** A POST whose body never ends: it counts what the filter reads and declares {@code length} bytes. */
+    private static final class CountingRequest extends MockHttpServletRequest {
+
+        private final long length;
+        private long bytesRead;
+
+        CountingRequest(String route, String contentType, long length) {
+            super("POST", "/carlos/oneId/" + route);
+            this.length = length;
+            setContextPath("/carlos");
+            setContentType(contentType);
+        }
+
+        @Override
+        public long getContentLengthLong() {
+            return length;
+        }
+
+        @Override
+        public ServletInputStream getInputStream() {
+            return new ServletInputStream() {
+                @Override
+                public int read() {
+                    bytesRead++;
+                    return 'a';
+                }
+
+                @Override
+                public boolean isFinished() {
+                    return false;
+                }
+
+                @Override
+                public boolean isReady() {
+                    return true;
+                }
+
+                @Override
+                public void setReadListener(ReadListener listener) {
+                    throw new UnsupportedOperationException();
+                }
+            };
+        }
     }
 
     @Test
