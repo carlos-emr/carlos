@@ -111,7 +111,16 @@
 			</rules>		
 		</item>
 
-		<item prevention_type="VZ" display_name="Zoster vaccine" guideline="&lt;strong&gt;Herpes zoster vaccine:&lt;/strong&gt;&lt;br&gt; Indicated for the prevention of herpes zoster and its complications in persons 60 years and older without contraindications." graphable="no">
+		<item prevention_type="RZV" display_name="Zoster vaccine (Shingrix)" guideline="&lt;strong&gt;Herpes zoster vaccine:&lt;/strong&gt;&lt;br&gt; Indicated for the prevention of herpes zoster and its complications in persons 60 years and older without contraindications." graphable="no">
+			<rules>
+			       	<recommendation strength="hidden">
+					<condition type="patientAge" value="&lt;=59" />
+			       	</recommendation>
+			</rules>		
+		</item>
+
+		<!-- An item lists one prevention type, so the older live vaccine has a line of its own. -->
+		<item prevention_type="LZV" display_name="Zoster vaccine (Zostavax)" guideline="&lt;strong&gt;Live herpes zoster vaccine:&lt;/strong&gt;&lt;br&gt; The older vaccine, being replaced by Shingrix." graphable="no">
 			<rules>
 			       	<recommendation strength="hidden">
 					<condition type="patientAge" value="&lt;=59" />

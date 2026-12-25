@@ -149,7 +149,8 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"MAM, 50, true", "COLONOSCOPY, 50, true", "FOBT, 50, true", "VZ, 60, false", "HPV Vaccine, 9, true"})
+    @CsvSource({"MAM, 50, true", "COLONOSCOPY, 50, true", "FOBT, 50, true", "RZV, 60, false", "LZV, 60, false",
+            "HPV Vaccine, 9, true"})
     void shouldShowItem_fromTheAgeItsGuidelineNames(String item, int age, boolean remindsWhenNeverGiven) throws Exception {
         MeasurementFlowSheet sheet = parse(Files.readString(
                 SHIPPED_FLOWSHEETS.resolve("periodicHealthVisit.xml"), StandardCharsets.UTF_8));

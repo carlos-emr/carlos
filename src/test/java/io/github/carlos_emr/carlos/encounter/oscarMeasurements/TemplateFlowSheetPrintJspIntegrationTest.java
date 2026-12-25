@@ -45,6 +45,11 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
@@ -123,6 +128,9 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         patient.setYearOfBirth("1960");
         patient.setMonthOfBirth("01");
         patient.setDateOfBirth("01");
+        patient.setSex("F");
+        DemographicDao records = mock(DemographicDao.class);
+        when(records.getDemographic(String.valueOf(PATIENT))).thenReturn(patient);
         DemographicManager patients = mock(DemographicManager.class);
         when(patients.getDemographic(any(), any(Integer.class))).thenReturn(patient);
         when(patients.getDemographic(any(), anyString())).thenReturn(patient);
@@ -149,7 +157,7 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                 .bean(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class))
                 .bean(FlowsheetDao.class, settings)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(DemographicDao.class, mock(DemographicDao.class))
+                .bean(DemographicDao.class, records)
                 .bean(DemographicManager.class, patients)
                 .start();
 
@@ -176,7 +184,8 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                     </ruleset>
                   </item>
                   <item prevention_type="Flu" display_name="Flu vaccine" guideline="FAKE"/>
-                </flowsheet>""").toFile()));
+                </flowsheet>""").toFile(),
+                Files.writeString(files.resolve("periodicHealthVisit.xml"), preventionItemsOf("periodicHealthVisit.xml")).toFile()));
         previousConfiguration = ReflectionTestUtils.getField(
                 MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig");
         ReflectionTestUtils.setField(
@@ -290,6 +299,29 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         assertThat(a1c(preview(chosen))).containsExactly("6.1", "8.8", "9.4", "6.5");
     }
 
+    @Test
+    void shouldListShinglesVaccines_onThePeriodicHealthVisitSheet() throws Exception {
+        int id = 30;
+        for (var given : Map.of("Var", "2001-01-01", "VZ", "2002-02-02", "Zostavax", "2011-01-11", "LZV", "2012-02-12",
+                "RZV", "2023-03-23").entrySet()) {
+            when(preventions.findByTypeAndDemoNo(given.getKey(), PATIENT)).thenReturn(List.of(
+                    dose(++id, given.getKey(), given.getValue())));
+        }
+
+        Document page = open(server.request(PRINT).parameter("demographic_no", String.valueOf(PATIENT))
+                .parameter("template", "phv"));
+
+        Map<String, List<String>> zoster = new TreeMap<>();
+        for (var line : page.select("div.preventionSection:has(div.headPrevention:contains(Zoster))")) {
+            zoster.put(line.select("div.headPrevention").text(), line.select("div.preventionProcedure").eachText().stream()
+                    .map(text -> text.replaceFirst(".*Date: ([0-9-]+).*", "$1")).toList());
+        }
+        assertThat(zoster).containsExactly(
+                Map.entry("Zoster vaccine (Shingrix)", List.of("2023-03-23")),
+                Map.entry("Zoster vaccine (Zostavax)", List.of("2012-02-12", "2011-01-11")));
+        assertThat(doses(page)).as("chickenpox vaccine").doesNotContain("2001-01-01", "2002-02-02");
+    }
+
     /** The page on which the items are chosen, in one of its views. */
     private Document selection(String view) throws Exception {
         var request = server.request(PRINT).parameter("demographic_no", String.valueOf(PATIENT)).parameter("template", "fakeprint");
@@ -335,6 +367,16 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         return shown(page, "FAKE metformin Date: ([0-9-]+).*");
     }
 
+    /** A shipped sheet without its measurements, whose types would have to be imported into a database. */
+    private static String preventionItemsOf(String shippedSheet) throws Exception {
+        String sheet = Files.readString(
+                Path.of("src/main/resources/oscar/encounter/oscarMeasurements/flowsheets").resolve(shippedSheet));
+        String items = Pattern.compile("<item prevention_type=.*?</item>", Pattern.DOTALL).matcher(sheet).results()
+                .map(MatchResult::group).collect(Collectors.joining());
+        return sheet.substring(sheet.indexOf("<flowsheet"), sheet.indexOf('>', sheet.indexOf("<flowsheet")) + 1)
+                + items + "</flowsheet>";
+    }
+
     /** The values of the rows that are neither hidden themselves nor in a hidden section. */
     private static List<String> shown(Document page, String pattern) {
         return page.select(".preventionProcedure").stream()
@@ -368,9 +410,13 @@ class TemplateFlowSheetPrintJspIntegrationTest {
     }
 
     private static Prevention dose(int id, String date) {
+        return dose(id, "Flu", date);
+    }
+
+    private static Prevention dose(int id, String type, String date) {
         Prevention dose = new Prevention();
         ReflectionTestUtils.setField(dose, "id", id);
-        dose.setPreventionType("Flu");
+        dose.setPreventionType(type);
         dose.setDemographicId(PATIENT);
         dose.setPreventionDate(day(date));
         return dose;

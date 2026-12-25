@@ -2213,14 +2213,23 @@ rule "Pneumovax2"
     then
         m.addWarning("Pneumovax", "Pneumovax  "+m.getLastDateRecordedInMonthsMsg("Pneumovax")+" ");
 end
-## periodicHealthVisit.xml VZ rec 1
+## periodicHealthVisit.xml RZV rec 1
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
-rule "VZ1"
+rule "RZV1"
     when
         m : MeasurementInfo()
         eval( m.getAge() <= 59 )
     then
-        m.addHidden("VZ", true);
+        m.addHidden("RZV", true);
+end
+## periodicHealthVisit.xml LZV rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "LZV1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 59 )
+    then
+        m.addHidden("LZV", true);
 end
 ## periodicHealthVisit.xml HPV Vaccine rec 1
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
