@@ -463,11 +463,11 @@ public final class LegacySigPreviewService {
             return new DispenseCalculation(null, NoQuantityReason.NO_DOSE);
         }
         BigDecimal durationDecimal = ExactAmount.parsePositivePlainDecimal(duration);
-        String unit = StringUtils.trimToEmpty(durationUnit).toUpperCase(Locale.ROOT);
+        String unit = StringUtils.trimToEmpty(durationUnit);
         int daysPerUnit = switch (unit) {
-            case "D" -> 1;
-            case "W" -> 7;
-            case "M" -> 30;
+            case "D", "d" -> 1;
+            case "W", "w" -> 7;
+            case "M", "m" -> 30;
             default -> 0;
         };
         if (durationDecimal == null || daysPerUnit == 0) {
