@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.managers.CodingSystemManager;
@@ -33,6 +34,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,18 +42,20 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The arrows of the patient's medication list on the prescription page. */
+/** The patient's medication list on the prescription page: its arrows, and the texts stored with a drug. */
 @Tag("integration")
 @Tag("prescript")
 class RxMedicationListJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/rx/ListDrugs.jsp";
     private static final int PATIENT = 41;
     private static final String PROVIDER = "990001";
+    private static final String SCRIPT = "<img src=x onerror=alert(1)>";
     private static final LocalDate EARLIER = LocalDate.of(2032, 2, 1);
     private static final LocalDate LATER = LocalDate.of(2032, 2, 9);
 
     private static final CaseManagementManager NOTES = mock(CaseManagementManager.class);
     private static final DrugReasonDao REASONS = mock(DrugReasonDao.class);
+    private static final CodingSystemManager CODES = mock(CodingSystemManager.class);
 
     @TempDir
     static Path directory;
@@ -76,7 +80,7 @@ class RxMedicationListJspIntegrationTest {
                 .grantRole("doctor", "x", security)
                 .bean(CaseManagementManager.class, NOTES)
                 .bean(DrugReasonDao.class, REASONS)
-                .bean(CodingSystemManager.class, mock(CodingSystemManager.class))
+                .bean(CodingSystemManager.class, CODES)
                 .bean(AllergyDao.class, mock(AllergyDao.class))
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
                 .bean(DemographicManager.class, demographics)
@@ -171,5 +175,31 @@ class RxMedicationListJspIntegrationTest {
         stored(2, LATER, 0);
 
         assertThat(arrows(list())).isEmpty();
+    }
+
+    @Test
+    void shouldShowStoredTextsAsText_onTheMedicationList() throws Exception {
+        Drug outside = stored(1, LATER, 2);
+        outside.setOutsideProviderName("FAKE Dr. " + SCRIPT);
+        Drug stopped = stored(2, EARLIER, 1);
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.DOSE_CHANGE);
+        DrugReason coded = new DrugReason();
+        coded.setCodingSystem("icd9");
+        coded.setCode("250");
+        DrugReason uncoded = new DrugReason();
+        uncoded.setCode("9\" onmouseover=\"alert(1)");
+        when(CODES.getCodeDescription("icd9", "250")).thenReturn("D\u00e9<b>x</b> & y");
+        when(REASONS.getReasonsForDrugID(eq(1), eq(true))).thenReturn(List.of(coded, uncoded));
+
+        Document page = list();
+
+        assertThat(page.select("[onerror], [onmouseover]")).isEmpty();
+        assertThat(page.selectFirst("span.external").text()).isEqualTo("FAKE Dr. " + SCRIPT);
+        Element reason = page.selectFirst("a[onclick^=popupRxReasonWindow][onclick*=',1)']");
+        assertThat(reason.attr("title")).isEqualTo("D\u00e9<b>x</b> & y, 9\" onmouseover=\"alert(1)");
+        // Shortened first and then encoded, so that no character is cut in half.
+        assertThat(reason.text()).isEqualTo("D\u00e9<...");
+        assertThat(page.select("tr:has(#rxDate_2)").text()).contains(Drug.DOSE_CHANGE);
     }
 }

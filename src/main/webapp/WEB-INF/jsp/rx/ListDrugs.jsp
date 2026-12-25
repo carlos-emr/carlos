@@ -372,7 +372,7 @@
                 	<a id="discont_<%=prescriptIdInt%>" href="javascript:void(0);" onclick="Discontinue(event,this);" <%=styleColor%> >Discon</a>
                 <% }
                 }else{%>
-                  <%=prescriptDrug.getArchivedReason()%>
+                  <%=SafeEncode.forHtmlContent(prescriptDrug.getArchivedReason())%>
                 <%}%>
             </td>
   <%-- DRUG REASON --%>          
@@ -383,11 +383,11 @@
             		if (hasRxWriteAccess)
             		{
             			%>
-			           	 	<a href="javascript:void(0);"  onclick="popupRxReasonWindow(<%=patient.getDemographicNo()%>,<%=prescriptIdInt%>);"  title="<%=displayDrugReason(codingSystemManager,drugReasons,true) %>">
+			           	 	<a href="javascript:void(0);"  onclick="popupRxReasonWindow(<%=patient.getDemographicNo()%>,<%=prescriptIdInt%>);"  title="<%=SafeEncode.forHtmlAttribute(displayDrugReason(codingSystemManager,drugReasons,true)) %>">
             			<%
             		}
             	%>
-            	<%=StringUtils.maxLenString(displayDrugReason(codingSystemManager,drugReasons,false), 4, 3, StringUtils.ELLIPSIS)%>
+            	<%=SafeEncode.forHtmlContent(StringUtils.maxLenString(displayDrugReason(codingSystemManager,drugReasons,false), 4, 3, StringUtils.ELLIPSIS))%>
 				<%
 		      		if (hasRxWriteAccess)
 		      		{
@@ -414,7 +414,7 @@
 
             <td width="10px" align="center">
                 <%if (prescriptDrug.getOutsideProviderName() != null && !prescriptDrug.getOutsideProviderName().equals("")) {%>
-                <span class="external"><%=prescriptDrug.getOutsideProviderName()%></span>
+                <span class="external"><%=SafeEncode.forHtmlContent(prescriptDrug.getOutsideProviderName())%></span>
                 <%} else {%>
                 local
                 <%}%>
@@ -533,6 +533,7 @@
                 && !java.util.Objects.equals(one.getPosition(), other.getPosition());
     }
 
+    /** The reasons a drug is taken for, as plain text: each place that writes it encodes it for that place. */
     String displayDrugReason(CodingSystemManager codingSystemManager, List<DrugReason> drugReasons, boolean title) {
         StringBuilder sb = new StringBuilder();
         boolean multiLoop = false;
@@ -546,7 +547,7 @@
                 codeDescr = codingSystemManager.getCodeDescription(drugReason.getCodingSystem(), drugReason.getCode());
             }
             if (codeDescr != null) {
-                sb.append(SafeEncode.forHtml(codeDescr));
+                sb.append(codeDescr);
             } else {
                 sb.append(drugReason.getCode());
             }
