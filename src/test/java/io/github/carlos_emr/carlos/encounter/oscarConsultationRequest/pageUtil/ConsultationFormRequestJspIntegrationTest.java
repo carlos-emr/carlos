@@ -23,7 +23,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.commons.text.StringEscapeUtils;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -31,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -54,6 +58,7 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -258,5 +263,61 @@ class ConsultationFormRequestJspIntegrationTest {
         verify(TEAM_LINKS).persist(link.capture());
         assertThat(link.getValue().getContactId()).isEqualTo("44");
         assertThat(link.getValue().getRole()).isEqualTo("0");
+    }
+
+    /** What the page's script puts on the letterhead when the clinic is picked from the list. */
+    private static List<String> clinicLetterhead(Document page) {
+        String script = page.select("script").stream().map(Element::data)
+                .filter(data -> data.contains("const providerData")).findFirst().orElseThrow();
+        List<String> values = new ArrayList<>();
+        for (String start : List.of("addr = '", "ph = '", "fx = '", ".faxAccount =\n            '")) {
+            int from = script.indexOf(start);
+            assertThat(from).as(start).isPositive();
+            from += start.length();
+            String literal = script.substring(from, script.indexOf('\'', from));
+            values.add(StringEscapeUtils.unescapeEcmaScript(literal.replaceAll("\\\\x(..)", "\\\\u00$1")));
+        }
+        return values;
+    }
+
+    private static ConsultationRequest savedRequestOnLetterhead(String name) {
+        ConsultationRequest request = savedRequest();
+        request.setLetterheadName(name);
+        request.setLetterheadAddress("2 Saved Street");
+        request.setLetterheadPhone("613-555-0200");
+        request.setLetterheadFax("613-555-0201");
+        return request;
+    }
+
+    private static void faxAccounts(String... numbers) {
+        List<FaxConfig> accounts = new ArrayList<>();
+        for (String number : numbers) {
+            FaxConfig account = new FaxConfig();
+            account.setProviderType(FaxConfig.ProviderType.SRFAX);
+            account.setActive(true);
+            account.setFaxNumber(number);
+            account.setAccountName("FAKE " + number);
+            accounts.add(account);
+        }
+        when(FAX_ACCOUNTS.findAll(null, null)).thenReturn(accounts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"900002", "prog_5", ""})
+    void shouldOfferTheClinicsOwnContactDetails_whenAnotherLetterheadIsSaved(String saved) throws Exception {
+        faxAccounts("6135550201", "6135550101");
+        savedRequestOnLetterhead(saved);
+
+        assertThat(clinicLetterhead(page())).containsExactly(
+                "1 Clinic Way Faketown ON A1A 1A1", "613-555-0100", "613-555-0101", "6135550101");
+    }
+
+    @Test
+    void shouldKeepTheSavedContactDetails_whenTheClinicLetterheadIsSaved() throws Exception {
+        faxAccounts("6135550101", "6135550201");
+        savedRequestOnLetterhead("fake clinic");
+
+        assertThat(clinicLetterhead(page())).containsExactly(
+                "2 Saved Street", "613-555-0200", "613-555-0201", "6135550201");
     }
 }

@@ -2048,19 +2048,25 @@
 
         let addr, ph, fx;
 
-        <% if (consultUtil.letterheadAddress != null) { %>
+        <%
+            // The saved address, phone and fax belong to the letterhead they were saved with. For any
+            // other letterhead, choosing the clinic must bring the clinic's own.
+            boolean clinicLetterheadSaved = consultUtil.letterheadName != null
+                    && consultUtil.letterheadName.equalsIgnoreCase(clinic.getClinicName());
+        %>
+        <% if (clinicLetterheadSaved && consultUtil.letterheadAddress != null) { %>
         addr = '<carlos:encode value='<%= consultUtil.letterheadAddress.replaceAll("\\n", " ") %>' context="javaScriptBlock"/>';
         <%} else {%>
         addr = '<%=SafeEncode.forJavaScript(clinic.getClinicAddress()) + " " + SafeEncode.forJavaScript(clinic.getClinicCity()) + " " + SafeEncode.forJavaScript(clinic.getClinicProvince()) + " " + SafeEncode.forJavaScript(clinic.getClinicPostal()) %>';
         <%}%>
 
-        <% if(consultUtil.letterheadPhone != null) { %>
+        <% if (clinicLetterheadSaved && consultUtil.letterheadPhone != null) { %>
         ph = '<carlos:encode value='<%= consultUtil.letterheadPhone.replaceAll("\\n", " ") %>' context="javaScriptBlock"/>';
         <%} else { %>
         ph = '<carlos:encode value='<%= clinic.getClinicPhone() %>' context="javaScriptBlock"/>';
         <% }%>
 
-        <%if(consultUtil.letterheadFax != null) { %>
+        <% if (clinicLetterheadSaved && consultUtil.letterheadFax != null) { %>
         fx = '<carlos:encode value='<%= consultUtil.letterheadFax %>' context="javaScriptBlock"/>';
         <% } else {%>
         fx = '<carlos:encode value='<%= clinic.getClinicFax() %>' context="javaScriptBlock"/>';
@@ -2070,7 +2076,7 @@
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].phone = ph;
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].fax = fx;
         providerData['<carlos:encode value='<%= clinic.getClinicName() %>' context="javaScriptBlock"/>'].faxAccount =
-            '<carlos:encode value='<%= letterheadFaxAccount %>' context="javaScriptBlock"/>';
+            '<carlos:encode value='<%= clinicLetterheadSaved ? letterheadFaxAccount : clinicFaxAccount %>' context="javaScriptBlock"/>';
 
 
         <%
