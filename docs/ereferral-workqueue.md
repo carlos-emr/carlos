@@ -147,6 +147,36 @@ clinic shows how far it got:
 While CARLOS is not set up to send, the page says so above the message box and the button reads
 **Save in CARLOS Only**.
 
+## Partner applications and their keys
+
+The page **SMART-on-FHIR Clients & Keys** lists the applications that may connect and the keys with
+which CARLOS signs the identity tokens it gives them.
+
+**Signing keys.** CARLOS creates the first key when SMART-on-FHIR is switched on under eReferral /
+eConsult Settings. Until there is a key, the page shows a warning and an application that signs
+clinicians in cannot be opened.
+
+- New keys sign with RS256, the type that applications expect by default. A clinic whose key was
+  made earlier, for ES384, keeps it until an administrator chooses RS256 and presses **Rotate OIDC
+  Signing Key**.
+- After a rotation, applications can still fetch the replaced key for 65 minutes, so that tokens
+  signed with it stay valid until they expire.
+- **Withdraw Now** is for a key that somebody else may have copied. CARLOS stops publishing it at
+  once and, if it was the key in use, creates a new one. An application that has kept a copy of the
+  key list may trust the old key until it fetches the list again.
+
+**Applications.** A vendor proves who it is with a client secret or with keys of its own.
+
+- With keys, enter the address of the vendor's public key set, or paste the set. CARLOS refuses a
+  set that holds a private or shared key. Such a key is no longer safe once it was sent to the
+  clinic: ask the vendor to replace it.
+- CARLOS keeps the keys it fetched from the vendor's address for as long as the vendor's server
+  allows, from one minute to one hour, or ten minutes when the server does not say. A new key of the
+  vendor is accepted within a minute. While the vendor's server does not answer, the last keys count
+  for one more hour.
+- **Switch Off** refuses the application everything, also with access it was given before, until it
+  is switched on again. Saving its registration does not switch it on.
+
 ## How long a partner can report back
 
 A partner system cannot reach CARLOS on its own. It may send a message or change the status of a
