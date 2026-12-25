@@ -49,6 +49,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -100,6 +101,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
@@ -118,6 +120,7 @@ import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -186,7 +189,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportExport
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.Measurements;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
-import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
@@ -4350,29 +4352,22 @@ public class DemographicExportAction42Action extends ActionSupport {
 	}
 
 	/**
-	 * Looks up the provider who acknowledged a lab.
+	 * Looks up the provider who acknowledged a lab first. A lab is usually routed to several
+	 * providers; one who was only sent it, or filed it, has not reviewed it and is not named.
 	 *
-	 * @return the review, or {@code null} when the lab is unclaimed or not yet reviewed
+	 * @return the review, or {@code null} when nobody has acknowledged the lab
 	 */
 	private LabReview findLabReview(String labNo, Integer labTable) {
-		HashMap<String, Object> labRoutingInfo = new HashMap<String, Object>();
-		if (labTable.equals(CaseManagementNoteLink.LABTEST))
-			labRoutingInfo.putAll(ProviderLabRouting.getInfo(labNo, "HL7"));
-		else
-			labRoutingInfo.putAll(ProviderLabRouting.getInfo(labNo, "CML"));
-
-		// No routing row (a lab filed without one) means no reviewer; the former inline lookup
-		// dereferenced the missing timestamp and aborted the patient's export.
-		Object timestamp = labRoutingInfo.get("timestamp");
-		Date reviewed = timestamp instanceof Date date ? date
-				: timestamp == null ? null : UtilDateUtilities.StringToDate(timestamp.toString(), "yyyy-MM-dd HH:mm:ss");
-		String labProviderNo = (String) labRoutingInfo.get("provider_no");
-
-		// ProviderLabRoutingDao assigns UNCLAIMED_PROVIDER = "0"
-		if (reviewed == null || labProviderNo == null || "0".equals(labProviderNo) || "".equals(labProviderNo)) {
-			return null;
-		}
-		return new LabReview(reviewed, new ProviderData(labProviderNo));
+		String labType = labTable.equals(CaseManagementNoteLink.LABTEST) ? "HL7" : "CML";
+		// The rows come in no particular order, so the choice is made here. "0" is the unclaimed inbox.
+		return SpringUtils.getBean(ProviderLabRoutingDao.class)
+				.findAllLabRoutingByIdandType(ConversionUtils.fromIntString(labNo), labType).stream()
+				.filter(route -> "A".equals(route.getStatus()) && route.getTimestamp() != null)
+				.filter(route -> StringUtils.filled(route.getProviderNo()) && !"0".equals(route.getProviderNo()))
+				.min(Comparator.comparing(ProviderLabRoutingModel::getTimestamp)
+						.thenComparing(ProviderLabRoutingModel::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+				.map(route -> new LabReview(route.getTimestamp(), new ProviderData(route.getProviderNo())))
+				.orElse(null);
 	}
 
     private void exportLabResult(HashMap<String, String> labMea, LaboratoryResults labResults, String demoNo) {
