@@ -483,6 +483,15 @@ function differences(states, objectName) {
 const OPEN_DIFFERENCES = {};
 
 /**
+ * Differences that are wanted, because only one province has the feature. Exactly these must be there: a missing one
+ * fails like an additional one.
+ */
+const PROVINCE_DIFFERENCES = {
+  // V1.0.59.99 (BC): the chronic-disease reminder job exists only there and writes ticklers as the system provider -1.
+  _tickler: ['deb-demo-bc|-1|absent->x/0', 'flyway-bc|-1|absent->x/0'],
+};
+
+/**
  * Objects compared although no check names them: finding 193 found the devcontainer granting doctor both Episodes objects
  * where the seeds deny them, and this keeps them aligned.
  */
@@ -648,9 +657,13 @@ test('shouldMatchSecObjPrivilege_acrossSeedsAndDemoData', { skip: !BASH_AVAILABL
 
   for (const objectName of objects) {
     const open = OPEN_DIFFERENCES[objectName];
-    // The comparison itself: identical in every build. A known difference reports as todo.
+    // The comparison itself: identical in every build, except where the provinces are meant to differ. A known
+    // difference reports as todo.
     await t.test(`${objectName} is identical in every build`, open ? { todo: open.reason } : {}, () => {
-      const found = differences(states, objectName);
+      const wanted = PROVINCE_DIFFERENCES[objectName] || [];
+      const all = differences(states, objectName);
+      assert.deepEqual(wanted.filter((entry) => !all.includes(entry)), [], `${objectName}: a wanted difference is gone`);
+      const found = all.filter((entry) => !wanted.includes(entry));
       assert.ok(found.length === 0,
         `${objectName} (named in ${named.get(objectName) || 0} suite source(s)) differs from the Ontario Flyway seed: ${found.join('; ')}`);
     });
