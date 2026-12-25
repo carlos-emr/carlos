@@ -43,6 +43,8 @@ class FakeElement {
     removeChild(child) { this.children = this.children.filter((kept) => kept !== child); }
     appendChild(child) { this.children.push(child); return child; }
     scrollIntoView() { this.broughtIntoView = true; }
+    checkValidity() { return this.valid !== false; }
+    reportValidity() { this.reported = true; return this.checkValidity(); }
     getAttribute(name) { return this.attributes[name] ?? null; }
     addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
     fire(type, event = {}) {
@@ -75,7 +77,9 @@ function searchPage(answers = {}) {
         'olisQueryForm', 'olisConsentPanel', 'olisConsentNotice', 'olisStatusBanner',
         'olisConsentContinueBtn', 'olisConsentRefuseBtn', 'olisConsentCancelBtn', 'olisPcoiFrameContainer',
         'olisPcoiFrame', 'olisResultsContainer', 'olisImportBtn', 'olisPrintPdfBtn', 'olisReauthBanner',
-        'olisPdfPostForm', 'olisPdfDemographicNo', 'olisPdfResultHandle', 'olisPdfFormat']) {
+        'olisPdfPostForm', 'olisPdfDemographicNo', 'olisPdfResultHandle', 'olisPdfFormat', 'olisConsentBasis',
+        'olisConsentReason', 'olisConsentSdm', 'olisConsentSdmFirstName', 'olisConsentSdmLastName', 'olisConsentRisk',
+        'olisConsentRiskOf']) {
         elements[id] = new FakeElement();
     }
     elements.olisResultsContainer.textContent = 'FAKE search first';
@@ -576,6 +580,75 @@ for (const [override, button, ended] of [[true, 'olisConsentRefuseBtn', true], [
         assert.deepEqual(disabled(), [ended, ended]);
     });
 }
+
+/** The page with the consent panel of a search over HL7 that OLIS answered with a consent block. */
+async function pageWithHl7Block() {
+    const page = searchPage({query: [{ok: true, transport: 'HL7_SOAP', blocked920: true, reports: []}]});
+    page.elements.olisTransport.value = 'HL7_SOAP';
+    page.press('olisQueryForm');
+    await page.settled();
+    page.details = () => ['olisConsentSdm', 'olisConsentRisk']
+        .filter((id) => !page.elements[id].classList.contains('d-none'));
+    return page;
+}
+
+test('an HL7 override asks for the decision maker or the person at risk, as the basis needs it', async () => {
+    const page = await pageWithHl7Block();
+
+    assert.deepEqual(page.details(), []);
+    page.choose('olisConsentBasis', 'SDM_EXPRESS');
+    assert.deepEqual(page.details(), ['olisConsentSdm']);
+    page.choose('olisConsentBasis', 'EMERGENCY');
+    assert.deepEqual(page.details(), ['olisConsentRisk']);
+});
+
+test('for FHIR the Ontario Health window asks, and the page sends nothing about it', async () => {
+    const page = searchPage({query: [{ok: true, blocked320: true, reports: []}]});
+    page.press('olisQueryForm');
+    await page.settled();
+    page.choose('olisConsentBasis', 'SDM_EXPRESS');
+
+    assert.equal(page.elements.olisConsentSdm.classList.contains('d-none'), true);
+    assert.equal(page.sentTo('query')[0].params.has('sdmFirstName'), false);
+});
+
+test('an HL7 override is not sent before its details are complete', async () => {
+    const page = await pageWithHl7Block();
+    page.choose('olisConsentBasis', 'SDM_EXPRESS');
+    page.elements.olisConsentReason.value = 'FAKE reason';
+    page.elements.olisConsentSdmLastName.valid = false;
+
+    page.press('olisConsentContinueBtn');
+    assert.equal(page.sentTo('query').length, 1);
+    assert.equal(page.elements.olisConsentSdmLastName.reported, true);
+    assert.equal(page.elements.olisConsentPanel.classList.contains('d-none'), false);
+
+    page.elements.olisConsentSdmLastName.valid = true;
+    // The other basis does not count.
+    page.elements.olisConsentRiskOf.valid = false;
+    page.elements.olisConsentSdmFirstName.value = 'FAKE-SUSIE';
+    page.elements.olisConsentSdmLastName.value = 'FAKE-STORM';
+    page.press('olisConsentContinueBtn');
+    const sent = page.sentTo('query')[1].params;
+    assert.deepEqual(['consentOverride', 'consentBasis', 'consentReason', 'sdmFirstName', 'sdmLastName']
+        .map((name) => sent.get(name)), ['true', 'SDM_EXPRESS', 'FAKE reason', 'FAKE-SUSIE', 'FAKE-STORM']);
+});
+
+test('the person at risk is sent, and the next search starts without the details of the last override', async () => {
+    const page = await pageWithHl7Block();
+    page.choose('olisConsentBasis', 'EMERGENCY');
+    page.elements.olisConsentRiskOf.value = 'OTHERS';
+    page.elements.olisConsentSdmLastName.value = 'FAKE-STORM';
+
+    page.press('olisConsentContinueBtn');
+    assert.equal(page.sentTo('query')[1].params.get('emergencyRisk'), 'OTHERS');
+    await page.settled();
+    page.press('olisQueryForm');
+
+    assert.equal(page.sentTo('query')[2].params.has('emergencyRisk'), false);
+    assert.equal(page.elements.olisConsentRiskOf.value, '');
+    assert.equal(page.elements.olisConsentSdmLastName.value, '');
+});
 
 test('a refusal after a search that failed leaves import off', async () => {
     const page = await pageWithViewletOpen(

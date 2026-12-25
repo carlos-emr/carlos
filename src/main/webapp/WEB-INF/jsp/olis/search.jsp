@@ -234,9 +234,32 @@
                 </div>
                 <div class="col-md-8">
                     <label for="olisConsentReason" class="form-label small mb-1"><fmt:message key="olis.search.consent.label.reason"/></label>
-                    <input id="olisConsentReason" type="text" maxlength="500" class="form-control form-control-sm"/>
+                    <input id="olisConsentReason" type="text" maxlength="500" required pattern=".*\S.*" class="form-control form-control-sm"/>
                 </div>
             </div>
+            <c:if test="${olisHl7SoapEnabled}">
+                <%-- Over HL7 CARLOS itself states the consent to OLIS; for FHIR the Ontario Health window asks for this. --%>
+                <div id="olisConsentSdm" class="row g-2 mb-3 d-none">
+                    <div class="col-md-4">
+                        <label for="olisConsentSdmFirstName" class="form-label small mb-1"><fmt:message key="olis.search.consent.label.sdmFirstName"/></label>
+                        <input id="olisConsentSdmFirstName" type="text" maxlength="20" required pattern=".*\S.*" autocomplete="off" class="form-control form-control-sm"/>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="olisConsentSdmLastName" class="form-label small mb-1"><fmt:message key="olis.search.consent.label.sdmLastName"/></label>
+                        <input id="olisConsentSdmLastName" type="text" maxlength="30" required pattern=".*\S.*" autocomplete="off" class="form-control form-control-sm"/>
+                    </div>
+                </div>
+                <div id="olisConsentRisk" class="row g-2 mb-3 d-none">
+                    <div class="col-md-4">
+                        <label for="olisConsentRiskOf" class="form-label small mb-1"><fmt:message key="olis.search.consent.label.risk"/></label>
+                        <select id="olisConsentRiskOf" class="form-select form-select-sm" required>
+                            <option value=""></option>
+                            <option value="PATIENT"><fmt:message key="olis.search.consent.risk.patient"/></option>
+                            <option value="OTHERS"><fmt:message key="olis.search.consent.risk.others"/></option>
+                        </select>
+                    </div>
+                </div>
+            </c:if>
             <div class="d-flex flex-wrap gap-2 mb-3">
                 <button id="olisConsentContinueBtn" type="button" class="btn btn-warning btn-sm">
                     <fmt:message key="olis.search.consent.btn.continue"/>

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
@@ -32,8 +33,10 @@ import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideC
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryCriteria;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
@@ -328,15 +331,16 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             Integer demographicNo) throws IOException {
         OlisHl7QueryProfile profile = parseProfile(request.getParameter("profile"));
         Demographic patient = demographicNo != null ? demographicDao.getDemographicById(demographicNo) : null;
-        boolean inlineOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
+        PcoiConsentCodes.ConsentBasis overrideBasis = Boolean.parseBoolean(request.getParameter("consentOverride"))
+                ? consentBasisOf(request) : null;
         OlisHl7QueryRequest query;
         try {
-            query = hl7QueryOf(request, loggedInInfo, demographicNo, patient, profile, inlineOverride);
+            query = hl7QueryOf(request, loggedInInfo, demographicNo, patient, profile, overrideBasis);
         } catch (OlisValidationException incomplete) {
-            if (inlineOverride && demographicNo != null) {
+            if (overrideBasis != null && demographicNo != null) {
                 consentCoordinator.recordHl7Result(
                         consentCoordinator.recordHl7InlineOverride(loggedInInfo.getLoggedInProviderNo(), demographicNo,
-                                consentBasisOf(request), request.getParameter("consentReason")),
+                                overrideBasis, request.getParameter("consentReason")),
                         OlisConsentOverrideLog.Hl7Result.HL7_NOT_SENT, null);
             }
             throw incomplete;
@@ -435,7 +439,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             Integer demographicNo,
             Demographic patient,
             OlisHl7QueryProfile profile,
-            boolean inlineOverride) {
+            PcoiConsentCodes.ConsentBasis overrideBasis) {
         String hin = resolveVerifiedHin(request, patient);
 
         OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile);
@@ -474,54 +478,55 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         if (!resCodes.isEmpty()) {
             builder.resultCodes(resCodes);
         }
-        if (inlineOverride) {
+        if (overrideBasis != null) {
             if (demographicNo == null) {
                 throw new OlisValidationException(
                         "demographicNo is required when executing an OLIS HL7 query with consent override");
             }
-            String serverLicense = resolveServerPractitionerLicense(loggedInInfo);
-            String serverLicenseType = resolveServerPractitionerLicenseType(loggedInInfo);
-            builder.inlineConsentOverride(
-                    serverLicense,
-                    serverLicenseType,
-                    firstNonBlank(request.getParameter("blockIndicator"), "B"),
-                    consentBasisOf(request),
-                    request.getParameter("consentReason"));
+            addInlineOverride(builder, request, loggedInInfo.getLoggedInProvider(), overrideBasis);
         }
         return builder.build();
     }
 
+    /** A request that names no basis counts as the consent of the patient. */
     private static PcoiConsentCodes.ConsentBasis consentBasisOf(HttpServletRequest request) {
-        return PcoiConsentCodes.ConsentBasis.fromCode(request.getParameter("consentBasis"))
-                .orElse(PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS);
+        String basis = request.getParameter("consentBasis");
+        if (StringUtils.isBlank(basis)) {
+            return PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS;
+        }
+        return PcoiConsentCodes.ConsentBasis.fromCode(basis)
+                .orElseThrow(() -> new OlisValidationException("Unsupported consent basis"));
     }
 
-    private static String resolveServerPractitionerLicense(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
-            String pracNo = loggedInInfo.getLoggedInProvider().getPractitionerNo();
-            if (pracNo != null && !pracNo.isBlank()) {
-                return pracNo.trim();
-            }
-            String ohipNo = loggedInInfo.getLoggedInProvider().getOhipNo();
-            if (ohipNo != null && !ohipNo.isBlank()) {
-                return ohipNo.trim();
-            }
+    /**
+     * Adds the override with what OLIS wants to know about it: the licensed practitioner who overrides, and the
+     * substitute decision maker or the person at risk.
+     */
+    private static void addInlineOverride(OlisHl7QueryRequest.Builder builder, HttpServletRequest request,
+            Provider clinician, PcoiConsentCodes.ConsentBasis basis) {
+        String licence = StringUtils.trimToEmpty(clinician.getPractitionerNo());
+        String licenceType = OlisHl7RequestingHic.publishedLicenceType(clinician.getPractitionerNoType());
+        if (licence.isEmpty() || licenceType.isEmpty()) {
+            throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.consent.noLicence"));
         }
-        return loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : "";
-    }
-
-    private static String resolveServerPractitionerLicenseType(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
-            String rawType = loggedInInfo.getLoggedInProvider().getPractitionerNoType();
-            if (rawType != null && !rawType.isBlank()) {
-                String upper = rawType.trim().toUpperCase(Locale.ROOT);
-                if ("MDL".equals(upper) || "DDSL".equals(upper) || "RNEC".equals(upper)
-                        || "ML".equals(upper) || "PHARM".equals(upper)) {
-                    return upper;
-                }
+        String risk = null;
+        if (basis == PcoiConsentCodes.ConsentBasis.SDM_EXPRESS) {
+            String firstName = StringUtils.trimToEmpty(request.getParameter("sdmFirstName"));
+            String lastName = StringUtils.trimToEmpty(request.getParameter("sdmLastName"));
+            if (firstName.isEmpty() || firstName.length() > OlisHl7QueryBuilder.MAX_DECISION_MAKER_FIRST_NAME
+                    || lastName.isEmpty() || lastName.length() > OlisHl7QueryBuilder.MAX_DECISION_MAKER_LAST_NAME) {
+                throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.consent.noSdmName"));
             }
+            builder.substituteDecisionMaker(firstName, lastName);
+        } else if (basis == PcoiConsentCodes.ConsentBasis.EMERGENCY) {
+            risk = switch (StringUtils.trimToEmpty(request.getParameter("emergencyRisk"))) {
+                case "PATIENT" -> "R";
+                case "OTHERS" -> "Q";
+                default -> throw new OlisValidationException(
+                        LocaleUtils.getMessage(request, "olis.search.consent.noRisk"));
+            };
         }
-        return "MDL";
+        builder.inlineConsentOverride(licence, licenceType, risk, basis, request.getParameter("consentReason"));
     }
 
     private List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports, Demographic chart) {

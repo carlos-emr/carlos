@@ -139,8 +139,27 @@ class OlisClosedHl7JspIntegrationTest {
         Document page = search("en-CA", true);
 
         assertThat(page.select("#olisTransport option").eachAttr("value")).containsExactly("FHIR_R4");
+        assertThat(page.select("#olisConsentSdm, #olisConsentRisk")).as("the Ontario Health window asks").isEmpty();
         assertThat(page.getElementById("olisSearchSubmitBtn").hasAttr("disabled")).isFalse();
         assertThat(page.getElementById("olisNoTransport")).isNull();
+    }
+
+    /** Over HL7 the page itself asks what OLIS wants to know about an override (R01.33, 10.2.4.8.8). */
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldAskForTheDecisionMakerAndTheRisk_whenHl7IsOffered(String tag) throws Exception {
+        Document page = search(tag, true, true);
+
+        assertThat(page.getElementById("olisConsentSdmFirstName").attr("maxlength")).isEqualTo("20");
+        assertThat(page.getElementById("olisConsentSdmLastName").attr("maxlength")).isEqualTo("30");
+        assertThat(page.select("#olisConsentRiskOf option").eachAttr("value")).containsExactly("", "PATIENT", "OTHERS");
+        for (String field : List.of("olisConsentSdmFirstName", "olisConsentSdmLastName", "olisConsentRiskOf")) {
+            assertThat(page.getElementById(field).hasAttr("required")).as(field).isTrue();
+            assertThat(page.select("label[for=" + field + "]").text()).as(field).isNotBlank().doesNotContain("???");
+        }
+        assertThat(page.select("#olisConsentRiskOf option").text()).isNotBlank().doesNotContain("???");
+        assertThat(page.select("#olisConsentSdm, #olisConsentRisk")).hasSize(2)
+                .allSatisfy(group -> assertThat(group.hasClass("d-none")).isTrue());
     }
 
     @ParameterizedTest
@@ -198,9 +217,13 @@ class OlisClosedHl7JspIntegrationTest {
     }
 
     private static Document search(String tag, boolean fhirEnabled) throws Exception {
+        return search(tag, fhirEnabled, false);
+    }
+
+    private static Document search(String tag, boolean fhirEnabled, boolean hl7Enabled) throws Exception {
         return server.request(SEARCH).header("Accept-Language", tag).render(request -> {
             request.setAttribute("olisFhirEnabled", fhirEnabled);
-            request.setAttribute("olisHl7SoapEnabled", false);
+            request.setAttribute("olisHl7SoapEnabled", hl7Enabled);
             request.setAttribute("olisDemographicNo", 1001);
             request.setAttribute("olisRequestCodesShortened", false);
             request.setAttribute("olisResultCodesShortened", true);

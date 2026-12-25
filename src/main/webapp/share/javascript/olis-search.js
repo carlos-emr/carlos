@@ -48,6 +48,13 @@
         rows: []
     };
 
+    /** What OLIS wants to know about an override over HL7 beside its basis. The page has the fields only for HL7. */
+    var CONSENT_DETAILS = [
+        {basis: 'SDM_EXPRESS', group: 'olisConsentSdm', input: 'olisConsentSdmFirstName', name: 'sdmFirstName'},
+        {basis: 'SDM_EXPRESS', group: 'olisConsentSdm', input: 'olisConsentSdmLastName', name: 'sdmLastName'},
+        {basis: 'EMERGENCY', group: 'olisConsentRisk', input: 'olisConsentRiskOf', name: 'emergencyRisk'}
+    ];
+
     function el(id) {
         return document.getElementById(id);
     }
@@ -856,6 +863,30 @@
             }
         }
 
+        function consentBasis() {
+            return el('olisConsentBasis') ? el('olisConsentBasis').value : '';
+        }
+
+        function consentDetails() {
+            return CONSENT_DETAILS.filter(function (detail) {
+                return detail.basis === consentBasis() && el(detail.input);
+            });
+        }
+
+        function showConsentDetails() {
+            CONSENT_DETAILS.forEach(function (detail) {
+                var group = el(detail.group);
+                if (group && state.lastTransport === 'HL7_SOAP' && detail.basis === consentBasis()) {
+                    group.classList.remove('d-none');
+                } else if (group) {
+                    group.classList.add('d-none');
+                }
+            });
+        }
+        if (el('olisConsentBasis')) {
+            el('olisConsentBasis').addEventListener('change', showConsentDetails);
+        }
+
         /** A notice about the consent step stays on the page while the search is repeated. */
         function executeQuery(overrideApplied, notice) {
             state.searchAttempt += 1;
@@ -888,6 +919,11 @@
                 consentBasis: el('olisConsentBasis') ? el('olisConsentBasis').value : '',
                 consentReason: el('olisConsentReason') ? el('olisConsentReason').value : ''
             };
+            if (overrideApplied && state.lastTransport === 'HL7_SOAP') {
+                consentDetails().forEach(function (detail) {
+                    params[detail.name] = el(detail.input).value;
+                });
+            }
 
             postForm(root.getAttribute('data-query-url'), params).then(function (data) {
                 if (attempt !== state.searchAttempt) {
@@ -929,6 +965,7 @@
                         consentNotice.textContent = (data.consentNotices && data.consentNotices.length > 0)
                                 ? data.consentNotices.join(' ')
                                 : 'Consent block detected.';
+                        showConsentDetails();
                         consentPanel.classList.remove('d-none');
                     }
                 } else if (consentPanel) {
@@ -950,6 +987,12 @@
             form.addEventListener('submit', function (evt) {
                 evt.preventDefault();
                 endViewlet('CONTEXT_ABANDONED');
+                // They belong to one override; the next search can be for another patient.
+                CONSENT_DETAILS.forEach(function (detail) {
+                    if (el(detail.input)) {
+                        el(detail.input).value = '';
+                    }
+                });
                 executeQuery(false);
             });
         }
@@ -988,6 +1031,16 @@
         if (continueBtn) {
             continueBtn.addEventListener('click', function () {
                 if (state.lastTransport === 'HL7_SOAP') {
+                    // A refused search takes the panel away, so the page asks for what is missing before.
+                    var missing = ['olisConsentReason'].concat(consentDetails().map(function (detail) {
+                        return detail.input;
+                    })).filter(function (id) {
+                        return el(id) && !el(id).checkValidity();
+                    });
+                    if (missing.length) {
+                        el(missing[0]).reportValidity();
+                        return;
+                    }
                     executeQuery(true);
                     return;
                 }

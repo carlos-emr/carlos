@@ -49,6 +49,12 @@ public class OlisHl7QueryBuilder {
     /** HL7 version of every OLIS message. */
     public static final String HL7_VERSION = "2.3.1";
 
+    /** Longest given name of a substitute decision maker ({@code @ZSD.1}). */
+    public static final int MAX_DECISION_MAKER_FIRST_NAME = 20;
+
+    /** Longest last name of a substitute decision maker ({@code @ZSD.2}). */
+    public static final int MAX_DECISION_MAKER_LAST_NAME = 30;
+
     private static final String RECEIVING_APPLICATION = "^OLIS^X500";
     private static final String PERSON_TABLE = "HL70347";
     private static final int MAX_QUERY_TAG = 32;
@@ -295,7 +301,8 @@ public class OlisHl7QueryBuilder {
         };
         parameters.add("@ZPD.1^" + code);
         if ("X".equals(code)) {
-            if (request.getSubstituteFirstName() == null || request.getSubstituteLastName() == null) {
+            if (value(request.getSubstituteFirstName()).isEmpty()
+                    || value(request.getSubstituteLastName()).isEmpty()) {
                 throw new OlisValidationException(
                         "OLIS needs the first and last name of the substitute decision maker who gave consent");
             }

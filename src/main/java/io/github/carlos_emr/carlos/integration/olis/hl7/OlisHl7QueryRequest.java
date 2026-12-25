@@ -138,9 +138,9 @@ public final class OlisHl7QueryRequest {
                 throw new OlisValidationException(
                         "Inline HL7 consent override is supported only on Z01 and Z02 queries");
             }
-            if (overridingPractitionerLicense == null) {
+            if (overridingPractitionerLicense == null || overridingPractitionerLicenseType == null) {
                 throw new OlisValidationException(
-                        "Overriding practitioner license is required when inline consent override is active");
+                        "Overriding practitioner license and its type are required when inline consent override is active");
             }
             if (consentBasis == null) {
                 throw new OlisValidationException(
@@ -405,8 +405,8 @@ public final class OlisHl7QueryRequest {
         private int maxQuantity = 100;
         private boolean consentOverrideActive;
         private String overridingPractitionerLicense;
-        private String overridingPractitionerLicenseType = "MDL";
-        private String consentBlockIndicator = "Z";
+        private String overridingPractitionerLicenseType;
+        private String consentBlockIndicator;
         private PcoiConsentCodes.ConsentBasis consentBasis;
         private String consentOverrideReason;
         private String substituteFirstName;
@@ -578,8 +578,8 @@ public final class OlisHl7QueryRequest {
                 String reason) {
             this.consentOverrideActive = true;
             this.overridingPractitionerLicense = practitionerLicense;
-            this.overridingPractitionerLicenseType = practitionerLicenseType != null ? practitionerLicenseType : "MDL";
-            this.consentBlockIndicator = blockIndicator != null ? blockIndicator : "Z";
+            this.overridingPractitionerLicenseType = practitionerLicenseType;
+            this.consentBlockIndicator = blockIndicator;
             this.consentBasis = consentBasis;
             this.consentOverrideReason = reason;
             return this;
