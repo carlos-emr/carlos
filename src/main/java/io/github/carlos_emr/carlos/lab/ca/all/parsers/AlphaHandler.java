@@ -331,7 +331,7 @@ public class AlphaHandler extends DefaultGenericHandler {
         }
         if (isV22()) {
             String valueType = getOBXValueType(i, j);
-            boolean isFormFt = "FT".equals(valueType) && "FORM".equals(getString(getRawField(obx, 3, 0, 5, 1)));
+            boolean isFormFt = "FT".equals(valueType) && "FORM".equals(getString(getRawField(obx, 3, 0, 6, 1)));
             boolean isUnreplacedRegular = !"CE".equals(valueType)
                     && !"FT".equals(valueType)
                     && !hasMatchingFormSibling(i, getOBXIdentifier(i, j));
@@ -641,7 +641,7 @@ public class AlphaHandler extends DefaultGenericHandler {
                 continue;
             }
             if ("FT".equals(getString(getRawField(sibling, 2, 0, 1, 1)))
-                    && "FORM".equals(getString(getRawField(sibling, 3, 0, 5, 1)))) {
+                    && "FORM".equals(getString(getRawField(sibling, 3, 0, 6, 1)))) {
                 String siblingId = getString(getRawField(sibling, 3, 0, 1, 1));
                 if (!siblingId.isEmpty() && identifier.contains(siblingId)) {
                     return true;

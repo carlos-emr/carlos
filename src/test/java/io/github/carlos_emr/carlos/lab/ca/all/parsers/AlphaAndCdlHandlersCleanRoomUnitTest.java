@@ -55,7 +55,7 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
                 "PID|1||FAKE-CLI-22||FAKE-DOE^FAKE-JANE||19850102|F",
                 "OBR|1|PL1|ACC-V22-1|100^HEMATOLOGY||20261015070000|20261015073000||||||||||||||||||P",
                 "OBX|1|NM|CBC-HGB^Hemoglobin^HGB Long||140|g/L|^120-160~Extra comment 1~Extra comment 2|N|||F",
-                "OBX|2|FT|CBC^CBC Form^CBC Form Long^^FORM||Formatted block||||||F",
+                "OBX|2|FT|CBC^CBC Form^CBC Form Long^^^FORM||Formatted block||||||F",
                 "OBX|3|CE|CODE^Coded Entry^Code Long||POS||||||F",
                 "OBX|4|NM|PLT^Platelets^Platelets Long||250|10*9/L|^150-400|N|||C",
                 "OBR|2|PL2|ACC-V22-2|200^DELETED_HDR||20261015070000|20261015073500||||||||||||||||||F&D",
@@ -250,6 +250,27 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
         assertThat(alpha.getOBXCommentCount(0, 0)).isEqualTo(2);
         assertThat(alpha.getOBXComment(0, 0, 0)).isEqualTo("Haemolysed repeat today");
         assertThat(alpha.getOBXComment(0, 0, 1)).isEqualTo("Call lab");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CBC^CBC Form^CBC Form Long^^^FORM,''", "CBC^CBC Form^CBC Form Long^^FORM,Neutrophils",
+            "CBC^CBC Form^CBC Form Long,Neutrophils"})
+    @DisplayName("Only an Alpha form marked in the sixth part of OBX-3 replaces the single results")
+    void shouldLeaveOutTheSingleResult_whenTheFormCarriesItsMarker(String form, String expected) throws Exception {
+        AlphaHandler alpha = new AlphaHandler();
+        alpha.init(String.join("\r",
+                "MSH|^~\\&|ALPHA|FAC|CARLOS|CLINIC|20261015080000||ORU^R01|FAKEFORM|P|2.2",
+                "PID|1||FAKE-CLI-22||FAKE-DOE^FAKE-JANE||19850102|F",
+                "OBR|1|PL1|ACC-22|100^HEMATOLOGY||20261015070000|20261015073000",
+                "OBX|1|NM|CBC-NEU^Neutrophils^Neutrophils||0.4|10*9/L|^2.0-7.5|LL|||F",
+                "OBX|2|FT|" + form + "||FAKE formatted block||||||F",
+                "OBX|3|NM|PLT^Platelets^Platelets||250|10*9/L|^150-400|N|||F") + "\r");
+
+        assertThat(alpha.getOBXName(0, 0)).isEqualTo(expected);
+        assertThat(alpha.getOBXNameLong(0, 0)).isEqualTo(expected);
+        assertThat(alpha.getOBXName(0, 1)).isEqualTo("CBC Form");
+        assertThat(alpha.getOBXNameLong(0, 1)).isEqualTo(expected.isEmpty() ? "CBC Form Long" : "");
+        assertThat(alpha.getOBXName(0, 2)).isEqualTo("Platelets");
     }
 
     @ParameterizedTest
