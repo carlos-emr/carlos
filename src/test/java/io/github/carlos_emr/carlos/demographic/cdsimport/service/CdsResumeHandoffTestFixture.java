@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDocumen
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsSnapshotDto;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.nio.file.Path;
 import java.util.Properties;
 import java.util.UUID;
@@ -63,7 +63,7 @@ final class CdsResumeHandoffTestFixture {
                                 .CdsNativeBaselineTestKeys.keys();
                     }
                 };
-        var physical = new OscarTrackingBasicDataSource();
+        var physical = new CarlosDataSource();
         physical.setDriverClassName("org.mariadb.jdbc.Driver");
         physical.setUrl(url);
         physical.setUsername(jdbc.getProperty("jdbcUser"));

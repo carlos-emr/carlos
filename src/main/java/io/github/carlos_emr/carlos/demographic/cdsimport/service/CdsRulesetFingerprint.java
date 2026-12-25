@@ -204,7 +204,10 @@ public record CdsRulesetFingerprint(String sha256) {
         "commn/dao/MeasurementsExtDaoImpl",
         "report/data/QueryByExampleSqlValidator",
         "commn/model/Provider",
-        "utility/OscarTrackingBasicDataSource"
+        "utility/CarlosDataSource",
+        "utility/CarlosConnectionFactory",
+        "utility/CarlosDriverConnectionFactory",
+        "utility/CarlosHikariPoolBridge"
     };
 
     private record Cached(

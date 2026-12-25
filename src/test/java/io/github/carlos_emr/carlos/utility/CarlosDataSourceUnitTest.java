@@ -55,11 +55,11 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Isolated
-class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
+class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
-        OscarTrackingBasicDataSource.clearTrackingState();
+        CarlosDataSource.clearTrackingState();
         trackedThreadConnectionSets().clear();
     }
 
@@ -70,11 +70,11 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
         when(delegate.isClosed()).thenReturn(false);
         Connection trackedConnection = track(delegate);
 
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(trackedConnection)).isTrue();
+        assertThat(CarlosDataSource.isConnectionTracked(trackedConnection)).isTrue();
 
-        OscarTrackingBasicDataSource.clearTrackingState();
+        CarlosDataSource.clearTrackingState();
 
-        assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+        assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
         verify(delegate).close();
     }
 
@@ -89,7 +89,7 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
         add.invoke(owner, connection);
         trackedThreadConnectionSets().add(owner);
 
-        OscarTrackingBasicDataSource.clearTrackingState();
+        CarlosDataSource.clearTrackingState();
 
         assertThat(ownedConnections(owner)).isEmpty();
         assertThat(trackedThreadConnectionSets()).isEmpty();
@@ -99,24 +99,24 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLogTheAcquisitionTrace_withoutDrainingTheLease() throws Exception {
         Connection tracked = track(mock(Connection.class));
-        try (LogCapture capture = LogCapture.forLogger(OscarTrackingBasicDataSource.logger.getName())) {
-            OscarTrackingBasicDataSource.logDebugMapToError();
+        try (LogCapture capture = LogCapture.forLogger(CarlosDataSource.logger.getName())) {
+            CarlosDataSource.logDebugMapToError();
             assertThat(capture.messages()).anySatisfy(message ->
                     assertThat(message).contains(tracked.toString(), ".trackConnection("));
         }
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(tracked)).isTrue();
+        assertThat(CarlosDataSource.isConnectionTracked(tracked)).isTrue();
     }
 
     @Test
     void shouldLeaveExtensionHashCodeOutsideDiagnostics_whenCheckingOrClosingAnExternalWrapper() throws Exception {
         Connection delegate = mock(Connection.class);
-        Connection external = new OscarTrackingBasicDataSource.TrackingJdbcConnection(delegate) {
+        Connection external = new CarlosDataSource.TrackingJdbcConnection(delegate) {
             @Override
             public int hashCode() {
                 throw new AssertionError("Diagnostics called an extension's hashCode");
             }
         };
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(external)).isFalse();
+        assertThat(CarlosDataSource.isConnectionTracked(external)).isFalse();
         external.close();
         verify(delegate).close();
     }
@@ -136,14 +136,14 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
                 return null;
             }).when(delegate).close();
 
-            Method close = OscarTrackingBasicDataSource.class.getDeclaredMethod(
+            Method close = CarlosDataSource.class.getDeclaredMethod(
                     "closeTrackedConnections", owner.getClass(), String.class);
             close.setAccessible(true);
             close.invoke(null, owner, "FAKE close failed");
 
             assertThat(ownedConnections(owner)).containsExactly(later.get()).doesNotContain(tracked);
-            assertThat(OscarTrackingBasicDataSource.isConnectionTracked(tracked)).isFalse();
-            assertThat(OscarTrackingBasicDataSource.isConnectionTracked(later.get())).isTrue();
+            assertThat(CarlosDataSource.isConnectionTracked(tracked)).isFalse();
+            assertThat(CarlosDataSource.isConnectionTracked(later.get())).isTrue();
             verify(delegate).close();
             verify(laterDelegate, never()).close();
         }
@@ -163,7 +163,7 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
             connection.close();
 
             assertThat(ownedConnections(ownerConnections.get())).isEmpty();
-            assertThat(OscarTrackingBasicDataSource.isConnectionTracked(connection)).isFalse();
+            assertThat(CarlosDataSource.isConnectionTracked(connection)).isFalse();
             verify(delegate).close();
         }
     }
@@ -178,7 +178,7 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
             Connection second = secondThread.submit(() -> track(secondDelegate)).get(5, TimeUnit.SECONDS);
             Object secondOwner = secondThread.submit(this::currentOwner).get(5, TimeUnit.SECONDS);
 
-            firstThread.submit(OscarTrackingBasicDataSource::releaseThreadConnections).get(5, TimeUnit.SECONDS);
+            firstThread.submit(CarlosDataSource::releaseThreadConnections).get(5, TimeUnit.SECONDS);
 
             assertThat(ownedConnections(secondOwner)).containsExactly(second);
             assertThat(trackedThreadConnectionSets()).containsExactly(secondOwner);
@@ -196,22 +196,22 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
             Object owner = ownerThread.submit(this::currentOwner).get(5, TimeUnit.SECONDS);
             Connection unrelated = track(unrelatedDelegate);
 
-            OscarTrackingBasicDataSource.detachFromRequestCleanup(transferred);
-            OscarTrackingBasicDataSource.detachFromRequestCleanup(transferred);
+            CarlosDataSource.detachFromRequestCleanup(transferred);
+            CarlosDataSource.detachFromRequestCleanup(transferred);
 
             assertThat(ownedConnections(owner)).isEmpty();
             assertThat(ownedConnections(currentOwner())).containsExactly(unrelated);
-            assertThat(OscarTrackingBasicDataSource.isConnectionTracked(transferred)).isTrue();
-            ownerThread.submit(OscarTrackingBasicDataSource::releaseThreadConnections).get(5, TimeUnit.SECONDS);
-            OscarTrackingBasicDataSource.releaseThreadConnections();
+            assertThat(CarlosDataSource.isConnectionTracked(transferred)).isTrue();
+            ownerThread.submit(CarlosDataSource::releaseThreadConnections).get(5, TimeUnit.SECONDS);
+            CarlosDataSource.releaseThreadConnections();
             verify(delegate, never()).close();
             verify(unrelatedDelegate).close();
-            assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isOne();
-            assertThat(OscarTrackingBasicDataSource.isConnectionTracked(transferred)).isTrue();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isOne();
+            assertThat(CarlosDataSource.isConnectionTracked(transferred)).isTrue();
 
             transferred.close();
             verify(delegate).close();
-            assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
         }
     }
 
@@ -219,21 +219,21 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
     void shouldDrainDetachedLeaseOutsideDiagnosticsLock_atShutdown() throws Exception {
         Connection delegate = mock(Connection.class);
         Connection transferred = track(delegate);
-        OscarTrackingBasicDataSource.detachFromRequestCleanup(transferred);
-        OscarTrackingBasicDataSource.releaseThreadConnections();
+        CarlosDataSource.detachFromRequestCleanup(transferred);
+        CarlosDataSource.releaseThreadConnections();
         verify(delegate, never()).close();
 
         try (var observer = Executors.newSingleThreadExecutor()) {
             doAnswer(call -> {
-                assertThat(observer.submit(OscarTrackingBasicDataSource::trackedConnectionCount)
+                assertThat(observer.submit(CarlosDataSource::trackedConnectionCount)
                         .get(5, TimeUnit.SECONDS)).isZero();
                 return null;
             }).when(delegate).close();
-            OscarTrackingBasicDataSource.clearTrackingState();
+            CarlosDataSource.clearTrackingState();
         }
 
         verify(delegate).close();
-        assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+        assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
     }
 
     @Test
@@ -243,9 +243,9 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
 
         try (var observer = Executors.newSingleThreadExecutor()) {
             doAnswer(call -> {
-                assertThat(observer.submit(() -> OscarTrackingBasicDataSource.isConnectionTracked(tracked))
+                assertThat(observer.submit(() -> CarlosDataSource.isConnectionTracked(tracked))
                         .get(5, TimeUnit.SECONDS)).isTrue();
-                assertThat(observer.submit(OscarTrackingBasicDataSource::trackedConnectionCount)
+                assertThat(observer.submit(CarlosDataSource::trackedConnectionCount)
                         .get(5, TimeUnit.SECONDS)).isOne();
                 return null;
             }).when(delegate).close();
@@ -253,8 +253,8 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
         }
 
         verify(delegate).close();
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(tracked)).isFalse();
-        assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+        assertThat(CarlosDataSource.isConnectionTracked(tracked)).isFalse();
+        assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
     }
 
     @Test
@@ -267,13 +267,13 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
             assertThat(closeAttempts.get()).isOne();
             assertThat(releasedWrapper.get()).isNotNull();
             assertThat(pool.getNumActive()).isOne();
-            assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isOne();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isOne();
 
-            OscarTrackingBasicDataSource.clearTrackingState();
+            CarlosDataSource.clearTrackingState();
 
             assertThat(closeAttempts.get()).isEqualTo(2);
             assertThat(pool.getNumActive()).isZero();
-            assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
             awaitGarbageCollection(releasedWrapper);
             assertThat(releasedWrapper.get()).isNull();
         }
@@ -288,7 +288,7 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
 
             assertThat(closeAttempts.get()).isEqualTo(2);
             assertThat(pool.getNumActive()).isZero();
-            assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
             assertThat(failedCloseRecoveryLeases()).isEmpty();
             assertThat(releasedWrapper.get()).isNull();
         }
@@ -300,17 +300,17 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
         doThrow(new SQLException("close failed")).when(delegate).close();
         when(delegate.isClosed()).thenReturn(false);
 
-        Connection untracked = new OscarTrackingBasicDataSource.TrackingJdbcConnection(delegate);
-        Connection extended = new OscarTrackingBasicDataSource.TrackingJdbcConnection(delegate) { };
+        Connection untracked = new CarlosDataSource.TrackingJdbcConnection(delegate);
+        Connection extended = new CarlosDataSource.TrackingJdbcConnection(delegate) { };
 
         assertThatThrownBy(untracked::close).isInstanceOf(SQLException.class);
         assertThatThrownBy(extended::close).isInstanceOf(SQLException.class);
         assertThat(failedCloseRecoveryLeases()).isEmpty();
-        assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+        assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
     }
 
-    private static OscarTrackingBasicDataSource createFirstCloseFailingH2Pool(AtomicInteger closeAttempts) {
-        var pool = new OscarTrackingBasicDataSource() {
+    private static CarlosDataSource createFirstCloseFailingH2Pool(AtomicInteger closeAttempts) {
+        var pool = new CarlosDataSource() {
             @Override
             protected synchronized DataSource createDataSource() throws SQLException {
                 DataSource underlying = super.createDataSource();
@@ -344,27 +344,27 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
     }
 
     private static WeakReference<Connection> acquireDetachedAndFailFirstClose(
-            OscarTrackingBasicDataSource pool) throws SQLException {
+            CarlosDataSource pool) throws SQLException {
         Connection lease = pool.getConnection();
-        OscarTrackingBasicDataSource.detachFromRequestCleanup(lease);
-        OscarTrackingBasicDataSource.releaseThreadConnections();
+        CarlosDataSource.detachFromRequestCleanup(lease);
+        CarlosDataSource.releaseThreadConnections();
         assertThatThrownBy(lease::close)
                 .isInstanceOf(SQLException.class)
                 .hasMessageContaining("rollback failure");
         assertThat(lease.isClosed()).isFalse();
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(lease)).isTrue();
+        assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
         return new WeakReference<>(lease);
     }
 
     private static WeakReference<Connection> acquireDetachedFailAndRetryClose(
-            OscarTrackingBasicDataSource pool) throws SQLException {
+            CarlosDataSource pool) throws SQLException {
         Connection lease = pool.getConnection();
-        OscarTrackingBasicDataSource.detachFromRequestCleanup(lease);
-        OscarTrackingBasicDataSource.releaseThreadConnections();
+        CarlosDataSource.detachFromRequestCleanup(lease);
+        CarlosDataSource.releaseThreadConnections();
         assertThatThrownBy(lease::close).isInstanceOf(SQLException.class);
         lease.close();
         assertThat(lease.isClosed()).isTrue();
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(lease)).isFalse();
+        assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
         return new WeakReference<>(lease);
     }
 
@@ -385,8 +385,8 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(tracked::close)
                 .isInstanceOf(SQLException.class)
                 .hasMessageContaining("cleanup warning");
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(tracked)).isFalse();
-        assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+        assertThat(CarlosDataSource.isConnectionTracked(tracked)).isFalse();
+        assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
     }
 
     @Test
@@ -397,19 +397,19 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
         doThrow(closeError).doNothing().when(delegate).close();
         when(delegate.isClosed()).thenThrow(statusError).thenReturn(false);
         Connection tracked = track(delegate);
-        OscarTrackingBasicDataSource.detachFromRequestCleanup(tracked);
-        OscarTrackingBasicDataSource.releaseThreadConnections();
+        CarlosDataSource.detachFromRequestCleanup(tracked);
+        CarlosDataSource.releaseThreadConnections();
 
         assertThatThrownBy(tracked::close)
                 .isSameAs(closeError)
                 .hasSuppressedException(statusError);
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(tracked)).isTrue();
-        assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isOne();
+        assertThat(CarlosDataSource.isConnectionTracked(tracked)).isTrue();
+        assertThat(CarlosDataSource.trackedConnectionCount()).isOne();
 
-        OscarTrackingBasicDataSource.clearTrackingState();
+        CarlosDataSource.clearTrackingState();
 
         verify(delegate, times(2)).close();
-        assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+        assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
     }
 
     @Test
@@ -417,22 +417,72 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
         Connection ordinary = mock(Connection.class);
         Connection delegate = mock(Connection.class);
         // No lease has been tracked on this thread, so this public wrapper has no owner.
-        Connection ownerless = new OscarTrackingBasicDataSource.TrackingJdbcConnection(delegate);
+        Connection ownerless = new CarlosDataSource.TrackingJdbcConnection(delegate);
 
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(ordinary)).isFalse();
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(ownerless)).isFalse();
-        assertThat(OscarTrackingBasicDataSource.isConnectionTracked(null)).isFalse();
-        OscarTrackingBasicDataSource.detachFromRequestCleanup(ordinary);
-        OscarTrackingBasicDataSource.detachFromRequestCleanup(ownerless);
-        OscarTrackingBasicDataSource.detachFromRequestCleanup(null);
+        assertThat(CarlosDataSource.isConnectionTracked(ordinary)).isFalse();
+        assertThat(CarlosDataSource.isConnectionTracked(ownerless)).isFalse();
+        assertThat(CarlosDataSource.isConnectionTracked(null)).isFalse();
+        CarlosDataSource.detachFromRequestCleanup(ordinary);
+        CarlosDataSource.detachFromRequestCleanup(ownerless);
+        CarlosDataSource.detachFromRequestCleanup(null);
 
         org.mockito.Mockito.verifyNoInteractions(ordinary, delegate);
         ownerless.close();
         verify(delegate).close();
     }
 
+    @Test
+    void shouldResolveMariaDbCompatibilityDriver_whenDriverClassNameIsOmittedForMariaDbUrl() throws Exception {
+        try (CarlosDataSource pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:mariadb://127.0.0.1:3306/carlos_fake?connectionTimeZone=Etc%2FUTC");
+            Method resolveDriver = CarlosDataSource.class.getDeclaredMethod("resolveDriver");
+            resolveDriver.setAccessible(true);
+            Object resolved = resolveDriver.invoke(pool);
+            assertThat(resolved).isInstanceOf(MariaDbCompatibilityDriver.class);
+        }
+    }
+
+    @Test
+    void shouldRejectForeignAndUnpooledConnections_whenInvalidatingConnection() throws Exception {
+        try (CarlosDataSource poolA = new CarlosDataSource();
+             CarlosDataSource poolB = new CarlosDataSource()) {
+            String suffix = UUID.randomUUID().toString().replace("-", "");
+            poolA.setDriverClassName("org.h2.Driver");
+            poolA.setUrl("jdbc:h2:mem:inv_a_" + suffix + ";DB_CLOSE_DELAY=-1");
+            poolA.setUsername("sa");
+            poolA.setPassword("");
+            poolA.setMaxTotal(2);
+
+            poolB.setDriverClassName("org.h2.Driver");
+            poolB.setUrl("jdbc:h2:mem:inv_b_" + suffix + ";DB_CLOSE_DELAY=-1");
+            poolB.setUsername("sa");
+            poolB.setPassword("");
+            poolB.setMaxTotal(2);
+
+            Connection connA = poolA.getConnection();
+            Connection connB = poolB.getConnection();
+            Connection unpooled = mock(Connection.class);
+            try {
+                assertThatThrownBy(() -> poolA.invalidateConnection(connB))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("does not belong to this pool");
+                assertThat(CarlosDataSource.isConnectionTracked(connB)).isTrue();
+                assertThat(poolB.getNumActive()).isOne();
+
+                assertThatThrownBy(() -> poolA.invalidateConnection(unpooled))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("HikariCP pooled connection");
+            } finally {
+                poolA.invalidateConnection(connA);
+                poolB.invalidateConnection(connB);
+            }
+            assertThat(poolA.getNumActive()).isZero();
+            assertThat(poolB.getNumActive()).isZero();
+        }
+    }
+
     private Connection track(Connection delegate) throws Exception {
-        Method trackConnection = OscarTrackingBasicDataSource.class
+        Method trackConnection = CarlosDataSource.class
                 .getDeclaredMethod("trackConnection", Connection.class);
         trackConnection.setAccessible(true);
         return (Connection) trackConnection.invoke(null, delegate);
@@ -440,19 +490,19 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
 
     @SuppressWarnings("unchecked")
     private Set<Object> trackedThreadConnectionSets() throws Exception {
-        Field field = OscarTrackingBasicDataSource.class.getDeclaredField("trackedThreadConnectionSets");
+        Field field = CarlosDataSource.class.getDeclaredField("trackedThreadConnectionSets");
         field.setAccessible(true);
         return (Set<Object>) field.get(null);
     }
 
     private Object currentOwner() throws Exception {
-        Field field = OscarTrackingBasicDataSource.class.getDeclaredField("connections");
+        Field field = CarlosDataSource.class.getDeclaredField("connections");
         field.setAccessible(true);
         return ((ThreadLocal<?>) field.get(null)).get();
     }
 
     private Object newOwner() throws Exception {
-        Class<?> type = Class.forName(OscarTrackingBasicDataSource.class.getName() + "$OwnerState");
+        Class<?> type = Class.forName(CarlosDataSource.class.getName() + "$OwnerState");
         var constructor = type.getDeclaredConstructor();
         constructor.setAccessible(true);
         return constructor.newInstance();
@@ -467,7 +517,7 @@ class OscarTrackingBasicDataSourceUnitTest extends CarlosUnitTestBase {
 
     @SuppressWarnings("unchecked")
     private Set<Connection> failedCloseRecoveryLeases() throws Exception {
-        Field field = OscarTrackingBasicDataSource.class.getDeclaredField("failedCloseRecoveryLeases");
+        Field field = CarlosDataSource.class.getDeclaredField("failedCloseRecoveryLeases");
         field.setAccessible(true);
         return (Set<Connection>) field.get(null);
     }

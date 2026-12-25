@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.hibernate.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Isolated("Owned temporary database and deliberately slow statements")
 @EnabledIfSystemProperty(named = "cds.export.test.properties", matches = ".+")
 class CdsExportStatementWaitMariaDbIntegrationTest {
-    private BasicDataSource admin, source;
+    private CarlosDataSource admin, source;
     private JdbcTemplate sql;
     private LocalContainerEntityManagerFactoryBean factory;
     private TransactionTemplate snapshot;
@@ -94,8 +94,8 @@ class CdsExportStatementWaitMariaDbIntegrationTest {
                         + "` (id int primary key) engine=Aria");
     }
 
-    private BasicDataSource pool(String jdbcUrl, int size) {
-        var pool = new BasicDataSource();
+    private CarlosDataSource pool(String jdbcUrl, int size) {
+        var pool = new CarlosDataSource();
         pool.setUrl(jdbcUrl);
         pool.setUsername(account);
         pool.setPassword(secret);

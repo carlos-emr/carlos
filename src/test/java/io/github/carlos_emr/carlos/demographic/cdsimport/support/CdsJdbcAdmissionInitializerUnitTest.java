@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.support;
 
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -46,7 +46,7 @@ class CdsJdbcAdmissionInitializerUnitTest {
                 assertThat(dataSource.getCdsAdmissionState()).isNull();
             }
         } finally {
-            OscarTrackingBasicDataSource.releaseThreadConnections();
+            CarlosDataSource.releaseThreadConnections();
         }
     }
 
@@ -58,7 +58,7 @@ class CdsJdbcAdmissionInitializerUnitTest {
                     .doesNotThrowAnyException();
             assertThat(existing.isValid(1)).isTrue();
         } finally {
-            OscarTrackingBasicDataSource.releaseThreadConnections();
+            CarlosDataSource.releaseThreadConnections();
         }
     }
 
@@ -71,7 +71,7 @@ class CdsJdbcAdmissionInitializerUnitTest {
                 assertThat(Proxy.isProxyClass(connection.getMetaData().getConnection().getClass())).isTrue();
             }
         } finally {
-            OscarTrackingBasicDataSource.releaseThreadConnections();
+            CarlosDataSource.releaseThreadConnections();
         }
     }
 
@@ -85,8 +85,8 @@ class CdsJdbcAdmissionInitializerUnitTest {
         }
     }
 
-    private static OscarTrackingBasicDataSource dataSource() {
-        var dataSource = spy(new OscarTrackingBasicDataSource());
+    private static CarlosDataSource dataSource() {
+        var dataSource = spy(new CarlosDataSource());
         dataSource.setDriverClassName("org.h2.Driver");
         dataSource.setUrl("jdbc:h2:mem:cds-off-" + java.util.UUID.randomUUID());
         dataSource.setUsername("sa");
@@ -94,7 +94,7 @@ class CdsJdbcAdmissionInitializerUnitTest {
         return dataSource;
     }
 
-    private static void bootState(OscarTrackingBasicDataSource dataSource, boolean held) throws Exception {
+    private static void bootState(CarlosDataSource dataSource, boolean held) throws Exception {
         Connection boot = mock(Connection.class);
         PreparedStatement engine = mock(PreparedStatement.class), gate = mock(PreparedStatement.class);
         ResultSet engineRows = mock(ResultSet.class), gateRows = mock(ResultSet.class);

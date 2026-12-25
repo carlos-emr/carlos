@@ -4,7 +4,7 @@ package io.github.carlos_emr.carlos.db;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.DbConnectionFilter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.servlet.ServletException;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.ConnectionFactory;
+import io.github.carlos_emr.carlos.utility.CarlosConnectionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -86,7 +86,7 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
                         try { return connection.nativeSQL("FAKE-PROBE").startsWith("FAKE-"); }
                         catch (SQLException closedByOldAbort) { return false; }
                     } finally {
-                        OscarTrackingBasicDataSource.releaseThreadConnections();
+                        CarlosDataSource.releaseThreadConnections();
                     }
                 });
                 await(() -> acquired.getCount() == 0 || pool.waiters() > 0 || next.isDone());
@@ -95,7 +95,7 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
                 assertThat(pool.aborted.await(5, TimeUnit.SECONDS)).isTrue();
                 read.countDown();
                 boolean healthy = next.get(5, TimeUnit.SECONDS);
-                await(() -> pool.getNumActive() == 0 && OscarTrackingBasicDataSource.trackedConnectionCount() == 0);
+                await(() -> pool.getNumActive() == 0 && CarlosDataSource.trackedConnectionCount() == 0);
                 System.out.println("FAKE report cleanup " + scenario + ": idleBeforeAbort=" + idleBeforeAbortFinished
                         + ", borrowedBeforeAbort=" + borrowedBeforeAbortFinished + ", nextLeaseHealthy=" + healthy);
                 assertThat(idleBeforeAbortFinished).isZero();
@@ -123,8 +123,8 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
             try (Connection connection = pool.getConnection()) {
                 assertThat(connection.getCatalog()).startsWith("FAKE-");
             }
-            OscarTrackingBasicDataSource.releaseThreadConnections();
-            assertThat(OscarTrackingBasicDataSource.trackedConnectionCount()).isZero();
+            CarlosDataSource.releaseThreadConnections();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
         }
     }
 
@@ -135,7 +135,7 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
 
     private static void warm(SlowAbortPool pool) throws SQLException {
         try (Connection connection = pool.getConnection()) { assertThat(connection.getCatalog()).startsWith("FAKE-"); }
-        OscarTrackingBasicDataSource.releaseThreadConnections();
+        CarlosDataSource.releaseThreadConnections();
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
@@ -144,7 +144,7 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
         assertThat(condition.getAsBoolean()).as("Controlled pool transition completed").isTrue();
     }
 
-    private static final class SlowAbortPool extends OscarTrackingBasicDataSource {
+    private static final class SlowAbortPool extends CarlosDataSource {
         final CountDownLatch aborting = new CountDownLatch(1);
         final CountDownLatch finishAbort = new CountDownLatch(1);
         final CountDownLatch aborted = new CountDownLatch(1);
@@ -161,9 +161,9 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
             setTestOnBorrow(true);
         }
 
-        int waiters() { return getConnectionPool().getNumWaiters(); }
+        int waiters() { return getNumWaiters(); }
 
-        @Override protected ConnectionFactory createConnectionFactory() { return this::physical; }
+        @Override protected CarlosConnectionFactory createConnectionFactory() { return this::physical; }
 
         private Connection physical() throws SQLException {
             int id = identities.incrementAndGet();

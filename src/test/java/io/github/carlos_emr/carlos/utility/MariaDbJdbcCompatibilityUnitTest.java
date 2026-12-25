@@ -70,7 +70,7 @@ class MariaDbJdbcCompatibilityUnitTest {
 
     @Test
     void shouldKeepEncodedTimezone_whenDataSourceAddsDefaults() {
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             source.setUrl("jdbc:mysql:///test?server%54imezone=Pacific%2FAuckland");
             assertThat(source.getUrl()).contains("connectionTimeZone=Pacific%2FAuckland");
         } catch (SQLException failure) {
@@ -322,7 +322,7 @@ class MariaDbJdbcCompatibilityUnitTest {
                 .hasMessageNotContaining("FAKE-user").hasMessageNotContaining("FAKE-secret")
                 .hasMessageNotContaining("jdbc:")
                 .satisfies(failure -> assertThat(((SQLException) failure).getSQLState()).isEqualTo("08001"));
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             assertThatThrownBy(() -> source.setUrl(url)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("option " + expected + ";")
                     .hasMessageNotContaining("FAKE-user").hasMessageNotContaining("FAKE-secret");

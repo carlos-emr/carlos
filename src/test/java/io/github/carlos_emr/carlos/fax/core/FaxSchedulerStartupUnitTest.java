@@ -31,7 +31,7 @@ import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Properties;
@@ -101,7 +101,7 @@ class FaxSchedulerStartupUnitTest extends CarlosUnitTestBase {
     }
 
     @Test void shouldPreserveNormalStartup_withActualDisabledMaintenanceService() throws Exception {
-        var pool = mock(OscarTrackingBasicDataSource.class);
+        var pool = mock(CarlosDataSource.class);
         var maintenance = new CdsImportMaintenanceService(pool,
                 new CdsImportConfigurationService(new Properties()));
         job = new FaxSchedulerJob(importer, sender, status, configurations,

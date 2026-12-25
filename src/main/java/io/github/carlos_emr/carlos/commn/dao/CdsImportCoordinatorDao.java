@@ -25,7 +25,7 @@ import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.dto.CdsImportControlDto;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import io.github.carlos_emr.carlos.utility.CdsOwnedStatementWaits;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -44,9 +44,9 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public class CdsImportCoordinatorDao {
-    private final OscarTrackingBasicDataSource dataSource;
+    private final CarlosDataSource dataSource;
 
-    public CdsImportCoordinatorDao(@Qualifier("dataSource") OscarTrackingBasicDataSource dataSource) {
+    public CdsImportCoordinatorDao(@Qualifier("dataSource") CarlosDataSource dataSource) {
         this.dataSource = dataSource;
     }
 

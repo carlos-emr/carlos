@@ -25,7 +25,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportExcept
 
 import io.github.carlos_emr.carlos.commn.dao.CdsImportCoordinatorDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportControlDto;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.SQLException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -47,7 +47,7 @@ public class CdsImportCoordinatorService {
     }
 
     /** Compatibility for existing explicitly constructed runtimes; Spring injects the DAO. */
-    public CdsImportCoordinatorService(OscarTrackingBasicDataSource dataSource) {
+    public CdsImportCoordinatorService(CarlosDataSource dataSource) {
         this(new CdsImportCoordinatorDao(dataSource));
     }
 

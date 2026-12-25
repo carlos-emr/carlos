@@ -69,7 +69,7 @@ public final class WebappShutdownResources {
             return 0;
         });
         runStep(results, ShutdownStep.TRACKING_DATA_SOURCE, () -> {
-            OscarTrackingBasicDataSource.clearTrackingState();
+            CarlosDataSource.clearTrackingState();
             return 0;
         });
         runStep(results, ShutdownStep.JDK_DELAY_SCHEDULER,

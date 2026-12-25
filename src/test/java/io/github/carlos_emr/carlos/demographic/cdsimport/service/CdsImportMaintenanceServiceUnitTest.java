@@ -24,7 +24,7 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.util.Properties;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ class CdsImportMaintenanceServiceUnitTest {
         Properties policy = new Properties();
         policy.setProperty("cds.import.enabled", "true");
         policy.setProperty("cds.import.clinicalZone", java.time.ZoneId.systemDefault().getId());
-        var pool = mock(OscarTrackingBasicDataSource.class);
+        var pool = mock(CarlosDataSource.class);
         var service =
                 new CdsImportMaintenanceService(pool, new CdsImportConfigurationService(policy));
         assertThatThrownBy(service::acquire)
@@ -53,7 +53,7 @@ class CdsImportMaintenanceServiceUnitTest {
         policy.setProperty("cds.import.enabled", "true");
         policy.setProperty("cds.import.clinicalZone", java.time.ZoneId.systemDefault().getId());
         policy.setProperty("cds.import.maintenanceMode", "true");
-        var pool = mock(OscarTrackingBasicDataSource.class);
+        var pool = mock(CarlosDataSource.class);
         var service =
                 new CdsImportMaintenanceService(pool, new CdsImportConfigurationService(policy));
         assertThatThrownBy(service::acquire)
@@ -112,7 +112,7 @@ class CdsImportMaintenanceServiceUnitTest {
         policy.setProperty("cds.import.enabled", "true");
         policy.setProperty("cds.import.clinicalZone", java.time.ZoneId.systemDefault().getId());
         policy.setProperty("cds.import.maintenanceMode", "true");
-        var pool = mock(OscarTrackingBasicDataSource.class);
+        var pool = mock(CarlosDataSource.class);
         when(pool.getCdsAdmissionState())
                 .thenReturn(
                         new io.github.carlos_emr.carlos.demographic.cdsimport.support

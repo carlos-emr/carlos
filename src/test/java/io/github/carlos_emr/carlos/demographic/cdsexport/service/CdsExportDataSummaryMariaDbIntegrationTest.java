@@ -51,7 +51,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -99,7 +99,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
     private static final String EFORM_HTML =
             "<html><body><input name=\"weight\" value=\"70\">" + LONG_TEXT + "</body></html>";
 
-    private BasicDataSource source;
+    private CarlosDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
     private TransactionTemplate read;
@@ -119,7 +119,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 || !settings.getProperty("jdbcUrl", "")
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?"))
             throw new IllegalArgumentException("Owned disposable care database required");
-        source = new BasicDataSource();
+        source = new CarlosDataSource();
         source.setMaxTotal(4);
         source.setUrl(settings.getProperty("jdbcUrl"));
         source.setUsername(settings.getProperty("jdbcUser"));

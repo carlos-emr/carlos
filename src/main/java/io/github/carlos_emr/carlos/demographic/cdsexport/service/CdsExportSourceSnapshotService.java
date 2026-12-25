@@ -22,7 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.SQLException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -34,10 +34,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Service
 public class CdsExportSourceSnapshotService {
-    private final OscarTrackingBasicDataSource source;
+    private final CarlosDataSource source;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public CdsExportSourceSnapshotService(OscarTrackingBasicDataSource source) {
+    public CdsExportSourceSnapshotService(CarlosDataSource source) {
         this.source = source;
     }
 

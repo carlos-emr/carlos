@@ -21,7 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.support;
 
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -29,19 +29,19 @@ import java.sql.SQLException;
 
 /** JDBC-only startup ordering: Flyway, admission schema/engine verification, then Hibernate. */
 public final class CdsJdbcAdmissionInitializer {
-    private final OscarTrackingBasicDataSource dataSource;
+    private final CarlosDataSource dataSource;
     private final boolean enabled;
     private final boolean importEnabled;
     private final String schemaMode;
 
     public CdsJdbcAdmissionInitializer(
-            OscarTrackingBasicDataSource dataSource, boolean enabled, String schemaMode) {
+            CarlosDataSource dataSource, boolean enabled, String schemaMode) {
         this(dataSource, enabled, enabled, schemaMode);
     }
 
     /** Separates import metadata protection from activation of the clinical maintenance guard. */
     public CdsJdbcAdmissionInitializer(
-            OscarTrackingBasicDataSource dataSource,
+            CarlosDataSource dataSource,
             boolean enabled,
             boolean importEnabled,
             String schemaMode) {

@@ -33,7 +33,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelp
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportRepairDeferredException;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -100,8 +100,8 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
     }
 
     @TempDir Path directory;
-    private OscarTrackingBasicDataSource ordinary;
-    private OscarTrackingBasicDataSource importing;
+    private CarlosDataSource ordinary;
+    private CarlosDataSource importing;
     private CdsImportMaintenanceService maintenance;
     private CdsImportTargetSafetyService safety;
     private AnnotationConfigApplicationContext context;
@@ -573,8 +573,8 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
         throw new AssertionError("Competing node did not request the physical maintenance lease");
     }
 
-    private static OscarTrackingBasicDataSource dataSource(Properties jdbc) {
-        var source = new OscarTrackingBasicDataSource();
+    private static CarlosDataSource dataSource(Properties jdbc) {
+        var source = new CarlosDataSource();
         source.setBoundedCdsConnections(true);
         source.setDriverClassName("org.mariadb.jdbc.Driver");
         source.setUrl(jdbc.getProperty("jdbcUrl"));

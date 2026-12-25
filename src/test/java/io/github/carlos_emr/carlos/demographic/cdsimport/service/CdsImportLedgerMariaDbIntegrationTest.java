@@ -941,7 +941,7 @@ class CdsImportLedgerMariaDbIntegrationTest {
         ledger.seal(id, C, 1, 2);
         long originalEpoch = ledger.acquire(id);
         Job job = new Job(id, originalEpoch, "patient", first, second, ++target);
-        var physical = new io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource();
+        var physical = new io.github.carlos_emr.carlos.utility.CarlosDataSource();
         physical.setDriverClassName("org.mariadb.jdbc.Driver");
         physical.setUrl(jdbc.getProperty("jdbcUrl"));
         physical.setUsername(jdbc.getProperty("jdbcUser"));
@@ -1839,7 +1839,7 @@ class CdsImportLedgerMariaDbIntegrationTest {
     }
 
     static long fixtureResumeClaim(String id, Properties jdbc) throws Exception {
-        var physical = new io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource();
+        var physical = new io.github.carlos_emr.carlos.utility.CarlosDataSource();
         physical.setDriverClassName("org.mariadb.jdbc.Driver");
         physical.setUrl(jdbc.getProperty("jdbcUrl"));
         physical.setUsername(jdbc.getProperty("jdbcUser"));

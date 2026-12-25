@@ -61,7 +61,7 @@ import io.github.carlos_emr.carlos.db.FlywaySchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Properties;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -134,26 +134,26 @@ public class CdsCliSpringConfiguration {
     public CacheManager cacheManager() { return new NoOpCacheManager(); }
 
     @Bean(destroyMethod = "close")
-    public OscarTrackingBasicDataSource dataSource(@Qualifier("cdsImportProperties") Properties properties) {
+    public CarlosDataSource dataSource(@Qualifier("cdsImportProperties") Properties properties) {
         return io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence.dataSource(properties);
     }
 
     @Bean
-    public FlywaySchemaValidator cdsCliSchemaGate(OscarTrackingBasicDataSource source,
+    public FlywaySchemaValidator cdsCliSchemaGate(CarlosDataSource source,
             @Qualifier("cdsImportProperties") Properties properties) {
         return io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence.schemaGate(source, properties);
     }
 
     @Bean(initMethod = "initialize")
     @DependsOn("cdsCliSchemaGate")
-    public CdsJdbcAdmissionInitializer cdsCliAdmissionInitializer(OscarTrackingBasicDataSource source,
+    public CdsJdbcAdmissionInitializer cdsCliAdmissionInitializer(CarlosDataSource source,
             @Qualifier("cdsImportProperties") Properties properties) {
         return io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence.admissionInitializer(source);
     }
 
     @Bean(name = "entityManagerFactory")
     @DependsOn("cdsCliAdmissionInitializer")
-    public LocalContainerEntityManagerFactoryBean entityManagerFactory(OscarTrackingBasicDataSource source,
+    public LocalContainerEntityManagerFactoryBean entityManagerFactory(CarlosDataSource source,
             @Qualifier("cdsImportProperties") Properties properties) {
         return io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence.entityManagerFactory(source, properties);
     }

@@ -18,11 +18,8 @@
             http://www.springframework.org/schema/aop http://www.springframework.org/schema/aop/spring-aop.xsd">
 
 	<!-- DataSource -->
-	<!--
-	<bean id="dataSource" class="org.apache.commons.dbcp2.BasicDataSource" destroy-method="close">
-	 -->
-	  <aop:aspectj-autoproxy proxy-target-class="true"/>
-	<bean id="dataSource" class="io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource" destroy-method="close">
+	<aop:aspectj-autoproxy proxy-target-class="true"/>
+	<bean id="dataSource" class="io.github.carlos_emr.carlos.utility.CarlosDataSource" destroy-method="close">
 		<property name="driverClassName" value="${db_driver}" />
 		<property name="url" value="${db_uri}${db_name}" />
 		<!-- Null in ordinary WARs; explicit operator URL/driver options retain precedence. -->
@@ -36,13 +33,20 @@
 
 		<property name="maxTotal" value="${db_max_active}" />
 		<property name="maxIdle" value="${db_max_idle}" />
+		<property name="minIdle" value="${db_min_idle:10}" />
 		<property name="maxWaitMillis" value="${db_max_wait}" />
 
-		<property name="testOnBorrow" value="true" />
-		<property name="validationQuery" value="${db_validationQuery}" />
+		<!-- HikariCP lifecycle tuning: maxLifetime (9 min) stays safely below MariaDB wait_timeout (600 s);
+		     keepaliveTime (2 min) replaces synchronous testOnBorrow SELECT 1 validation. -->
+		<property name="maxLifetimeMillis" value="${db_max_lifetime_ms:540000}" />
+		<property name="keepaliveTimeMillis" value="${db_keepalive_time_ms:120000}" />
+		<property name="leakDetectionThresholdMillis" value="${db_leak_detection_threshold_ms:60000}" />
+		<property name="captureAcquisitionTraces" value="${db_capture_acquisition_traces:false}" />
 
+		<!-- Retained for legacy compatibility / inspection tests -->
+		<property name="testOnBorrow" value="false" />
+		<property name="validationQuery" value="${db_validationQuery}" />
 		<property name="maxOpenPreparedStatements" value="320" />
-		<!-- bug in the connector 3.11 driver which prevents this from being used, we need to upgrade drivers before re-enabling -->
 		<property name="poolPreparedStatements" value="false" />
 		<property name="removeAbandonedOnBorrow" value="${db_remove_abandoned}" />
 		<property name="removeAbandonedOnMaintenance" value="${db_remove_abandoned}" />
@@ -135,6 +139,13 @@
 				<prop key="hibernate.cache.use_second_level_cache">false</prop>
 				<prop key="hibernate.cache.use_query_cache">false</prop>
 				<prop key="hibernate.max_fetch_depth">3</prop>
+				<prop key="hibernate.default_batch_fetch_size">32</prop>
+				<prop key="hibernate.jdbc.batch_size">25</prop>
+				<prop key="hibernate.order_inserts">true</prop>
+				<prop key="hibernate.order_updates">true</prop>
+				<prop key="hibernate.batch_versioned_data">true</prop>
+				<prop key="hibernate.query.in_clause_parameter_padding">true</prop>
+				<prop key="hibernate.query.plan_cache_max_size">4096</prop>
 			</props>
 		</property>
 	</bean>

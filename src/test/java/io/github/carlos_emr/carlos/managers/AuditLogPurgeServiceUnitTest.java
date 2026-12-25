@@ -161,7 +161,7 @@ class AuditLogPurgeServiceUnitTest {
 
     @Test
     void shouldPreservePrimaryFailureAndAbortConnection_whenRollbackAndPoolInvalidationFail() throws Exception {
-        var pool = mock(org.apache.commons.dbcp2.BasicDataSource.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         SQLException rollback = new SQLException("Synthetic rollback failure");
         IllegalStateException invalidation = new IllegalStateException("Synthetic invalidation failure");
@@ -180,7 +180,7 @@ class AuditLogPurgeServiceUnitTest {
 
     @Test
     void shouldRetainEveryCleanupError_whenPoolInvalidationAndAbortAlsoFail() throws Exception {
-        var pool = mock(org.apache.commons.dbcp2.BasicDataSource.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         SQLException rollback = new SQLException("Synthetic rollback failure");
         IllegalStateException invalidation = new IllegalStateException("Synthetic invalidation failure");
@@ -196,7 +196,7 @@ class AuditLogPurgeServiceUnitTest {
 
     @Test
     void shouldInvalidatePooledConnection_whenCleanupFailsAfterAnOtherwiseSuccessfulOperation() throws Exception {
-        var pool = mock(org.apache.commons.dbcp2.BasicDataSource.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         SQLException rollback = new SQLException("Synthetic rollback failure");
         doThrow(rollback).when(connection).rollback();
