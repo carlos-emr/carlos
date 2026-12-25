@@ -28,30 +28,49 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -80,6 +99,10 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
         consultationManager = createAndRegisterMock(ConsultationManager.class);
         attachmentOwnershipService = createAndRegisterMock(AttachmentOwnershipService.class);
         faxManager = createAndRegisterMock(FaxManager.class);
+        // CommonLabResultData looks these up once, when its class is loaded.
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
 
         ConsultationPacketAssemblerService service = new ConsultationPacketAssemblerService(
                 securityInfoManager,
@@ -155,6 +178,53 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
             struts.when(ServletActionContext::getResponse).thenReturn(resp);
             assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
             assertThat(req.getAttribute("printError")).isEqualTo(Boolean.TRUE);
+        }
+    }
+
+    @Test
+    void shouldNameTheDocumentAndItsFormat_whenAnAttachedImageIsJpeg2000(@TempDir Path docDir) throws Exception {
+        Files.write(docDir.resolve("scan.jp2"), HexFormat.of().parseHex("0000000C6A5020200D0A870A"));
+        EDoc scan = mock(EDoc.class);
+        when(scan.getFileName()).thenReturn("scan.jp2");
+        when(scan.getDescription()).thenReturn("FAKE old scan");
+        when(scan.isPrintable()).thenReturn(true);
+        when(scan.isImage()).thenReturn(true);
+        MockHttpServletRequest req = authenticatedRequest();
+
+        assertThat(printWithDocuments(req, new MockHttpServletResponse(), docDir, List.of(scan))).isEqualTo(ActionSupport.ERROR);
+        assertThat(req.getAttribute("errorMessage")).asString().contains("\"FAKE old scan\"", "JPEG 2000");
+    }
+
+    /** Prints consultation 55 of patient 800 with a one-page letter and these attached documents. */
+    private String printWithDocuments(MockHttpServletRequest req, MockHttpServletResponse resp, Path docDir, List<EDoc> documents)
+            throws Exception {
+        req.setParameter("reqId", "55");
+        ConsultationRequest cr = new ConsultationRequest();
+        cr.setDemographicId(800);
+        when(consultationRequestDao.find(Integer.valueOf(55))).thenReturn(cr);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), any())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(800))).thenReturn(true);
+        when(attachmentOwnershipService.retainOwned(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        String previous = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class);
+             MockedStatic<EDocUtil> stored = mockStatic(EDocUtil.class);
+             MockedConstruction<CommonLabResultData> labs = mockConstruction(CommonLabResultData.class);
+             MockedConstruction<ConsultationPDFCreator> letter = mockConstruction(ConsultationPDFCreator.class,
+                     (creator, built) -> doAnswer(call -> {
+                         try (PDDocument page = new PDDocument()) {
+                             page.addPage(new PDPage());
+                             page.save((OutputStream) built.arguments().get(1));
+                         }
+                         return null;
+                     }).when(creator).printPdf(any(LoggedInInfo.class)))) {
+            struts.when(ServletActionContext::getRequest).thenReturn(req);
+            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            stored.when(() -> EDocUtil.listDocs(any(), eq("800"), eq("55"), eq(EDocUtil.ATTACHED))).thenReturn(new ArrayList<>(documents));
+            return action.execute();
+        } finally {
+            if (previous == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+            else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previous);
         }
     }
 

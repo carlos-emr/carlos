@@ -1286,7 +1286,9 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         } catch (PDFGenerationException e) {
             // Neither application logs nor the browser may receive renderer paths or causes.
             logger.error("Consultation attachment rendering failed ({})", e.getClass().getSimpleName());
-            request.setAttribute(ATTR_ERROR_MESSAGE, "A print preview of this consultation could not be generated. Please try again or contact support.");
+            String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
+            request.setAttribute(ATTR_ERROR_MESSAGE, unsupportedImage != null ? unsupportedImage
+                    : "A print preview of this consultation could not be generated. Please try again or contact support.");
             return false;
         }
 

@@ -266,6 +266,10 @@ public class ConsultationPacketAssemblerService {
                 return ActionSupport.NONE;
             }
             request.setAttribute("printError", Boolean.TRUE);
+            String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
+            if (unsupportedImage != null) {
+                request.setAttribute("errorMessage", unsupportedImage);
+            }
             return ActionSupport.ERROR;
         } finally {
             closeStreamsSafely(openedStreams);

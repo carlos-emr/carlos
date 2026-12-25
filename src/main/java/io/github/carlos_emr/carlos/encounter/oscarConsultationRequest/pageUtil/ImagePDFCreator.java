@@ -28,16 +28,20 @@ import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Locale;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import org.apache.logging.log4j.Logger;
@@ -58,7 +62,9 @@ import org.openpdf.text.pdf.PdfWriter;
  *
  * <p>All paths are confined to {@code DOCUMENT_DIR} via {@link PathValidationUtils}
  * and image inputs are checked against file size, pixel dimension, total pixel, and
- * TIFF frame count bounds prior to decoding.</p>
+ * TIFF frame count bounds prior to decoding. An image over the pixel bounds is decoded at a
+ * reduced size that fits them, and is refused only beyond the {@code MAX_SOURCE} bounds.
+ * JPEG 2000 is refused: neither this class nor the fax preview has a reader for it.</p>
  *
  * @since 2026-12-19
  */
@@ -66,10 +72,18 @@ public class ImagePDFCreator {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private static final long MAX_IMAGE_FILE_BYTES = 50L * 1024L * 1024L;
+    /** A larger file is never read into memory whole. */
+    private static final long MAX_EMBEDDED_FILE_BYTES = 50L * 1024L * 1024L;
+    /** The most pixels that one decoded or embedded page may hold. */
     private static final int MAX_IMAGE_DIMENSION_PX = 16_384;
     private static final long MAX_IMAGE_TOTAL_PIXELS = 100_000_000L;
+    /** The largest stored image: a 200-megapixel photograph, uncompressed. */
+    private static final int MAX_SOURCE_DIMENSION_PX = 65_535;
+    private static final long MAX_SOURCE_TOTAL_PIXELS = 200_000_000L;
+    private static final long MAX_IMAGE_FILE_BYTES = MAX_SOURCE_TOTAL_PIXELS * 3L;
     private static final int MAX_TIFF_FRAMES = 500;
+    private static final byte[] JPEG_2000_FILE = {0, 0, 0, 12, 'j', 'P', ' ', ' ', '\r', '\n', (byte) 0x87, '\n'};
+    private static final byte[] JPEG_2000_CODESTREAM = {(byte) 0xFF, 0x4F, (byte) 0xFF, 0x51};
 
     private static final float PAGE_MARGIN_PT = 36f;
     private static final float HEADER_RESERVED_HEIGHT_PT = 28f;
@@ -111,11 +125,23 @@ public class ImagePDFCreator {
         if (fileSize <= 0L || fileSize > MAX_IMAGE_FILE_BYTES) {
             throw new DocumentException("Image file size is outside permitted bounds");
         }
+        if (isJpeg2000(filePath)) {
+            throw new UnsupportedImageFormatException(
+                    imageTitle == null || imageTitle.isBlank() ? validatedFile.getName() : imageTitle.trim(), "JPEG 2000");
+        }
 
         if (isTiffFile(validatedFile.getName())) {
             renderMultiPageTiff(validatedFile);
         } else {
-            renderSingleRasterImage(validatedFile);
+            renderSingleRasterImage(validatedFile, fileSize);
+        }
+    }
+
+    private static boolean isJpeg2000(Path file) throws IOException {
+        try (InputStream input = Files.newInputStream(file)) {
+            byte[] start = input.readNBytes(JPEG_2000_FILE.length);
+            return Arrays.equals(start, JPEG_2000_FILE)
+                    || Arrays.equals(Arrays.copyOf(start, JPEG_2000_CODESTREAM.length), JPEG_2000_CODESTREAM);
         }
     }
 
@@ -178,11 +204,7 @@ public class ImagePDFCreator {
             }
 
             for (int frameIndex = 0; frameIndex < frameCount; frameIndex++) {
-                int width = reader.getWidth(frameIndex);
-                int height = reader.getHeight(frameIndex);
-                validateDimensions(width, height);
-
-                BufferedImage decodedFrame = reader.read(frameIndex);
+                BufferedImage decodedFrame = readWithinBounds(reader, frameIndex);
                 if (decodedFrame == null) {
                     logger.warn("Skipping null TIFF frame at index {}", frameIndex);
                     continue;
@@ -219,15 +241,19 @@ public class ImagePDFCreator {
         }
     }
 
-    private void renderSingleRasterImage(File imageFile) throws IOException, DocumentException {
-        validateRasterMetadataBounds(imageFile);
+    private void renderSingleRasterImage(File imageFile, long fileSize) throws IOException, DocumentException {
+        BufferedImage reduced = decodeUnlessEmbeddable(imageFile, fileSize);
 
-        byte[] rawBytes = Files.readAllBytes(imageFile.toPath());
         Image pdfImage;
-        try {
-            pdfImage = Image.getInstance(rawBytes);
-        } catch (IOException | RuntimeException e) {
-            throw new DocumentException("Unable to decode image content for PDF conversion");
+        if (reduced != null) {
+            pdfImage = toOpenPdfImage(reduced);
+        } else {
+            byte[] rawBytes = Files.readAllBytes(imageFile.toPath());
+            try {
+                pdfImage = Image.getInstance(rawBytes);
+            } catch (IOException | RuntimeException e) {
+                throw new DocumentException("Unable to decode image content for PDF conversion");
+            }
         }
         validateDimensions(Math.round(pdfImage.getPlainWidth()), Math.round(pdfImage.getPlainHeight()));
 
@@ -247,7 +273,9 @@ public class ImagePDFCreator {
         }
     }
 
-    private void validateRasterMetadataBounds(File imageFile) throws IOException, DocumentException {
+    /** Decodes an image that is too large to embed as it is stored; null when it can be embedded. */
+    private static BufferedImage decodeUnlessEmbeddable(File imageFile, long fileSize)
+            throws IOException, DocumentException {
         ImageReader reader = null;
         try (ImageInputStream input = ImageIO.createImageInputStream(imageFile)) {
             if (input == null) {
@@ -259,13 +287,14 @@ public class ImagePDFCreator {
             }
             reader = readers.next();
             reader.setInput(input, true, true);
-            int width = reader.getWidth(0);
-            int height = reader.getHeight(0);
-            validateDimensions(width, height);
+            if (fileSize <= MAX_EMBEDDED_FILE_BYTES && subsamplingFor(reader.getWidth(0), reader.getHeight(0)) == 1) {
+                return null;
+            }
+            return readWithinBounds(reader, 0);
         } catch (IOException | DocumentException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw new DocumentException("Unable to read image metadata bounds");
+            throw new DocumentException("Unable to read image metadata or content");
         } finally {
             if (reader != null) {
                 reader.dispose();
@@ -273,22 +302,47 @@ public class ImagePDFCreator {
         }
     }
 
+    private static BufferedImage readWithinBounds(ImageReader reader, int index) throws IOException, DocumentException {
+        int step = subsamplingFor(reader.getWidth(index), reader.getHeight(index));
+        ImageReadParam param = reader.getDefaultReadParam();
+        param.setSourceSubsampling(step, step, 0, 0);
+        return reader.read(index, param);
+    }
+
+    /** The smallest step at which every step-th row and column keeps the decoded image within its bounds. */
+    private static int subsamplingFor(int width, int height) throws DocumentException {
+        if (width <= 0 || height <= 0) {
+            throw new DocumentException("Image dimensions must be positive");
+        }
+        if (width > MAX_SOURCE_DIMENSION_PX || height > MAX_SOURCE_DIMENSION_PX
+                || (long) width * height > MAX_SOURCE_TOTAL_PIXELS) {
+            throw new DocumentException("Image dimensions exceed maximum permitted bounds");
+        }
+        int step = 1;
+        while (!fitsBounds(Math.ceilDiv(width, step), Math.ceilDiv(height, step))) {
+            step++;
+        }
+        return step;
+    }
+
+    private static boolean fitsBounds(int width, int height) {
+        return width <= MAX_IMAGE_DIMENSION_PX && height <= MAX_IMAGE_DIMENSION_PX
+                && (long) width * height <= MAX_IMAGE_TOTAL_PIXELS;
+    }
+
     private static void validateDimensions(int width, int height) throws DocumentException {
         if (width <= 0 || height <= 0) {
             throw new DocumentException("Image dimensions must be positive");
         }
-        if (width > MAX_IMAGE_DIMENSION_PX || height > MAX_IMAGE_DIMENSION_PX) {
+        if (!fitsBounds(width, height)) {
             throw new DocumentException("Image dimensions exceed maximum permitted bounds");
-        }
-        long totalPixels = (long) width * (long) height;
-        if (totalPixels > MAX_IMAGE_TOTAL_PIXELS) {
-            throw new DocumentException("Image pixel area exceeds maximum permitted bounds");
         }
     }
 
     private static Image toOpenPdfImage(BufferedImage frame) throws IOException, DocumentException {
         ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
-        if (!ImageIO.write(frame, "png", pngOut)) {
+        // PNG holds no CMYK and has no writer for it; such a frame is drawn again in RGB.
+        if (!ImageIO.write(frame, "png", pngOut) && !ImageIO.write(inRgb(frame), "png", pngOut)) {
             throw new DocumentException("Unable to encode image frame for PDF embedding");
         }
         try {
@@ -296,6 +350,17 @@ public class ImagePDFCreator {
         } catch (BadElementException e) {
             throw new DocumentException("Unable to construct PDF image element from decoded frame");
         }
+    }
+
+    private static BufferedImage inRgb(BufferedImage frame) {
+        BufferedImage rgb = new BufferedImage(frame.getWidth(), frame.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D canvas = rgb.createGraphics();
+        try {
+            canvas.drawImage(frame, 0, 0, null);
+        } finally {
+            canvas.dispose();
+        }
+        return rgb;
     }
 
     private Document openLetterDocument() throws DocumentException {

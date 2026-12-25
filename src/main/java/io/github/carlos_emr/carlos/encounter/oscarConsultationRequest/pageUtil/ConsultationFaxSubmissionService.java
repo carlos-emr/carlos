@@ -325,7 +325,9 @@ public class ConsultationFaxSubmissionService {
         } catch (PDFGenerationException | FilePromotionException e) {
             logger.error("Consultation fax rendering or promotion failed ({})", e.getClass().getSimpleName());
             deleteValidatedAttemptFiles(attemptFiles, Set.of());
-            request.setAttribute("errorMessage", "Unable to prepare consultation fax document.");
+            String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
+            request.setAttribute("errorMessage",
+                    unsupportedImage != null ? unsupportedImage : "Unable to prepare consultation fax document.");
             return RESULT_ERROR;
         } catch (IOException | RuntimeException e) {
             logger.error("Consultation fax batch preparation failed ({})", e.getClass().getSimpleName());

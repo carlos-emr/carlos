@@ -456,6 +456,28 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
                 .doesNotContain("PRIVATE_RENDER_MESSAGE", "PRIVATE_RENDER_CAUSE");
     }
 
+    @Test
+    @DisplayName("names the attached image that no print or fax can show")
+    void shouldNameTheDocumentAndItsFormat_whenAnAttachedImageIsJpeg2000(@org.junit.jupiter.api.io.TempDir java.nio.file.Path docDir)
+            throws Exception {
+        java.nio.file.Path scan = java.nio.file.Files.write(docDir.resolve("scan.jp2"),
+                java.util.HexFormat.of().parseHex("0000000C6A5020200D0A870A"));
+        String previous = io.github.carlos_emr.CarlosProperties.getInstance().getProperty("DOCUMENT_DIR", "");
+        io.github.carlos_emr.CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+        Throwable refused;
+        try {
+            refused = org.assertj.core.api.Assertions.catchThrowable(() ->
+                    new ImagePDFCreator(scan.toString(), "FAKE old scan", new java.io.ByteArrayOutputStream()).printPdf());
+        } finally {
+            io.github.carlos_emr.CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previous);
+        }
+        when(documentAttachmentManager.renderConsultationFormWithAttachments(request, response)).thenThrow(
+                new io.github.carlos_emr.carlos.utility.PDFGenerationException("PRIVATE_RENDER_MESSAGE", refused));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getContentAsString()).contains("FAKE old scan", "JPEG 2000").doesNotContain("PRIVATE_RENDER_MESSAGE");
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     @DisplayName("should bound consultation JSON and fallback response diagnostics")

@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -203,6 +204,37 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
             String msg = String.valueOf(req.getAttribute("errorMessage")).toLowerCase();
             assertThat(msg).contains("could not be sent").contains("not configured");
+        } finally {
+            restoreProperty("consultation_fax_enabled", prevFax);
+        }
+    }
+
+    @Test
+    void shouldNameTheDocumentAndItsFormat_whenAnAttachedImageIsJpeg2000() throws Exception {
+        MockHttpServletRequest req = authenticatedRequest("POST");
+        req.setParameter("requestId", "10");
+        req.setParameter("demographicNo", "200");
+        req.setParameter("senderFaxNumber", "4165550100");
+        req.setParameter("recipient", "Dr. FAKE");
+        req.setParameter("recipientFaxNumber", "4165550199");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        grantAllPrivileges(200);
+        stubConsultation(10, 200);
+        when(faxConfigDao.findAll(null, null)).thenReturn(List.of(activeSrFaxConfig("4165550100")));
+        when(documentAttachmentManager.renderConsultationFormWithAttachments(req, resp)).thenThrow(
+                new PDFGenerationException("PRIVATE_RENDER_MESSAGE",
+                        new UnsupportedImageFormatException("FAKE old scan", "JPEG 2000")));
+
+        String prevFax = setConsultFaxEnabled("yes");
+        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
+            struts.when(ServletActionContext::getRequest).thenReturn(req);
+            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+            assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+            assertThat(req.getAttribute("errorMessage")).asString()
+                    .contains("\"FAKE old scan\"", "JPEG 2000")
+                    .doesNotContain("PRIVATE_RENDER_MESSAGE");
+            verify(faxManager, never()).persistAndLogConsultationFaxJobs(any(), anyList(), anyInt());
         } finally {
             restoreProperty("consultation_fax_enabled", prevFax);
         }
