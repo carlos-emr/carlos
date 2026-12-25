@@ -241,14 +241,18 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private List<ConsultationRequestSearchResult> convertRequestPage(LoggedInInfo loggedInInfo, List<Object[]> result,
             Predicate<Integer> readable) {
         var r = new ArrayList<ConsultationRequestSearchResult>();
+        var auditData = new ArrayList<String>();
         for (Object[] items : result) {
             ConsultationRequest consultRequest = (ConsultationRequest) items[0];
             Integer patient = consultRequest.getDemographicId();
             if (!readable.test(patient)) {
                 continue;
             }
-            LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchRequest", "id=" + consultRequest.getId());
+            auditData.add("id=" + consultRequest.getId());
             r.add(convertToRequestSearchResult(loggedInInfo, items));
+        }
+        if (!auditData.isEmpty()) {
+            LogAction.addLogsSynchronous(loggedInInfo, "ConsultationManager.searchRequest", auditData);
         }
         return r;
     }
@@ -277,14 +281,18 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private List<ConsultationResponseSearchResult> convertResponsePage(LoggedInInfo loggedInInfo, List<Object[]> result,
             Predicate<Integer> readable) {
         var r = new ArrayList<ConsultationResponseSearchResult>();
+        var auditData = new ArrayList<String>();
         for (Object[] items : result) {
             ConsultationResponse consultResponse = (ConsultationResponse) items[0];
             Integer patient = consultResponse.getDemographicNo();
             if (!readable.test(patient)) {
                 continue;
             }
-            LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchResponse", "id=" + consultResponse.getId());
+            auditData.add("id=" + consultResponse.getId());
             r.add(convertToResponseSearchResult(loggedInInfo, items));
+        }
+        if (!auditData.isEmpty()) {
+            LogAction.addLogsSynchronous(loggedInInfo, "ConsultationManager.searchResponse", auditData);
         }
         return r;
     }

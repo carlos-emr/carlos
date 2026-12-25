@@ -758,9 +758,13 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> result = ticklerDao.listTicklers(demographicNo, beginDate, endDate);
 
-        for (Tickler tmp : result) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
+            for (Tickler tmp : result) {
+                auditData.add("ticklerId=" + tmp.getId());
+            }
             // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.listTicklers", "ticklerId=" + tmp.getId());
+            LogAction.addLogsSynchronous(loggedInInfo, "TicklerManager.listTicklers", auditData);
         }
 
         return result;
@@ -772,9 +776,13 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> result = ticklerDao.findActiveByDemographicNo(demographicNo);
 
-        for (Tickler tmp : result) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
+            for (Tickler tmp : result) {
+                auditData.add("ticklerId=" + tmp.getId());
+            }
             // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.listTicklers", "ticklerId=" + tmp.getId());
+            LogAction.addLogsSynchronous(loggedInInfo, "TicklerManager.listTicklers", auditData);
         }
 
         return result;
@@ -787,10 +795,13 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> result = ticklerDao.search_tickler_bydemo(demographicNo, status, beginDate, endDate);
 
-        for (Tickler tmp : result) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
+            for (Tickler tmp : result) {
+                auditData.add("ticklerId=" + tmp.getId());
+            }
             // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.search_tickler_bydemo",
-                    "ticklerId=" + tmp.getId());
+            LogAction.addLogsSynchronous(loggedInInfo, "TicklerManager.search_tickler_bydemo", auditData);
         }
 
         return result;

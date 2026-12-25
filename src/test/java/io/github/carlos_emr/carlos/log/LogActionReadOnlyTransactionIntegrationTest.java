@@ -161,6 +161,61 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
         assertThat(rows("no-transaction")).isEqualTo(1L);
     }
 
+    @Test
+    @DisplayName("should persist all batched audit rows across read-only caller rollback")
+    void shouldPersistAllBatchedAuditRows_whenReadOnlyCallerRollsBack() {
+        readOnly().executeWithoutResult(status -> {
+            LogAction.addLogsSynchronous(java.util.List.of(
+                    entry("batch-ro-1"),
+                    entry("batch-ro-2"),
+                    entry("batch-ro-3")));
+            status.setRollbackOnly();
+        });
+
+        assertThat(rows("batch-ro-1")).isEqualTo(1L);
+        assertThat(rows("batch-ro-2")).isEqualTo(1L);
+        assertThat(rows("batch-ro-3")).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("should join caller transaction for batched audit rows in read-write transactions")
+    void shouldCommitAndRollBackBatchedAuditRowsWithCaller_whenCallerTransactionWrites() {
+        TransactionTemplate clinicalSave = new TransactionTemplate(transactions);
+
+        clinicalSave.executeWithoutResult(status -> LogAction.addLogsSynchronous(java.util.List.of(
+                entry("batch-rw-commit-1"),
+                entry("batch-rw-commit-2"))));
+        clinicalSave.executeWithoutResult(status -> {
+            LogAction.addLogsSynchronous(java.util.List.of(
+                    entry("batch-rw-rollback-1"),
+                    entry("batch-rw-rollback-2")));
+            status.flush();
+            status.setRollbackOnly();
+        });
+
+        assertThat(rows("batch-rw-commit-1")).isEqualTo(1L);
+        assertThat(rows("batch-rw-commit-2")).isEqualTo(1L);
+        assertThat(rows("batch-rw-rollback-1")).isZero();
+        assertThat(rows("batch-rw-rollback-2")).isZero();
+    }
+
+    @Test
+    @DisplayName("should fall back to per-row persistence so valid audit entries survive a malformed row in batch")
+    void shouldPreserveValidAuditRows_whenOneRowInBatchFailsConstraint() {
+        OscarLog malformed = entry("batch-fallback-bad");
+        // Exceeds both H2's default VARCHAR(255) and MariaDB's VARCHAR(6) column constraint.
+        malformed.setProviderNo("X".repeat(300));
+
+        readOnly().executeWithoutResult(status -> LogAction.addLogsSynchronous(java.util.List.of(
+                entry("batch-fallback-good-1"),
+                malformed,
+                entry("batch-fallback-good-2"))));
+
+        assertThat(rows("batch-fallback-good-1")).isEqualTo(1L);
+        assertThat(rows("batch-fallback-bad")).isZero();
+        assertThat(rows("batch-fallback-good-2")).isEqualTo(1L);
+    }
+
     private TransactionTemplate readOnly() {
         TransactionTemplate template = new TransactionTemplate(transactions);
         template.setReadOnly(true);

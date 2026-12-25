@@ -356,6 +356,87 @@ public class LogAction {
         }
     }
 
+    /**
+     * Best-effort synchronous batch variant of
+     * {@link #addLogSynchronous(LoggedInInfo, String, String)} for page/list audit loops.
+     *
+     * <p>Persists all entries in a single DAO batch (or a single {@code REQUIRES_NEW} transaction
+     * when the caller's transaction is read-only). If batch persistence fails on any malformed row,
+     * falls back to per-row isolated persistence so one bad entry cannot drop the rest of the
+     * page's audit trail.</p>
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated user
+     * @param action String the audited action name
+     * @param dataList List&lt;String&gt; per-row audit data payloads
+     * @since 2026-12-25
+     */
+    public static void addLogsSynchronous(LoggedInInfo loggedInInfo, String action, List<String> dataList) {
+        if (dataList == null || dataList.isEmpty()) {
+            return;
+        }
+        if (dataList.size() == 1) {
+            addLogSynchronous(loggedInInfo, action, dataList.get(0));
+            return;
+        }
+        java.util.List<OscarLog> entries = new java.util.ArrayList<>(dataList.size());
+        for (String data : dataList) {
+            entries.add(buildSimpleEntry(loggedInInfo, action, data));
+        }
+        addLogsSynchronous(entries);
+    }
+
+    /**
+     * Best-effort synchronous batch variant of {@link #addLogSynchronous(OscarLog)}.
+     *
+     * <p>Uses a single {@code REQUIRES_NEW} transaction when the caller's transaction is read-only
+     * (preserving #6995 safety while avoiding N connection checkouts and commit fsyncs). Falls back
+     * to isolated per-row persistence if the batch throws so no valid audit entry is lost.</p>
+     *
+     * @param oscarLogs List&lt;OscarLog&gt; the audit entries to persist
+     * @since 2026-12-25
+     */
+    public static void addLogsSynchronous(List<OscarLog> oscarLogs) {
+        if (oscarLogs == null || oscarLogs.isEmpty()) {
+            return;
+        }
+        if (oscarLogs.size() == 1) {
+            addLogSynchronous(oscarLogs.get(0));
+            return;
+        }
+        try {
+            if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+                getOscarLogDao().persistBatchInNewTransaction(oscarLogs);
+            } else {
+                getOscarLogDao().persistBatch(oscarLogs);
+            }
+        } catch (Exception e) {
+            logger.error("Batch audit log persist failed ({} entries); falling back to per-row persistence",
+                    oscarLogs.size(), e);
+            for (OscarLog entry : oscarLogs) {
+                addLogSynchronousInNewTransaction(copyAsTransient(entry));
+            }
+        }
+    }
+
+    /**
+     * Clones an {@link OscarLog} without its generated {@code id} so entries that received an
+     * {@code IDENTITY} key before a rolled-back batch failure can be persisted individually.
+     */
+    private static OscarLog copyAsTransient(OscarLog source) {
+        OscarLog copy = source.getCreated() != null
+                ? new OscarLog(source.getCreated().toInstant())
+                : new OscarLog();
+        copy.setProviderNo(source.getProviderNo());
+        copy.setAction(source.getAction());
+        copy.setContent(source.getContent());
+        copy.setContentId(source.getContentId());
+        copy.setIp(source.getIp());
+        copy.setDemographicId(source.getDemographicId());
+        copy.setData(source.getData());
+        copy.setSecurityId(source.getSecurityId());
+        return copy;
+    }
+
 
     /**
      * Adds the log entry in the calling thread but in a transaction of its own, so it neither joins

@@ -82,7 +82,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
     })
     @Override
     public void persist(AbstractModel<?> o) { super.persist(o); }
@@ -90,7 +93,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
     })
     @Override
     public void merge(AbstractModel<?> o) { super.merge(o); }
@@ -98,7 +104,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
     })
     @Override
     public void remove(AbstractModel<?> o) { super.remove(o); }
@@ -106,7 +115,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
     })
     @Override
     public boolean remove(Object id) { return super.remove(id); }
@@ -114,7 +126,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
     })
     @Override
     public ProviderData saveEntity(ProviderData entity) { return super.saveEntity(entity); }
@@ -130,7 +145,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true, beforeInvocation = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
     @Override
     public void batchPersist(List<ProviderData> oList) { super.batchPersist(oList); }
@@ -138,7 +156,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true, beforeInvocation = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
     @Override
     public void batchPersist(List<ProviderData> oList, int batchSize) { super.batchPersist(oList, batchSize); }
@@ -146,7 +167,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true, beforeInvocation = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
     @Override
     public void batchRemove(List<ProviderData> oList) { super.batchRemove(oList); }
@@ -154,7 +178,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true, beforeInvocation = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
     @Override
     public void batchRemove(List<ProviderData> oList, int batchSize) { super.batchRemove(oList, batchSize); }
@@ -162,42 +189,66 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)})
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)})
     @Override public void batchPersistAtomically(List<ProviderData> list) { super.batchPersistAtomically(list); }
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)})
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)})
     @Override public void batchPersistAtomically(List<ProviderData> list, int size) { super.batchPersistAtomically(list, size); }
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)})
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)})
     @Override public void batchRemoveAtomically(List<ProviderData> list) { super.batchRemoveAtomically(list); }
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true)})
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)})
     @Override public void batchRemoveAtomically(List<ProviderData> list, int size) { super.batchRemoveAtomically(list, size); }
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true, beforeInvocation = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true)})
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)})
     @Override public void batchPersistWithIndependentCommits(List<ProviderData> list) { super.batchPersistWithIndependentCommits(list); }
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true, beforeInvocation = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true)})
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)})
     @Override public void batchPersistWithIndependentCommits(List<ProviderData> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true, beforeInvocation = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true)})
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)})
     @Override public void batchRemoveWithIndependentCommits(List<ProviderData> list) { super.batchRemoveWithIndependentCommits(list); }
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS, allEntries = true, beforeInvocation = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true)})
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)})
     @Override public void batchRemoveWithIndependentCommits(List<ProviderData> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 
     @SuppressWarnings("unchecked")

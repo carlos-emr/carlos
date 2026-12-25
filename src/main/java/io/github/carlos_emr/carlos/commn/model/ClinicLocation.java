@@ -86,5 +86,24 @@ public class ClinicLocation extends AbstractModel<Integer> {
         this.clinicLocationName = clinicLocationName;
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source ClinicLocation the instance to copy
+     * @return ClinicLocation detached copy with identical field values
+     * @since 2026-12-25
+     */
+    public static ClinicLocation copyOf(ClinicLocation source) {
+        if (source == null) {
+            return null;
+        }
+        ClinicLocation unproxied = org.hibernate.Hibernate.unproxy(source, ClinicLocation.class);
+        ClinicLocation copy = new ClinicLocation();
+        copy.id = unproxied.id;
+        copy.clinicLocationNo = unproxied.clinicLocationNo;
+        copy.clinicNo = unproxied.clinicNo;
+        copy.clinicLocationName = unproxied.clinicLocationName;
+        return copy;
+    }
 
 }

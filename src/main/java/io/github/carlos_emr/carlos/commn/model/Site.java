@@ -343,5 +343,45 @@ public class Site extends AbstractModel<Integer> implements java.io.Serializable
         this.siteLogoDesc = siteLogoDesc;
     }
 
+    /**
+     * Returns a detached deep copy of {@code source} (preserving raw phone/fax columns and
+     * replacing any Hibernate {@code PersistentSet} with a plain {@link java.util.HashSet} of
+     * detached {@link Provider} copies), or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Site the instance to copy
+     * @return Site detached copy safe for cache isolation
+     * @since 2026-12-25
+     */
+    public static Site copyOf(Site source) {
+        if (source == null) {
+            return null;
+        }
+        Site unproxied = org.hibernate.Hibernate.unproxy(source, Site.class);
+        Site copy = new Site();
+        copy.siteId = unproxied.siteId;
+        copy.name = unproxied.name;
+        copy.shortName = unproxied.shortName;
+        copy.phone = unproxied.phone;
+        copy.fax = unproxied.fax;
+        copy.bgColor = unproxied.bgColor;
+        copy.address = unproxied.address;
+        copy.city = unproxied.city;
+        copy.province = unproxied.province;
+        copy.postal = unproxied.postal;
+        copy.providerIdFrom = unproxied.providerIdFrom;
+        copy.providerIdTo = unproxied.providerIdTo;
+        copy.status = unproxied.status;
+        copy.siteLogoId = unproxied.siteLogoId;
+        copy.siteUrl = unproxied.siteUrl;
+        copy.siteLogoDesc = unproxied.siteLogoDesc;
+        if (unproxied.providers != null && org.hibernate.Hibernate.isInitialized(unproxied.providers)) {
+            Set<Provider> copiedProviders = new java.util.HashSet<>(unproxied.providers.size());
+            for (Provider provider : unproxied.providers) {
+                copiedProviders.add(Provider.copyOf(provider));
+            }
+            copy.providers = copiedProviders;
+        }
+        return copy;
+    }
 
 }

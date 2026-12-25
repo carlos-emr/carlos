@@ -30,7 +30,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -38,11 +37,20 @@ import jakarta.persistence.Query;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.ReferenceDataCacheSupport;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * @author Victor Weng
@@ -50,18 +58,44 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
 
+    private static final String ALL_KEY = "all";
+    private static final String ALL_ACTIVE_KEY = "allActive";
+    private static final String GROUPS_ALL_SITES_KEY = "groupsAllSites";
+    private static final String ACTIVE_BY_PROVIDER_PREFIX = "activeByProvider:";
+    private static final String BY_ID_PREFIX = "byId:";
+    private static final String BY_LOCATION_PREFIX = "byLoc:";
+    private static final String BY_NAME_PREFIX = "byName:";
+    private static final String GROUP_BY_LOC_PREFIX = "groupByLoc:";
+    private static final String PROV_BY_LOC_PREFIX = "provByLoc:";
+    private static final String PROV_BY_MGR_PREFIX = "provByMgr:";
+    private static final String GROUP_BY_MGR_PREFIX = "groupByMgr:";
+    private static final String GROUP_COUNT_PREFIX = "groupCount:";
+    private static final String GROUPS_BY_PROV_PREFIX = "groupsByProv:";
+
+    private CacheManager cacheManager;
+
     /**
-     * Creates a new instance of UserPropertyDAO
+     * Creates a new instance of SiteDaoImpl
      */
     public SiteDaoImpl() {
         super(Site.class);
     }
 
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
     @Override
     public void save(Site s) {
         boolean isUpdate = s.getSiteId() != null && s.getSiteId() > 0;
         if (isUpdate) {
-            Site old = find(s.getSiteId());
+            // Read directly from EntityManager (never cached) so cascade-rename detection always sees stored name.
+            Site old = entityManager.find(Site.class, s.getSiteId());
             if (!old.getName().equals(s.getName())) {
                 // site name changed, need to update all references as it serves as PK
                 // so we need to update the tables that references to the site
@@ -114,48 +148,79 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             // merge assigns the new identity to its managed copy.
             s.setSiteId(saved.getSiteId());
         }
+        ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<Site> getAllSites() {
+        Cache cache = cacheForRead();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(ALL_KEY);
+            if (wrapper != null && wrapper.get() != null) {
+                return copySiteList((List<Site>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            Query query = this.entityManager.createQuery("select s from Site s order by s.name");
+            List<Site> rs = query.getResultList();
+            List<Site> snapshot = copySiteList(rs);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_KEY, Collections.unmodifiableList(snapshot), gen);
+            return copySiteList(snapshot);
+        }
         Query query = this.entityManager.createQuery("select s from Site s order by s.name");
-
-        @SuppressWarnings("unchecked")
-        List<Site> rs = query.getResultList();
-        return rs;
+        return query.getResultList();
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<Site> getAllActiveSites() {
+        Cache cache = cacheForRead();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(ALL_ACTIVE_KEY);
+            if (wrapper != null && wrapper.get() != null) {
+                return copySiteList((List<Site>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            Query query = this.entityManager.createQuery("select s from Site s where s.status=1 order by s.name");
+            List<Site> rs = query.getResultList();
+            List<Site> snapshot = copySiteList(rs);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_ACTIVE_KEY, Collections.unmodifiableList(snapshot), gen);
+            return copySiteList(snapshot);
+        }
         Query query = this.entityManager.createQuery("select s from Site s where s.status=1 order by s.name");
-
-        @SuppressWarnings("unchecked")
-        List<Site> rs = query.getResultList();
-
-        return rs;
+        return query.getResultList();
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<Site> getActiveSitesByProviderNo(String provider_no) {
-        ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
-        List<ProviderSite> pss = providerSiteDao.findByProviderNo(provider_no);
-
-        List<Site> rs = new ArrayList<Site>();
-        for (ProviderSite ps : pss) {
-            Site site = find(ps.getId().getSiteId());
-            if (site != null) {
-                rs.add(site);
+        Cache cache = cacheForRead();
+        if (cache != null && provider_no != null) {
+            String key = ACTIVE_BY_PROVIDER_PREFIX + provider_no;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return copySiteList((List<Site>) wrapper.get());
             }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<Site> rs = queryActiveSitesByProviderNo(provider_no);
+            List<Site> snapshot = copySiteList(rs);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            return copySiteList(snapshot);
         }
+        return queryActiveSitesByProviderNo(provider_no);
+    }
 
-        Iterator<Site> it = rs.iterator();
-        while (it.hasNext()) {
-            Site site = it.next();
-            // remove inactive sites
-            if (site.getStatus() == 0)
-                it.remove();
-        }
+    private List<Site> queryActiveSitesByProviderNo(String provider_no) {
+        jakarta.persistence.TypedQuery<Site> query = this.entityManager.createQuery(
+                "select distinct s from Site s, ProviderSite ps "
+                        + "where ps.id.siteId = s.siteId and ps.id.providerNo = ?1 and s.status <> 0",
+                Site.class);
+        query.setParameter(1, provider_no);
 
+        List<Site> rs = new ArrayList<Site>(query.getResultList());
         Collections.sort(rs, new Comparator<Site>() {
             public int compare(Site o1, Site o2) {
                 return o1.getName().compareTo(o2.getName());
@@ -165,17 +230,53 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         return rs;
     }
 
+    @Transactional(readOnly = true)
     @Override
     public Site getById(Integer id) {
+        Cache cache = cacheForRead();
+        if (cache != null && id != null) {
+            String key = BY_ID_PREFIX + id;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return Site.copyOf((Site) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            Site found = find(id);
+            if (found != null) {
+                Site snapshot = Site.copyOf(found);
+                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                return Site.copyOf(snapshot);
+            }
+            return null;
+        }
         return find(id);
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public Site getByLocation(String location) {
+        Cache cache = cacheForRead();
+        if (cache != null && location != null) {
+            String key = BY_LOCATION_PREFIX + location;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return Site.copyOf((Site) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            Query query = this.entityManager.createQuery("select s from Site s where s.name=?1");
+            query.setParameter(1, location);
+            List<Site> rs = query.getResultList();
+            if (!rs.isEmpty()) {
+                Site snapshot = Site.copyOf(rs.get(0));
+                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                return Site.copyOf(snapshot);
+            }
+            return null;
+        }
         Query query = this.entityManager.createQuery("select s from Site s where s.name=?1");
         query.setParameter(1, location);
 
-        @SuppressWarnings("unchecked")
         List<Site> rs = query.getResultList();
 
         if (rs.size() > 0)
@@ -184,26 +285,58 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             return null;
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<String> getGroupBySiteLocation(String location) {
+        Cache cache = cacheForRead();
+        if (cache != null && location != null) {
+            String key = GROUP_BY_LOC_PREFIX + location;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return new ArrayList<>((List<String>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<String> groupList = queryGroupBySiteLocation(location);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(groupList), gen);
+            return new ArrayList<>(groupList);
+        }
+        return queryGroupBySiteLocation(location);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> queryGroupBySiteLocation(String location) {
         Query query = entityManager.createNativeQuery(
                 "select distinct g.mygroup_no from mygroup g	" +
-                        " inner join provider p on p.provider_no = g.provider_no and p.status = 1 " +
+                        " inner join provider p on p.provider_no = g.provider_no and p.status = '1' " +
                         " inner join providersite ps on ps.provider_no = g.provider_no " +
                         " inner join site s on s.site_id = ps.site_id " +
                         " where  s.name = ?1 ");
         query.setParameter(1, location);
-
-        @SuppressWarnings("unchecked")
-        List<String> groupList = query.getResultList();
-
-
-        return groupList;
+        return query.getResultList();
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<String> getProviderNoBySiteLocation(String location) {
+        Cache cache = cacheForRead();
+        if (cache != null && location != null) {
+            String key = PROV_BY_LOC_PREFIX + location;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return new ArrayList<>((List<String>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<String> pList = queryProviderNoBySiteLocation(location);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(pList), gen);
+            return new ArrayList<>(pList);
+        }
+        return queryProviderNoBySiteLocation(location);
+    }
 
+    @SuppressWarnings("unchecked")
+    private List<String> queryProviderNoBySiteLocation(String location) {
         Query query = entityManager.createNativeQuery(
                 "select distinct p.provider_no	" +
                         " from provider p " +
@@ -211,49 +344,87 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
                         " inner join site s on s.site_id = ps.site_id " +
                         " where  s.name = ?1 ");
         query.setParameter(1, location);
-
-        @SuppressWarnings("unchecked")
-        List<String> pList = query.getResultList();
-
-
-        return pList;
+        return query.getResultList();
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<String> getProviderNoBySiteManagerProviderNo(String providerNo) {
+        Cache cache = cacheForRead();
+        if (cache != null && providerNo != null) {
+            String key = PROV_BY_MGR_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return new ArrayList<>((List<String>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<String> pList = queryProviderNoBySiteManagerProviderNo(providerNo);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(pList), gen);
+            return new ArrayList<>(pList);
+        }
+        return queryProviderNoBySiteManagerProviderNo(providerNo);
+    }
 
+    @SuppressWarnings("unchecked")
+    private List<String> queryProviderNoBySiteManagerProviderNo(String providerNo) {
         Query query = entityManager.createNativeQuery(
                 "select distinct p.provider_no	" +
                         " from provider p " +
-                        " inner join providersite ps on ps.provider_no = p.provider_no and p.status = 1" +
+                        " inner join providersite ps on ps.provider_no = p.provider_no and p.status = '1'" +
                         " where ps.site_id in (select site_id from providersite where provider_no = ?1)");
         query.setParameter(1, providerNo);
-
-        @SuppressWarnings("unchecked")
-        List<String> pList = query.getResultList();
-
-        return pList;
+        return query.getResultList();
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<String> getGroupBySiteManagerProviderNo(String providerNo) {
+        Cache cache = cacheForRead();
+        if (cache != null && providerNo != null) {
+            String key = GROUP_BY_MGR_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return new ArrayList<>((List<String>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<String> groupList = queryGroupBySiteManagerProviderNo(providerNo);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(groupList), gen);
+            return new ArrayList<>(groupList);
+        }
+        return queryGroupBySiteManagerProviderNo(providerNo);
+    }
 
+    @SuppressWarnings("unchecked")
+    private List<String> queryGroupBySiteManagerProviderNo(String providerNo) {
         Query query = entityManager.createNativeQuery(
                 "select distinct g.mygroup_no from mygroup g	" +
-                        " inner join provider p on p.provider_no = g.provider_no and p.status = 1 " +
+                        " inner join provider p on p.provider_no = g.provider_no and p.status = '1' " +
                         " inner join providersite ps on ps.provider_no = g.provider_no " +
                         " where ps.site_id in (select site_id from providersite where provider_no = ?1)");
         query.setParameter(1, providerNo);
-
-        @SuppressWarnings("unchecked")
-        List<String> groupList = query.getResultList();
-
-
-        return groupList;
+        return query.getResultList();
     }
 
+    @Transactional(readOnly = true)
     @Override
     public Long site_searchmygroupcount(String myGroupNo, String siteName) {
+        Cache cache = cacheForRead();
+        if (cache != null && myGroupNo != null && siteName != null) {
+            String key = GROUP_COUNT_PREFIX + myGroupNo + ":" + siteName;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return (Long) wrapper.get();
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            Query query = entityManager.createNativeQuery("select count(provider_no) from mygroup where mygroup_no=:groupno  and provider_no in (select ps.provider_no from providersite ps inner join site s on ps.site_id = s.site_id where s.name = :sitename)");
+            query.setParameter("groupno", myGroupNo);
+            query.setParameter("sitename", siteName);
+            Long result = ((Number) query.getSingleResult()).longValue();
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, result, gen);
+            return result;
+        }
         Query query = entityManager.createNativeQuery("select count(provider_no) from mygroup where mygroup_no=:groupno  and provider_no in (select ps.provider_no from providersite ps inner join site s on ps.site_id = s.site_id where s.name = :sitename)");
         query.setParameter("groupno", myGroupNo);
         query.setParameter("sitename", siteName);
@@ -262,6 +433,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         return result;
     }
 
+    // Deliberately uncached: queries volatile appointment.location rows.
     @Override
     public String getSiteNameByAppointmentNo(String appointmentNo) {
 
@@ -277,34 +449,88 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         return "";
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<String> getGroupsBySiteProviderNo(String groupNo) {
-        List<String> groupList = new ArrayList<String>();
+        Cache cache = cacheForRead();
+        if (cache != null && groupNo != null) {
+            String key = GROUPS_BY_PROV_PREFIX + groupNo;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return new ArrayList<>((List<String>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<String> groupList = queryGroupsBySiteProviderNo(groupNo);
+            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(groupList), gen);
+            return new ArrayList<>(groupList);
+        }
+        return queryGroupsBySiteProviderNo(groupNo);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> queryGroupsBySiteProviderNo(String groupNo) {
         Query query = entityManager.createNativeQuery(
                 "select distinct g.mygroup_no from mygroup g	" +
-                        " inner join provider p on p.provider_no = g.provider_no and p.status = 1 " +
+                        " inner join provider p on p.provider_no = g.provider_no and p.status = '1' " +
                         " inner join providersite ps on ps.provider_no = g.provider_no " +
                         " where ps.site_id in (select site_id from providersite where provider_no = ?1)");
         query.setParameter(1, groupNo);
-
-        groupList = query.getResultList();
-        return groupList;
+        return query.getResultList();
     }
 
+    @SuppressWarnings("unchecked")
+    @Transactional(readOnly = true)
     @Override
     public List<String> getGroupsForAllSites() {
-        List<String> groupList = new ArrayList<String>();
-        Query query = entityManager.createNativeQuery(
-                "select distinct g.mygroup_no from mygroup g	" +
-                        " inner join provider p on p.provider_no = g.provider_no and p.status = 1 " +
-                        " inner join providersite ps on ps.provider_no = g.provider_no");
-
-        groupList = query.getResultList();
-        return groupList;
+        Cache cache = cacheForRead();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(GROUPS_ALL_SITES_KEY);
+            if (wrapper != null && wrapper.get() != null) {
+                return new ArrayList<>((List<String>) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            List<String> groupList = queryGroupsForAllSites();
+            ReferenceDataCacheSupport.putIfUnchanged(cache, GROUPS_ALL_SITES_KEY, List.copyOf(groupList), gen);
+            return new ArrayList<>(groupList);
+        }
+        return queryGroupsForAllSites();
     }
 
+    @SuppressWarnings("unchecked")
+    private List<String> queryGroupsForAllSites() {
+        Query query = entityManager.createNativeQuery(
+                "select distinct g.mygroup_no from mygroup g	" +
+                        " inner join provider p on p.provider_no = g.provider_no and p.status = '1' " +
+                        " inner join providersite ps on ps.provider_no = g.provider_no");
+        return query.getResultList();
+    }
+
+    @Transactional(readOnly = true)
     @Override
     public Site findByName(String name) {
+        Cache cache = cacheForRead();
+        if (cache != null && name != null) {
+            String key = BY_NAME_PREFIX + name;
+            Cache.ValueWrapper wrapper = cache.get(key);
+            if (wrapper != null && wrapper.get() != null) {
+                return Site.copyOf((Site) wrapper.get());
+            }
+            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            Query query = entityManager.createQuery("select site from Site site where site.name = ?1");
+            query.setParameter(1, name);
+            try {
+                Site found = (Site) query.getSingleResult();
+                if (found != null) {
+                    Site snapshot = Site.copyOf(found);
+                    ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                    return Site.copyOf(snapshot);
+                }
+            } catch (Exception e) {
+                return null;
+            }
+            return null;
+        }
         Query query = entityManager.createQuery("select site from Site site where site.name = ?1");
         query.setParameter(1, name);
         try {
@@ -313,5 +539,122 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         }
         return null;
     }
+
+    private Cache cacheForRead() {
+        if (!ReferenceDataCacheSupport.isCacheableReadContext()) {
+            return null;
+        }
+        return ReferenceDataCacheSupport.resolveCache(cacheManager, CacheConfig.SITES);
+    }
+
+    private static List<Site> copySiteList(List<Site> source) {
+        List<Site> copies = new ArrayList<>(source.size());
+        for (Site item : source) {
+            copies.add(Site.copyOf(item));
+        }
+        return copies;
+    }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public boolean remove(Object id) { return super.remove(id); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public Site saveEntity(Site entity) { return super.saveEntity(entity); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchPersist(List<Site> oList) { super.batchPersist(oList); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchPersist(List<Site> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchRemove(List<Site> oList) { super.batchRemove(oList); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchRemove(List<Site> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public void batchPersistAtomically(List<Site> list) { super.batchPersistAtomically(list); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public void batchPersistAtomically(List<Site> list, int size) { super.batchPersistAtomically(list, size); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public void batchRemoveAtomically(List<Site> list) { super.batchRemoveAtomically(list); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true)
+    })
+    @Override public void batchRemoveAtomically(List<Site> list, int size) { super.batchRemoveAtomically(list, size); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchPersistWithIndependentCommits(List<Site> list) { super.batchPersistWithIndependentCommits(list); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchPersistWithIndependentCommits(List<Site> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchRemoveWithIndependentCommits(List<Site> list) { super.batchRemoveWithIndependentCommits(list); }
+
+    @Caching(evict = {
+        @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
+    })
+    @Override public void batchRemoveWithIndependentCommits(List<Site> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
 }
  

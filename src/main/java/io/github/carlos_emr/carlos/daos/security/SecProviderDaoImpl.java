@@ -56,7 +56,10 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES,                      allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES,             allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS,          allEntries = true)
     })
     @Override
     public void save(SecProvider transientInstance) {
@@ -73,7 +76,10 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES,                      allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES,             allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS,          allEntries = true)
     })
     @Override
     public void saveOrUpdate(SecProvider transientInstance) {
@@ -94,7 +100,10 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
-        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true)
+        @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
+        @CacheEvict(value = CacheConfig.SITES,                      allEntries = true),
+        @CacheEvict(value = CacheConfig.PROVIDER_SITES,             allEntries = true),
+        @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS,          allEntries = true)
     })
     @Override
     public void delete(SecProvider persistentInstance) {

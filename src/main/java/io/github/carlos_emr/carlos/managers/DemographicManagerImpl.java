@@ -161,11 +161,11 @@ public class DemographicManagerImpl implements DemographicManager {
 	 */
     @Override
     public Demographic getDemographic(LoggedInInfo loggedInInfo, String demographicNo) {
-        checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
-        Integer demographicId = null;
+        Integer demographicId;
         try {
             demographicId = Integer.parseInt(demographicNo);
         } catch (NumberFormatException e) {
+            checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
             return null;
         }
         return getDemographic(loggedInInfo, demographicId);
@@ -241,6 +241,40 @@ public class DemographicManagerImpl implements DemographicManager {
     }
 
     @Override
+    public Map<Integer, Demographic> getReadableDemographicsByIds(LoggedInInfo loggedInInfo,
+                                                                  Collection<Integer> demographicIds) {
+        Map<Integer, Demographic> demographics = new LinkedHashMap<>();
+        if (demographicIds == null || demographicIds.isEmpty()) {
+            return demographics;
+        }
+        List<Integer> positiveIds = new ArrayList<>();
+        Set<Integer> seen = new LinkedHashSet<>();
+        for (Integer id : demographicIds) {
+            if (id != null && id > 0 && seen.add(id)) {
+                positiveIds.add(id);
+            }
+        }
+        if (positiveIds.isEmpty()) {
+            return demographics;
+        }
+        for (int start = 0; start < positiveIds.size(); start += DemographicDao.MAX_SEARCH_RESULT_SIZE) {
+            List<Integer> chunk = positiveIds.subList(start,
+                    Math.min(positiveIds.size(), start + DemographicDao.MAX_SEARCH_RESULT_SIZE));
+            Set<Integer> readable = securityInfoManager.getReadableDemographicIds(loggedInInfo, chunk);
+            if (readable.isEmpty()) {
+                continue;
+            }
+            List<Integer> readableList = new ArrayList<>(readable);
+            for (Demographic demographic : demographicDao.getDemographics(readableList)) {
+                if (demographic != null && demographic.getDemographicNo() != null) {
+                    demographics.put(demographic.getDemographicNo(), demographic);
+                }
+            }
+        }
+        return demographics;
+    }
+
+    @Override
     public String getDemographicEmail(LoggedInInfo loggedInInfo, Integer demographicId) {
         Demographic result = getDemographic(loggedInInfo, demographicId);
         String email = null;
@@ -265,9 +299,12 @@ public class DemographicManagerImpl implements DemographicManager {
         }
 
         // --- log action ---
-        for (Demographic demographic : results) {
-            LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.searchDemographicByName result",
-                    "demographicId=" + demographic.getDemographicNo());
+        if (!results.isEmpty()) {
+            List<String> auditData = new ArrayList<>(results.size());
+            for (Demographic demographic : results) {
+                auditData.add("demographicId=" + demographic.getDemographicNo());
+            }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.searchDemographicByName result", auditData);
         }
 
         return (results);
@@ -293,11 +330,12 @@ public class DemographicManagerImpl implements DemographicManager {
         }
 
         // --- log action ---
-        if (results != null) {
+        if (results != null && !results.isEmpty()) {
+            List<String> auditData = new ArrayList<>(results.size());
             for (Demographic item : results) {
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getActiveDemographicAfter(date)",
-                        "id=" + item.getId());
+                auditData.add("id=" + item.getId());
             }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.getActiveDemographicAfter(date)", auditData);
         }
 
         return results;
@@ -311,11 +349,12 @@ public class DemographicManagerImpl implements DemographicManager {
         result = demographicExtDao.getDemographicExtByDemographicNo(id);
 
         // --- log action ---
-        if (result != null) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
             for (DemographicExt item : result) {
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getDemographicExts",
-                        "id=" + item.getId() + "(" + id.toString() + ")");
+                auditData.add("id=" + item.getId() + "(" + id.toString() + ")");
             }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.getDemographicExts", auditData);
         }
 
         return result;
@@ -401,11 +440,12 @@ public class DemographicManagerImpl implements DemographicManager {
         result = demographicContactDao.findByDemographicNoAndCategory(id, category);
 
         // --- log action ---
-        if (result != null) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
             for (DemographicContact item : result) {
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getDemographicContacts",
-                        "id=" + item.getId() + "(" + id.toString() + ")");
+                auditData.add("id=" + item.getId() + "(" + id.toString() + ")");
             }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.getDemographicContacts", auditData);
         }
         return result;
     }
@@ -417,11 +457,12 @@ public class DemographicManagerImpl implements DemographicManager {
         result = demographicContactDao.findActiveByDemographicNo(id);
 
         // --- log action ---
-        if (result != null) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
             for (DemographicContact item : result) {
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getDemographicContacts",
-                        "id=" + item.getId() + "(" + id.toString() + ")");
+                auditData.add("id=" + item.getId() + "(" + id.toString() + ")");
             }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.getDemographicContacts", auditData);
         }
         return result;
     }
@@ -614,6 +655,7 @@ public class DemographicManagerImpl implements DemographicManager {
         demographicDao.save(demographic);
 
         if (demographic.getExtras() != null) {
+            List<String> extAuditData = new ArrayList<>();
             for (DemographicExt ext : demographic.getExtras()) {
                 boolean storedExtension = ext.isPersistent();
                 if (storedExtension && io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("demographicExt", ext.getKey())) {
@@ -634,8 +676,10 @@ public class DemographicManagerImpl implements DemographicManager {
                     // in the order given, so a later extension can take the key this one gave up.
                     demographicExtDao.flush();
                 }
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.updateDemographic ext",
-                        extensionAuditData(ext));
+                extAuditData.add(extensionAuditData(ext));
+            }
+            if (!extAuditData.isEmpty()) {
+                LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.updateDemographic ext", extAuditData);
             }
         }
 
@@ -733,10 +777,13 @@ public class DemographicManagerImpl implements DemographicManager {
         demographicDao.save(demographic);
 
         if (demographic.getExtras() != null) {
+            List<String> extAuditData = new ArrayList<>(demographic.getExtras().length);
             for (DemographicExt ext : demographic.getExtras()) {
                 updateExtension(loggedInInfo, ext);
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.addDemographic ext",
-                        extensionAuditData(ext));
+                extAuditData.add(extensionAuditData(ext));
+            }
+            if (!extAuditData.isEmpty()) {
+                LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.addDemographic ext", extAuditData);
             }
         }
 
@@ -801,10 +848,16 @@ public class DemographicManagerImpl implements DemographicManager {
         demographic.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
         demographicDao.save(demographic);
 
-        for (DemographicExt ext : getDemographicExts(loggedInInfo, demographic.getDemographicNo())) {
-            LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.deleteDemographic ext",
-                    extensionAuditData(ext));
-            deleteExtension(loggedInInfo, ext);
+        List<DemographicExt> exts = getDemographicExts(loggedInInfo, demographic.getDemographicNo());
+        if (exts != null && !exts.isEmpty()) {
+            List<String> extAuditData = new ArrayList<>(exts.size());
+            for (DemographicExt ext : exts) {
+                extAuditData.add(extensionAuditData(ext));
+            }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.deleteDemographic ext", extAuditData);
+            for (DemographicExt ext : exts) {
+                deleteExtension(loggedInInfo, ext);
+            }
         }
 
         // --- log action ---
@@ -946,9 +999,12 @@ public class DemographicManagerImpl implements DemographicManager {
             if (batch.size() < DemographicDao.MAX_SEARCH_RESULT_SIZE) break;
             scanOffset = Math.addExact(scanOffset, batch.size());
         }
-        for (Demographic patient : result) {
-            LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getActiveDemographics result",
-                    "demographicNo=" + patient.getDemographicNo());
+        if (!result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
+            for (Demographic patient : result) {
+                auditData.add("demographicNo=" + patient.getDemographicNo());
+            }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.getActiveDemographics result", auditData);
         }
         return result;
     }
@@ -963,13 +1019,13 @@ public class DemographicManagerImpl implements DemographicManager {
     public List<DemographicMerged> getMergedDemographics(LoggedInInfo loggedInInfo, Integer parentId) {
         List<DemographicMerged> result = demographicMergedDao.findCurrentByMergedTo(parentId);
 
-        if (result != null) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
             for (DemographicMerged d : result) {
-                // --- log action ---
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getMergedDemogrpaphics result",
-                        "demographicNo=" + d.getDemographicNo());
+                auditData.add("demographicNo=" + d.getDemographicNo());
             }
-
+            // --- log action ---
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.getMergedDemogrpaphics result", auditData);
         }
 
         return result;
@@ -1019,9 +1075,12 @@ public class DemographicManagerImpl implements DemographicManager {
                         province, phone, email, alias, offset, size), Demographic::getDemographicNo);
 
         // log all items read
-        for (Demographic d : results) {
-            LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.searchDemographicsByAttributes result",
-                    "demographicNo=" + d.getDemographicNo());
+        if (!results.isEmpty()) {
+            List<String> auditData = new ArrayList<>(results.size());
+            for (Demographic d : results) {
+                auditData.add("demographicNo=" + d.getDemographicNo());
+            }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.searchDemographicsByAttributes result", auditData);
         }
 
         return (results);
@@ -1078,9 +1137,12 @@ public class DemographicManagerImpl implements DemographicManager {
 
         // Rows keep their health card number: search clients confirm a patient by it. Patients the
         // caller may not read were already left out above.
-        for (DemographicSearchResult demographic : results) {
-            LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.searchPatients result",
-                    "demographicId=" + demographic.getDemographicNo());
+        if (!results.isEmpty()) {
+            List<String> auditData = new ArrayList<>(results.size());
+            for (DemographicSearchResult demographic : results) {
+                auditData.add("demographicId=" + demographic.getDemographicNo());
+            }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.searchPatients result", auditData);
         }
 
         return results;
@@ -1589,7 +1651,12 @@ public class DemographicManagerImpl implements DemographicManager {
         String providerNo = demographic.getProviderNo();
         Provider mrp = null;
         if (providerNo != null && !providerNo.isEmpty()) {
-            mrp = providerManager.getProvider(loggedInInfo, providerNo);
+            Provider associated = demographic.getProvider();
+            if (associated != null && providerNo.equals(associated.getProviderNo())) {
+                mrp = associated;
+            } else {
+                mrp = providerManager.getProvider(loggedInInfo, providerNo);
+            }
         }
 
         if (mrp == null) {
@@ -1646,9 +1713,12 @@ public class DemographicManagerImpl implements DemographicManager {
                 searchString, itemsToReturn, startIndex, providerNo, false);
 
         // --- log action ---
-        for (DemographicListItemDTO dto : results) {
-            LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.searchDemographicDTOs result",
-                    "demographicId=" + dto.getDemographicNo());
+        if (results != null && !results.isEmpty()) {
+            List<String> auditData = new ArrayList<>(results.size());
+            for (DemographicListItemDTO dto : results) {
+                auditData.add("demographicId=" + dto.getDemographicNo());
+            }
+            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.searchDemographicDTOs result", auditData);
         }
 
         return results;
