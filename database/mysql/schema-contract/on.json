@@ -29883,7 +29883,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    18
+    21
    ],
    [
     "ereferral_request",
@@ -30003,7 +30003,7 @@
     null,
     null,
     null,
-    20
+    19
    ],
    [
     "ereferral_request",
@@ -30015,7 +30015,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    19
+    18
    ],
    [
     "ereferral_request",
@@ -30087,7 +30087,7 @@
     null,
     null,
     null,
-    21
+    20
    ],
    [
     "ereferral_request",
