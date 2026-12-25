@@ -187,6 +187,60 @@
                                   spellcheck="false" aria-describedby="gatewaySubscribedProductVersionsHelp"><c:forEach var="product" items="${oneIdDraft.gatewaySubscribedProductVersions}" varStatus="productStatus"><carlos:encode value="${product.key}" context="html"/>=<carlos:encode value="${product.value}" context="html"/><c:if test="${not productStatus.last}">&#10;</c:if></c:forEach></textarea>
                         <div id="gatewaySubscribedProductVersionsHelp" class="form-text"><fmt:message key="oneid.admin.settings.subscribedProductsHelp"/></div>
                     </div>
+                    <div class="col-md-12">
+                        <h2 class="h6 mt-2 mb-0"><fmt:message key="oneid.admin.settings.connectionHeading"/></h2>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="maxIdleSeconds"><fmt:message key="oneid.admin.settings.maxIdleSeconds"/></label>
+                        <input id="maxIdleSeconds" name="maxIdleSeconds" type="number" min="60" step="1" class="form-control"
+                               aria-describedby="connectionLimitsHelp"
+                               value="<carlos:encode value='${oneIdDraft.maxIdleSeconds}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="maxGrantLifetimeSeconds"><fmt:message key="oneid.admin.settings.maxGrantLifetimeSeconds"/></label>
+                        <input id="maxGrantLifetimeSeconds" name="maxGrantLifetimeSeconds" type="number" min="300" step="1" class="form-control"
+                               aria-describedby="connectionLimitsHelp"
+                               value="<carlos:encode value='${oneIdDraft.maxGrantLifetimeSeconds}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="gatewayReadTimeoutSeconds"><fmt:message key="oneid.admin.settings.gatewayReadTimeoutSeconds"/></label>
+                        <input id="gatewayReadTimeoutSeconds" name="gatewayReadTimeoutSeconds" type="number" min="5" max="65" step="1" class="form-control"
+                               value="<carlos:encode value='${oneIdDraft.gatewayReadTimeoutSeconds}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div id="connectionLimitsHelp" class="col-md-12 form-text"><fmt:message key="oneid.admin.settings.connectionLimitsHelp"/></div>
+                    <div class="col-md-6">
+                        <%-- A browser sends nothing for an empty box, so the hidden field says that the box was shown. --%>
+                        <input type="hidden" name="inboundBackchannelLogoutSubmitted" value="true"/>
+                        <div class="form-check">
+                            <input id="inboundBackchannelLogoutEnabled" name="inboundBackchannelLogoutEnabled" value="true" type="checkbox" class="form-check-input"
+                                   aria-describedby="inboundBackchannelLogoutHelp" ${oneIdDraft.inboundBackchannelLogoutEnabled ? 'checked' : ''}/>
+                            <label class="form-check-label" for="inboundBackchannelLogoutEnabled"><fmt:message key="oneid.admin.settings.inboundBackchannelLogout"/></label>
+                        </div>
+                        <div id="inboundBackchannelLogoutHelp" class="form-text"><fmt:message key="oneid.admin.settings.inboundBackchannelLogoutHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <input type="hidden" name="authTimeTrustedSubmitted" value="true"/>
+                        <div class="form-check">
+                            <input id="authTimeTrusted" name="authTimeTrusted" value="true" type="checkbox" class="form-check-input"
+                                   aria-describedby="authTimeTrustedHelp" ${oneIdDraft.authTimeTrusted ? 'checked' : ''}/>
+                            <label class="form-check-label" for="authTimeTrusted"><fmt:message key="oneid.admin.settings.authTimeTrusted"/></label>
+                        </div>
+                        <div id="authTimeTrustedHelp" class="form-text"><fmt:message key="oneid.admin.settings.authTimeTrustedHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="permittedAcrValues"><fmt:message key="oneid.admin.settings.permittedAcrValues"/></label>
+                        <input id="permittedAcrValues" name="permittedAcrValues" type="text" class="form-control" spellcheck="false"
+                               aria-describedby="permittedAcrValuesHelp"
+                               value="<c:forEach var="permittedAcr" items="${oneIdDraft.permittedAcrValues}" varStatus="acrStatus"><carlos:encode value='${permittedAcr}' context='htmlAttribute'/><c:if test="${not acrStatus.last}"> </c:if></c:forEach>"/>
+                        <div id="permittedAcrValuesHelp" class="form-text"><fmt:message key="oneid.admin.settings.permittedValuesHelp"/></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="permittedAmrValues"><fmt:message key="oneid.admin.settings.permittedAmrValues"/></label>
+                        <input id="permittedAmrValues" name="permittedAmrValues" type="text" class="form-control" spellcheck="false"
+                               aria-describedby="permittedAmrValuesHelp"
+                               value="<c:forEach var="permittedAmr" items="${oneIdDraft.permittedAmrValues}" varStatus="amrStatus"><carlos:encode value='${permittedAmr}' context='htmlAttribute'/><c:if test="${not amrStatus.last}"> </c:if></c:forEach>"/>
+                        <div id="permittedAmrValuesHelp" class="form-text"><fmt:message key="oneid.admin.settings.permittedValuesHelp"/></div>
+                    </div>
                 </div>
                 <c:if test="${not empty oneIdDraft.provisionalFields}">
                     <div class="alert alert-warning mt-3 mb-2 py-2 small" role="status">

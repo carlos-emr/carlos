@@ -201,6 +201,65 @@ class OneIdSettingsPageIntegrationTest {
         assertThat(texts).doesNotContainNull().doesNotHaveDuplicates();
     }
 
+    @Test
+    @DisplayName("should store the limits, the logout notices and the trusted sign-in levels, show them again and let them be taken back")
+    void shouldStoreTheLimitsAndSignInLevels_whenTheyAreTyped() throws Exception {
+        Document page = open();
+        assertThat(page.selectFirst("#maxIdleSeconds").val()).isEqualTo("900");
+        assertThat(page.selectFirst("#maxGrantLifetimeSeconds").val()).isEqualTo("3600");
+        assertThat(page.selectFirst("#gatewayReadTimeoutSeconds").val()).isEqualTo("60");
+
+        page = save(page, Map.of("maxIdleSeconds", "600", "maxGrantLifetimeSeconds", " 1800 ",
+                "gatewayReadTimeoutSeconds", "30", "inboundBackchannelLogoutEnabled", "true",
+                "authTimeTrusted", "true", "permittedAcrValues", "urn:fake:acr:2  urn:fake:acr:3 urn:fake:acr:2",
+                "permittedAmrValues", "otp"));
+        // Saved once more as the page shows it: nothing may change.
+        page = save(page, Map.of());
+        assertThat(draft().getMaxIdleSeconds()).isEqualTo(600);
+        assertThat(draft().getMaxGrantLifetimeSeconds()).isEqualTo(1800);
+        assertThat(draft().getGatewayReadTimeoutSeconds()).isEqualTo(30);
+        assertThat(draft().isInboundBackchannelLogoutEnabled()).isTrue();
+        assertThat(draft().isAuthTimeTrusted()).isTrue();
+        assertThat(draft().getPermittedAcrValues()).containsExactly("urn:fake:acr:2", "urn:fake:acr:3");
+        assertThat(draft().getPermittedAmrValues()).containsExactly("otp");
+
+        save(page, Map.of("inboundBackchannelLogoutEnabled", "", "authTimeTrusted", "",
+                "permittedAcrValues", "", "permittedAmrValues", " "));
+        assertThat(draft().isInboundBackchannelLogoutEnabled()).isFalse();
+        assertThat(draft().isAuthTimeTrusted()).isFalse();
+        assertThat(draft().getPermittedAcrValues()).isEmpty();
+        assertThat(draft().getPermittedAmrValues()).isEmpty();
+        assertThat(draft().getMaxIdleSeconds()).isEqualTo(600);
+    }
+
+    @Test
+    @DisplayName("should name the limits that hold no number, save nothing, and refuse limits that are out of range")
+    void shouldNameTheLimits_whenTheyCannotBeUsed() throws Exception {
+        List<String> texts = new ArrayList<>();
+        for (String each : LANGUAGES) {
+            language = each;
+            store(OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST), ProfileSecrets.EMPTY);
+
+            Document refused = save(open(), Map.of("clientId", "FAKE-client",
+                    "maxIdleSeconds", "15 min", "gatewayReadTimeoutSeconds", "99999999999"));
+            List<String> errors = refused.select(".alert-danger li").eachText();
+            assertThat(errors).as(each).hasSize(3);
+            assertThat(errors.subList(1, 3)).as(each).containsExactly(
+                    label(refused, "maxIdleSeconds"), label(refused, "gatewayReadTimeoutSeconds"));
+            assertThat(draft().getClientId()).as(each).isNull();
+
+            Document saved = save(open(), Map.of("maxIdleSeconds", "15", "gatewayReadTimeoutSeconds", "90"));
+            Document outOfRange = submit(saved, "validate", Map.of("validateGateway", "true"));
+            List<String> limits = outOfRange.select(".alert-danger li").eachText().stream()
+                    .filter(text -> text.contains("300") || text.contains("65")).toList();
+            assertThat(limits).as(each).hasSize(2);
+            assertThat(refused.text() + outOfRange.text()).as(each).doesNotContain("???");
+            texts.addAll(errors);
+            texts.addAll(limits);
+        }
+        assertThat(texts).as("one translation for each language").doesNotHaveDuplicates();
+    }
+
     private OneIdRegistrationProfile draft() {
         return OneIdProfileRuntimeLoader.parseDraftProfileJson(stored.getDraftProfileJson());
     }

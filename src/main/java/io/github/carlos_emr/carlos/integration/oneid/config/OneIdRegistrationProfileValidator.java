@@ -47,6 +47,18 @@ public final class OneIdRegistrationProfileValidator {
     /** Maximum permitted Provider Gateway read timeout in seconds (Gateway Spec §9 / plan Stage 9). */
     public static final int MAX_GATEWAY_READ_TIMEOUT_SECONDS = 65;
 
+    /** Least idle limit a connection is given, in seconds; a smaller value would be raised to it unseen. */
+    public static final int MIN_IDLE_SECONDS = 60;
+
+    /** Least longest connection, in seconds; a smaller value would be raised to it unseen. */
+    public static final int MIN_GRANT_LIFETIME_SECONDS = 300;
+
+    /** The settings page translates it: the idle limit or the longest connection is out of range. */
+    static final String ERROR_CONNECTION_LIMITS = "oneid.admin.settings.error.connectionLimits";
+
+    /** The settings page translates it: the wait for a gateway answer is out of range. */
+    static final String ERROR_GATEWAY_READ_TIMEOUT = "oneid.admin.settings.error.gatewayReadTimeout";
+
     /** Maximum permitted Provider Gateway connect timeout in seconds. */
     public static final int MAX_GATEWAY_CONNECT_TIMEOUT_SECONDS = 15;
 
@@ -200,12 +212,10 @@ public final class OneIdRegistrationProfileValidator {
             errors.add("clockSkewSeconds must be between 0 and "
                     + OneIdRegistrationProfile.MAX_CLOCK_SKEW_SECONDS);
         }
-        if (profile.getMaxGrantLifetimeSeconds() <= 0) {
-            errors.add("maxGrantLifetimeSeconds must be positive");
-        }
-        if (profile.getMaxIdleSeconds() <= 0
+        if (profile.getMaxGrantLifetimeSeconds() < MIN_GRANT_LIFETIME_SECONDS
+                || profile.getMaxIdleSeconds() < MIN_IDLE_SECONDS
                 || profile.getMaxIdleSeconds() > profile.getMaxGrantLifetimeSeconds()) {
-            errors.add("maxIdleSeconds must be positive and not exceed maxGrantLifetimeSeconds");
+            errors.add(ERROR_CONNECTION_LIMITS);
         }
         if (profile.getMaxFreshAuthAgeSeconds() <= 0) {
             errors.add("maxFreshAuthAgeSeconds must be positive");
@@ -303,8 +313,7 @@ public final class OneIdRegistrationProfileValidator {
         }
         if (profile.getGatewayReadTimeoutSeconds() < 5
                 || profile.getGatewayReadTimeoutSeconds() > MAX_GATEWAY_READ_TIMEOUT_SECONDS) {
-            errors.add("gatewayReadTimeoutSeconds must be between 5 and "
-                    + MAX_GATEWAY_READ_TIMEOUT_SECONDS);
+            errors.add(ERROR_GATEWAY_READ_TIMEOUT);
         }
         if (profile.getGatewaySubscribedProductVersions().size() > MAX_SUBSCRIBED_PRODUCTS) {
             errors.add("gatewaySubscribedProductVersions cannot exceed " + MAX_SUBSCRIBED_PRODUCTS + " entries");

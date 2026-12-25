@@ -57,6 +57,10 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
 
+    /** The fields of the page that hold a number of seconds, in the order of the page. */
+    private static final List<String> SECONDS_FIELDS =
+            List.of("maxIdleSeconds", "maxGrantLifetimeSeconds", "gatewayReadTimeoutSeconds");
+
     private final transient OneIdFeatureAvailability availability;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OneIdProfileConfigService configService;
@@ -268,6 +272,16 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                     "true".equalsIgnoreCase(req.getParameter("inboundBackchannelLogoutEnabled")));
         }
 
+        if (req.getParameter("authTimeTrusted") != null || req.getParameter("authTimeTrustedSubmitted") != null) {
+            p.setAuthTimeTrusted("true".equalsIgnoreCase(req.getParameter("authTimeTrusted")));
+        }
+        setWordsIfSubmitted(req.getParameter("permittedAcrValues"), p::setPermittedAcrValues);
+        setWordsIfSubmitted(req.getParameter("permittedAmrValues"), p::setPermittedAmrValues);
+        bindSeconds(req, Map.of(
+                "maxIdleSeconds", p::setMaxIdleSeconds,
+                "maxGrantLifetimeSeconds", p::setMaxGrantLifetimeSeconds,
+                "gatewayReadTimeoutSeconds", p::setGatewayReadTimeoutSeconds), bindErrors);
+
         String rawProvisional = req.getParameter("provisionalFields");
         if (rawProvisional != null) {
             Set<String> provisional = new LinkedHashSet<>();
@@ -317,16 +331,10 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             p.setApprovedGatewayScopes(scopes);
         }
 
-        // The one field a submitted empty value clears. Every other field is left as it was
-        // when submitted blank, but going back to a release that does not know this field
-        // depends on being able to empty it here (the stored profile is read strictly).
-        String rawResourceProfiles = req.getParameter("approvedResourceProfiles");
-        if (rawResourceProfiles != null) {
-            p.setApprovedResourceProfiles(Arrays.stream(rawResourceProfiles.split("\\s+"))
-                    .filter(s -> !s.isBlank())
-                    .distinct()
-                    .toList());
-        }
+        // A submitted empty value clears this list, unlike most fields, which are left as they were
+        // when submitted blank: going back to a release that does not know this field depends on
+        // being able to empty it here (the stored profile is read strictly).
+        setWordsIfSubmitted(req.getParameter("approvedResourceProfiles"), p::setApprovedResourceProfiles);
 
         String rawProducts = req.getParameter("gatewaySubscribedProductVersions");
         if (rawProducts != null && !rawProducts.isBlank()) {
@@ -411,6 +419,40 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
     private static void clearIfPopulated(Set<String> provisional, String fieldName, String value) {
         if (value != null && !value.isBlank()) {
             provisional.remove(fieldName);
+        }
+    }
+
+    /** Stores the words of a submitted field, each once; a field submitted empty clears the list. */
+    private static void setWordsIfSubmitted(String value, java.util.function.Consumer<List<String>> setter) {
+        if (value != null) {
+            setter.accept(Arrays.stream(value.split("\\s+"))
+                    .filter(word -> !word.isBlank())
+                    .distinct()
+                    .toList());
+        }
+    }
+
+    /**
+     * Stores the submitted numbers of seconds. A field that holds no whole number is named, by its label
+     * on the page, in {@code bindErrors}, in the order of the page; what was typed is not repeated.
+     */
+    private static void bindSeconds(
+            HttpServletRequest req, Map<String, java.util.function.IntConsumer> setters, List<String> bindErrors) {
+        List<String> notANumber = new ArrayList<>();
+        for (String field : SECONDS_FIELDS) {
+            String typed = req.getParameter(field);
+            if (typed == null || typed.isBlank()) {
+                continue;
+            }
+            try {
+                setters.get(field).accept(Integer.parseInt(typed.trim()));
+            } catch (NumberFormatException e) {
+                notANumber.add("oneid.admin.settings." + field);
+            }
+        }
+        if (!notANumber.isEmpty()) {
+            bindErrors.add("oneid.admin.settings.error.notANumber");
+            bindErrors.addAll(notANumber);
         }
     }
 

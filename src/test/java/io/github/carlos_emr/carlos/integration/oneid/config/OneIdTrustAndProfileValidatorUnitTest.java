@@ -597,6 +597,22 @@ class OneIdTrustAndProfileValidatorUnitTest {
         assertThat(OneIdRegistrationProfileValidator.holdsAddressOfAnotherEnvironment(profile)).isTrue();
     }
 
+    @ParameterizedTest(name = "idle {0}, longest {1}: usable {2}")
+    @CsvSource({"900,3600,true", "60,300,true", "300,300,true", "59,3600,false", "0,3600,false", "-1,3600,false",
+            "60,299,false", "3601,3600,false"})
+    @DisplayName("should accept only limits that a connection is really given")
+    void shouldCheckTheLimitsOfAConnection_whenTheProfileIsValidated(int idle, int longest, boolean usable) {
+        OneIdRegistrationProfile profile = validPstProfile();
+        profile.setMaxIdleSeconds(idle);
+        profile.setMaxGrantLifetimeSeconds(longest);
+        List<String> errors = validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).errors();
+        if (usable) {
+            assertThat(errors).isEmpty();
+        } else {
+            assertThat(errors).containsExactly("oneid.admin.settings.error.connectionLimits");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/fhir", "/?tenant=1", "#gateway"})
     @DisplayName("should refuse a gateway address that holds more than the host")

@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfileValidator;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
@@ -285,7 +286,8 @@ public class OneIdStepUpService {
 
             boolean pickerRequired = uaoResult.status() == OneIdUaoService.ResolutionStatus.PICKER_REQUIRED;
             Instant absoluteExpiresAt = computeBoundedAbsoluteExpiry(now, profile, tokens);
-            Instant idleExpiresAt = now.plusSeconds(Math.max(60, profile.getMaxIdleSeconds()));
+            Instant idleExpiresAt = now.plusSeconds(Math.max(
+                    OneIdRegistrationProfileValidator.MIN_IDLE_SECONDS, profile.getMaxIdleSeconds()));
 
             OneIdBrowserGrant grant = new OneIdBrowserGrant();
             grant.setDeploymentId(config.getDeploymentId());
@@ -703,7 +705,8 @@ public class OneIdStepUpService {
 
     private static Instant computeBoundedAbsoluteExpiry(
             Instant now, OneIdRegistrationProfile profile, OneIdVerifiedTokens tokens) {
-        Instant maxLocal = now.plusSeconds(Math.max(300, profile.getMaxGrantLifetimeSeconds()));
+        Instant maxLocal = now.plusSeconds(Math.max(
+                OneIdRegistrationProfileValidator.MIN_GRANT_LIFETIME_SECONDS, profile.getMaxGrantLifetimeSeconds()));
         Instant broker = tokens.brokerExpiresAt();
         return (broker != null && broker.isBefore(maxLocal)) ? broker : maxLocal;
     }
