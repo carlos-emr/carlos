@@ -259,7 +259,7 @@ public class DhdrSearchResultViewModelAssembler {
                     notice(outcome, DhdrNotice.WARNING, message(outcome, bundle), ref, at, List.of(CONNECT));
             case AUTHORITY_PENDING -> notice(outcome, DhdrNotice.WARNING, message(outcome, bundle), ref, at,
                     List.of(PICK_ORGANISATION));
-            case CONNECTION_CHANGED, BUSY, OUT_OF_TIME ->
+            case PATIENT_NOT_FOUND, CONNECTION_CHANGED, BUSY, OUT_OF_TIME ->
                     notice(outcome, DhdrNotice.WARNING, message(outcome, bundle), ref, at, List.of(TRY_AGAIN));
             case MISSING_PATIENT_DATA -> new DhdrNotice(outcome.name(), DhdrNotice.WARNING, message(outcome, bundle),
                     "", "", ref, at,

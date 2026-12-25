@@ -363,6 +363,22 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("should send the user to the health card number, not to the settings, when the patient is unknown")
+    void shouldAskToCheckCardNumber_whenPatientNotFound() {
+        DhdrNotice notice = assemble(result(DhdrSearchOutcome.PATIENT_NOT_FOUND)).notices().get(0);
+
+        assertThat(notice.text()).contains("could not find this patient").contains("health card number")
+                .doesNotContain("settings");
+        assertThat(notice.level()).isEqualTo(DhdrNotice.WARNING);
+        assertThat(notice.supportRef()).isEqualTo("REF-1");
+        assertThat(notice.actions()).containsExactly(DhdrSearchResultViewModelAssembler.TRY_AGAIN);
+        for (Locale locale : List.of(Locale.FRENCH, Locale.of("es"), Locale.of("pl"), Locale.of("pt", "BR"))) {
+            assertThat(ResourceBundle.getBundle("oscarResources", locale)
+                    .getString("dhdr.history.msg.PATIENT_NOT_FOUND")).as("%s", locale).isNotEqualTo(notice.text());
+        }
+    }
+
+    @Test
     @DisplayName("should offer to connect, and to connect unasked only on a reconnect outcome")
     void shouldOfferConnect_forReconnectOutcomes() {
         DhdrSearchResultViewModel connect = assemble(result(DhdrSearchOutcome.CONNECT_REQUIRED, List.of(), List.of(),

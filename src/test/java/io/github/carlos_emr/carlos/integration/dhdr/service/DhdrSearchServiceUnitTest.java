@@ -47,6 +47,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -489,6 +491,65 @@ class DhdrSearchServiceUnitTest {
         assertThat(result.issues()).singleElement()
                 .satisfies(issue -> assertThat(issue.description()).isEqualTo("FAKE bad parameter"));
         assertThat(result.printToken()).isNull();
+    }
+
+    @Test
+    @DisplayName("should say the patient was not found when a 404 carries DHDR's not-found error")
+    void shouldReturnPatientNotFound_forNotFoundError() {
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 404, outcomeBody("error", "not-found",
+                "Not found: ECID for requested Patient ID"));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.PATIENT_NOT_FOUND);
+        assertThat(result.httpStatus()).isEqualTo(404);
+        assertThat(result.issues()).singleElement()
+                .satisfies(issue -> assertThat(issue.code()).isEqualTo("not-found"));
+        assertThat(loggedRows(1).get(0).outcome()).isEqualTo(DhdrSearchOutcome.PATIENT_NOT_FOUND);
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2} -> {3}")
+    @CsvSource({
+            "404, error, not-supported, NOT_AVAILABLE",
+            "404, information, not-found, NOT_AVAILABLE",
+            "403, error, not-found, NOT_AVAILABLE",
+            "500, error, not-found, SERVICE_ERROR"
+    })
+    @DisplayName("should not take another error reply for an unknown patient")
+    void shouldKeepStatusOutcome_withoutNotFoundError(
+            int status, String severity, String code, DhdrSearchOutcome expected) {
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, status, outcomeBody(severity, code, "FAKE text"));
+
+        assertThat(service.search(request, "999998", available(), command()).outcome()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "<html>FAKE not found</html>"})
+    @DisplayName("should keep a 404 without a FHIR body as not available")
+    void shouldReturnNotAvailable_forBare404(String body) {
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 404, body);
+
+        assertThat(service.search(request, "999998", available(), command()).outcome())
+                .isEqualTo(DhdrSearchOutcome.NOT_AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("should not report the patient as unknown when only a later page was not found")
+    void shouldKeepPageFailure_whenLaterPageNotFound() {
+        replyPage(NEXT, "FAKE-Tester");
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 404, outcomeBody("error", "not-found", "FAKE page is gone"));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.NOT_AVAILABLE);
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.PAGE_FAILED);
+    }
+
+    private static String outcomeBody(String severity, String code, String text) {
+        return """
+            {"resourceType":"OperationOutcome","issue":[{"severity":"%s","code":"%s","details":{"text":"%s"}}]}
+            """.formatted(severity, code, text);
     }
 
     @Test

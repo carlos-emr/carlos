@@ -234,7 +234,7 @@ public class DhdrSearchService {
         while (true) {
             DhdrGatewayExchange exchange = gatewayService.search(
                     request, connection, endpoint, query, command.demographicNo(), followingPage);
-            PageReading reading = read(exchange);
+            PageReading reading = read(exchange, followingPage);
             DhdrTransactionLogPersister.Receipt receipt = logPersister.record(attempt.record(
                     reading.outcome(), exchange, reading.page(), reading.emrMessage()));
             boolean ended = attempt.take(followingPage, reading, exchange, receipt);
@@ -285,7 +285,7 @@ public class DhdrSearchService {
      * Classifies one call (plan sections 5.4 and 12). The HTTP status is read for every reply
      * that has one, and an error reply's OperationOutcome is read so its issues can be shown.
      */
-    private PageReading read(DhdrGatewayExchange exchange) {
+    private PageReading read(DhdrGatewayExchange exchange, boolean followingPage) {
         return switch (exchange.kind()) {
             case SUCCESS -> {
                 DhdrBundlePage page = bundleParser.parse(exchange.body());
@@ -307,7 +307,12 @@ public class DhdrSearchService {
             }
             case HTTP_ERROR -> {
                 DhdrBundlePage page = exchange.body() == null ? null : bundleParser.parse(exchange.body());
-                yield new PageReading(httpOutcome(exchange.httpStatus()),
+                // A 404 is also the gateway's answer for a resource it does not support, so only DHDR's
+                // own not-found error means an unknown patient. On a later page it is about the page.
+                boolean patientNotFound = !followingPage && Integer.valueOf(404).equals(exchange.httpStatus())
+                        && page != null && page.hasNotFoundError();
+                yield new PageReading(
+                        patientNotFound ? DhdrSearchOutcome.PATIENT_NOT_FOUND : httpOutcome(exchange.httpStatus()),
                         page != null && page.readable() ? page : null, null);
             }
             case TIMEOUT, TRANSPORT_ERROR -> new PageReading(DhdrSearchOutcome.NOT_RESPONDING, null, exchange.reasonCode());
@@ -323,7 +328,7 @@ public class DhdrSearchService {
 
     /**
      * @param status Integer an HTTP status that was not a success
-     * @return DhdrSearchOutcome its meaning to the user
+     * @return DhdrSearchOutcome its meaning to the user when the reply's body does not say more
      */
     static DhdrSearchOutcome httpOutcome(Integer status) {
         if (status == null) {

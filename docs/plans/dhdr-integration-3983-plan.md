@@ -1581,7 +1581,8 @@ DHDR15.01 asks for success or failure, and the third value keeps a search that w
 sent from being counted as either. `outcome` is the classification of sections 5.4 and
 12 as a fixed code (`DhdrSearchOutcome`): `RESULTS`, `NO_RECORDS`, `CONSENT_BLOCKED`;
 `SERVICE_REPORTED_ERROR`, `UNREADABLE_RESPONSE`, `NOT_RESPONDING`, `RESPONSE_TOO_LARGE`,
-`SERVICE_ERROR`, `REQUEST_REJECTED`, `UNAUTHORIZED`, `NOT_AVAILABLE`, `UNEXPECTED_STATUS`;
+`SERVICE_ERROR`, `REQUEST_REJECTED`, `UNAUTHORIZED`, `PATIENT_NOT_FOUND`, `NOT_AVAILABLE`,
+`UNEXPECTED_STATUS`;
 and, with nothing sent, `CONNECT_REQUIRED`, `AUTHORITY_PENDING`, `CONNECTION_CHANGED`,
 `MISSING_PATIENT_DATA`, `NOT_SET_UP`, `BUSY`, `REFUSED_LOCALLY` and `OUT_OF_TIME`.
 
@@ -1963,7 +1964,8 @@ never from a status alone.
 | A successful response CARLOS cannot read as a FHIR result | "The DHDR EHR Service returned a response CARLOS could not read", with the time, a support reference and "try again" |
 | The DHDR tables cannot be read (migration `on/V1.0.84` not applied) | Clinical users see no DHDR control, and the clinical routes answer 404. The administration pages show a notice that names the migration. |
 | HTTP 400 | The returned code and description when present; otherwise that the request was rejected and that the clinic's CARLOS administrator should be told, with the support reference. The gateway also uses 400 for token problems, so reconnecting is offered. |
-| HTTP 403, 404, 405 | DHDR is not available with the current settings; the status and support reference; contact the administrator |
+| HTTP 404 on the first page, with an issue of severity error or fatal and code `not-found` | "DHDR could not find this patient": the health card number is not in the provincial registry. Check the number in the patient's record; if it is correct, give the support reference to the administrator |
+| HTTP 403, 405, or any other 404 | DHDR is not available with the current settings; the status and support reference; contact the administrator. The gateway also uses 404 for an unsupported resource, so the status alone does not mean an unknown patient |
 | Any other status | The status, any returned code and description, and a support reference. 422 and 429 reach DHDR code in the same category as a transport failure, so the status is read, not the category. |
 | The service is busy (gateway concurrency limit) | Try again shortly |
 | Missing health card number or date of birth | What is missing; nothing is sent |

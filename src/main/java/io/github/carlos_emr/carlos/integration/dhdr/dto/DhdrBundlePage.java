@@ -73,6 +73,13 @@ public record DhdrBundlePage(
         return issues.stream().anyMatch(DhdrOutcomeIssue::isError);
     }
 
+    /**
+     * @return boolean whether the service reported, as an error, that it could not find what was asked for
+     */
+    public boolean hasNotFoundError() {
+        return issues.stream().anyMatch(issue -> issue.isError() && "not-found".equals(issue.code()));
+    }
+
     /** Events hold patient data, so they are never printed. */
     @Override
     public String toString() {
