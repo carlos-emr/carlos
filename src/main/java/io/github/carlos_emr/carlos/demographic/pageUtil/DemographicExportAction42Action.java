@@ -70,7 +70,6 @@ import javax.xml.validation.Validator;
 
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.apache.commons.text.WordUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
@@ -86,6 +85,7 @@ import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd10Dao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.IchppccodeDao;
 import io.github.carlos_emr.carlos.commn.dao.SnomedCoreDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
@@ -347,14 +347,16 @@ public class DemographicExportAction42Action extends ActionSupport {
      *
      * <p>Replaces the previous {@code Class.forName()} reflection lookup (CWE-470) with
      * a static, compile-time-safe map. Keys are lowercase coding system identifiers.
-     * Values read from {@code dxresearch.coding_system} are normalized to lowercase
-     * before lookup, so database casing differences do not break the mapping.</p>
+     * Values read from {@code dxresearch.coding_system} and {@code Episode.codingSystem} are
+     * normalized to lowercase before lookup, so database casing differences do not break the
+     * mapping.</p>
      *
      * @since 2026-04-14
      */
     static final Map<String, Class<? extends AbstractCodeSystemDao>> ALLOWED_CODE_SYSTEM_DAOS = Map.of(
             "icd9", Icd9Dao.class,
             "icd10", Icd10Dao.class,
+            "ichppccode", IchppccodeDao.class,
             "snomedcore", SnomedCoreDao.class,
             "msp", DiagnosticCodeDao.class
     );
@@ -372,6 +374,25 @@ public class DemographicExportAction42Action extends ActionSupport {
     HashMap<String, Integer> entries = new HashMap<String, Integer>();
     CarlosProperties oscarProperties = CarlosProperties.getInstance();
 
+
+    /**
+     * Adds the description that the installed code table gives for a diagnosis code. A code of a
+     * system without a table is exported as it is stored, without a description.
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static void describeDiagnosis(cdsDt.StandardCoding diagnosis, String codingSystem, String code) {
+        Class<? extends AbstractCodeSystemDao> daoClass = codingSystem == null ? null
+                : ALLOWED_CODE_SYSTEM_DAOS.get(codingSystem.toLowerCase(java.util.Locale.ROOT));
+        if (daoClass == null) {
+            logger.warn("Unknown coding system: {}", LogSafe.sanitize(codingSystem));
+            return;
+        }
+        AbstractCodeSystemModel<?> result = SpringUtils.getBean(daoClass).findByCode(code);
+        if (result != null) {
+            diagnosis.setStandardCodeDescription(result.getDescription());
+        }
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -1497,20 +1518,7 @@ public class DemographicExportAction42Action extends ActionSupport {
                                     String code = dx.getCodingSystem().equalsIgnoreCase("icd9") ? Util.formatIcd9(dx.getDxresearchCode()) : dx.getDxresearchCode();
                                     diagnosis.setStandardCode(code);
 
-                                    String codingSystem = dx.getCodingSystem();
-                                    Class<? extends AbstractCodeSystemDao> daoClass =
-                                            codingSystem == null ? null
-                                                    : ALLOWED_CODE_SYSTEM_DAOS.get(codingSystem.toLowerCase());
-                                    AbstractCodeSystemDao dao = (daoClass == null) ? null : SpringUtils.getBean(daoClass);
-                                    if (dao == null) {
-                                        logger.warn("Unknown coding system: {}", LogSafe.sanitize(codingSystem));
-                                    }
-                                    if (dao != null) {
-                                        AbstractCodeSystemModel result = dao.findByCode(dx.getDxresearchCode());
-                                        if (result != null) {
-                                            diagnosis.setStandardCodeDescription(result.getDescription());
-                                        }
-                                    }
+                                    describeDiagnosis(diagnosis, dx.getCodingSystem(), dx.getDxresearchCode());
                                     //pList.setProblemDescription(arg0);
                                     //pList.setProblemStatus(arg0);
                                     addOneEntry(PROBLEMLIST);
@@ -1533,16 +1541,10 @@ public class DemographicExportAction42Action extends ActionSupport {
                                 }
                                 cdsDt.StandardCoding diagnosis = pList.addNewDiagnosisCode();
                                 diagnosis.setStandardCodingSystem(episode.getCodingSystem());
-                                String code = episode.getCodingSystem().equalsIgnoreCase("icd9") ? Util.formatIcd9(episode.getCode()) : episode.getCode();
+                                String code = "icd9".equalsIgnoreCase(episode.getCodingSystem()) ? Util.formatIcd9(episode.getCode()) : episode.getCode();
                                 diagnosis.setStandardCode(code);
 
-                                AbstractCodeSystemDao dao = (AbstractCodeSystemDao) SpringUtils.getBean(WordUtils.uncapitalize(episode.getCodingSystem()) + "Dao");
-                                if (dao != null) {
-                                    AbstractCodeSystemModel result = dao.findByCode(episode.getCode());
-                                    if (result != null) {
-                                        diagnosis.setStandardCodeDescription(result.getDescription());
-                                    }
-                                }
+                                describeDiagnosis(diagnosis, episode.getCodingSystem(), episode.getCode());
                                 //pList.setProblemDescription(arg0);
                                 //pList.setProblemStatus(arg0);
                                 addOneEntry(PROBLEMLIST);

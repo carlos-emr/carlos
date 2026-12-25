@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 
-import org.apache.commons.text.WordUtils;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -65,18 +64,21 @@ public class CodeSearchService2Action extends ActionSupport {
     @Override
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+        // The Episode form calls this while a code is typed: the right is the one that opens the form.
+        // The code tables hold no patient data.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
         }
 
         List<LabelValueBean> results = new ArrayList<LabelValueBean>();
-        String codingSystem = request.getParameter("codingSystem");
-
-        AbstractCodeSystemDao dao = (AbstractCodeSystemDao) SpringUtils.getBean(WordUtils.uncapitalize(codingSystem) + "Dao");
+        AbstractCodeSystemDao<?> dao = codeTable(request.getParameter("codingSystem"));
+        if (dao == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
 
         if (request.getParameter("term") != null && request.getParameter("term").length() > 0) {
-            List<AbstractCodeSystemModel> r = dao.searchCode(request.getParameter("term"));
-            for (AbstractCodeSystemModel result : r) {
+            for (AbstractCodeSystemModel<?> result : dao.searchCode(request.getParameter("term"))) {
                 results.add(new LabelValueBean(result.getDescription(), result.getCode()));
             }
         }
@@ -84,8 +86,20 @@ public class CodeSearchService2Action extends ActionSupport {
         ArrayNode jsonArray = objectMapper.valueToTree(results);
         response.getWriter().write(jsonArray.toString()); // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss, java.servlets.security.servletresponse-writer-xss-deepsemgrep.servletresponse-writer-xss-deepsemgrep -- JSON API response with application/json content-type
 
-        return null;
+        return NONE;
     }
 
-
+    /** The table of a coding system that CARLOS knows, or {@code null}. */
+    private static AbstractCodeSystemDao<?> codeTable(String codingSystem) {
+        if (codingSystem == null) {
+            return null;
+        }
+        try {
+            // The configured list of systems (dxResearch_coding_sys) may hold a space after a comma.
+            return (AbstractCodeSystemDao<?>) SpringUtils.getBean(AbstractCodeSystemDao.getDaoName(
+                    AbstractCodeSystemDao.codingSystem.valueOf(codingSystem.trim())));
+        } catch (IllegalArgumentException unknownSystem) {
+            return null;
+        }
+    }
 }
