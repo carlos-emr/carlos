@@ -25,7 +25,6 @@ import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.Locale;
 import java.util.Set;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -90,21 +89,29 @@ public class CarlosMonitoringFilter extends MonitoringFilter {
         super.doFilter(request, response, chain);
     }
 
+    private static final int MAX_STATIC_EXTENSION_LENGTH = 5;
+
     static boolean isStaticAssetRequest(String requestUri) {
         if (requestUri == null || requestUri.isEmpty()) {
             return false;
         }
-        int end = requestUri.indexOf(';');
+        int lastSlash = requestUri.lastIndexOf('/');
+        int end = requestUri.indexOf(';', lastSlash + 1);
         if (end < 0) {
             end = requestUri.length();
         }
-        int lastSlash = requestUri.lastIndexOf('/', end - 1);
         int lastDot = requestUri.lastIndexOf('.', end - 1);
-        if (lastDot <= lastSlash || lastDot + 1 >= end) {
+        int extStart = lastDot + 1;
+        int extLen = end - extStart;
+        if (lastDot <= lastSlash || extLen <= 0 || extLen > MAX_STATIC_EXTENSION_LENGTH) {
             return false;
         }
-        String ext = requestUri.substring(lastDot + 1, end).toLowerCase(Locale.ROOT);
-        return STATIC_ASSET_EXTENSIONS.contains(ext);
+        char[] extChars = new char[extLen];
+        for (int i = 0; i < extLen; i++) {
+            char c = requestUri.charAt(extStart + i);
+            extChars[i] = (c >= 'A' && c <= 'Z') ? (char) (c + ('a' - 'A')) : c;
+        }
+        return STATIC_ASSET_EXTENSIONS.contains(new String(extChars));
     }
 
     /**

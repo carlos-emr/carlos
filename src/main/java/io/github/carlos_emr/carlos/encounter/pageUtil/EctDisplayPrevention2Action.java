@@ -375,8 +375,8 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
         return cmd;
     }
 
-    private static List<Map<String, Object>> recordsForType(String prevName,
-                                                            Map<String, List<Map<String, Object>>> recordsByStoredType) {
+    static List<Map<String, Object>> recordsForType(String prevName,
+                                                    Map<String, List<Map<String, Object>>> recordsByStoredType) {
         if (prevName == null || recordsByStoredType.isEmpty()) {
             return java.util.Collections.emptyList();
         }
@@ -398,7 +398,7 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
         return combined == null ? java.util.Collections.emptyList() : combined;
     }
 
-    private static java.util.Set<String> parseHiddenPreventionNames(String stored) {
+    static java.util.Set<String> parseHiddenPreventionNames(String stored) {
         java.util.Set<String> names = new java.util.HashSet<>();
         if (stored == null || stored.isEmpty()) {
             return names;

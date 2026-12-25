@@ -38,7 +38,8 @@
     <constant name="struts.serve.static" value="true" />
     <constant name="struts.serve.static.browserCache" value="true" />
     <constant name="struts.freemarker.templatesCache" value="true" />
-    <constant name="struts.freemarker.templatesCache.updateDelay" value="60000" />
+    <!-- FreeMarker template update check interval in seconds -->
+    <constant name="struts.freemarker.templatesCache.updateDelay" value="60" />
     <constant name="struts.ognl.expressionCacheMaxSize" value="10000" />
     <constant name="struts.allowlist.enable" value="true" />
     <constant name="struts.allowlist.packageNames" value="io.github.carlos_emr.carlos" />

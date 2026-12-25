@@ -101,6 +101,19 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
         newForm.setProviderNo("999998");
         eFormDataDao.persist(newForm);
 
+        EFormData trailingOlderForm = new EFormData();
+        trailingOlderForm.setFormId(77);
+        trailingOlderForm.setDemographicId(demoNo);
+        trailingOlderForm.setFormName("FAKE Form");
+        trailingOlderForm.setSubject("trailing-older");
+        trailingOlderForm.setFormDate(older);
+        trailingOlderForm.setFormTime(older);
+        trailingOlderForm.setCurrent(true);
+        trailingOlderForm.setShowLatestFormOnly(true);
+        trailingOlderForm.setFormData("<html>older-2</html>");
+        trailingOlderForm.setProviderNo("999998");
+        eFormDataDao.persist(trailingOlderForm);
+
         EFormData normalForm = new EFormData();
         normalForm.setFormId(88);
         normalForm.setDemographicId(demoNo);
@@ -117,6 +130,7 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
 
         Set<Integer> winningIds = eFormDataDao.findLatestShowLatestFormOnlyIds(demoNo);
         assertThat(winningIds).containsExactly(newForm.getId());
+        assertThat(eFormDataDao.findLatestShowLatestFormOnlyIds(null)).isEmpty();
     }
 
     @Test
@@ -155,6 +169,23 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
         assertThat(latest).containsOnlyKeys("BP", "WT");
         assertThat(latest.get("BP").getDataField()).isEqualTo("118/76");
         assertThat(latest.get("WT").getDataField()).isEqualTo("70");
+        assertThat(measurementDao.findLatestByDemographicId(null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should return empty defaults from EFormDataDao and MeasurementDao batch interface methods")
+    void shouldReturnEmptyDefaults_forBatchDaoInterfaceMethods() {
+        EFormDataDao defaultEFormDao = (EFormDataDao) java.lang.reflect.Proxy.newProxyInstance(
+                EFormDataDao.class.getClassLoader(),
+                new Class<?>[]{EFormDataDao.class},
+                (proxy, method, args) -> java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args));
+        assertThat(defaultEFormDao.findLatestShowLatestFormOnlyIds(101)).isEmpty();
+
+        MeasurementDao defaultMeasurementDao = (MeasurementDao) java.lang.reflect.Proxy.newProxyInstance(
+                MeasurementDao.class.getClassLoader(),
+                new Class<?>[]{MeasurementDao.class},
+                (proxy, method, args) -> java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args));
+        assertThat(defaultMeasurementDao.findLatestByDemographicId(101)).isEmpty();
     }
 
     @Test

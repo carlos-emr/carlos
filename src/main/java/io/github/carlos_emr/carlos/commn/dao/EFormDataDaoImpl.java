@@ -479,9 +479,6 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
             Date formDate = (Date) row[2];
             Date formTime = (Date) row[3];
             boolean showLatestOnly = Boolean.TRUE.equals(row[4]);
-            if (id == null || formId == null) {
-                continue;
-            }
             EFormData stub = new EFormData();
             stub.setId(id);
             stub.setFormId(formId);

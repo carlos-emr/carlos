@@ -82,6 +82,8 @@ class NoteLockAndHandlerFactoryUnitTest {
     void shouldResolveHandlersFromCachedConfig_forKnownAndUnknownTypes() {
         MessageHandler defaultForNull = HandlerClassFactory.getHandler(null);
         assertThat(defaultForNull).isInstanceOf(DefaultHandler.class);
+        assertThat(HandlerClassFactory.getHandler("")).isInstanceOf(DefaultHandler.class);
+        assertThat(HandlerClassFactory.getDefaultHandler()).isInstanceOf(DefaultHandler.class);
 
         MessageHandler excelleris = HandlerClassFactory.getHandler("ExcellerisON");
         assertThat(excelleris).isInstanceOf(ExcellerisOntarioHandler.class);
@@ -96,5 +98,11 @@ class NoteLockAndHandlerFactoryUnitTest {
         assertThat(second).isNotNull();
         assertThat(first.getClass()).isEqualTo(second.getClass());
         assertThat(first).isNotSameAs(second);
+
+        // HL7 upload handler package entry (PHS -> PhsStarHandler) also resolves cleanly.
+        MessageHandler phs = HandlerClassFactory.getHandler("PHS");
+        assertThat(phs).isNotNull();
+        assertThat(phs.getClass().getName())
+                .isEqualTo("io.github.carlos_emr.carlos.integration.hl7.handlers.upload.PhsStarHandler");
     }
 }

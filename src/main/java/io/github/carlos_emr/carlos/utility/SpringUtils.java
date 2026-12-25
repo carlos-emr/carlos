@@ -107,8 +107,10 @@ public class SpringUtils {
 
         BeanNameCache cache = beanNameCache.get();
         if (cache == null || cache.factory != currentFactory) {
-            cache = new BeanNameCache(currentFactory);
-            beanNameCache.set(cache);
+            cache = beanNameCache.updateAndGet(existing ->
+                    (existing != null && existing.factory == currentFactory)
+                            ? existing
+                            : new BeanNameCache(currentFactory));
         }
 
         String cachedName = cache.typeMatchNames.get(clazz);

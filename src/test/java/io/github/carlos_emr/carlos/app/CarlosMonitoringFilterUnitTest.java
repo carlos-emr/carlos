@@ -131,14 +131,40 @@ class CarlosMonitoringFilterUnitTest {
     void shouldRecognizeStaticAssets_forMonitoringBypass() {
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/css/encounterStyles.css")).isTrue();
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/js/select.JS;jsessionid=ABC")).isTrue();
-        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/images/logo.png")).isTrue();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/images/logo.PNG;jsessionid=123")).isTrue();
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/fonts/icon.woff2")).isTrue();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/a.css;v=1/action")).isFalse();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/dir.css/")).isFalse();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/file.")).isFalse();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/config.properties")).isFalse();
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/monitoring")).isFalse();
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/provider/providercontrol")).isFalse();
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/oneId/login")).isFalse();
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/casemgmt/ViewNewEncounterLayoutJs")).isFalse();
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest(null)).isFalse();
         assertThat(CarlosMonitoringFilter.isStaticAssetRequest("")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should bypass JavaMelody doFilter directly for static asset requests")
+    void shouldBypassMonitoring_forStaticAssetRequests() throws Exception {
+        CarlosMonitoringFilter filter = new CarlosMonitoringFilter();
+        MockHttpServletRequest cssRequest = new MockHttpServletRequest("GET", "/carlos/css/encounterStyles.css");
+        MockHttpServletResponse cssResponse = new MockHttpServletResponse();
+        boolean[] chainInvoked = {false};
+
+        filter.doFilter(cssRequest, cssResponse, (req, res) -> {
+            assertThat(req).isSameAs(cssRequest);
+            assertThat(res).isSameAs(cssResponse);
+            chainInvoked[0] = true;
+        });
+
+        assertThat(chainInvoked[0]).isTrue();
+
+        jakarta.servlet.ServletRequest nonHttpRequest = org.mockito.Mockito.mock(jakarta.servlet.ServletRequest.class);
+        boolean[] nonHttpChainInvoked = {false};
+        filter.doFilter(nonHttpRequest, cssResponse, (req, res) -> nonHttpChainInvoked[0] = true);
+        assertThat(nonHttpChainInvoked[0]).isTrue();
     }
 
     static final class NoFactory {

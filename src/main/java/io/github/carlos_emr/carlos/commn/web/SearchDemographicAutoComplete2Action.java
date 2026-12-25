@@ -199,9 +199,7 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
         // Batch-load all DemographicCust records in one query instead of N+1 find() calls per keystroke
         List<Integer> demoIdsForCust = new ArrayList<>(list.size());
         for (Demographic demo : list) {
-            if (demo.getDemographicNo() != null) {
-                demoIdsForCust.add(demo.getDemographicNo());
-            }
+            demoIdsForCust.add(demo.getDemographicNo());
         }
         Map<Integer, DemographicCust> dcMap = demographicCustDao.findByDemographicNos(demoIdsForCust);
         if (dcMap == null) {

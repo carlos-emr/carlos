@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.ExcellerisOntarioH
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 
 import java.io.InputStream;
+import java.lang.reflect.Constructor;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -60,39 +61,79 @@ public final class HandlerClassFactory {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String CONFIG_RESOURCE = "io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml";
     private static final String DEFAULT_HANDLER_PACKAGE = "io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.";
+    private static final String HL7_UPLOAD_HANDLER_PACKAGE = "io.github.carlos_emr.carlos.integration.hl7.handlers.upload.";
 
     private HandlerClassFactory() {
         // don't instantiate
     }
 
     private static final class ConfigHolder {
-        private static final Map<String, String> HANDLER_CLASSES = loadHandlerClasses();
+        private static final Map<String, Constructor<? extends MessageHandler>> HANDLER_CONSTRUCTORS =
+                loadHandlerConstructors(HandlerClassFactory.class.getClassLoader().getResourceAsStream(CONFIG_RESOURCE));
+    }
 
-        private static Map<String, String> loadHandlerClasses() {
-            Map<String, String> mappings = new HashMap<>();
-            try (InputStream is = HandlerClassFactory.class.getClassLoader().getResourceAsStream(CONFIG_RESOURCE)) {
-                logger.info("HandlerClassFactory: Loading config from {}, stream is: {}", CONFIG_RESOURCE, is != null ? "valid" : "null");
-                if (is == null) {
-                    return Collections.emptyMap();
+    static Map<String, Constructor<? extends MessageHandler>> loadHandlerConstructors(InputStream is) {
+        logger.info("HandlerClassFactory: Loading config from {}, stream is: {}", CONFIG_RESOURCE, is != null ? "valid" : "null");
+        if (is == null) {
+            return Collections.emptyMap();
+        }
+        Map<String, Constructor<? extends MessageHandler>> mappings = new HashMap<>();
+        try (InputStream stream = is) {
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(stream);
+            XmlElement root = doc.getRootElement();
+            List<XmlElement> items = root.getChildren();
+            logger.info("HandlerClassFactory: Loaded {} handler configs", items.size());
+            for (XmlElement e : items) {
+                String msgType = e.getAttributeValue("name");
+                String className = e.getAttributeValue("className");
+                if (msgType == null || className == null) {
+                    continue;
                 }
-                XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
-                XmlDocument doc = parser.parse(is);
-                XmlElement root = doc.getRootElement();
-                List<XmlElement> items = root.getChildren();
-                logger.info("HandlerClassFactory: Loaded {} handler configs", items.size());
-                for (XmlElement e : items) {
-                    String msgType = e.getAttributeValue("name");
-                    String className = e.getAttributeValue("className");
-                    if (msgType == null || className == null) {
-                        continue;
-                    }
-                    String fqcn = className.indexOf('.') == -1 ? DEFAULT_HANDLER_PACKAGE + className : className;
-                    mappings.put(msgType, fqcn);
+                String fqcn = className.indexOf('.') == -1 ? DEFAULT_HANDLER_PACKAGE + className : className;
+                Constructor<? extends MessageHandler> constructor = resolveHandlerConstructor(fqcn);
+                if (constructor != null) {
+                    mappings.put(msgType, constructor);
                 }
-            } catch (Exception e) {
-                logger.error("Could not parse config file", e);
             }
-            return Collections.unmodifiableMap(mappings);
+        } catch (Exception e) {
+            logger.error("Could not parse config file", e);
+        }
+        return Collections.unmodifiableMap(mappings);
+    }
+
+    static Constructor<? extends MessageHandler> resolveHandlerConstructor(String fqcn) {
+        if (fqcn == null || (!fqcn.startsWith(DEFAULT_HANDLER_PACKAGE) && !fqcn.startsWith(HL7_UPLOAD_HANDLER_PACKAGE))) {
+            logger.warn("HandlerClassFactory: Ignoring handler class outside allowed packages: {}", LogSafe.sanitize(fqcn));
+            return null;
+        }
+        try {
+            Class<?> classRef = Class.forName(fqcn, false, HandlerClassFactory.class.getClassLoader()); // nosemgrep: java.lang.security.audit.unsafe-reflection.unsafe-reflection, unsafe-reflection -- fqcn is loaded from classpath message_config.xml and restricted to allowed CARLOS handler packages above
+            if (!MessageHandler.class.isAssignableFrom(classRef)) {
+                logger.warn("HandlerClassFactory: Configured class does not implement MessageHandler: {}", LogSafe.sanitize(fqcn));
+                return null;
+            }
+            return classRef.asSubclass(MessageHandler.class).getDeclaredConstructor();
+        } catch (Exception e) {
+            logger.error("HandlerClassFactory: Could not resolve message handler class: {}", LogSafe.sanitize(fqcn), e);
+            return null;
+        }
+    }
+
+    static MessageHandler instantiateHandler(Constructor<? extends MessageHandler> constructor, String type) {
+        if (constructor == null) {
+            logger.warn("HandlerClassFactory.getHandler: No handler found for type '{}', using DefaultHandler", LogSafe.sanitize(type));
+            return new DefaultHandler();
+        }
+        try {
+            logger.debug("HandlerClassFactory.getHandler: Attempting to create handler class: {}", LogSafe.sanitize(constructor.getDeclaringClass().getName()));
+            MessageHandler mh = constructor.newInstance();
+            logger.debug("HandlerClassFactory.getHandler: Message handler '{}' created successfully", LogSafe.sanitize(constructor.getDeclaringClass().getName()));
+            return mh;
+        } catch (Exception e) {
+            logger.error("HandlerClassFactory.getHandler: Could not create message handler: {}, Using default message handler instead",
+                    LogSafe.sanitize(constructor.getDeclaringClass().getName()), e);
+            return new DefaultHandler();
         }
     }
 
@@ -104,7 +145,7 @@ public final class HandlerClassFactory {
 
         if (type == null || type.isEmpty()) {
             logger.debug("Type not specified using Default Handler");
-            return (new DefaultHandler());
+            return new DefaultHandler();
         }
         // ExcellerisON is built in: an unreadable or edited message_config.xml must not route its XML
         // envelopes to DefaultHandler, which would read the envelope as one HL7 message.
@@ -112,29 +153,13 @@ public final class HandlerClassFactory {
             return new ExcellerisOntarioHandler();
         }
 
-        String msgHandler = ConfigHolder.HANDLER_CLASSES.getOrDefault(type, "");
-        // create and return the message handler
-        if (msgHandler.isEmpty()) {
-            logger.warn("HandlerClassFactory.getHandler: No handler found for type '{}', using DefaultHandler", LogSafe.sanitize(type));
-            return (new DefaultHandler());
-        } else {
-            try {
-                logger.debug("HandlerClassFactory.getHandler: Attempting to create handler class: {}", LogSafe.sanitize(msgHandler));
-                Class<?> classRef = Class.forName(msgHandler);
-                MessageHandler mh = (MessageHandler) classRef.getDeclaredConstructor().newInstance();
-                logger.debug("HandlerClassFactory.getHandler: Message handler '{}' created successfully", LogSafe.sanitize(msgHandler));
-                return (mh);
-            } catch (Exception e) {
-                logger.error("HandlerClassFactory.getHandler: Could not create message handler: {}, Using default message handler instead", LogSafe.sanitize(msgHandler), e);
-                return (new DefaultHandler());
-            }
-        }
+        return instantiateHandler(ConfigHolder.HANDLER_CONSTRUCTORS.get(type), type);
     }
 
     // this method is added to get the DefaultHandler during Private/Decryption Key upload in HRM
     public static DefaultHandler getDefaultHandler() {
         logger.debug("Type not specified using Default Handler");
-        return (new DefaultHandler());
+        return new DefaultHandler();
     }
 
 }

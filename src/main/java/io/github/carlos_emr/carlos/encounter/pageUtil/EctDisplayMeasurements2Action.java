@@ -33,11 +33,14 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.apache.logging.log4j.Logger;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -53,12 +56,21 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Vector;
 
 public class EctDisplayMeasurements2Action extends EctDisplayAction {
     private static final String cmd = "measurements";
+    private static final Comparator<Measurement> MEASUREMENT_RECENCY =
+            Comparator.comparing(Measurement::getDateObserved, Comparator.nullsFirst(Comparator.naturalOrder()))
+                    .thenComparing(Measurement::getCreateDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+                    .thenComparing(Measurement::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
     final transient FlowsheetDao flowsheetDao;
     Logger logger = MiscUtils.getLogger();
 
@@ -144,21 +156,13 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             }
 
             // Batch-load all flowsheet definitions once instead of N per-flowsheet findByName() queries.
-            java.util.Map<String, Flowsheet> flowsheetsByName = new java.util.HashMap<>();
-            List<Flowsheet> allFlowsheets = flowsheetDao.findAll();
-            if (allFlowsheets != null) {
-                for (Flowsheet fs : allFlowsheets) {
-                    if (fs != null && fs.getName() != null) {
-                        flowsheetsByName.put(fs.getName(), fs);
-                    }
-                }
-            }
+            Map<String, Flowsheet> flowsheetsByName = indexFlowsheets(flowsheetDao.findAll());
 
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
                 if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = flowsheetsByName.get(flowsheetName);
+                    Flowsheet fs = flowsheetsByName.get(normalizeLookupKey(flowsheetName));
                     if (fs != null && !fs.isEnabled()) {
                         continue;
                     }
@@ -186,7 +190,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
                 if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = flowsheetsByName.get(flowsheetName);
+                    Flowsheet fs = flowsheetsByName.get(normalizeLookupKey(flowsheetName));
                     if (fs != null && !fs.isEnabled()) {
                         continue;
                     }
@@ -240,7 +244,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
                 if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = flowsheetsByName.get(flowsheetName);
+                    Flowsheet fs = flowsheetsByName.get(normalizeLookupKey(flowsheetName));
                     if (fs != null && !fs.isEnabled()) {
                         continue;
                     }
@@ -281,10 +285,10 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             EctMeasurementsDataBeanHandler hd = new EctMeasurementsDataBeanHandler(demo);
             EctMeasurementsDataBean data;
             Vector measureTypes = (Vector) hd.getMeasurementsDataVector();
-            io.github.carlos_emr.carlos.commn.dao.MeasurementDao measurementDao =
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
-            java.util.Map<String, io.github.carlos_emr.carlos.commn.model.Measurement> latestByType =
-                    measureTypes.isEmpty() ? java.util.Collections.emptyMap() : measurementDao.findLatestByDemographicId(demo);
+            MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
+            Map<String, Measurement> latestByType = measureTypes.isEmpty()
+                    ? Collections.emptyMap()
+                    : indexLatestMeasurements(measurementDao.findLatestByDemographicId(demo));
 
             for (int idx = 0; idx < measureTypes.size(); ++idx) {
                 data = (EctMeasurementsDataBean) measureTypes.get(idx);
@@ -294,7 +298,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 winName = type + bean.demographicNo;
                 hash = Math.abs(winName.hashCode());
 
-                io.github.carlos_emr.carlos.commn.model.Measurement latest = latestByType.get(type);
+                Measurement latest = latestByType.get(normalizeLookupKey(type));
                 if (latest != null) {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                     Date date = latest.getDateObserved();
@@ -321,6 +325,47 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             Dao.sortItems(NavBarDisplayDAO.DATESORT_ASC);
             return true;
         }
+    }
+
+    static Map<String, Flowsheet> indexFlowsheets(List<Flowsheet> allFlowsheets) {
+        if (allFlowsheets == null || allFlowsheets.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, Flowsheet> flowsheetsByName = new HashMap<>(allFlowsheets.size() * 2);
+        for (Flowsheet fs : allFlowsheets) {
+            if (fs != null && fs.getName() != null) {
+                flowsheetsByName.putIfAbsent(normalizeLookupKey(fs.getName()), fs);
+            }
+        }
+        return flowsheetsByName;
+    }
+
+    static Map<String, Measurement> indexLatestMeasurements(Map<String, Measurement> rawLatest) {
+        if (rawLatest == null || rawLatest.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, Measurement> indexed = new HashMap<>(rawLatest.size() * 2);
+        for (Map.Entry<String, Measurement> entry : rawLatest.entrySet()) {
+            String key = normalizeLookupKey(entry.getKey());
+            Measurement measurement = entry.getValue();
+            if (key != null && measurement != null) {
+                indexed.merge(key, measurement, (existing, candidate) ->
+                        MEASUREMENT_RECENCY.compare(candidate, existing) > 0 ? candidate : existing);
+            }
+        }
+        return indexed;
+    }
+
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    static String normalizeLookupKey(String value) {
+        if (value == null) {
+            return null;
+        }
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) == ' ') {
+            end--;
+        }
+        return value.substring(0, end).toLowerCase(Locale.ROOT);
     }
 
     public String getCmd() {

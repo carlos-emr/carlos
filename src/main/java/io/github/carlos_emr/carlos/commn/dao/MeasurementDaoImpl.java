@@ -1138,9 +1138,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                 .getResultList();
         java.util.Map<String, Measurement> latestByType = new java.util.HashMap<>(rows.size() * 2);
         for (Measurement m : rows) {
-            if (m != null && m.getType() != null) {
-                latestByType.put(m.getType(), m);
-            }
+            latestByType.put(m.getType(), m);
         }
         return latestByType;
     }
