@@ -1084,7 +1084,7 @@
                                             .append(",")
                                             .append(demo.getFirstName());
                                 } else {
-                                    nameSb.append(appt.getName());
+                                    nameSb.append(StringUtils.defaultString(appt.getName()));
                                 }
                             }
                         %> <input type="hidden" name="end_time"

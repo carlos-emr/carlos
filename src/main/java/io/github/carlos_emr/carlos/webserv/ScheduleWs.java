@@ -155,7 +155,7 @@ public class ScheduleWs extends AbstractWs {
             requirePatientAccess(APPOINTMENT_OBJECT, "w", appointmentTransfer.getDemographicNo());
         }
         Appointment appointment = new Appointment();
-        appointmentTransfer.copyTo(appointment);
+        copyTo(appointmentTransfer, appointment);
         scheduleManager.addAppointment(getLoggedInInfo(), getLoggedInSecurity(), appointment);
         return (appointment.getId());
     }
@@ -169,9 +169,20 @@ public class ScheduleWs extends AbstractWs {
         String expectedVersion = updateDateTime == null ? null : Long.toString(updateDateTime.getTimeInMillis());
         try {
             scheduleManager.updateAppointment(getLoggedInInfo(), appointmentTransfer.getId(), expectedVersion,
-                    ScheduleManager.AppointmentUpdateAction.UPDATE, appointmentTransfer::copyTo);
+                    ScheduleManager.AppointmentUpdateAction.UPDATE, appointment -> copyTo(appointmentTransfer, appointment));
         } catch (jakarta.ws.rs.ForbiddenException denied) {
             throw new SecurityException("missing required sec object (_appointment)");
+        }
+    }
+
+    /**
+     * The name is optional in a request, for a program may only block time. It is stored empty then, as the
+     * booking form stores it: readers of the schedule expect a name that is there.
+     */
+    private static void copyTo(AppointmentTransfer appointmentTransfer, Appointment appointment) {
+        appointmentTransfer.copyTo(appointment);
+        if (appointment.getName() == null) {
+            appointment.setName("");
         }
     }
 

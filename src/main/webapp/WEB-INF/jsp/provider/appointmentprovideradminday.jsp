@@ -1939,7 +1939,8 @@
                                                                   name = nameBuilder.toString();
                                                               }
                                                               else {
-																  name = appointment.getName();
+																  // A program can book time through the web service without a name.
+																  name = appointment.getName() == null ? "" : appointment.getName();
                                                               }
 
                                                               paramTickler[0]=String.valueOf(demographic_no);

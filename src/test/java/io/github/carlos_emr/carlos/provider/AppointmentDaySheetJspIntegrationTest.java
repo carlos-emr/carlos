@@ -283,6 +283,20 @@ class AppointmentDaySheetJspIntegrationTest {
         assertThat(tooltipOf(page, 13)).containsPattern("Openchart, Fay - 4\\d ").contains("FAKE flu vaccine due");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"day of one provider, viewall, 0", "day of a group, viewall, 1", "week, weekView, true"})
+    @DisplayName("a booking that was stored without a name is drawn, with the link that opens it")
+    void shouldDrawABooking_whenItWasStoredWithoutAName(String view, String parameter, String value) throws Exception {
+        booking(14, null, "09:00", "09:29");
+        booking(16, "FAKE-Walkin, Wim", "11:00", "11:14");
+
+        Document page = open(parameter, value);
+
+        assertThat(cellOf(page, 14).select("a[data-title-full] span").text()).isEqualTo(".");
+        assertThat(tooltipOf(page, 14)).contains("9:00-9:29").doesNotContain("null");
+        assertThat(cellOf(page, 16).text()).contains("FAKE-WALKIN");
+    }
+
     private static Document open(String parameter, String value) throws Exception {
         return server.request(PAGE)
                 .parameter("year", String.valueOf(DAY.getYear()))
