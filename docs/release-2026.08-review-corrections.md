@@ -47,6 +47,9 @@ Steps for the upgrade are in the
   saving drafts. (P2-543)
 - Clicking Sign & Save twice no longer says that the note was not saved. The note is stored once, and the chart closes
   or billing opens. (P1-16)
+- After a prescription was pasted into a note, a reload of the chart opens the newest version of that note, or your
+  unsaved text. (P2-556)
+- The chart shows a patient's measurements on MariaDB 11.4 to 11.6 again. (P1-139)
 
 ## Patient record
 
@@ -641,6 +644,8 @@ Steps for the upgrade are in the
   script can be closed. (P2-545)
 - When a field that is not shown on the page stops an eForm from being saved, CARLOS now opens its section or names the
   field.
+- The chart keeps showing a patient's eForm when a newer copy was saved after the form was made patient independent.
+  (P2-555)
 
 ## eReferral, eConsult, SMART and Ocean
 
@@ -675,7 +680,7 @@ Steps for the upgrade are in the
   messages are no longer sent twice when two servers work on a long queue. (P1-55)
 - When a specialist answers an eConsult that the patient needs to be seen, CARLOS now shows it on the referral and in
   the workqueue. It stays on the open list until the specialist reports again without that answer or the requester
-  completes it. (P1-81)
+  completes it. Accepting a waiting correction, such as a new phone number, no longer takes it off the list. (P1-81)
 - Converting an eConsult to an eReferral now tells the partner that the patient needs to be seen in person. (P1-82)
 - The reason, requested service, priority and notes of a referral are now shown on its page and in its PDFs. (P1-83)
 - The eReferral workqueue now lists every open referral, page by page, and can also show completed and revoked ones.
@@ -766,6 +771,8 @@ Steps for the upgrade are in the
 - Connected applications now get the forms of an eReferral under the right CARLOS patient instead of the partner's own
   patient number. (P2-540)
 - A single message of a referral partner can no longer keep the server busy for hours. (P2-550)
+- A partner's referral message that holds more than one patient is filed with the patient the referral is about, or
+  refused. (P2-551)
 
 ## ONE ID, sign-in and security
 
@@ -982,9 +989,16 @@ Steps for the upgrade are in the
 - The BC private billing statement page opens again and is in the Administration menu for accounts with billing
   rights. (P3-15)
 - BC bills whose billing date was typed in another form, such as 2026/1/5, appear again in the bill list and the reports
-  of their period, and CARLOS asks for a valid date before it sends such a bill again. (P2-544)
+  of their period, and CARLOS asks for a valid date before it sends such a bill again. The invoice, receivables,
+  rejection, write-off and payment PDFs print such bills instead of failing. (P2-544)
 - A reprocessed BC claim for a patient insured in another province keeps the health number it was billed with, and
   CARLOS says so instead of sending the claim when there is no number. (P2-549)
+- BC: an ICBC claim that is resubmitted goes out in the next Teleplan file. Before, a corrected or resubmitted ICBC
+  claim was set aside without a message and never sent. Bill Status marks such older claims as UNSENT under Not
+  Submitted. (P2-552)
+- BC: a WorkSafeBC claim that is resubmitted stays with WorkSafeBC. Before, it was sent to MSP. A claim without a
+  matching WCB form or a valid health number is refused with a message. (P2-553)
+- BC: the MVA choice on the bill correction page is saved and sent to Teleplan. (P2-554)
 
 ## Disease registry, reports and messages
 

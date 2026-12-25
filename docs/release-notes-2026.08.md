@@ -951,6 +951,10 @@ report again. Downloads are never cached by the browser.
   to previews. Upload Remittance Files remains available alongside Manage
   Teleplan. The writer includes claim comments in P58 and rounds WorkSafeBC
   service units up in P20. Previously exported files remain unchanged.
+- After the upgrade, open Bill Status and choose **Not Submitted**. ICBC claims that an
+  earlier version set aside after a resubmission are marked UNSENT there. A WorkSafeBC bill
+  that was resubmitted in an earlier version may have gone to MSP instead: check the
+  resubmitted WorkSafeBC bills against your remittances.
 - When a single provider exceeds 9,000 Teleplan records, Generate stops
   between invoices and prompts you to generate the remaining invoices.
   Send the resulting files in sequence. For multiple providers, select
