@@ -27,8 +27,9 @@ const test = require('node:test');
 
 const jsp = fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/form/formchf.jsp'), 'utf8');
 const check = jsp.match(/(^[ \t]*)function checkIt\(obj, pattern, message\) \{[\s\S]*?^\1\}/m);
+const normalize = jsp.match(/(^[ \t]*)function normalizeChfSex\(raw\) \{[\s\S]*?^\1\}/m);
 const estimate = jsp.match(/(^[ \t]*)function geteGFR\(cr\) \{[\s\S]*?^\1\}/m);
-assert.ok(check && estimate, 'expected inline validation and eGFR functions');
+assert.ok(check && normalize && estimate, 'expected inline validation, sex normalization, and eGFR functions');
 
 function change(visit, sex, creatinine, birthDate = '1966/01/02') {
   const input = [...jsp.matchAll(/<input[^<>]*name="creat([1-3])"[\s\S]*?\/>/g)]
@@ -44,7 +45,7 @@ function change(visit, sex, creatinine, birthDate = '1966/01/02') {
     document: {forms: [form]}, alert() {},
     eGFR1: results[0], eGFR2: results[1], eGFR3: results[2],
   };
-  vm.runInNewContext([check[0], estimate[0], '(function () {', onchange[1], '}).call(field)'].join('\n'), context);
+  vm.runInNewContext([check[0], normalize[0], estimate[0], '(function () {', onchange[1], '}).call(field)'].join('\n'), context);
   assert.equal(form.sex.value, sex, 'the submitted sex must remain unchanged');
   return results.map(result => String(result.value));
 }
