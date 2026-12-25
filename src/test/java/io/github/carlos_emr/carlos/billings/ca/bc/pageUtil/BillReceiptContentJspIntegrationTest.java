@@ -130,6 +130,25 @@ class BillReceiptContentJspIntegrationTest {
         assertThat(receipt().select("input[name=recipientPostal]").attr("maxlength")).isEqualTo("7");
     }
 
+    @Test
+    void shouldPrintStoredTextAsText_whenItHoldsMarkup() throws Exception {
+        patient.setProvince("<SCRIPT SRC=//AB.CD>");
+        patient.setSex("<");
+        CLINIC.setClinicDelimPhone("<u>PH</u>|604-555-0101");
+        CLINIC.setClinicDelimFax("<u>FX</u>");
+        BILL_LINE.setBillingCode("<u>CD</u>");
+        BillingViewBean bill = bill();
+        bill.setDx1("<u>1");
+        bill.setDx2("<u>2");
+        bill.setDx3("<u>3");
+
+        Document page = receipt(bill);
+
+        assertThat(page.select("u, script[src*=AB.CD]")).isEmpty();
+        assertThat(page.body().text()).contains("Victoria, <SCRIPT SRC=//AB.CD> V8W 1A1", "Gender: <",
+                "Telephone: <u>PH</u>", "Fax: <u>FX</u>", "<u>CD</u>", "<u>1 <u>2 <u>3");
+    }
+
     private static BillingViewBean bill() {
         BillingViewBean bill = new BillingViewBean();
         bill.setPatientNo("101");

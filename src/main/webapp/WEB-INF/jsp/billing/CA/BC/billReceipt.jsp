@@ -63,7 +63,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -151,7 +150,7 @@
         <script language="JavaScript">
 
             function editInvoice(billNo) {
-                popupPage(700, 750, '<%= request.getContextPath() %>/billing/CA/BC/reprocessBill?billingmaster_no=' + billNo);
+                popupPage(700, 750, '${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/BC/reprocessBill?billingmaster_no=' + billNo);
             }
 
             function printInvoiceWithoutNotes() {
@@ -257,11 +256,11 @@
 
             function scriptAttach(elementName) {
                 var d = elementName;
-                popupPage('600', '700', '<%= request.getContextPath() %>/billing/CA/BC/ViewOnSearch3rdBillAddr');
+                popupPage('600', '700', '${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/BC/ViewOnSearch3rdBillAddr');
             }
 
         </script>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/billing/billing.css" type="text/css">
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/billing.css" type="text/css">
         <style type="text/css">
             <!--
             .style1 {
@@ -313,7 +312,7 @@
                                                                     String fmtDate = fmt.format(new java.util.Date());
                                                                 %>
                                                                 <td class="secHead" align="right"> Date:
-                                                                    <%=fmtDate%>
+                                                                    <carlos:encode value='<%= fmtDate %>' context="html"/>
                                                                 </td>
                                                             </tr>
                                                         </table>
@@ -335,13 +334,13 @@
                                                 </tr>
                                                 <tr>
                                                     <td class="address"> Telephone:
-                                                        <%=vecPhones.size() >= 1 ? vecPhones.elementAt(0) : SafeEncode.forHtmlContent(clinic.getClinicPhone())%>
+                                                        <carlos:encode value='<%= vecPhones.size() >= 1 ? (String) vecPhones.elementAt(0) : clinic.getClinicPhone() %>' context="html"/>
                                                     </td>
                                                     <td class="address" id="clinicPhone">&nbsp;</td>
                                                 </tr>
                                                 <tr>
                                                     <td class="address"> Fax:
-                                                        <%=vecFaxes.size() >= 1 ? vecFaxes.elementAt(0) : SafeEncode.forHtmlContent(clinic.getClinicFax())%>
+                                                        <carlos:encode value='<%= vecFaxes.size() >= 1 ? (String) vecFaxes.elementAt(0) : clinic.getClinicFax() %>' context="html"/>
                                                     </td>
                                                     <td class="address" id="clinicFax">&nbsp;</td>
                                                 </tr>
@@ -435,9 +434,9 @@
                                                             <carlos:encode value='<%= demo.getPostal() %>' context="html"/>
                                                         </div>
                                                         <strong>Gender:</strong>
-                                                        <%=demo.getSex()%>                              <br>
+                                                        <carlos:encode value='<%= demo.getSex() %>' context="html"/>                              <br>
                                                         <strong>Birth Date :</strong>
-                                                        <%=DemographicData.getDob(demo, "-")%>
+                                                        <carlos:encode value='<%= DemographicData.getDob(demo, "-") %>' context="html"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -505,15 +504,15 @@
                                                                onClick="popupPage(300,450,'viewReceivePaymentAction?lineNo=<carlos:encode value='<%= String.valueOf(bi.getLineNo()) %>' context="javaScriptAttribute"/>&amp;billNo=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>')">Receive Payment</a>
                                                             </span>
                                                     </td>
-                                                    <td><%=bi.getLineNo()%>
+                                                    <td><carlos:encode value='<%= String.valueOf(bi.getLineNo()) %>' context="html"/>
                                                     </td>
                                                     <td><carlos:encode value='<%= bi.getDescription() %>' context="html"/>
                                                     </td>
-                                                    <td><%=bi.getServiceCode()%>
+                                                    <td><carlos:encode value='<%= bi.getServiceCode() %>' context="html"/>
                                                     </td>
-                                                    <td><%=bi.getUnit()%>
+                                                    <td><carlos:encode value='<%= String.valueOf(bi.getUnit()) %>' context="html"/>
                                                     </td>
-                                                    <td align="right"><%=bean.getDx1()%>&nbsp;<%=bean.getDx2()%>&nbsp;<%=bean.getDx3()%>
+                                                    <td align="right"><carlos:encode value='<%= bean.getDx1() %>' context="html"/>&nbsp;<carlos:encode value='<%= bean.getDx2() %>' context="html"/>&nbsp;<carlos:encode value='<%= bean.getDx3() %>' context="html"/>
                                                     </td>
                                                     <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(unitTotal).replace('$', ' ') %>" context="html"/>
                                                     </td>
@@ -541,8 +540,8 @@
                                                 %>
                                                 <tr align="center">
                                                     <td colspan="4">&nbsp;</td>
-                                                    <td><%=label%>(<%=item.getPaymentTypeDesc()%>)</td>
-                                                    <td colspan="2"><%=item.getArchiveDate()%>
+                                                    <td><carlos:encode value='<%= label %>' context="html"/>(<carlos:encode value='<%= item.getPaymentTypeDesc() %>' context="html"/>)</td>
+                                                    <td colspan="2"><carlos:encode value='<%= Objects.toString(item.getArchiveDate(), "") %>' context="html"/>
                                                     </td>
 
                                                     <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(amtReceived * -1.0).replace('$', ' ') %>" context="html"/>
