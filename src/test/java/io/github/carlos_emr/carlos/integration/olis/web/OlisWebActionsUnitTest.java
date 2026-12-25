@@ -134,6 +134,7 @@ import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.hl7.fhir.r4.model.Annotation;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.DiagnosticReport;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -727,6 +728,30 @@ class OlisWebActionsUnitTest {
         assertThat(request.getAttribute("olisCodesLoaded")).isEqualTo(3520);
         assertThat(request.getAttribute("olisRowsSkipped")).isEqualTo(0);
         verifyNoInteractions(pollStateDao, pollRunDao, alertEventDao);
+    }
+
+    @Test
+    void shouldListTheLicenceNumbersWithoutAType_whenViewingSettings() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("r"), isNull())).thenReturn(true);
+        ProviderDao providers = mock(ProviderDao.class);
+        when(providers.getActiveProviders()).thenReturn(List.of(licensed("101", "77777", "CPSO"),
+                licensed("102", "77778", null), licensed("103", "77779", " "), licensed("104", " ", null),
+                licensed("105", null, "")));
+        request.setMethod("GET");
+
+        new ViewOlisSettings2Action(securityInfoManager, asReleased(), mock(OlisCredentialVaultService.class),
+                mock(OlisProviderPollStateDao.class), mock(OlisPollRunDao.class), mock(OlisAlertEventDao.class),
+                mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class), providers).execute();
+
+        assertThat(request.getAttribute("olisUntypedProviders")).asInstanceOf(InstanceOfAssertFactories.list(Provider.class))
+                .extracting(Provider::getProviderNo).containsExactly("102", "103");
+    }
+
+    private static Provider licensed(String providerNo, String licenceNumber, String licenceType) {
+        Provider provider = new Provider(providerNo, "FAKE-LAST", "doctor", "F", "", "FAKE");
+        provider.setPractitionerNo(licenceNumber);
+        provider.setPractitionerNoType(licenceType);
+        return provider;
     }
 
     private static Demographic fakePatient() {

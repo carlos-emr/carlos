@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
@@ -81,6 +82,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -359,6 +362,46 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
 
         // Neither the invalidated value nor the notice that stands in place of the blocked one.
         assertThat(onChart()).containsExactly("9.1");
+    }
+
+    /** The report names a practitioner by licence number, type and province; one clinician's record holds the rest. */
+    @ParameterizedTest
+    @CsvSource({
+            "MDL, ON, 77777, CPSO, , true",
+            "MDL, ON, 77777, , , true",
+            "'', '', 77777, CPSO, , true",
+            "MDL, ON, 77777, CNORNP, , false",
+            "MDL, MB, 77777, CPSO, , false",
+            "NPL, ON, 77777, CNORNP, , true",
+            "NPL, ON, 77777, CNORN, , true",
+            "NPL, ON, 77777, CPSO, , false",
+            "NPL, ON, 77777, , , false",
+            "ML, ON, 77777, CMO, , true",
+            "PHARM, ON, 77777, OCP, , true",
+            "DDSL, ON, 77777, CPSO, , false",
+            "MDL, ON, , CPSO, 077777, false"})
+    void shouldReachTheClinicianWhoHoldsTheLicence_byTypeAndProvince(
+            String type, String province, String number, String recordType, String billingNumber, boolean found) {
+        var clinician = new Provider("977001", "FAKE-CLINICIAN", "doctor", "F", "", "FAKE");
+        clinician.setPractitionerNo(number);
+        clinician.setPractitionerNoType(recordType);
+        clinician.setOhipNo(billingNumber);
+        tx.executeWithoutResult(status -> em.persist(clinician));
+        try {
+            String practitioner = "77777^FAKE-CLINICIAN^FAKE^^^^^^^^^^" + type + "^^^^^^^^^" + province;
+            var result = ingestion.ingestNormalizedReport(new OlisHl7v251ResponseParser().parseSingleReport(String.join("\r",
+                    "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20250304120000||ORU^R01|FAKE-1|P|2.5.1",
+                    "PID|1||FAKE-MRN^^^FAKE-LAB^MR||" + placerGroup + "^FAKE",
+                    "ORC|RE||FAKE-FILL|" + placerGroup + "||||||||" + practitioner,
+                    "OBR|1||FAKE-FILL|TR10101-1^FAKE^LN|||20250304102000||||||||||||||||||F",
+                    "OBX|1|NM|4548-4^FAKE^LN|1|5.4|%||N|||F")), null, null, "SYSTEM");
+            reports.add(result.labNumber());
+
+            assertThat(result.routedProviderNos()).containsExactly(found ? "977001" : "0");
+        } finally {
+            tx.executeWithoutResult(status ->
+                    em.createQuery("delete from Provider p where p.providerNo='977001'").executeUpdate());
+        }
     }
 
     /** The same report for a patient whom the clinic knows by health number. */

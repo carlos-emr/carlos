@@ -464,8 +464,9 @@ public class OlisFhirToHl7Converter {
                 + OlisHl7EscapeCodec.escapeComponent(info.middleName()) + "^"
                 + OlisHl7EscapeCodec.escapeComponent(info.suffix()) + "^"
                 + OlisHl7EscapeCodec.escapeComponent(info.prefix()) + "^"
-                + OlisHl7EscapeCodec.escapeComponent(info.degree()) + "^^"
-                + OlisHl7EscapeCodec.escapeComponent(info.identifierType());
+                + OlisHl7EscapeCodec.escapeComponent(info.degree()) + "^^^^^^"
+                + OlisHl7EscapeCodec.escapeComponent(info.identifierType()) + "^^^^^^^^^"
+                + OlisHl7EscapeCodec.escapeComponent(info.jurisdiction());
     }
 
     private static String formatCopiedTo(List<PractitionerInfo> copiedTo) {

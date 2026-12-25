@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisVaultStatus;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -121,6 +122,22 @@ class OlisClosedHl7JspIntegrationTest {
         assertThat(layout.text()).contains("CSV UTF-8").contains("sort_key").doesNotContain("???");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldNameTheRecordsWithoutALicenceType_forTheAdministrator(String tag) throws Exception {
+        ResourceBundle labels = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag));
+        Provider untyped = new Provider("977001", "FAKE-<b>LAST", "nurse", "F", "", "FAKE-FIRST");
+
+        Element card = settings(tag, List.of(untyped)).selectFirst("section[aria-labelledby=olisUntypedProvidersHeading]");
+        assertThat(card.selectFirst("h2").text()).isEqualTo(
+                labels.getString("olis.settings.section.untypedProviders").replace("{0}", labels.getString("admin.provider.formCPSIDType")));
+        assertThat(card.selectFirst("p").text()).contains(labels.getString("admin.provider.formCPSIDType"))
+                .doesNotContain("???").doesNotContain("{0}");
+        assertThat(card.select("li").eachText()).containsExactly("FAKE-<b>LAST, FAKE-FIRST (977001)");
+
+        assertThat(settings(tag, List.of()).getElementById("olisUntypedProvidersHeading")).isNull();
+    }
+
     private static Element uploaded(String tag, int loaded, int skipped) throws Exception {
         return settings(tag, false, "NOMENCLATURE_UPLOADED", loaded, skipped).selectFirst("main > .alert[role=status]");
     }
@@ -198,7 +215,17 @@ class OlisClosedHl7JspIntegrationTest {
         return settings(tag, hl7Offered, outcome, 0, 0);
     }
 
+    private static Document settings(String tag, List<Provider> untyped) throws Exception {
+        return settings(tag, false, null, 0, 0, untyped);
+    }
+
     private static Document settings(String tag, boolean hl7Offered, String outcome, int loaded, int skipped)
+            throws Exception {
+        return settings(tag, hl7Offered, outcome, loaded, skipped, List.of());
+    }
+
+    private static Document settings(
+            String tag, boolean hl7Offered, String outcome, int loaded, int skipped, List<Provider> untyped)
             throws Exception {
         OlisVaultStatus status = new OlisVaultStatus(
                 true, true, false, "OLIS", "/DiagnosticReport", "https://hial.example.invalid/olis",
@@ -213,6 +240,7 @@ class OlisClosedHl7JspIntegrationTest {
             request.setAttribute("olisRowsSkipped", skipped);
             request.setAttribute("olisRequestNomenclatureCount", 12L);
             request.setAttribute("olisResultNomenclatureCount", 24L);
+            request.setAttribute("olisUntypedProviders", untyped);
         }).assertOk().document();
     }
 

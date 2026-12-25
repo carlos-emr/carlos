@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -171,6 +172,10 @@ public class ViewOlisSettings2Action extends ActionSupport {
         }
         request.setAttribute("olisRequestNomenclatureCount", requestNomenclatureDao.countAll());
         request.setAttribute("olisResultNomenclatureCount", resultNomenclatureDao.countAll());
+        // Reports reach a clinician by licence number and type; a number without a type counts as a physician's.
+        request.setAttribute("olisUntypedProviders", providerDao.getActiveProviders().stream()
+                .filter(provider -> StringUtils.isNotBlank(provider.getPractitionerNo())
+                        && StringUtils.isBlank(provider.getPractitionerNoType())).toList());
         return SUCCESS;
     }
 

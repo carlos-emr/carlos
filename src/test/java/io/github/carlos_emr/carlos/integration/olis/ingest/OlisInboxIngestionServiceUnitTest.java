@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
@@ -244,7 +245,7 @@ class OlisInboxIngestionServiceUnitTest {
         chart.setMonthOfBirth("01");
         chart.setDateOfBirth("01");
         when(demographicDao.getDemographicById(420)).thenReturn(chart);
-        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("55555"), eq(true), any(), eq(false)))
+        when(labRoutingLookupDao.findProvidersByLicence(eq("55555"), argThat(types -> types.contains("CPSO"))))
                 .thenReturn(List.of("999998"));
         when(measurementMapDao.findOntarioFlowsheet(eq("718-7"), any(), eq(true)))
                 .thenReturn(List.<Object[]>of(new Object[]{"HGB", "g/L"}));
@@ -346,7 +347,7 @@ class OlisInboxIngestionServiceUnitTest {
 
     @Test
     void shouldChainVersionsAndReopenAcknowledgedProviderUnread_whenAmendmentOrCancellationArrives() {
-        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("55555"), eq(true), any(), eq(false)))
+        when(labRoutingLookupDao.findProvidersByLicence(eq("55555"), argThat(types -> types.contains("CPSO"))))
                 .thenReturn(List.of("999998"));
 
         String v1Final = String.join("\r",
@@ -833,16 +834,14 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     @Test
-    void shouldResolveCopiedToProviderByOhipNo_whenOrderingProviderMatchedByPractitionerNo() {
-        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("55555"), eq(true), any(), eq(false)))
+    void shouldLeaveOutTheCopiedToNumber_whenOnlyABillingNumberEqualsIt() {
+        when(labRoutingLookupDao.findProvidersByLicence(eq("55555"), argThat(types -> types.contains("CPSO"))))
                 .thenReturn(List.of("999998"));
-        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("888888"), eq(true), any(), eq(false)))
-                .thenReturn(List.of());
         when(labRoutingLookupDao.findProviders(eq("ohip_no"), eq("888888"), eq(true), any(), eq(false)))
                 .thenReturn(List.of("999999"));
 
         String hl7WithCc = String.join("\r",
-                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||ORU^R01|CC-OHIP-1|P|2.5.1",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||ORU^R01|FAKE-CC-1|P|2.5.1",
                 "PID|1||9999999995^^^ON^JHN||FAKE-CC^PATIENT||19850606|M",
                 "ORC|RE||FILL-CC-1|PGN-CC-1||||||||55555^FAKE-ORDER^DOC",
                 "OBR|1||FILL-CC-1|TR10101-1^CBC^LN|||202612201100|||||||||55555^FAKE-ORDER^DOC||||||||CH|F|||888888^FAKE-CC^DOC",
@@ -853,7 +852,7 @@ class OlisInboxIngestionServiceUnitTest {
                 parser.parseSingleReport(hl7WithCc), 702, null, "SYSTEM");
 
         assertThat(res.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
-        assertThat(res.routedProviderNos()).containsExactlyInAnyOrder("999998", "999999");
+        assertThat(res.routedProviderNos()).containsExactly("999998");
     }
 
     @ParameterizedTest
@@ -1009,9 +1008,9 @@ class OlisInboxIngestionServiceUnitTest {
 
     @Test
     void shouldRouteToTheAttendingAndAdmittingPractitioners_whenTheReportIsFirstStored() {
-        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("60001"), eq(true), any(), eq(false)))
+        when(labRoutingLookupDao.findProvidersByLicence(eq("60001"), argThat(types -> types.contains("CPSO"))))
                 .thenReturn(List.of("999995"));
-        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("60002"), eq(true), any(), eq(false)))
+        when(labRoutingLookupDao.findProvidersByLicence(eq("60002"), argThat(types -> types.contains("CPSO"))))
                 .thenReturn(List.of("999994"));
 
         int lab = service.ingestNormalizedReport(namedReport("60001^FAKE-ATTENDING^DOC^^^^^^^^^^MDL^^^^^^^^^ON&Ontario&HL70347",
@@ -1030,7 +1029,7 @@ class OlisInboxIngestionServiceUnitTest {
         // A billing number, and an Ontario physician's licence number, that equal this practitioner's own licence number.
         when(labRoutingLookupDao.findProviders(eq("ohip_no"), eq("60003"), eq(true), any(), eq(false)))
                 .thenReturn(List.of("999993"));
-        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("60004"), eq(true), any(), eq(false)))
+        when(labRoutingLookupDao.findProvidersByLicence(eq("60004"), argThat(types -> types.contains("CPSO"))))
                 .thenReturn(List.of("999993"));
 
         int lab = service.ingestNormalizedReport(namedReport(attending, ""), 501, null, "SYSTEM").labNumber();
@@ -1041,14 +1040,16 @@ class OlisInboxIngestionServiceUnitTest {
     @ParameterizedTest
     @CsvSource({
             "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-physician, 999995:N",
-            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-nurse, 0:N",
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-nurse, 999994:N",
             "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-dental-surgeon, 0:N",
             "https://fhir.infoway-inforoute.ca/NamingSystem/ca-mb-license-physician, 0:N",
             "http://ehealthontario.ca/fhir/NamingSystem/lab/us-ny-provider-physician-id, 0:N",
             "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-provider-upi, 0:N"})
-    void shouldRouteFhirAttendingAndAdmittingOnlyToOntarioPhysicians_byLicenceNamingSystem(String system, String inbox) {
-        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("60001"), eq(true), any(), eq(false)))
+    void shouldRouteFhirAttendingAndAdmittingOnlyWithinTheirCollege_byLicenceNamingSystem(String system, String inbox) {
+        when(labRoutingLookupDao.findProvidersByLicence(eq("60001"), argThat(types -> types.contains("CPSO"))))
                 .thenReturn(List.of("999995"));
+        when(labRoutingLookupDao.findProvidersByLicence(eq("60001"), argThat(types -> types.contains("CNORNP"))))
+                .thenReturn(List.of("999994"));
 
         for (String role : List.of("ATND", "ADM")) {
             int lab = service.ingestFhirBundle(encounterBundle("PGN-" + role, role, system, "60001"),

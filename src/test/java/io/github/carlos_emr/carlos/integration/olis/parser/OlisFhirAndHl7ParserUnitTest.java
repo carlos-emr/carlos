@@ -492,6 +492,34 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(stored.placerGroupAssigner()).isEqualTo(assigner);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-physician, MDL, ON",
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-nurse, NPL, ON",
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-mb-license-physician, MDL, MB",
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-provider-upi, ca-on-provider-upi, ''"})
+    void shouldKeepProfessionAndProvinceOfALicence_fromFhirToStorage(String system, String type, String province) {
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson("""
+                {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {
+                  "resourceType": "DiagnosticReport", "id": "fake-licence", "status": "final",
+                  "identifier": [{"value": "FAKE-PGN-10"}],
+                  "contained": [
+                    {"resourceType": "Practitioner", "id": "orderer", "name": [{"family": "FAKE-ORDERER"}],
+                     "identifier": [{"system": "%s", "value": "60001"}]},
+                    {"resourceType": "ServiceRequest", "id": "request", "requester": {"reference": "#orderer"},
+                     "code": {"coding": [{"code": "TR10101-1"}]}}],
+                  "basedOn": [{"reference": "#request"}]}}]}
+                """.formatted(system)).reports().getFirst();
+
+        assertThat(report.orderingProvider())
+                .extracting(PractitionerInfo::identifier, PractitionerInfo::identifierType, PractitionerInfo::jurisdiction)
+                .containsExactly("60001", type, province);
+        assertThat(new OlisHl7v251ResponseParser().parseSingleReport(
+                new OlisFhirToHl7Converter().toHl7v251OruR01(report)).orderingProvider())
+                .extracting(PractitionerInfo::identifier, PractitionerInfo::identifierType, PractitionerInfo::jurisdiction)
+                .containsExactly("60001", type, province);
+    }
+
     @Test
     void shouldConvertFhirReportDeterministicallyToHl7v251AndRoundTrip_preservingHierarchyAndMetadata() {
         OlisFhirBundleParser fhirParser = new OlisFhirBundleParser();

@@ -969,19 +969,13 @@ public class OlisHl7v251ResponseParser {
         String suffix = OlisHl7EscapeCodec.unescape(component(c, 4), false).trim();
         String prefix = OlisHl7EscapeCodec.unescape(component(c, 5), false).trim();
         String degree = OlisHl7EscapeCodec.unescape(component(c, 6), false).trim();
-        String idType = OlisHl7EscapeCodec.unescape(component(c, 8), false).trim();
+        // Table 90 of the specification: licence type in component 13, province or state in component 22.
+        String idType = OlisHl7EscapeCodec.unescape(component(c, 12), false).trim();
+        String jurisdiction = component(c, 21).split("&", -1)[0].trim();
         if (id.isEmpty() && last.isEmpty() && first.isEmpty()) {
             return null;
         }
-        return new PractitionerInfo(id, idType, last, first, middle, prefix, suffix, degree, "", isOtherRegister(c));
-    }
-
-    /** OLIS states the licence type in component 13 and the province or state in component 22 (Table 90 of its specification). */
-    private static boolean isOtherRegister(String[] xcn) {
-        String licenceType = component(xcn, 12).trim();
-        String jurisdiction = component(xcn, 21).split("&", -1)[0].trim();
-        return !(licenceType.isEmpty() || "MDL".equals(licenceType))
-                || !(jurisdiction.isEmpty() || "ON".equals(jurisdiction));
+        return new PractitionerInfo(id, idType, last, first, middle, prefix, suffix, degree, "", jurisdiction);
     }
 
     private static OrganizationInfo parseOrgField(String rawField, String fallbackId, String role) {

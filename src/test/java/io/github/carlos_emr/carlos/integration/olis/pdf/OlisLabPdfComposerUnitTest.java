@@ -374,7 +374,7 @@ class OlisLabPdfComposerUnitTest {
                 "FAKE-TREMBLAY", "FAKE-ÉLODIE", "", "1984-05-14", "F", false,
                 List.of("FAKE-PID-NOTE: Multilingual note — Évaluation / 臨床メモ"));
         PractitionerInfo ordering = new PractitionerInfo(
-                "FAKE-1001", "MDL", "FAKE-DR-ORDER", "FAKE-ALEX", "", "Dr.", "", "MD", "", false);
+                "FAKE-1001", "MDL", "FAKE-DR-ORDER", "FAKE-ALEX", "", "Dr.", "", "MD", "", "ON");
         OrganizationInfo reportingLab = new OrganizationInfo("5003", "FAKE-ONTARIO-REF-LAB", "REPORTING");
 
         ObservationRecord abnormalObs = new ObservationRecord(

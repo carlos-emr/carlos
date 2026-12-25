@@ -312,7 +312,8 @@ public record OlisNormalizedReport(
      * Normalized practitioner metadata (ordering, attending, admitting, or copied-to provider).
      *
      * @param identifier     String licence / CPSO / billing / practitioner identifier
-     * @param identifierType String identifier type code (e.g. {@code MDL}, {@code ON}, {@code OHIP})
+     * @param identifierType String licence type as OLIS names it (e.g. {@code MDL} for a physician, {@code NPL} for
+     *                       a nurse practitioner), or what the source says instead; empty when it says nothing
      * @param lastName       String family name
      * @param firstName      String given name
      * @param middleName     String middle name or initial
@@ -320,9 +321,7 @@ public record OlisNormalizedReport(
      * @param suffix         String name suffix
      * @param degree         String academic/professional degree
      * @param displayName    String optional pre-formatted display name
-     * @param otherRegister  boolean whether the source says that the identifier is not a licence number of the
-     *                       College of Physicians and Surgeons of Ontario; each register numbers its own members,
-     *                       so the same number can belong to somebody else there
+     * @param jurisdiction   String province or state of the licence, for example {@code ON}; empty when not stated
      */
     public record PractitionerInfo(
             String identifier,
@@ -334,7 +333,7 @@ public record OlisNormalizedReport(
             String suffix,
             String degree,
             String displayName,
-            boolean otherRegister) {
+            String jurisdiction) {
 
         /** Compact constructor enforcing non-null fields. */
         public PractitionerInfo {
@@ -347,6 +346,7 @@ public record OlisNormalizedReport(
             suffix = nonNull(suffix);
             degree = nonNull(degree);
             displayName = nonNull(displayName);
+            jurisdiction = nonNull(jurisdiction);
         }
 
         /**

@@ -116,6 +116,20 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final String REJECT_DUPLICATE = "reject duplicate";
+
+    /**
+     * What a provider record may state as its licence type, for each licence type of OLIS. A college keeps a member's
+     * number when the class of the licence changes, so the record of a nurse practitioner may still say nurse. Many
+     * records state no type; their number is taken for one of the College of Physicians and Surgeons only.
+     */
+    private static final Map<String, Set<String>> PROVIDER_LICENCE_TYPES = Map.of(
+            "MDL", Set.of("MDL", "CPSO", ""),
+            "NPL", Set.of("NPL", "CNO", "CNORNP", "CNORN", "CNORPN"),
+            "ML", Set.of("ML", "CMO"),
+            "PHARM", Set.of("PHARM", "OCP"),
+            "DDSL", Set.of("DDSL"),
+            "NAT", Set.of("NAT"));
+
     private static final DateTimeFormatter OBR_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final OlisHl7v251ResponseParser hl7Parser;
@@ -817,13 +831,12 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
 
         Set<String> targetProviders = new LinkedHashSet<>();
 
-        // Match ordering and copied-to providers against Ontario practitioner / OHIP billing numbers
         addMatchedProviders(targetProviders, report.orderingProvider());
         for (PractitionerInfo cc : report.copiedToProviders()) {
             addMatchedProviders(targetProviders, cc);
         }
-        addMatchedPhysician(targetProviders, report.attendingProvider());
-        addMatchedPhysician(targetProviders, report.admittingProvider());
+        addMatchedProviders(targetProviders, report.attendingProvider());
+        addMatchedProviders(targetProviders, report.admittingProvider());
 
         if (isRealProvider(explicitProviderNo)) {
             targetProviders.add(explicitProviderNo.trim());
@@ -890,38 +903,24 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         return new ProviderRoutingOutcome(routed, reopened);
     }
 
+    /**
+     * Adds the clinicians whose provider record holds this licence number. Each college numbers its own members, and
+     * OLIS never sends a billing number here. A practitioner without a stated type is a physician.
+     */
     private void addMatchedProviders(Set<String> targetProviders, PractitionerInfo practitioner) {
-        if (practitioner == null || practitioner.identifier().isEmpty()) {
+        if (practitioner == null || practitioner.identifier().isEmpty()
+                || !(practitioner.jurisdiction().isEmpty() || "ON".equals(practitioner.jurisdiction()))) {
             return;
         }
-        String id = practitioner.identifier();
-        if (!addProvidersWith("practitionerno", id, targetProviders)) {
-            addProvidersWith("ohip_no", id, targetProviders);
+        Set<String> recordTypes = PROVIDER_LICENCE_TYPES.get(firstNonBlank(practitioner.identifierType(), "MDL"));
+        if (recordTypes == null) {
+            return;
         }
-    }
-
-    /**
-     * Adds the provider who has the licence number of an attending or admitting physician. A billing
-     * number that happens to be equal does not count, and neither does a number from the register of
-     * another profession or province.
-     */
-    private void addMatchedPhysician(Set<String> targetProviders, PractitionerInfo physician) {
-        if (physician != null && !physician.identifier().isEmpty()
-                && !physician.otherRegister()) {
-            addProvidersWith("practitionerno", physician.identifier(), targetProviders);
-        }
-    }
-
-    private boolean addProvidersWith(String numberColumn, String number, Set<String> targetProviders) {
-        List<String> matches = labRoutingLookupDao.findProviders(numberColumn, number, true, null, false);
-        boolean added = false;
-        for (String providerNo : matches == null ? List.<String>of() : matches) {
+        for (String providerNo : labRoutingLookupDao.findProvidersByLicence(practitioner.identifier(), recordTypes)) {
             if (isRealProvider(providerNo)) {
                 targetProviders.add(providerNo.trim());
-                added = true;
             }
         }
-        return added;
     }
 
     private String formatObrDateForStorage(String rawDate) {

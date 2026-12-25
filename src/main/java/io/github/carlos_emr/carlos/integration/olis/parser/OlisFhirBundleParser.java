@@ -119,8 +119,13 @@ public class OlisFhirBundleParser {
 
     private static final int MAX_HAS_MEMBER_DEPTH = 16;
 
-    /** Naming system of the licence numbers of the College of Physicians and Surgeons of Ontario, without its host. */
-    private static final String ONTARIO_PHYSICIAN_LICENCE = "/ca-on-license-physician";
+    /** The naming system of a licence number gives its province and profession, such as {@code ca-on-license-physician}. */
+    private static final Pattern LICENCE_SYSTEM = Pattern.compile("/ca-([a-z]{2})-license-([a-z-]+)$");
+
+    /** The professions that may order tests, as an HL7 v2 message of OLIS names their licences. */
+    private static final Map<String, String> LICENCE_TYPES = Map.of(
+            "physician", "MDL", "dental-surgeon", "DDSL", "nurse", "NPL", "midwife", "ML", "naturopath", "NAT",
+            "pharmacist", "PHARM");
 
     /** The province is part of the system name of a health number, such as {@code ca-bc-patient-healthcare-id}. */
     private static final Pattern HEALTH_NUMBER_SYSTEM = Pattern.compile("/ca-([a-z]{2})-patient-(?:hcn|healthcare-id)");
@@ -1411,13 +1416,20 @@ public class OlisFhirBundleParser {
     private static PractitionerInfo toPractitionerInfo(Practitioner prac) {
         String idVal = "";
         String idType = "";
-        boolean otherRegister = false;
+        String jurisdiction = "";
         if (prac.hasIdentifier()) {
             Identifier id = prac.getIdentifierFirstRep();
             idVal = id.hasValue() ? id.getValue().trim() : "";
-            idType = extractIdentifierType(id);
+            String system = id.hasSystem() ? id.getSystem().trim() : "";
+            Matcher licence = LICENCE_SYSTEM.matcher(system);
             // The OLIS guide states profession and province in the naming system, and gives no identifier type.
-            otherRegister = id.hasSystem() && !id.getSystem().trim().endsWith(ONTARIO_PHYSICIAN_LICENCE);
+            if (licence.find()) {
+                idType = LICENCE_TYPES.getOrDefault(licence.group(2), licence.group(2));
+                jurisdiction = licence.group(1).toUpperCase(Locale.ROOT);
+            } else {
+                // Another naming system is not a register of licences, so its own name stands for the type.
+                idType = system.isEmpty() ? extractIdentifierType(id) : system.substring(system.lastIndexOf('/') + 1);
+            }
         }
         String last = "";
         String first = "";
@@ -1444,7 +1456,7 @@ public class OlisFhirBundleParser {
                 display = hn.getText().trim();
             }
         }
-        return new PractitionerInfo(idVal, idType, last, first, middle, prefix, suffix, "", display, otherRegister);
+        return new PractitionerInfo(idVal, idType, last, first, middle, prefix, suffix, "", display, jurisdiction);
     }
 
     private static OrganizationInfo toOrgInfo(Organization org, String role) {

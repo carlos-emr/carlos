@@ -86,6 +86,20 @@ public class LabRoutingLookupDao extends AbstractDaoImpl<Demographic> {
                 .setParameter(1, providerNo).getResultList().isEmpty();
     }
 
+    /**
+     * Finds the providers who hold a licence number of a college. Each college numbers its own members, so the
+     * number alone does not say who is meant.
+     * @param licenceNumber String licence number, never null
+     * @param licenceTypes Set&lt;String&gt; licence types of a provider record that count, in upper case; an empty
+     *                     string stands for a record that states none
+     * @return List&lt;String&gt; matching provider numbers
+     */
+    public List<String> findProvidersByLicence(String licenceNumber, Set<String> licenceTypes) {
+        return entityManager.createQuery("SELECT p.providerNo FROM Provider p WHERE p.practitionerNo = ?1"
+                        + " AND UPPER(TRIM(COALESCE(p.practitionerNoType, ''))) IN ?2 ORDER BY p.providerNo", String.class)
+                .setParameter(1, licenceNumber).setParameter(2, licenceTypes).getResultList();
+    }
+
     /** @return List&lt;ProviderIdentifier&gt; provider/OHIP pairs with nonempty OHIP identifiers */
     public List<ProviderIdentifier> findCmlProviderIdentifiers() {
         List<?> rows = entityManager.createNativeQuery(

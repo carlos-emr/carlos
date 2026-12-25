@@ -23,7 +23,8 @@
     Purpose:
     Administration > Ontario OLIS > Settings.
     Displays non-secret OlisVaultStatus metadata, FHIR endpoint configuration, the write-only
-    encrypted client secret, and nomenclature TSV/CSV upload.
+    encrypted client secret, nomenclature TSV/CSV upload, and the provider records whose licence
+    number states no licence type.
 
     The HL7 connection and polling are not offered in this release (request attribute
     olisHl7Offered, from OlisFeatureAvailability): their endpoint, keystore, polling target, manual
@@ -515,6 +516,21 @@
                 </section>
             </div>
         </div>
+    </c:if>
+
+    <c:if test="${not empty olisUntypedProviders}">
+    <fmt:message key="admin.provider.formCPSIDType" var="licenceTypeField"/>
+    <section class="card mb-3" aria-labelledby="olisUntypedProvidersHeading">
+        <div class="card-header"><h2 id="olisUntypedProvidersHeading" class="h6 mb-0"><fmt:message key="olis.settings.section.untypedProviders"><fmt:param value="${licenceTypeField}"/></fmt:message></h2></div>
+        <div class="card-body small">
+            <p><fmt:message key="olis.settings.untypedProviders"><fmt:param value="${licenceTypeField}"/></fmt:message></p>
+            <ul class="mb-0">
+                <c:forEach var="provider" items="${olisUntypedProviders}">
+                    <li><carlos:encode value="${provider.lastName}, ${provider.firstName} (${provider.providerNo})"/></li>
+                </c:forEach>
+            </ul>
+        </div>
+    </section>
     </c:if>
 
     <c:if test="${olisHl7Offered}">
