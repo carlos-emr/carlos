@@ -33,3 +33,36 @@ for (const action of ['add', 'remove']) {
     assert.equal(fields.url.value, url);
   });
 }
+
+const addScript = linked.slice(linked.indexOf('function addQuickLink('), linked.indexOf('/**\n * Closes the preferences window'));
+
+function pressAdd(name, url) {
+  const inputs = Object.fromEntries([['quickLinkName', name, '64'], ['quickLinkUrl', url, '255']].map(([field, value, longest]) => {
+    const tag = jsp.match(new RegExp(`<input[^>]*name="${field}"[\\s\\S]*?>\\s*(?:</td>|<span)`));
+    assert.ok(tag, `the page has no ${field} input`);
+    assert.doesNotMatch(tag[0], /\bmaxlength=/i, 'a browser clips a pasted address to maxlength without a word');
+    assert.match(tag[0], /\bdata-longest="/);
+    return [field, { value, dataset: { longest } }];
+  }));
+  const alerts = [];
+  const submitted = [];
+  const context = {
+    document: { UPDATEPRE: inputs },
+    _i18n: { quickLinkRequired: 'required', quickLinkTooLong: 'too long', quickLinkNavigate: 'navigate' },
+    alert: message => alerts.push(message),
+    confirm: () => true,
+    submitQuickLinkAction: (...values) => submitted.push(values),
+  };
+  vm.createContext(context);
+  vm.runInContext(`${addScript}\naddQuickLink();`, context);
+  return { alerts, submitted };
+}
+
+test('a quick link that would lose its end is not sent, and the provider is told', () => {
+  const address = 'https://example.invalid/'.padEnd(255, 'a');
+  for (const [name, url] of [['Fixture', `${address}a`], ['n'.repeat(65), address]]) {
+    assert.deepEqual(pressAdd(name, url), { alerts: ['too long'], submitted: [] });
+  }
+  const emoji = '\u{1F600}'.repeat(64);
+  assert.deepEqual(pressAdd(emoji, address), { alerts: [], submitted: [['add', emoji, address]] });
+});

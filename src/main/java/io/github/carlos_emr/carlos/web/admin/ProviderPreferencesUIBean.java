@@ -354,8 +354,15 @@ public final class ProviderPreferencesUIBean {
         return io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.allowed(url);
     }
 
+    /** Whether the name and the address can be stored whole. */
+    public static boolean quickLinkFits(String name, String url) {
+        return io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.fits(name, url);
+    }
+
     public static void addQuickLink(String providerNo, String name, String url) {
-        if (!allowedQuickLink(url)) throw new IllegalArgumentException("Invalid appointment quick link");
+        if (!allowedQuickLink(url) || !quickLinkFits(name, url)) {
+            throw new IllegalArgumentException("Invalid appointment quick link");
+        }
         ProviderPreference providerPreference = getProviderPreference(providerNo);
 
         Collection<ProviderPreference.QuickLink> quickLinks = providerPreference.getAppointmentScreenQuickLinks();

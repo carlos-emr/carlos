@@ -514,6 +514,9 @@ public class ProviderManager2 {
                 settings.getAppointmentScreenQuickLinks())) {
             throw new IllegalArgumentException("Invalid appointment quick link");
         }
+        if (!ProviderExt.signatureFits(settings.getSignature())) {
+            throw new IllegalArgumentException("The signature is too long");
+        }
         String warningPeriod = io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod
                 .normalized(settings.getConsultationTimePeriodWarning());
 

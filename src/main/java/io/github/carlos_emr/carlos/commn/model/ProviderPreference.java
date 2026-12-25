@@ -52,6 +52,13 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
 
     @Embeddable
     public static class QuickLink {
+        /**
+         * Capacity of the two columns, in characters. Outside strict SQL mode the database drops the
+         * end of a longer text without an error, so callers must refuse it.
+         */
+        public static final int NAME_MAX_LENGTH = 64;
+        public static final int URL_MAX_LENGTH = 255;
+
         private String name;
         private String url;
 

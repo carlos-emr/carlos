@@ -39,6 +39,12 @@ import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 @Table(name = "providerExt")
 public class ProviderExt extends AbstractModel<String> {
 
+    /**
+     * Capacity of the signature column, in characters. Outside strict SQL mode the database drops
+     * the end of a longer signature without an error, so callers must refuse it.
+     */
+    public static final int SIGNATURE_MAX_LENGTH = 255;
+
     @Id
     @Column(name = "provider_no")
     private String providerNo;
@@ -59,6 +65,11 @@ public class ProviderExt extends AbstractModel<String> {
 
     public void setSignature(String signature) {
         this.signature = signature;
+    }
+
+    /** Whether the column can hold the whole signature. */
+    public static boolean signatureFits(String signature) {
+        return signature == null || signature.codePointCount(0, signature.length()) <= SIGNATURE_MAX_LENGTH;
     }
 
     public String getId() {

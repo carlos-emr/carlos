@@ -118,6 +118,22 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
         verify(preferenceDao).merge(preference);
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldStoreAQuickLinkWholeOrNotAtAll_byItsColumnLimits() throws Exception {
+        var add = beanClass.getMethod("addQuickLink", String.class, String.class, String.class);
+        String longest = "https://example.invalid/" + "a".repeat(231);
+        for (String[] link : new String[][] {{"n".repeat(65), longest}, {"n".repeat(64), longest + "a"}}) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> add.invoke(null, "999998", link[0], link[1]))
+                    .hasCauseInstanceOf(IllegalArgumentException.class);
+        }
+        org.mockito.Mockito.verifyNoInteractions(preferenceDao);
+
+        add.invoke(null, "999998", "n".repeat(64), longest);
+
+        assertThat(preference.getAppointmentScreenQuickLinks()).singleElement()
+                .satisfies(link -> assertThat(link.getUrl()).hasSize(255).isEqualTo(longest));
+    }
+
     @AfterEach
     void closeBeanLoader() throws Exception {
         if (beanLoader != null) {

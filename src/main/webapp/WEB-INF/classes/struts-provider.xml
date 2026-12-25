@@ -251,6 +251,7 @@
         </action>
         <action name="EnterSignature" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditSignature2Action">
             <result name="success">/WEB-INF/jsp/provider/providerSignature.jsp</result>
+            <result name="tooLong">/WEB-INF/jsp/provider/editSignature.jsp</result>
         </action>
         <action name="EditPhoneNum" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNum2Action">
             <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>

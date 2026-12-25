@@ -142,4 +142,31 @@ class ProviderConsultationPreferenceUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> manager.updateProviderSettings(user, "999998", settings))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void shouldRefuseTextLongerThanItsColumn_beforeEitherSettingsPathUpdatesPreferences() {
+        var service = mock(ProviderService.class, CALLS_REAL_METHODS);
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        doReturn(user).when(service).getLoggedInInfo();
+        // The uninitialized DAO fields would fail if mutable settings were loaded first.
+        var manager = mock(ProviderManager2.class, CALLS_REAL_METHODS);
+        injectDependency(service, "providerManager", manager);
+        var longLink = new ProviderSettings();
+        longLink.getAppointmentScreenQuickLinks().add(new io.github.carlos_emr.carlos.managers.model.QuickLink(
+                "Clinic", "https://example.invalid/" + "a".repeat(232)));
+        var longSignature = new ProviderSettings();
+        longSignature.setSignature("s".repeat(256));
+
+        for (var settings : List.of(longLink, longSignature)) {
+            settings.setConsultationTimePeriodWarning("6");
+            assertThatThrownBy(() -> service.saveProviderSettings(settings, "999998"))
+                    .isInstanceOfSatisfying(WebApplicationException.class,
+                            error -> assertThat(error.getResponse().getStatus()).isEqualTo(400));
+            verifyNoInteractions(manager);
+            assertThatThrownBy(() -> manager.updateProviderSettings(user, "999998", settings))
+                    .isInstanceOf(IllegalArgumentException.class);
+            clearInvocations(manager);
+        }
+    }
 }
