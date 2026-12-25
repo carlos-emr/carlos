@@ -93,7 +93,7 @@ public class TicklersDaoImpl extends AbstractDaoImpl<Tickler> implements Tickler
             sql = new StringBuilder("select " + (selectCountOnly ? "count(*)" : "t")
                     + " FROM Tickler t, Demographic d where "
                     + " t.serviceDate >= :startDate and t.serviceDate <= :endDate ");
-            sql.append("and d.demographicNo = cast(t.demographicNo as integer) ");
+            sql.append("and d.demographicNo = t.demographicNo ");
             sql.append(" and d.providerNo IN (:mrps) ");
             parameters.add("mrps", Arrays.asList(ticklerQuery.getMrps()));
         }
@@ -120,17 +120,14 @@ public class TicklersDaoImpl extends AbstractDaoImpl<Tickler> implements Tickler
             if (StringUtils.equals("true", ticklerQuery.getWithOption())) {
 
                 if (StringUtils.isNotBlank(ticklerQuery.getProgramId())) {
-                    sql.append(" and str(t.programId) = :programId ");
-                    parameters.add("programId", ticklerQuery.getProgramId());
+                    appendIntegerEquality(sql, parameters, "t.programId", "programId", ticklerQuery.getProgramId());
                 }
 
                 if (StringUtils.isNotBlank(ticklerQuery.getDemographicNo())) {
-                    sql.append(" and str(t.demographicNo) = :demographicNo ");
-                    parameters.add("demographicNo", ticklerQuery.getDemographicNo());
+                    appendIntegerEquality(sql, parameters, "t.demographicNo", "demographicNo", ticklerQuery.getDemographicNo());
                 }
                 if (StringUtils.isNotBlank(ticklerQuery.getClient())) {
-                    sql.append(" and str(t.demographicNo) = :client ");
-                    parameters.add("client", ticklerQuery.getClient());
+                    appendIntegerEquality(sql, parameters, "t.demographicNo", "client", ticklerQuery.getClient());
                 }
                 if (StringUtils.isNotBlank(ticklerQuery.getMessage())) {
                     sql.append(" and t.message = :message ");
@@ -180,6 +177,21 @@ public class TicklersDaoImpl extends AbstractDaoImpl<Tickler> implements Tickler
             }
         }
         return sql;
+    }
+
+    private static void appendIntegerEquality(StringBuilder sql, QueryParameters parameters,
+                                              String column, String paramName, String rawValue) {
+        try {
+            Integer parsed = Integer.valueOf(rawValue);
+            if (parsed.toString().equals(rawValue)) {
+                sql.append(" and ").append(column).append(" = :").append(paramName).append(' ');
+                parameters.add(paramName, parsed);
+                return;
+            }
+        } catch (NumberFormatException ignored) {
+            // Non-numeric strings can never match an integer column via str(col) = :param.
+        }
+        sql.append(" and 1 = 0 ");
     }
 
     private Tickler.STATUS parseStatus(String status) {

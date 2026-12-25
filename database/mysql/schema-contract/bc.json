@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "588472779d39ed127a5ee664356144edc66bcf91f3378aabcc5c2a288c39029b",
+ "migration_sha256": "c6b246fbca40869d03fd7f429dc7d3a28c44cb47c1cbace98eddad9451a95bed",
  "province": "bc",
  "schema": {
   "checks": [
@@ -183083,6 +183083,28 @@
     "NO"
    ],
    [
+    "EFormDocs",
+    "idx_EFormDocs_fdid_doctype",
+    1,
+    1,
+    "fdid",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "EFormDocs",
+    "idx_EFormDocs_fdid_doctype",
+    1,
+    2,
+    "doctype",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "EFormReportTool",
     "PRIMARY",
     0,
@@ -183292,6 +183314,39 @@
     "NO"
    ],
    [
+    "HRMDocument",
+    "idx_HRMDocument_parentReport",
+    1,
+    1,
+    "parentReport",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "HRMDocument",
+    "idx_HRMDocument_reportHash",
+    1,
+    1,
+    "reportHash",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "HRMDocument",
+    "idx_HRMDocument_reportLessDemoHash",
+    1,
+    1,
+    "reportLessDemographicInfoHash",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "HRMDocumentComment",
     "PRIMARY",
     0,
@@ -183363,6 +183418,28 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "HRMDocumentToProvider",
+    "idx_HRMDocumentToProvider_providerNo_signedOff",
+    1,
+    1,
+    "providerNo",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "HRMDocumentToProvider",
+    "idx_HRMDocumentToProvider_providerNo_signedOff",
+    1,
+    2,
+    "signedOff",
     "A",
     null,
     "BTREE",
@@ -183594,17 +183671,6 @@
     0,
     1,
     "id",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "MyGroupAccessRestriction",
-    "myGroupNo",
-    1,
-    1,
-    "myGroupNo",
     "A",
     null,
     "BTREE",
@@ -184041,17 +184107,6 @@
    ],
    [
     "admission",
-    "client_id",
-    1,
-    1,
-    "client_id",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "admission",
     "program_id",
     1,
     1,
@@ -184199,6 +184254,39 @@
     1,
     2,
     "updatedatetime",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "appointment",
+    "idx_appointment_demo_date_time",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "appointment",
+    "idx_appointment_demo_date_time",
+    1,
+    2,
+    "appointment_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "appointment",
+    "idx_appointment_demo_date_time",
+    1,
+    3,
+    "start_time",
     "A",
     null,
     "BTREE",
@@ -184645,6 +184733,39 @@
     "NO"
    ],
    [
+    "billing_on_payment",
+    "idx_billing_on_payment_billing_no_pay_date",
+    1,
+    1,
+    "billing_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billing_on_payment",
+    "idx_billing_on_payment_billing_no_pay_date",
+    1,
+    2,
+    "pay_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billing_on_payment",
+    "idx_billing_on_payment_pay_date",
+    1,
+    1,
+    "pay_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "billing_on_transaction",
     "PRIMARY",
     0,
@@ -184921,10 +185042,65 @@
    ],
    [
     "billingmaster",
+    "idx_billingmaster_demo_code_status",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billingmaster",
+    "idx_billingmaster_demo_code_status",
+    1,
+    2,
+    "billing_code",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billingmaster",
+    "idx_billingmaster_demo_code_status",
+    1,
+    3,
+    "billingstatus",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billingmaster",
     "idx_billingmaster_demographic_no",
     1,
     1,
     "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billingmaster",
+    "idx_billingmaster_status_service_date",
+    1,
+    1,
+    "billingstatus",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billingmaster",
+    "idx_billingmaster_status_service_date",
+    1,
+    2,
+    "service_date",
     "A",
     null,
     "BTREE",
@@ -185217,6 +185393,28 @@
     "NO"
    ],
    [
+    "casemgmt_issue",
+    "idx_casemgmt_issue_demo_issue",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "casemgmt_issue",
+    "idx_casemgmt_issue_demo_issue",
+    1,
+    2,
+    "issue_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "casemgmt_issue_notes",
     "id",
     1,
@@ -185284,6 +185482,17 @@
    ],
    [
     "casemgmt_note",
+    "idx_casemgmt_note_appointmentNo",
+    1,
+    1,
+    "appointmentNo",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "casemgmt_note",
     "idx_casemgmt_note_demo_observation",
     1,
     1,
@@ -185299,6 +185508,28 @@
     1,
     2,
     "observation_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "casemgmt_note",
+    "idx_casemgmt_note_demo_uuid",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "casemgmt_note",
+    "idx_casemgmt_note_demo_uuid",
+    1,
+    2,
+    "uuid",
     "A",
     null,
     "BTREE",
@@ -185328,6 +185559,28 @@
    ],
    [
     "casemgmt_note",
+    "idx_casemgmt_note_uuid_update_date",
+    1,
+    1,
+    "uuid",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "casemgmt_note",
+    "idx_casemgmt_note_uuid_update_date",
+    1,
+    2,
+    "update_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "casemgmt_note",
     "observation_date",
     1,
     1,
@@ -185343,17 +185596,6 @@
     1,
     1,
     "program_no",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "casemgmt_note",
-    "uuid",
-    1,
-    1,
-    "uuid",
     "A",
     null,
     "BTREE",
@@ -185365,6 +185607,28 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "casemgmt_note_ext",
+    "idx_casemgmt_note_ext_keyval_date",
+    1,
+    1,
+    "key_val",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "casemgmt_note_ext",
+    "idx_casemgmt_note_ext_keyval_date",
+    1,
+    2,
+    "date_value",
     "A",
     null,
     "BTREE",
@@ -185453,17 +185717,6 @@
     1,
     1,
     "note_id",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "casemgmt_note_lock",
-    "casemgmt_note_lock_providerNo",
-    1,
-    1,
-    "provider_no",
     "A",
     null,
     "BTREE",
@@ -187549,6 +187802,28 @@
     "NO"
    ],
    [
+    "consultResponseDoc",
+    "idx_consultResponseDoc_responseId_docType",
+    1,
+    1,
+    "responseId",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "consultResponseDoc",
+    "idx_consultResponseDoc_responseId_docType",
+    1,
+    2,
+    "docType",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "consultationRequestExt",
     "PRIMARY",
     0,
@@ -187873,6 +188148,28 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ctl_billingservice",
+    "idx_ctl_billingservice_type_group",
+    1,
+    1,
+    "servicetype",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ctl_billingservice",
+    "idx_ctl_billingservice_type_group",
+    1,
+    2,
+    "service_group",
     "A",
     null,
     "BTREE",
@@ -188243,6 +188540,28 @@
    ],
    [
     "demographicArchive",
+    "idx_demographicArchive_demo_update",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographicArchive",
+    "idx_demographicArchive_demo_update",
+    1,
+    2,
+    "lastUpdateDate",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographicArchive",
     "idx_demographicArchive_demographic_no",
     1,
     1,
@@ -188282,6 +188601,50 @@
     "id",
     "A",
     null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographicExt",
+    "idx_demographicExt_demo_keyval",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographicExt",
+    "idx_demographicExt_demo_keyval",
+    1,
+    2,
+    "key_val",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographicExt",
+    "idx_demographicExt_keyval_value",
+    1,
+    1,
+    "key_val",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographicExt",
+    "idx_demographicExt_keyval_value",
+    1,
+    2,
+    "value",
+    "A",
+    100,
     "BTREE",
     "NO"
    ],
@@ -188672,10 +189035,54 @@
    ],
    [
     "document",
+    "idx_document_doccreator",
+    1,
+    1,
+    "doccreator",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "document",
+    "idx_document_doctype_status",
+    1,
+    1,
+    "doctype",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "document",
+    "idx_document_doctype_status",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "document",
     "idx_document_observationdate",
     1,
     1,
     "observationdate",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "document",
+    "idx_document_updatedatetime",
+    1,
+    1,
+    "updatedatetime",
     "A",
     null,
     "BTREE",
@@ -188968,6 +189375,39 @@
     "NO"
    ],
    [
+    "dxresearch",
+    "idx_dxresearch_code_system_status",
+    1,
+    1,
+    "dxresearch_code",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "dxresearch",
+    "idx_dxresearch_code_system_status",
+    1,
+    2,
+    "coding_system",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "dxresearch",
+    "idx_dxresearch_code_system_status",
+    1,
+    3,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "eChart",
     "PRIMARY",
     0,
@@ -189111,6 +189551,28 @@
     "NO"
    ],
    [
+    "eform_groups",
+    "idx_eform_groups_group_name_fid",
+    1,
+    1,
+    "group_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "eform_groups",
+    "idx_eform_groups_group_name_fid",
+    1,
+    2,
+    "fid",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "eform_values",
     "PRIMARY",
     0,
@@ -189140,6 +189602,61 @@
     "var_value",
     "A",
     30,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "eform_values",
+    "idx_eform_values_demographic_no",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "eform_values",
+    "idx_eform_values_fdid_varname",
+    1,
+    1,
+    "fdid",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "eform_values",
+    "idx_eform_values_fdid_varname",
+    1,
+    2,
+    "var_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "eform_values",
+    "idx_eform_values_fid_varname",
+    1,
+    1,
+    "fid",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "eform_values",
+    "idx_eform_values_fid_varname",
+    1,
+    2,
+    "var_name",
+    "A",
+    null,
     "BTREE",
     "NO"
    ],
@@ -189376,10 +189893,21 @@
    ],
    [
     "faxes",
-    "faxstatus",
+    "idx_faxes_demographicNo",
     1,
     1,
-    "status",
+    "demographicNo",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "faxes",
+    "idx_faxes_filename",
+    1,
+    1,
+    "filename",
     "A",
     null,
     "BTREE",
@@ -189390,6 +189918,50 @@
     "idx_faxes_jobid",
     1,
     1,
+    "jobId",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "faxes",
+    "idx_faxes_stamp",
+    1,
+    1,
+    "stamp",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "faxes",
+    "idx_faxes_status_faxline_jobId",
+    1,
+    1,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "faxes",
+    "idx_faxes_status_faxline_jobId",
+    1,
+    2,
+    "faxline",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "faxes",
+    "idx_faxes_status_faxline_jobId",
+    1,
+    3,
     "jobId",
     "A",
     null,
@@ -190443,6 +191015,17 @@
    ],
    [
     "hl7TextInfo",
+    "idx_hl7TextInfo_health_no",
+    1,
+    1,
+    "health_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "hl7TextInfo",
     "idx_hl7TextInfo_obr_date",
     1,
     1,
@@ -190486,6 +191069,17 @@
     "NO"
    ],
    [
+    "hl7TextMessage",
+    "idx_hl7TextMessage_fileUploadCheck_id",
+    1,
+    1,
+    "fileUploadCheck_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "hl7_link",
     "PRIMARY",
     0,
@@ -190511,28 +191105,6 @@
     "hl7_message",
     "PRIMARY",
     0,
-    1,
-    "message_id",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "hl7_message",
-    "message_id",
-    0,
-    1,
-    "message_id",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "hl7_message",
-    "message_id_2",
-    1,
     1,
     "message_id",
     "A",
@@ -191421,6 +191993,17 @@
     "NO"
    ],
    [
+    "measurementMap",
+    "idx_measurementMap_loinc_code",
+    1,
+    1,
+    "loinc_code",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "measurementType",
     "PRIMARY",
     0,
@@ -191477,6 +192060,28 @@
    ],
    [
     "measurements",
+    "idx_measurements_appointmentNo",
+    1,
+    1,
+    "appointmentNo",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "measurements",
+    "idx_measurements_dateEntered",
+    1,
+    1,
+    "dateEntered",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "measurements",
     "idx_measurements_demo_type_observed",
     1,
     1,
@@ -191502,6 +192107,28 @@
     "idx_measurements_demo_type_observed",
     1,
     3,
+    "dateObserved",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "measurements",
+    "idx_measurements_type_dateObserved",
+    1,
+    1,
+    "type",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "measurements",
+    "idx_measurements_type_dateObserved",
+    1,
+    2,
     "dateObserved",
     "A",
     null,
@@ -191536,17 +192163,6 @@
     1,
     1,
     "measuringInstruction",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "measurements",
-    "type",
-    1,
-    1,
-    "type",
     "A",
     null,
     "BTREE",
@@ -191609,10 +192225,21 @@
    ],
    [
     "measurementsExt",
-    "measurement_id",
+    "idx_measurementsExt_measurement_id_keyval",
     1,
     1,
     "measurement_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "measurementsExt",
+    "idx_measurementsExt_measurement_id_keyval",
+    1,
+    2,
+    "keyval",
     "A",
     null,
     "BTREE",
@@ -192070,6 +192697,17 @@
     "NO"
    ],
    [
+    "mygroup",
+    "idx_mygroup_provider_no",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "o19_imported_signature_owner",
     "PRIMARY",
     0,
@@ -192236,10 +192874,32 @@
    ],
    [
     "patientLabRouting",
-    "demographic",
+    "idx_patientLabRouting_demo_type_lab",
     1,
     1,
     "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "patientLabRouting",
+    "idx_patientLabRouting_demo_type_lab",
+    1,
+    2,
+    "lab_type",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "patientLabRouting",
+    "idx_patientLabRouting_demo_type_lab",
+    1,
+    3,
+    "lab_no",
     "A",
     null,
     "BTREE",
@@ -192456,6 +193116,83 @@
    ],
    [
     "preventions",
+    "idx_preventions_demo_deleted_type_date",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "preventions",
+    "idx_preventions_demo_deleted_type_date",
+    1,
+    2,
+    "deleted",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "preventions",
+    "idx_preventions_demo_deleted_type_date",
+    1,
+    3,
+    "prevention_type",
+    "A",
+    50,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "preventions",
+    "idx_preventions_demo_deleted_type_date",
+    1,
+    4,
+    "prevention_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "preventions",
+    "idx_preventions_type_date_deleted",
+    1,
+    1,
+    "prevention_type",
+    "A",
+    50,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "preventions",
+    "idx_preventions_type_date_deleted",
+    1,
+    2,
+    "prevention_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "preventions",
+    "idx_preventions_type_date_deleted",
+    1,
+    3,
+    "deleted",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "preventions",
     "preventions_creation_date",
     1,
     1,
@@ -192471,17 +193208,6 @@
     1,
     1,
     "deleted",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "preventions",
-    "preventions_demographic_no",
-    1,
-    1,
-    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -192884,6 +193610,17 @@
     "NO"
    ],
    [
+    "program_provider",
+    "idx_program_provider_program_id",
+    1,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "program_provider_team",
     "FK5E7B3D703073B4BB",
     1,
@@ -192955,6 +193692,39 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "property",
+    "idx_property_name_provider_no",
+    1,
+    1,
+    "name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "property",
+    "idx_property_name_provider_no",
+    1,
+    2,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "property",
+    "idx_property_provider_no",
+    1,
+    1,
+    "provider_no",
     "A",
     null,
     "BTREE",
@@ -193105,6 +193875,39 @@
    ],
    [
     "providerLabRouting",
+    "idx_providerLabRouting_labno_type_prov",
+    1,
+    1,
+    "lab_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "providerLabRouting",
+    "idx_providerLabRouting_labno_type_prov",
+    1,
+    2,
+    "lab_type",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "providerLabRouting",
+    "idx_providerLabRouting_labno_type_prov",
+    1,
+    3,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "providerLabRouting",
     "idx_providerLabRouting_prov_status_type",
     1,
     1,
@@ -193131,17 +193934,6 @@
     1,
     3,
     "lab_type",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "providerLabRouting",
-    "labno_index",
-    1,
-    1,
-    "lab_no",
     "A",
     null,
     "BTREE",
@@ -193302,6 +194094,61 @@
     "NO"
    ],
    [
+    "queue_document_link",
+    "idx_queue_document_link_doc_queue_status",
+    1,
+    1,
+    "document_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "queue_document_link",
+    "idx_queue_document_link_doc_queue_status",
+    1,
+    2,
+    "queue_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "queue_document_link",
+    "idx_queue_document_link_doc_queue_status",
+    1,
+    3,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "queue_document_link",
+    "idx_queue_document_link_status_queue",
+    1,
+    1,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "queue_document_link",
+    "idx_queue_document_link_status_queue",
+    1,
+    2,
+    "queue_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "quickList",
     "PRIMARY",
     0,
@@ -193329,6 +194176,61 @@
     0,
     1,
     "radetail_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "radetail",
+    "idx_radetail_billing_no_raheader",
+    1,
+    1,
+    "billing_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "radetail",
+    "idx_radetail_billing_no_raheader",
+    1,
+    2,
+    "raheader_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "radetail",
+    "idx_radetail_claim_no",
+    1,
+    1,
+    "claim_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "radetail",
+    "idx_radetail_raheader_ohip",
+    1,
+    1,
+    "raheader_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "radetail",
+    "idx_radetail_raheader_ohip",
+    1,
+    2,
+    "providerohip_no",
     "A",
     null,
     "BTREE",
@@ -193544,17 +194446,6 @@
     "NO"
    ],
    [
-    "reportFilter",
-    "report_id",
-    1,
-    1,
-    "report_id",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
     "reportItem",
     "PRIMARY",
     0,
@@ -193742,6 +194633,39 @@
     "NO"
    ],
    [
+    "rschedule",
+    "idx_rschedule_provider_status_sdate",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "rschedule",
+    "idx_rschedule_provider_status_sdate",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "rschedule",
+    "idx_rschedule_provider_status_sdate",
+    1,
+    3,
+    "sdate",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "rx_favorite_group",
     "PRIMARY",
     0,
@@ -193864,6 +194788,39 @@
    ],
    [
     "scheduledate",
+    "idx_scheduledate_provider_sdate_status",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scheduledate",
+    "idx_scheduledate_provider_sdate_status",
+    1,
+    2,
+    "sdate",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scheduledate",
+    "idx_scheduledate_provider_sdate_status",
+    1,
+    3,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scheduledate",
     "scheduledate_key1",
     1,
     1,
@@ -193901,17 +194858,6 @@
     1,
     4,
     "status",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "scheduledate",
-    "scheduledate_pno",
-    1,
-    1,
-    "provider_no",
     "A",
     null,
     "BTREE",
@@ -194128,6 +195074,39 @@
    ],
    [
     "secUserRole",
+    "idx_secUserRole_provider_active",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "secUserRole",
+    "idx_secUserRole_provider_active",
+    1,
+    2,
+    "activeyn",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "secUserRole",
+    "idx_secUserRole_role_name",
+    1,
+    1,
+    "role_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "secUserRole",
     "secUserRole_ikey",
     1,
     1,
@@ -194143,6 +195122,17 @@
     0,
     1,
     "security_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "security",
+    "idx_security_provider_no",
+    1,
+    1,
+    "provider_no",
     "A",
     null,
     "BTREE",
@@ -194689,6 +195679,39 @@
    ],
    [
     "tickler",
+    "idx_tickler_assigned_status_service_date",
+    1,
+    1,
+    "task_assigned_to",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "tickler",
+    "idx_tickler_assigned_status_service_date",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "tickler",
+    "idx_tickler_assigned_status_service_date",
+    1,
+    3,
+    "service_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "tickler",
     "idx_tickler_creator",
     1,
     1,
@@ -194715,17 +195738,6 @@
     1,
     2,
     "service_date",
-    "A",
-    null,
-    "BTREE",
-    "NO"
-   ],
-   [
-    "tickler",
-    "idx_tickler_task_assigned_to",
-    1,
-    1,
-    "task_assigned_to",
     "A",
     null,
     "BTREE",
@@ -194803,6 +195815,17 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "tickler_update",
+    "idx_tickler_update_tickler_no",
+    1,
+    1,
+    "tickler_no",
     "A",
     null,
     "BTREE",
@@ -198881,15 +199904,6 @@
    [
     "hl7_message",
     "PRIMARY",
-    1,
-    "message_id",
-    null,
-    null,
-    null
-   ],
-   [
-    "hl7_message",
-    "message_id",
     1,
     "message_id",
     null,

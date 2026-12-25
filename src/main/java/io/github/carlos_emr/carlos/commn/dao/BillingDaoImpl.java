@@ -334,14 +334,26 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
 
         // Start date clause
         if (startDate != null && !startDate.trim().equalsIgnoreCase("")) {
-            queryBuilder.append(" and ( to_days(service_date) >= to_days(?").append(paramCounter).append("))");
-            params.put(String.valueOf(paramCounter++), startDate);
+            String ymd = toYyyyMmDdOrNull(startDate);
+            if (ymd != null) {
+                queryBuilder.append(" and bm.service_date >= ?").append(paramCounter);
+                params.put(String.valueOf(paramCounter++), ymd);
+            } else {
+                queryBuilder.append(" and ( to_days(service_date) >= to_days(?").append(paramCounter).append("))");
+                params.put(String.valueOf(paramCounter++), startDate);
+            }
         }
 
         // End date clause
         if (endDate != null && !endDate.trim().equalsIgnoreCase("")) {
-            queryBuilder.append(" and ( to_days(service_date) <= to_days(?").append(paramCounter).append("))");
-            params.put(String.valueOf(paramCounter++), endDate);
+            String ymd = toYyyyMmDdOrNull(endDate);
+            if (ymd != null) {
+                queryBuilder.append(" and bm.service_date >= '00010101' and bm.service_date <= ?").append(paramCounter);
+                params.put(String.valueOf(paramCounter++), ymd);
+            } else {
+                queryBuilder.append(" and ( to_days(service_date) <= to_days(?").append(paramCounter).append("))");
+                params.put(String.valueOf(paramCounter++), endDate);
+            }
         }
 
         // Demographic clause
@@ -647,6 +659,29 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
         query.setParameter(3, demoNo);
         return query.getResultList();
 
+    }
+
+    private static String toYyyyMmDdOrNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        try {
+            if (trimmed.length() == 10 && trimmed.charAt(4) == '-' && trimmed.charAt(7) == '-') {
+                java.time.LocalDate parsed = java.time.LocalDate.parse(trimmed);
+                return String.format("%04d%02d%02d", parsed.getYear(), parsed.getMonthValue(), parsed.getDayOfMonth());
+            }
+            if (trimmed.length() == 8 && trimmed.chars().allMatch(Character::isDigit)) {
+                java.time.LocalDate parsed = java.time.LocalDate.of(
+                        Integer.parseInt(trimmed.substring(0, 4)),
+                        Integer.parseInt(trimmed.substring(4, 6)),
+                        Integer.parseInt(trimmed.substring(6, 8)));
+                return String.format("%04d%02d%02d", parsed.getYear(), parsed.getMonthValue(), parsed.getDayOfMonth());
+            }
+        } catch (java.time.DateTimeException | NumberFormatException ignored) {
+            return null;
+        }
+        return null;
     }
 
     private static String value(Object value) {
