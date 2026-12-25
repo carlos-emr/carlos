@@ -4795,54 +4795,6 @@ public class RxUtil {
         return trimmed.isEmpty() || org.apache.commons.lang3.Strings.CI.equals("null", trimmed) ? null : trimmed;
     }
 
-    //check to see if a represcription of a med is clicked twice.
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static boolean isRxUniqueInStash(final RxSessionBean beanRx, final RxPrescriptionData.Prescription rx) {
-        boolean unique = true;
-        if (rx.isCustom()) {
-            for (int j = 0; j < beanRx.getStashSize(); j++) {
-                try {
-                    RxPrescriptionData.Prescription rxTemp = beanRx.getStashItem(j);
-                    //p(""+rxTemp.isCustom());
-                    //p(rxTemp.getCustomName());
-                    //p(prescript.getCustomName());
-                    //p(""+rxTemp.isCustomNote());
-                    //p(""+prescript.isCustomNote());
-                    //p(""+rxTemp.getRandomId());
-                    //p(""+prescript.getRandomId());
-                    if (rxTemp.isCustom() && rxTemp.getCustomName().equals(rx.getCustomName()) && rxTemp.isCustomNote() == rx.isCustomNote() && rxTemp.getRandomId() != rx.getRandomId()) {
-                        p("1unique turning false");
-                        unique = false;
-                    }
-                } catch (Exception e) {
-                    logger.error("Prescription utility operation failed ({})", e.getClass().getSimpleName());
-                }
-            }
-        } else {
-            for (int j = 0; j < beanRx.getStashSize(); j++) {
-                try {
-                    RxPrescriptionData.Prescription rxTemp = beanRx.getStashItem(j);
-                    //p(prescript.getBrandName());
-                    //p(rxTemp.getBrandName());
-
-                    //p(""+rxTemp.getRandomId());
-                    //p(""+prescript.getRandomId());
-                    if (rx.getBrandName() != null && !rx.getBrandName().equalsIgnoreCase("null") && rx.getBrandName().equals(rxTemp.getBrandName()) && rxTemp.getRandomId() != rx.getRandomId()) { //GCN_SWQNO changes when drugref database is updated
-                        p("2unique turning false");
-                        unique = false;
-                    }
-                } catch (Exception e) {
-                    logger.error("Prescription utility operation failed ({})", e.getClass().getSimpleName());
-                }
-            }
-        }
-        if (unique) {
-            p("unique is true");
-        }
-        return unique;
-    }
-
     public static String getSpecialInstructions() {
         return Arrays.stream(new RxCodesData().getSpecialInstructions())
                 .filter(Objects::nonNull).filter(text -> !text.isBlank()).distinct().limit(50)
