@@ -744,8 +744,9 @@ public final class RxWriteScript2Action extends ActionSupport {
             if (provider != null) {
                 userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
                 UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
-                if (prop != null) RxUtil.setDefaultQuantity(prop.getValue());
-                else RxUtil.setDefaultQuantity(DEFAULT_QUANTITY);
+                // Preferences stores an empty row when the box is empty: the prescriber set no quantity.
+                String quantity = prop == null ? null : prop.getValue();
+                RxUtil.setDefaultQuantity(org.apache.commons.lang3.StringUtils.defaultIfBlank(quantity, DEFAULT_QUANTITY));
             } else {
                 logger.error("Provider is null", new NullPointerException());
             }

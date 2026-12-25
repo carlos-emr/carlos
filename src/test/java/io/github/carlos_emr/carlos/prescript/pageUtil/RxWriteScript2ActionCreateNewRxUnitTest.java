@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -52,6 +53,7 @@ import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.WebApplicationContext;
 
 import java.util.Hashtable;
 import java.util.List;
@@ -270,6 +272,22 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest(name = "stored \"{0}\" -> {1}")
+    @CsvSource(nullValues = "NO_ROW", value = {"NO_ROW, 30", "'', 30", "' ', 30", "45, 45"})
+    @DisplayName("should start new cards at the system default when the prescriber's default quantity is blank")
+    void shouldStartCardAtSystemDefault_whenStoredDefaultQuantityIsBlank(String stored, String expected) throws Exception {
+        storeDefaultQuantity(request, "999998", stored);
+        request.setParameter("text", "SYNTHETIC SINGLE");
+        request.setParameter("name", "FAKE CUSTOM DRUG");
+
+        assertThat(stage(monograph("SYNTHETIC SINGLE")).getQuantity()).as("catalogue drug").isEqualTo(expected);
+
+        request.setParameter("randomId", "4243");
+        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+        assertThat(bean.getStashItem(1).getCustomName()).isEqualTo("FAKE CUSTOM DRUG");
+        assertThat(bean.getStashItem(1).getQuantity()).as("custom drug").isEqualTo(expected);
+    }
+
     @Test
     @DisplayName("should not repeat a strength when the ingredient name omits its leading zero")
     void shouldNotRepeatStrength_whenIngredientNameOmitsLeadingZero() throws Exception {
@@ -436,6 +454,20 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(languageTag),
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
         assertThat(bundle.getString(key)).isEqualTo(expected);
+    }
+
+    /** Signs the request's session in as {@code provider}, whose stored preference is {@code quantity}. */
+    private void storeDefaultQuantity(MockHttpServletRequest signedIn, String provider, String quantity) {
+        signedIn.getSession().setAttribute("user", provider);
+        WebApplicationContext context = mock(WebApplicationContext.class);
+        when(context.getBean(UserPropertyDAO.class)).thenReturn(mockUserPropertyDAO);
+        signedIn.getSession().getServletContext()
+                .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
+        if (quantity != null) {
+            UserProperty property = new UserProperty();
+            property.setValue(quantity);
+            when(mockUserPropertyDAO.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY)).thenReturn(property);
+        }
     }
 
     private RxPrescriptionData.Prescription stage(RxDrugData.DrugMonograph monograph) throws Exception {
