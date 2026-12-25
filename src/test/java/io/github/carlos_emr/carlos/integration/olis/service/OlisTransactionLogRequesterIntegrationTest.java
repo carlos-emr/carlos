@@ -10,6 +10,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
@@ -69,6 +71,7 @@ class OlisTransactionLogRequesterIntegrationTest extends CarlosTestBase {
     private final OlisSoapTransport transport = mock(OlisSoapTransport.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final OlisConfigDao configDao = mock(OlisConfigDao.class);
+    private final ProviderDao providers = mock(ProviderDao.class);
     private OlisAuditLogService audit;
     private OlisQueryGateway gateway;
 
@@ -78,30 +81,34 @@ class OlisTransactionLogRequesterIntegrationTest extends CarlosTestBase {
         audit = new OlisAuditLogService(log, mock(OlisConsentOverrideLogDao.class), mock(OlisAlertEventDao.class), CLOCK);
         OlisCredentialVaultService vault = mock(OlisCredentialVaultService.class);
         when(vault.loadDecryptedSoapCredentials()).thenAnswer(_ -> new OlisDecryptedSoapCredentials(
-                "https://olis.example.invalid", "FAKE-APP", "FAKE-CLINIC", "FAKE-HIC", "FAKE Clinic", 5, 5, 1000,
+                "https://olis.example.invalid", "2.16.840.1.113883.3.239.14:AZ123", "FAKE_PRODUCT", "FAKE-HIC", "FAKE Clinic", 5, 5, 1000,
                 new byte[] {1}, new char[] {'x'}, new byte[] {1}, new char[] {'x'}, "FAKE"));
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         gateway = new OlisQueryGateway(new OlisFeatureAvailability(() -> "ON"), configDao, vault,
                 mock(OlisFhirQueryClient.class), new OlisHl7QueryBuilder(CLOCK), transport, audit,
-                mock(OlisConsentOverrideCoordinator.class), rights);
+                mock(OlisConsentOverrideCoordinator.class), rights, providers);
+        for (String number : List.of("100001", "100003", "100004", "999998")) {
+            when(providers.getProvider(number)).thenReturn(provider(number));
+        }
     }
 
     @Test
     void shouldNameThePractitionerOfEachTarget_whenCarlosFetchesByItself() throws Exception {
+        when(providers.getProviderByPractitionerNo("900002")).thenReturn(provider("100002"));
         when(transport.send(any(), any()))
                 .thenReturn(answer("FAKE-SRV-1")).thenReturn(answer("FAKE-SRV-2")).thenReturn(answer("FAKE-SRV-3"))
                 .thenThrow(new OlisTransportException("TIMEOUT", "READ_TIMEOUT", "FAKE timeout"));
 
-        poll(target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "100001", "MDL", "FAKE1"),
-                target(OlisProviderPollState.SCOPE_PROVIDER_Z04, null, "NPL", "FAKE2"),
-                target(OlisProviderPollState.SCOPE_FACILITY_Z06, null, "FAC", "FAKE-SITE"),
-                target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "100004", "MDL", "FAKE4"));
+        poll(target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "100001", "MDL", "900001"),
+                target(OlisProviderPollState.SCOPE_PROVIDER_Z04, null, "NPL", "900002"),
+                target(OlisProviderPollState.SCOPE_FACILITY_Z06, "100003", "FAC", "2.16.840.1.113883.3.59.1:4004"),
+                target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "100004", "MDL", "900004"));
 
         assertThat(entries()).extracting(OlisTransactionLog::getProviderNo, OlisTransactionLog::getRequestingPractitioner,
                         OlisTransactionLog::getXCorrelationId, OlisTransactionLog::getOutcome)
                 .containsExactlyInAnyOrder(tuple("SYSTEM", "100001", "FAKE-SRV-1", "SUCCESS"),
-                        tuple("SYSTEM", "NPL:FAKE2", "FAKE-SRV-2", "SUCCESS"),
-                        tuple("SYSTEM", "FAKE-SITE", "FAKE-SRV-3", "SUCCESS"),
+                        tuple("SYSTEM", "NPL:900002", "FAKE-SRV-2", "SUCCESS"),
+                        tuple("SYSTEM", "100003", "FAKE-SRV-3", "SUCCESS"),
                         tuple("SYSTEM", "100004", null, "TIMEOUT"));
     }
 
@@ -109,10 +116,12 @@ class OlisTransactionLogRequesterIntegrationTest extends CarlosTestBase {
     void shouldNameTheSearchingClinician_forAQueryOfTheirOwn() throws Exception {
         when(transport.send(any(), any())).thenReturn(answer("FAKE-SRV-1"));
         LoggedInInfo clinician = mock(LoggedInInfo.class);
+        Provider clinicianRecord = provider("999998");
         when(clinician.getLoggedInProviderNo()).thenReturn("999998");
+        when(clinician.getLoggedInProvider()).thenReturn(clinicianRecord);
 
         gateway.executeHl7ClinicianQuery(clinician, OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z04)
-                .practitioner("FAKE1", "MDL").startTimestamp(CLOCK.instant()).build());
+                .practitioner("900001", "MDL").forProvider("100001").startTimestamp(CLOCK.instant()).build());
         audit.recordTransaction("999997", 1001, OlisTransactionLog.Transport.FHIR_R4, "PCOI_VIEWLET_ATTEMPT",
                 OlisTransactionLog.Outcome.SUCCESS, null, null, null, null, null, null, false, 0, 0L, null, null);
 
@@ -145,6 +154,14 @@ class OlisTransactionLogRequesterIntegrationTest extends CarlosTestBase {
 
         new OlisPollingOrchestrator(new OlisFeatureAvailability(() -> "ON"), configDao, targetDao, lock, runs, gateway,
                 audit, rights, transactions, CLOCK).runScheduledPoll();
+    }
+
+    private static Provider provider(String number) {
+        Provider provider = new Provider();
+        provider.setProviderNo(number);
+        provider.setFirstName("FAKE-FIRST");
+        provider.setLastName("FAKE-LAST");
+        return provider;
     }
 
     private static OlisSoapResponse answer(String serverTransactionId) {
