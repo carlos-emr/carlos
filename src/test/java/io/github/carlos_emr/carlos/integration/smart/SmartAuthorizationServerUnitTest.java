@@ -824,6 +824,94 @@ class SmartAuthorizationServerUnitTest {
                         refused -> assertThat(refused.getErrorCode()).isEqualTo("invalid_grant"));
     }
 
+    @Test
+    @DisplayName("should narrow the access token only, so that a later refresh gets the approved scopes back")
+    void shouldKeepApprovedScopes_whenRefreshAsksForFewer() throws Exception {
+        String approved = "openid fhirUser launch offline_access patient/Patient.rs patient/ServiceRequest.rs";
+        Map<String, Object> issued = authService.exchangeToken(
+                codeRequest(approvedCode(approved), "fake-jti-narrow-1"), "corr-narrow");
+
+        Map<String, Object> narrowed = refresh(issued, "patient/Patient.rs", "fake-jti-narrow-2");
+        assertThat(narrowed.get("scope")).isEqualTo("patient/Patient.rs");
+        assertThat(narrowed).doesNotContainKey("id_token");
+        assertThat(scopesOf(narrowed)).isEqualTo("patient/Patient.rs");
+
+        Map<String, Object> whole = refresh(narrowed, null, "fake-jti-narrow-3");
+        assertThat(whole.get("scope")).isEqualTo(approved);
+        assertThat(whole).containsKey("id_token");
+        assertThat(scopesOf(whole)).isEqualTo(approved);
+
+        Map<String, Object> other = refresh(whole, "patient/ServiceRequest.rs", "fake-jti-narrow-4");
+        assertThat(scopesOf(refresh(other, "patient/Patient.r", "fake-jti-narrow-5"))).isEqualTo("patient/Patient.r");
+    }
+
+    @Test
+    @DisplayName("should name the approved scopes, not the client's list, when a refresh asks for more")
+    void shouldNameApprovedScopes_whenRefreshAsksForMore() throws Exception {
+        String approved = "launch offline_access patient/Patient.rs";
+        Map<String, Object> issued = authService.exchangeToken(
+                codeRequest(approvedCode(approved), "fake-jti-more-1"), "corr-more");
+
+        assertThatThrownBy(() -> refresh(issued, "patient/Patient.rs user/ServiceRequest.cruds", "fake-jti-more-2"))
+                .as("a scope that the client's list has and the clinician did not approve")
+                .isInstanceOfSatisfying(SmartProtocolException.class, refused -> {
+                    assertThat(refused.getHttpStatus()).isEqualTo(400);
+                    assertThat(refused.getErrorCode()).isEqualTo("invalid_scope");
+                    assertThat(refused.getMessage()).contains("approved").doesNotContain("allowlist");
+                });
+        assertThat(scopesOf(refresh(issued, null, "fake-jti-more-3"))).isEqualTo(approved);
+    }
+
+    @Test
+    @DisplayName("should refuse a narrowed access token whose scopes were changed or cut off")
+    void shouldRefuseAccessToken_whenItsScopesWereChanged() throws Exception {
+        String approved = "launch offline_access patient/Patient.rs patient/ServiceRequest.rs";
+        Map<String, Object> issued = authService.exchangeToken(
+                codeRequest(approvedCode(approved), "fake-jti-forge-1"), "corr-forge");
+        String token = (String) refresh(issued, "patient/Patient.rs", "fake-jti-forge-2").get("access_token");
+        String random = token.split("\\.")[0];
+
+        for (String forged : List.of(random, random + ".", random + "." + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(approved.getBytes(StandardCharsets.UTF_8)))) {
+            assertThatThrownBy(() -> authService.authenticateBearerToken(forged, "corr-forge"))
+                    .isInstanceOfSatisfying(SmartProtocolException.class,
+                            refused -> assertThat(refused.getHttpStatus()).isEqualTo(401));
+        }
+        assertThat(token).matches("[A-Za-z0-9._-]+");
+    }
+
+    @Test
+    @DisplayName("should accept the narrowed access token of the longest scope list")
+    void shouldAcceptAccessToken_withLongestNarrowedScopes() throws Exception {
+        String everyRecord = java.util.stream.Stream.of("AllergyIntolerance", "MedicationStatement", "DiagnosticReport",
+                        "QuestionnaireResponse", "DocumentReference", "HealthcareService", "PractitionerRole")
+                .flatMap(type -> java.util.stream.Stream.of("c", "r", "u", "d", "s").map(may -> "user/" + type + "." + may))
+                .collect(java.util.stream.Collectors.joining(" "));
+        assertThat(everyRecord.length()).isBetween(800, 1024);
+        clientDao.findByClientId(CLIENT_ID).orElseThrow().setAllowedScopes("launch offline_access user/*.cruds");
+        Map<String, Object> issued = authService.exchangeToken(
+                codeRequest(approvedCode("launch offline_access user/*.cruds"), "fake-jti-long-1"), "corr-long");
+
+        assertThat(scopesOf(refresh(issued, everyRecord, "fake-jti-long-2"))).isEqualTo(everyRecord);
+    }
+
+    private String approvedCode(String scopes) {
+        LoggedInInfo staff = fakeClinician(42, "999998");
+        String launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-code").launchToken();
+        return authService.decideConsent(stage(launch, scopes).handle(), staff, true, "corr-code").authorizationCode();
+    }
+
+    private Map<String, Object> refresh(Map<String, Object> tokens, String scope, String jti) throws Exception {
+        return authService.exchangeToken(new SmartAuthorizationService.TokenRequest("refresh_token", null, null, null,
+                (String) tokens.get("refresh_token"), CLIENT_ID,
+                SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, signClientAssertion(jti), null,
+                BASE_FHIR_URL, scope), "corr-refresh");
+    }
+
+    private String scopesOf(Map<String, Object> tokens) {
+        return authService.authenticateBearerToken((String) tokens.get("access_token"), "corr-bearer").grantedScopes();
+    }
+
     private static JWTClaimsSet claims(Map<String, Object> tokenResponse) throws Exception {
         return SignedJWT.parse((String) tokenResponse.get("id_token")).getJWTClaimsSet();
     }

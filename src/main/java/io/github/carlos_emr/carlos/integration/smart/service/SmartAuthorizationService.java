@@ -97,6 +97,9 @@ public class SmartAuthorizationService {
     /** Keeps an authorization code that carries the nonce within the length the token endpoint accepts. */
     private static final int MAX_NONCE_LENGTH = 512;
 
+    /** Leaves room for the longest list of scopes that a refresh may put into its access token. */
+    private static final int MAX_ACCESS_TOKEN_LENGTH = 2048;
+
     private static final String ERR_INVALID_REQUEST = "invalid_request";
     private static final String ERR_INVALID_GRANT = "invalid_grant";
     private static final String ERR_INVALID_CLIENT = "invalid_client";
@@ -601,7 +604,7 @@ public class SmartAuthorizationService {
             return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
         }
 
-        String rawCode = newCode(staged.nonce());
+        String rawCode = newToken(staged.nonce());
         SmartAuthorization auth = new SmartAuthorization();
         auth.setGrantId(UUID.randomUUID().toString());
         auth.setClientId(staged.clientId());
@@ -707,7 +710,7 @@ public class SmartAuthorizationService {
         if (loadEnabledSmartConfigInternal().isEmpty()) {
             throw new SmartProtocolException(404, ERR_NOT_FOUND, "SMART FHIR server is disabled");
         }
-        if (rawAccessToken == null || rawAccessToken.isBlank() || rawAccessToken.length() > 512) {
+        if (rawAccessToken == null || rawAccessToken.isBlank() || rawAccessToken.length() > MAX_ACCESS_TOKEN_LENGTH) {
             throw new SmartProtocolException(401, ERR_INVALID_TOKEN, "Missing or malformed bearer token");
         }
         Instant now = clock.instant();
@@ -745,6 +748,7 @@ public class SmartAuthorizationService {
                     auth.getClientId(), OUTCOME_DENIED, correlationId, REASON_ACCOUNT_NOT_LIVE);
             throw new SmartProtocolException(401, ERR_INVALID_TOKEN, "Clinician account is no longer active");
         }
+        String narrowedScopes = carriedText(rawAccessToken);
         return new SmartPrincipal(
                 auth.getGrantId(),
                 auth.getClientId(),
@@ -753,7 +757,7 @@ public class SmartAuthorizationService {
                 auth.getDemographicNo(),
                 auth.getEncounterId(),
                 auth.getServiceRequestId(),
-                auth.getGrantedScopes(),
+                narrowedScopes != null ? narrowedScopes : auth.getGrantedScopes(),
                 auth.getOneIdBrowserGrantId(),
                 auth.getAuthMethod());
     }
@@ -838,7 +842,7 @@ public class SmartAuthorizationService {
 
         // Signed before the code is used up: a signing problem must not cost the clinician the launch.
         String idToken = issueIdToken(
-                auth, auth.getGrantedScopes(), nonceOf(request.code()), fhirBaseUrl, now, accessExp);
+                auth, auth.getGrantedScopes(), carriedText(request.code()), fhirBaseUrl, now, accessExp);
 
         int claimed = replayProtectionService.consumeCodeAtomically(auth.getId(), now);
         if (claimed != 1) {
@@ -870,7 +874,8 @@ public class SmartAuthorizationService {
 
         recordAudit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_ISSUED",
                 client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
-        return buildTokenResponse(auth, idToken, rawAccessToken, rawRefreshToken, now, accessExp);
+        return buildTokenResponse(
+                auth, auth.getGrantedScopes(), idToken, rawAccessToken, rawRefreshToken, now, accessExp);
     }
 
     private Map<String, Object> handleRefreshTokenGrant(
@@ -908,13 +913,15 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh token expired");
         }
 
-        // RFC 6749 §6: optional scope parameter may narrow granted scopes, never escalate them.
-        String effectiveScopes = prior.getGrantedScopes();
-        if (request.scope() != null && !request.scope().isBlank()) {
-            List<SmartScopeParser.ParsedScope> narrowed =
-                    SmartScopeParser.validateAgainstAllowlist(request.scope(), prior.getGrantedScopes());
-            effectiveScopes = SmartScopeParser.format(narrowed);
+        // RFC 6749 section 6: a refresh may ask for fewer scopes than were approved, never for more. That
+        // narrows this access token only; the refresh token keeps what the clinician approved.
+        boolean narrows = request.scope() != null && !request.scope().isBlank();
+        if (narrows && !SmartScopeParser.covers(prior.getGrantedScopes(), request.scope())) {
+            throw new SmartProtocolException(400, "invalid_scope", "Requested scope exceeds the approved scopes");
         }
+        String effectiveScopes = narrows
+                ? SmartScopeParser.format(SmartScopeParser.parse(request.scope()))
+                : prior.getGrantedScopes();
 
         if (!isNativeAccountLive(prior.getSecurityNo(), prior.getProviderNo())) {
             revokeEntireGrant(prior, REASON_ACCOUNT_NOT_LIVE, now);
@@ -934,7 +941,7 @@ public class SmartAuthorizationService {
             throw new RefreshTokenGoneException(prior);
         }
 
-        String newAccessToken = SmartSecretHasher.generateOpaqueToken();
+        String newAccessToken = newToken(narrows ? effectiveScopes : null);
         String newRefreshToken = SmartSecretHasher.generateOpaqueToken();
 
         SmartAuthorization next = new SmartAuthorization();
@@ -948,7 +955,7 @@ public class SmartAuthorizationService {
         next.setOneIdBrowserGrantId(null);
         next.setAuthMethod(prior.getAuthMethod());
         next.setRedirectUri(prior.getRedirectUri());
-        next.setGrantedScopes(effectiveScopes);
+        next.setGrantedScopes(prior.getGrantedScopes());
         next.setCodeChallenge(prior.getCodeChallenge());
         next.setAccessTokenHash(SmartSecretHasher.sha256Hex(newAccessToken));
         next.setAccessExpiresAt(accessExp);
@@ -963,7 +970,7 @@ public class SmartAuthorizationService {
 
         recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
                 client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
-        return buildTokenResponse(next, idToken, newAccessToken, newRefreshToken, now, accessExp);
+        return buildTokenResponse(next, effectiveScopes, idToken, newAccessToken, newRefreshToken, now, accessExp);
     }
 
     private SmartClient authenticateClient(TokenRequest request, String tokenEndpoint) {
@@ -1040,23 +1047,25 @@ public class SmartAuthorizationService {
     }
 
     /**
-     * An authorization code: a random part and, after a dot, the nonce. The application brings the nonce
-     * back with the code, so that a restart in between loses nothing. It cannot change it, because a code
-     * is found only by the hash of the whole text.
+     * An authorization code or an access token: a random part and, after a dot, a text that belongs to this
+     * one token. A code carries the nonce of the launch, an access token the scopes of a refresh that asked
+     * for fewer than were approved. The application brings the text back with the token, so that a restart
+     * in between loses nothing. It cannot change it, because a token is found only by the hash of the whole.
      */
-    private static String newCode(String nonce) {
+    private static String newToken(String carried) {
         String random = SmartSecretHasher.generateOpaqueToken();
-        return nonce == null ? random : random + "."
-                + Base64.getUrlEncoder().withoutPadding().encodeToString(nonce.getBytes(StandardCharsets.UTF_8));
+        return carried == null ? random : random + "."
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(carried.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String nonceOf(String code) {
-        int dot = code.indexOf('.');
-        return dot < 0 ? null : new String(Base64.getUrlDecoder().decode(code.substring(dot + 1)), StandardCharsets.UTF_8);
+    private static String carriedText(String token) {
+        int dot = token.indexOf('.');
+        return dot < 0 ? null : new String(Base64.getUrlDecoder().decode(token.substring(dot + 1)), StandardCharsets.UTF_8);
     }
 
     private Map<String, Object> buildTokenResponse(
             SmartAuthorization auth,
+            String scopes,
             String idToken,
             String rawAccessToken,
             String rawRefreshToken,
@@ -1066,7 +1075,7 @@ public class SmartAuthorizationService {
         resp.put("access_token", rawAccessToken);
         resp.put("token_type", "Bearer");
         resp.put("expires_in", Math.max(1L, Duration.between(now, accessExp).getSeconds()));
-        resp.put("scope", auth.getGrantedScopes());
+        resp.put("scope", scopes);
         if (rawRefreshToken != null) {
             resp.put("refresh_token", rawRefreshToken);
         }
