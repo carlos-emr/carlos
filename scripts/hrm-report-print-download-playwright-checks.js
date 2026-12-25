@@ -177,8 +177,8 @@ async function workflow(s) {
   await s.step('E-Chart HRM Documents opens the list (ViewDocList) with exactly the owned reports', async () => {
     const chart = await s.chart();
     list = await s.popup(chart, chart.locator('#leftNavBar a[onclick*="/hospitalReportManager/ViewDocList"]').first(), 'hrm-list');
-    const ids = await list.locator('#tblHRM a[onclick*="/hospitalReportManager/Display?id="]').evaluateAll(links =>
-      links.map(link => new URL(link.getAttribute('onclick').match(/'([^']*Display\?id=[^']*)'/)[1], location.href).searchParams.get('id')));
+    const ids = await list.locator('#tblHRM a[href*="/hospitalReportManager/Display?id="]').evaluateAll(links =>
+      links.map(link => new URL(link.href).searchParams.get('id')));
     h.assert(JSON.stringify(ids.sort()) === JSON.stringify([textReport.id, pdfReport.id, richText.id].sort()),
       'The HRM list does not show exactly the patient\'s owned reports');
   });

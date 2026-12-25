@@ -167,7 +167,7 @@
         "scripts/hrm-report-list-browser-check.js"
       ],
       "source": "scripts/hrm-report-list-browser-check.js",
-      "sourceSha256": "73180afa3f052efb030835d4453f807817d70d266e447c6347dbafe933424820",
+      "sourceSha256": "fef0b319d29ad70fd2eb22d453dbc9e1fc9535d549cc73bc6ccc9cba3c6ecc52",
       "minimumAssertions": 8
     },
     {

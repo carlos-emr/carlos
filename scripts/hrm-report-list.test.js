@@ -8,7 +8,7 @@ test('owned HRM selector retains the exact ID boundary before patient context', 
   let actual;
   const link = {};
   assert.equal(hrmReportLink({locator: selector => { actual = selector; return link; }}, 12), link);
-  assert.equal(actual, '#tblHRM a[onclick*="/hospitalReportManager/Display?id=12&"]');
+  assert.equal(actual, '#tblHRM a[href*="/hospitalReportManager/Display?id=12&"]');
 });
 
 test('malformed or unowned report IDs are rejected before touching the page', () => {
