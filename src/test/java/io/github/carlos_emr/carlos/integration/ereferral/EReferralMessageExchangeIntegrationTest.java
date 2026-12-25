@@ -134,6 +134,7 @@ class EReferralMessageExchangeIntegrationTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final SmartAuditService audit = mock(SmartAuditService.class);
     private EReferralDirectMessagingService messaging;
+    private EReferralRevocationService revocation;
 
     @BeforeEach
     void setUp() {
@@ -193,8 +194,7 @@ class EReferralMessageExchangeIntegrationTest {
                 return now;
             }
         };
-        EReferralRevocationService revocation =
-                new EReferralRevocationService(requestDao, communicationDao, qrDao, null, clock);
+        revocation = new EReferralRevocationService(requestDao, communicationDao, qrDao, null, clock);
         revocation.setMessageLogDao(messageLogDao);
         messaging = new EReferralDirectMessagingService(availability, configDao, requestDao, messageLogDao,
                 communicationDao, qrDao, revocation, new SdcQuestionnaireService(), null, null, null,
@@ -584,6 +584,25 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(stored().getPendingCorrectionAt()).isNull();
         assertThat(decide("accept", seen).getStatus()).isEqualTo(409);
         assertThat(stored().getPayloadJson()).isNull();
+    }
+
+    @Test
+    void shouldKeepFirstRevocation_whenReferralIsRevokedAgain() {
+        receiveReferral();
+        LocalDateTime firstTime = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+        assertThat(revocation.revokeAndErasePhi(SR, "999998", null, "corr-1", true).revokedAt()).isEqualTo(firstTime);
+        List<EReferralMessageLog> firstNotice = notices();
+
+        now = now.plus(Duration.ofMinutes(3));
+        assertThat(revocation.revokeAndErasePhi(SR, "999997", null, "corr-2", true).revokedAt())
+                .as("a second tab").isEqualTo(firstTime);
+        send(EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-revoke", referral("FAKE"), null);
+
+        assertThat(stored().getRevokedAt()).isEqualTo(firstTime);
+        assertThat(stored().getLastUpdateUser()).as("who revoked it").isEqualTo("999998");
+        assertThat(firstNotice).hasSize(1);
+        assertThat(notices()).as("the partner is told once").extracting(EReferralMessageLog::getMessageHeaderId)
+                .containsExactly(firstNotice.getFirst().getMessageHeaderId());
     }
 
     @Test
@@ -1240,6 +1259,16 @@ class EReferralMessageExchangeIntegrationTest {
         session.flush();
         session.clear();
         return requestDao.findByFhirServiceRequestId(SR).orElseThrow();
+    }
+
+    /** The notices to the partner that this clinic revoked the referral. */
+    private List<EReferralMessageLog> notices() {
+        session.flush();
+        session.clear();
+        return messageLogDao.findByServiceRequestRef(SR).stream()
+                .filter(entry -> EReferralMessageLog.DIRECTION_OUTBOUND.equals(entry.getDirection()))
+                .filter(entry -> EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode().equals(entry.getEventCode()))
+                .toList();
     }
 
     private MockHttpServletResponse decide(String decision, LocalDateTime correctionReceived) throws Exception {

@@ -121,7 +121,8 @@ public class EReferralRevocationService {
 
     /**
      * Atomically revokes an eReferral/eConsult by its FHIR {@code ServiceRequest.id} and erases
-     * every stored PHI field across request, communication, and questionnaire response rows.
+     * every stored PHI field across request, communication, and questionnaire response rows. A referral that is
+     * revoked already keeps the time of its first revocation.
      *
      * @param fhirServiceRequestId String canonical FHIR ServiceRequest id
      * @param actorUser            String CARLOS provider/system actor identifier
@@ -141,7 +142,8 @@ public class EReferralRevocationService {
     /**
      * Atomically revokes a locally initiated eReferral/eConsult, cancels pending outbound retries
      * and linked consultation requests, and optionally enqueues an outbound
-     * {@code revoke-service-request} message for partner delivery.
+     * {@code revoke-service-request} message for partner delivery. A referral that is revoked already gets no
+     * second message.
      */
     @Transactional
     public RevocationReceipt revokeAndErasePhi(
@@ -161,7 +163,8 @@ public class EReferralRevocationService {
             String correlationId,
             boolean enqueueOutboundRevocation) {
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(fhirServiceRequestId);
+        // Locked, so that of two revocations at the same moment the second one sees that the first was made.
+        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestIdForUpdate(fhirServiceRequestId);
         if (foundOpt.isEmpty()) {
             recordAudit(actorUser, null, clientId, "NOT_FOUND", correlationId, "SERVICE_REQUEST_NOT_FOUND");
             return new RevocationReceipt(fhirServiceRequestId, false, 0, 0, now);
@@ -169,6 +172,11 @@ public class EReferralRevocationService {
 
         EReferralRequest req = foundOpt.get();
         Long reqId = req.getId();
+        if (req.isRevoked()) {
+            // Everything was erased with the first revocation. Its time and its one notice to the partner stay.
+            recordAudit(actorUser, req.getDemographicNo(), clientId, "ALREADY_REVOKED", correlationId, null);
+            return new RevocationReceipt(fhirServiceRequestId, true, 0, 0, req.getRevokedAt());
+        }
 
         // Erase entity fields directly AND issue bulk DAO erasure so both in-memory/detached and DB states clear.
         req.setPayloadJson(null);
