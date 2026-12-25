@@ -48,6 +48,7 @@ import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CapabilityStatement;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.Questionnaire;
@@ -185,6 +186,30 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
                 "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
                 "fake-sr-conf-1", comm, pr);
         assertValid(validator, commBundle, "Communication Bundle");
+    }
+
+    @Test
+    void shouldNameTheEventSystemOfTheGuide_inEveryMessageFamily() {
+        String from = "https://emr.example.test/carlos/fhir/r4";
+        String to = "https://target.example.test/fhir/r4";
+        List<Bundle> messages = List.of(
+                EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                        EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", from, to, new ServiceRequest(), null, null),
+                EReferralMessageBundleBuilder.buildTaskBundle(
+                        EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-2", null, from, to, "fake-sr",
+                        Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_EREFERRAL, null, false),
+                EReferralMessageBundleBuilder.buildAppointmentBundle("mh-3", from, to, "fake-sr", new Appointment()),
+                EReferralMessageBundleBuilder.buildCommunicationBundle(
+                        EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER, "mh-4", from, to, "fake-sr",
+                        new Communication(), null));
+
+        // The guide binds MessageHeader.event to this code system in every published version. A value set of the same
+        // name does start with http.
+        assertThat(messages)
+                .extracting(message -> ((MessageHeader) message.getEntryFirstRep().getResource())
+                        .getEventCoding().getSystem())
+                .hasSize(4)
+                .containsOnly("https://ehealthontario.ca/fhir/CodeSystem/message-event-code");
     }
 
     @Test

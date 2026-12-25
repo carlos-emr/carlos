@@ -78,8 +78,8 @@ public enum EReferralEventCode {
             "send-communication-from-provider", "Send Communication From Provider",
             BundleFamily.COMMUNICATION, EReferralActorRole.RMS_TARGET, EReferralActorRole.RMS_SOURCE);
 
-    /** Canonical Ontario Health FHIR message event CodeSystem URI. */
-    public static final String EVENT_CODE_SYSTEM = "http://ehealthontario.ca/fhir/CodeSystem/message-event-code";
+    /** Canonical Ontario Health FHIR message event CodeSystem URI. Only the value set of the same name starts with http. */
+    public static final String EVENT_CODE_SYSTEM = "https://ehealthontario.ca/fhir/CodeSystem/message-event-code";
 
     /** Ontario HCN (OHIP health card number) NamingSystem URI. */
     public static final String ONTARIO_HCN_SYSTEM = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn";
