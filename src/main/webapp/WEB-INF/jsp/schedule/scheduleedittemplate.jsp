@@ -57,10 +57,10 @@
 <%
     ScheduleTemplateDao scheduleTemplateDao = SpringUtils.getBean(ScheduleTemplateDao.class);
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    String opEdit = bundle.getString("schedule.scheduleedittemplate.btnEdit");
-    String opSave = bundle.getString("schedule.scheduleedittemplate.btnSave");
-    String opDelete = bundle.getString("schedule.scheduleedittemplate.btnDelete");
+    // The buttons post these words in every language; only their labels are translated.
+    String opEdit = "Edit";
+    String opSave = "Save";
+    String opDelete = "Delete";
 %>
 <% //save or delete the settings
     int rowsAffected = 0;

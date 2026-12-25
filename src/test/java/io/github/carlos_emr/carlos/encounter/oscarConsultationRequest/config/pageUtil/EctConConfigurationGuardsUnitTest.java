@@ -111,13 +111,13 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         if (action instanceof EctConAddInstitution2Action a) { a.setWhichType(2); a.setId("not-an-id"); }
         if (action instanceof EctConAddDepartment2Action a) { a.setWhichType(2); a.setId("not-an-id"); }
         if (action instanceof EctConEditSpecialists2Action a) {
-            a.setDelete("Delete Specialist"); a.setSpecialists(new String[]{"not-an-id"});
+            a.setDelete("Delete"); a.setSpecialists(new String[]{"not-an-id"});
         }
         if (action instanceof EctConEditInstitutions2Action a) {
-            a.setDelete("Delete Institution"); a.setInstitutions(new String[]{"not-an-id"});
+            a.setDelete("Delete"); a.setInstitutions(new String[]{"not-an-id"});
         }
         if (action instanceof EctConEditDepartments2Action a) {
-            a.setDelete("Delete Specialist"); a.setSpecialists(new String[]{"not-an-id"});
+            a.setDelete("Delete"); a.setSpecialists(new String[]{"not-an-id"});
         }
         return action;
     }

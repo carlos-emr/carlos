@@ -63,7 +63,7 @@ async function workflow(s) {
     });
     await s.step(`${def.table}: cancel preserves; delete affects only the checked row`, async () => {
       await page.locator(`input[name="${def.checkbox}"][value="${id}"]`).check();
-      const remove = page.locator('input[name="delete"]');
+      const remove = page.locator('button[name="delete"]');
       const cancel = await withExpectedDialogs(page, () => remove.click(), { accept: false });
       assert(cancel.length === 1 && cancel[0].type === 'confirm', `${def.table} delete omitted confirmation`);
       assert(sql.value(saved()) === `${name}-EDIT`, `Cancelled ${def.table} delete changed the row`);

@@ -481,7 +481,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             ProfessionalSpecialist consultant = new ProfessionalSpecialist();
             when(specialists.find(7)).thenReturn(consultant);
             EctConEditSpecialists2Action action = new EctConEditSpecialists2Action();
-            action.setDelete("Delete Specialist");
+            action.setDelete("Delete");
             action.setSpecialists(new String[] {"7"});
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");
@@ -549,7 +549,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         void shouldRemoveCheckedInstitutions_withoutAnyServiceLookup() throws Exception {
             InstitutionDao institutions = createAndRegisterMock(InstitutionDao.class);
             EctConEditInstitutions2Action action = new EctConEditInstitutions2Action();
-            action.setDelete("Delete Institution");
+            action.setDelete("Delete");
             action.setInstitutions(new String[] {"12"});
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");
@@ -582,7 +582,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             DepartmentDao departments = createAndRegisterMock(DepartmentDao.class);
             EctConEditDepartments2Action action = new EctConEditDepartments2Action();
             // The department editor's delete button reuses the consultant editor's label (EditDepartments.jsp).
-            action.setDelete("Delete Specialist");
+            action.setDelete("Delete");
             action.setSpecialists(new String[] {"4"});
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");

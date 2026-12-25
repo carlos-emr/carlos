@@ -334,6 +334,33 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             assertThat(cache).containsOnlyKeys(date).containsEntry(date, "cached");
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"pl", "fr", "en"})
+        @DisplayName("should save the date from the word the popup posts in every language")
+        void shouldSaveTheDate_inEveryLanguage(String language) throws Exception {
+            ScheduleDateSave2Action action = postedSave("Save");
+            mockRequest.addPreferredLocale(java.util.Locale.forLanguageTag(language));
+            addRequestParameter("available", "0");
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+
+            verify(overrides).replaceOverride(org.mockito.ArgumentMatchers.eq("999998"),
+                    org.mockito.ArgumentMatchers.eq(java.sql.Date.valueOf("2031-05-14")),
+                    org.mockito.ArgumentMatchers.argThat(override -> override != null && override.getAvailable() == '0'));
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"pl", "fr", "en"})
+        @DisplayName("should delete the date's change from the word the popup posts in every language")
+        void shouldDeleteTheDate_inEveryLanguage(String language) throws Exception {
+            ScheduleDateSave2Action action = postedSave("Delete");
+            mockRequest.addPreferredLocale(java.util.Locale.forLanguageTag(language));
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+
+            verify(overrides).replaceOverride("999998", java.sql.Date.valueOf("2031-05-14"), null);
+        }
+
         @Test
         @DisplayName("should read the popup's unpadded month and day (#5297)")
         void shouldReplaceOverride_forTheUnpaddedPopupDate() throws Exception {

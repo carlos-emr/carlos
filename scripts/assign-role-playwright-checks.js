@@ -352,7 +352,7 @@ async function run({cancellation}={}) {
     const select = row.locator('select[name="roleNew"]').first();
     await select.selectOption(SUPER_ROOT_ROLE);
     cancellation?.throwIfCancelled();
-    const addButton = row.locator('input[name="submit"][value="Add"]').first();
+    const addButton = row.locator('button[name="submit"][value="Add"]').first();
     // The Add button ships disabled; the select's onchange (enableAddRoleButton)
     // is what enables it for a role the provider does not already hold. Wait for
     // that to happen rather than clearing `disabled` here: forcing it would let

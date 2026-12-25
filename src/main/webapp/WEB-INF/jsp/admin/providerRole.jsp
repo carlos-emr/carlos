@@ -131,8 +131,9 @@
     vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));
 
     java.util.ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    String add = oscarRec.getString("global.btnAdd");
-    String delete = oscarRec.getString("global.btnDelete");
+    // The buttons post these words in every language; only their labels are translated.
+    String add = "Add";
+    String delete = "Delete";
     final boolean syncProgram = newCaseManagement && caisiProgram != null;
     final String program = caisiProgram;
 //set the primary role (mutually exclusive mutation blocks with defense-in-depth target re-validation)
@@ -570,12 +571,12 @@
                 <input type="hidden" name="roleOld"
                        value="<carlos:encode value='<%= item.getProperty("role_name", "") %>' context="htmlAttribute"/>">
                 <div class="button-group">
-                    <input type="submit" name="submit" class="btn btn-primary"
-                           value="<fmt:message key="global.btnAdd"/>" disabled="disabled">
+                    <button type="submit" name="submit" class="btn btn-primary"
+                           value="Add" disabled="disabled"><fmt:message key="global.btnAdd"/></button>
                     <input type="submit" name="buttonUpdate" class="btn btn-info"
                            value="<fmt:message key="global.update"/>" <%= hasRoleId ? "" : "disabled"%>>
-                    <input type="submit" name="submit" class="btn btn-link" style="color:red;"
-                           value="<fmt:message key="global.btnDelete"/>" <%= hasRoleId ? "" : "disabled"%>>
+                    <button type="submit" name="submit" class="btn btn-link" style="color:red;"
+                           value="Delete" <%= hasRoleId ? "" : "disabled"%>><fmt:message key="global.btnDelete"/></button>
                 </div>
             </td>
         </tr>

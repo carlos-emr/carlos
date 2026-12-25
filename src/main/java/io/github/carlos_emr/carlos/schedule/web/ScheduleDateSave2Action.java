@@ -27,7 +27,6 @@ import jakarta.servlet.http.HttpSession;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
-import java.util.ResourceBundle;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -131,10 +130,10 @@ public final class ScheduleDateSave2Action extends ActionSupport {
         if (date == null) {
             return badRequest(request, "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");
         }
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+        // The popup posts these words in every language; only the labels of its buttons are translated.
         String submit = request.getParameter("Submit");
-        boolean save = bundle.getString("schedule.scheduledatepopup.btnSave").equals(submit);
-        boolean delete = bundle.getString("schedule.scheduledatepopup.btnDelete").equals(submit);
+        boolean save = "Save".equals(submit);
+        boolean delete = "Delete".equals(submit);
         if (!save && !delete) {
             // The popup always names Save or Delete; anything else (an empty Submit from a stray
             // Enter key, or a hand-built request) used to delete the override without asking.
