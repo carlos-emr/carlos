@@ -1646,20 +1646,25 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             filter.doFilter(req1, resp1, new MockFilterChain());
             assertThat(resp1.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
 
-            // 2) Session invalidated between hasAuthenticatedUser and loginStillLive
+            // 2) Session invalidated between hasAuthenticatedUser and checkLoginLiveness
             MockHttpServletRequest req2 = request("GET", CONTEXT_PATH + "/provider/providercontrol");
-            MockHttpSession throwingOnSecurityCode = new MockHttpSession() {
+            var throwingOnSecurityCode = new MockHttpSession() {
+                boolean securityCodeRead;
+
                 @Override
                 public Object getAttribute(String name) {
-                    if ("user".equals(name)) {
-                        return "999998";
+                    if (UserSessionManagerImpl.KEY_USER_SECURITY_CODE.equals(name)) {
+                        securityCodeRead = true;
+                        throw new IllegalStateException("session invalidated concurrently");
                     }
-                    throw new IllegalStateException("session invalidated concurrently");
+                    return super.getAttribute(name);
                 }
             };
+            throwingOnSecurityCode.setAttribute("user", "999998");
             req2.setSession(throwingOnSecurityCode);
             MockHttpServletResponse resp2 = new MockHttpServletResponse();
             filter.doFilter(req2, resp2, new MockFilterChain());
+            assertThat(throwingOnSecurityCode.securityCodeRead).isTrue();
             assertThat(resp2.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
 
             // 3) Session invalidated right after token auth stamps marker
