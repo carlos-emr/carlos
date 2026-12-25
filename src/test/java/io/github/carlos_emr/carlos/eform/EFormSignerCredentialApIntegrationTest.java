@@ -109,6 +109,7 @@ class EFormSignerCredentialApIntegrationTest extends CarlosTestBase {
         patient.setFirstName("FAKE");
         patient.setLastName("FAKE-Patient");
         patient.setSex("F");
+        patient.setPrefName("");
         patient.setYearOfBirth("1980");
         patient.setMonthOfBirth("01");
         patient.setDateOfBirth("01");

@@ -1219,6 +1219,7 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
         patient.setLastName("FAKE-Patient");
         patient.setPatientStatus("AC");
         patient.setSex("F");
+        patient.setPrefName("");
         hibernateTemplate.save(patient);
         hibernateTemplate.flush();
         BillingONCHeader1 bill = createAndPersist(patient.getDemographicNo(), PROVIDER_NO, billStatus, today);

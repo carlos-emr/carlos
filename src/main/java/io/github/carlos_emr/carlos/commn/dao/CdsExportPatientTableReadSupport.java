@@ -1215,8 +1215,10 @@ public final class CdsExportPatientTableReadSupport {
                         + " (c.`status` is null or CAST(c.`status` AS BINARY)<>'D')) and"
                         + " CAST(d.`status` AS BINARY)<>'D' and"
                         + " (COALESCE(OCTET_LENGTH(CAST(d.`docxml` AS BINARY)),0)=0 or"
-                        + " CAST(d.`docxml` AS BINARY) like"
-                        + " CONCAT('<otn-import sha256=\"',REPEAT('_',64),'\"/>'))";
+                        + " CAST(d.`docxml` AS BINARY) like '<otn-import sha256=\""
+                        // Written out: the CDS maintenance guard refuses REPEAT().
+                        + "_".repeat(64)
+                        + "\"/>')";
             // A measurement carrying a lab_no extension is an HL7 result that
             // Hl7textResultsData.fileMeasurements indexed for flowsheets. It is a laboratory
             // result: the complete report is exported (and authorized, including sensitive
