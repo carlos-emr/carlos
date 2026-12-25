@@ -28,3 +28,53 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Magenta Health (and pre-fork Jan 2026 and earlier) JSON configs, sealed lockfiles, and
+# write-protected .github files. Recorded here so JSON stays valid, clean-room seals on
+# dependencies-lock.json and package.json stay intact, and .github/ stays untouched.
+[[annotations]]
+path = "dependencies-lock.json"
+SPDX-FileCopyrightText = [
+  "2024 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = ".vscode/launch.json"
+SPDX-FileCopyrightText = "2025 Magenta Health"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = [
+  ".github/ISSUE_TEMPLATE/bug_report.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/dependency_update.yml",
+  ".github/ISSUE_TEMPLATE/documentation.yml",
+  ".github/ISSUE_TEMPLATE/feature_request.yml",
+  ".github/ISSUE_TEMPLATE/performance.yml",
+  ".github/ISSUE_TEMPLATE/regression.yml",
+  ".github/copilot-instructions.md",
+  ".github/workflows/dependency-submission.yml",
+  ".github/workflows/maven-project.yml",
+  "package-lock.json",
+  "package.json",
+]
+SPDX-FileCopyrightText = [
+  "2025 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = [
+  ".claude/settings.json",
+  ".github/workflows/container-images.yml",
+  ".github/workflows/sonarcloud.yml",
+  ".mcp.json",
+]
+SPDX-FileCopyrightText = [
+  "2026 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
