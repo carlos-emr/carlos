@@ -324,6 +324,8 @@ window.popup = function (height, width, url, name) {
         var patientName = (workspace.dataset && workspace.dataset.patientName) ? workspace.dataset.patientName : "";
 
         var selectPageLabel = (workspace.dataset && workspace.dataset.selectPageLabel) || "Select page {0}";
+        var unsavedPagesLabel = (workspace.dataset && workspace.dataset.unsavedPagesLabel)
+            || "The pages you arranged have not been saved. Close this window anyway?";
 
         // Append mutation status and cancel-waiting button inside #carlos-split-toolbar
         var statusEl = document.getElementById("split-save-status");
@@ -595,14 +597,27 @@ window.popup = function (height, width, url, name) {
             });
         }
 
+        var closeConfirmed = false;
+
+        /** The question to ask before the window closes, or an empty text when nothing would be lost. */
+        function closeQuestion() {
+            if (isMutationLocked()) {
+                return "A document split is still in progress. Close this window anyway?";
+            }
+            return builder.querySelector("div[rotate]") ? unsavedPagesLabel : "";
+        }
+
         var closeBtn = document.getElementById("carlos-split-close");
         if (closeBtn) {
             closeBtn.addEventListener("click", function () {
-                if (isMutationLocked()) {
-                    if (typeof window.confirm === "function"
-                        && !window.confirm("A document split is still in progress. Close this window anyway?")) {
+                var question = closeQuestion();
+                if (question && typeof window.confirm === "function") {
+                    if (!window.confirm(question)) {
                         return;
                     }
+                    closeConfirmed = true;
+                    // The browser keeps a window open that no script has opened; its pages must stay protected.
+                    setTimeout(function () { closeConfirmed = false; }, 2000);
                 }
                 if (typeof window.close === "function") {
                     window.close();
@@ -621,7 +636,8 @@ window.popup = function (height, width, url, name) {
             }
         });
         window.addEventListener("beforeunload", function (event) {
-            if (isMutationLocked()) {
+            // The browser asks with its own words, so it is not asked again after the question above.
+            if (!closeConfirmed && closeQuestion()) {
                 event.preventDefault();
                 event.returnValue = "";
             }

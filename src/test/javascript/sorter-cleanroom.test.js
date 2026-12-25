@@ -255,7 +255,7 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
   const root = new FakeElement('body');
   const workspace = new FakeElement('main');
   workspace.id = 'carlos-split-workspace';
-  workspace.dataset = { documentId: '42', queueId, patientName };
+  workspace.dataset = { documentId: '42', queueId, patientName, unsavedPagesLabel: 'FAKE unsaved pages?' };
   root.appendChild(workspace);
 
   const csrfInput = new FakeElement('input');
@@ -316,6 +316,7 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
   let nextFetchHandler = null;
   let closed = false;
   let confirmResult = true;
+  const questions = [];
   const windowListeners = {};
 
   const documentObj = {
@@ -371,7 +372,8 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
       openedPopups.push({ url, name, features });
       return { focus() {} };
     },
-    confirm() {
+    confirm(question) {
+      questions.push(question);
       return confirmResult;
     },
     close() {
@@ -426,6 +428,13 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
     openedPopups,
     fetchCalls,
     windowListeners,
+    questions,
+    /** Whether the browser would ask before it leaves the page. */
+    asksBeforeUnload() {
+      let asked = false;
+      for (const fn of windowListeners.beforeunload) fn({ preventDefault() { asked = true; } });
+      return asked;
+    },
     setFetchHandler(fn) {
       nextFetchHandler = fn;
     },
@@ -644,4 +653,61 @@ test('sorter leaves the image alone when it loads after being turned all the way
   loadPicture(image, 1);
   assert.equal(wrapper.getAttribute('rotate'), '0');
   assert.equal(wrapper.querySelector('img.page'), image);
+});
+
+test('sorter asks before arranged pages are lost, and only once', () => {
+  const env = setupWorkspace();
+  env.picker.querySelectorAll('div[rotate]')[0].dispatch('click');
+  assert.equal(env.asksBeforeUnload(), false, 'nothing is lost while no page is arranged');
+  env.buttons.tool_add.dispatch('click');
+  assert.equal(env.asksBeforeUnload(), true);
+
+  env.setConfirmResult(false);
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.deepEqual(env.questions, ['FAKE unsaved pages?']);
+  assert.equal(env.wasClosed(), false);
+  assert.equal(env.asksBeforeUnload(), true, 'the pages are still protected after the user chose to stay');
+
+  env.setConfirmResult(true);
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.equal(env.wasClosed(), true);
+  assert.equal(env.asksBeforeUnload(), false, 'the browser does not ask a second time');
+});
+
+test('sorter closes without a question when no page is arranged', () => {
+  const env = setupWorkspace();
+  const [wrapper] = env.picker.querySelectorAll('div[rotate]');
+  wrapper.dispatch('click');
+  env.buttons.tool_add.dispatch('click');
+  wrapper.dispatch('click');
+  env.buttons.tool_remove.dispatch('click');
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.deepEqual(env.questions, []);
+  assert.equal(env.wasClosed(), true);
+});
+
+test('sorter closes without a question once the arranged pages are saved', async () => {
+  const env = setupWorkspace();
+  env.picker.querySelectorAll('div[rotate]')[0].dispatch('click');
+  env.buttons.tool_add.dispatch('click');
+  env.buttons.tool_savecontinue.dispatch('click');
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(env.builder.children.length, 0);
+  assert.equal(env.asksBeforeUnload(), false);
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.deepEqual(env.questions, []);
+  assert.equal(env.wasClosed(), true);
+});
+
+test('sorter says that a save is still running when the window is closed during it', async () => {
+  const env = setupWorkspace();
+  env.picker.querySelectorAll('div[rotate]')[0].dispatch('click');
+  env.buttons.tool_add.dispatch('click');
+  env.setFetchHandler(() => new Promise(() => {}));
+  env.buttons.tool_savecontinue.dispatch('click');
+  env.setConfirmResult(false);
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.deepEqual(env.questions, ['A document split is still in progress. Close this window anyway?']);
+  assert.equal(env.asksBeforeUnload(), true);
 });

@@ -50,11 +50,13 @@
 </head>
 <body>
 <fmt:message key="oscarMDS.split.selectPage" var="selectPageLabel"/>
+<fmt:message key="oscarMDS.split.unsavedPages" var="unsavedPagesLabel"/>
 <main id="carlos-split-workspace"
       data-document-id="${carlos:forHtmlAttribute(splitViewModel.documentId())}"
       data-queue-id="${carlos:forHtmlAttribute(splitViewModel.queueID())}"
       data-patient-name="${carlos:forHtmlAttribute(splitViewModel.demoName())}"
-      data-select-page-label="${carlos:forHtmlAttribute(selectPageLabel)}">
+      data-select-page-label="${carlos:forHtmlAttribute(selectPageLabel)}"
+      data-unsaved-pages-label="${carlos:forHtmlAttribute(unsavedPagesLabel)}">
     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
     <input type="hidden" id="splitSourceRevision" value="${carlos:forHtmlAttribute(splitViewModel.splitSourceRevision())}"/>
 

@@ -31,7 +31,8 @@ function splitHtml() {
     const values = {
         'pageContext.request.locale.language': 'en', 'pageContext.request.contextPath': '', 'splitViewModel.documentId()': '77',
         'splitViewModel.queueID()': '1', 'splitViewModel.demoName()': 'FAKE-Pat, FAKE-Sample',
-        'selectPageLabel': LABELS['oscarMDS.split.selectPage'], 'splitViewModel.splitSourceRevision()': 'a'.repeat(64), 'carlos:forUriComponent(splitViewModel.documentId())': '77'
+        'selectPageLabel': LABELS['oscarMDS.split.selectPage'], 'unsavedPagesLabel': LABELS['oscarMDS.split.unsavedPages'],
+        'splitViewModel.splitSourceRevision()': 'a'.repeat(64), 'carlos:forUriComponent(splitViewModel.documentId())': '77'
     };
     const html = fs.readFileSync(SPLIT_JSP, 'utf8')
         .replace(/<%--[\s\S]*?--%>/g, '')
@@ -55,8 +56,11 @@ function splitHtml() {
     return html;
 }
 
-/** With holdPictures, the page pictures stay unanswered until the test calls state.showPictures(). */
-async function withSplitter(body, {holdPictures = false} = {}) {
+/**
+ * With holdPictures, the page pictures stay unanswered until the test calls state.showPictures().
+ * With realClose, window.close() is left to the browser, which obeys it in a window that a script has opened.
+ */
+async function withSplitter(body, {holdPictures = false, realClose = false} = {}) {
     const state = {saves: [], errors: [], answer: null, showPictures: null};
     const picturesShown = holdPictures ? new Promise(resolve => { state.showPictures = resolve; }) : null;
     const server = http.createServer((req, res) => {
@@ -82,14 +86,17 @@ async function withSplitter(body, {holdPictures = false} = {}) {
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const context = await browser.newContext({baseURL: `http://127.0.0.1:${server.address().port}`});
-    const page = await context.newPage();
+    let page = await context.newPage();
+    if (realClose) {
+        [page] = await Promise.all([context.waitForEvent('page'), page.evaluate(() => { window.open('about:blank'); })]);
+    }
     page.setDefaultTimeout(5000);
     page.on('pageerror', error => state.errors.push(error.message));
-    await page.addInitScript(() => {
+    await page.addInitScript(stubClose => {
         window.FAKE_CLOSED = 0;
-        window.close = () => { window.FAKE_CLOSED++; };
+        if (stubClose) window.close = () => { window.FAKE_CLOSED++; };
         window.open = () => null;
-    });
+    }, !realClose);
     try {
         await page.goto('/oscarMDS/ViewSplit');
         if (!holdPictures) await picturesLoaded(page);
@@ -198,3 +205,35 @@ test('shouldShowThePageRotated_whenRotatedBeforeItsPictureHasLoaded', async () =
     assert.equal(await page.locator('#picker div[rotate]').first().getAttribute('rotate'), '90');
     assert.equal(await page.locator('#picker .document-image-status').filter({hasText: /./}).count(), 0, 'nothing says that a page is still loading');
 }, {holdPictures: true}));
+
+test('shouldAskBeforeClosing_whenArrangedPagesAreNotSaved', async () => withSplitter(async page => {
+    const questions = [];
+    let answer = false;
+    page.on('dialog', dialog => {
+        questions.push(dialog.type() + ': ' + dialog.message());
+        return answer ? dialog.accept() : dialog.dismiss();
+    });
+    await pressOn(page, 'Select page 2', 'Space');
+    await pressOn(page, LABELS['global.btnAdd'], 'Enter');
+    const close = LABELS['global.btnClose'];
+    await pressOn(page, close, 'Enter');
+    assert.deepEqual(questions, ['confirm: The pages you arranged have not been saved. Close this window anyway?']);
+    assert.equal(await page.evaluate(() => window.FAKE_CLOSED), 0);
+    assert.deepEqual(await pagesIn(page, 'builder'), ['2']);
+
+    answer = true;
+    await page.close({runBeforeUnload: true});
+    for (let i = 0; questions.length < 2 && i < 100; i++) await new Promise(resolve => { setTimeout(resolve, 20); });
+    assert.match(questions[1], /^beforeunload:/, 'closing the window another way asks as well');
+}));
+
+test('shouldAskOnlyOnce_whenTheUserConfirmsTheClosing', async () => withSplitter(async page => {
+    const questions = [];
+    page.on('dialog', dialog => { questions.push(dialog.type()); return dialog.accept(); });
+    await pressOn(page, 'Select page 2', 'Space');
+    await pressOn(page, LABELS['global.btnAdd'], 'Enter');
+    const closed = page.waitForEvent('close');
+    await pressOn(page, LABELS['global.btnClose'], 'Enter').catch(error => { if (!page.isClosed()) throw error; });
+    await closed;
+    assert.deepEqual(questions, ['confirm']);
+}, {realClose: true}));
