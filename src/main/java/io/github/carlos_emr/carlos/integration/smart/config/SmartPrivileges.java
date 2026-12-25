@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.smart.config;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * RBAC security object names for SMART-on-FHIR v2.0, OntarioMD Contextual Launch, and
@@ -73,6 +75,32 @@ public final class SmartPrivileges {
         }
         return securityInfoManager.hasPrivilege(loggedInInfo, DEMOGRAPHIC, "r", String.valueOf(demographicNo))
                 && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
+    }
+
+    /**
+     * Asks {@link #hasPatientChartAccess} for many patients with a few queries.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo clinician session context
+     * @param demographicNos      List patients to check
+     * @return List the patients whose chart the clinician may open, in the same order
+     * @throws RuntimeException when the rights cannot be read, because leaving patients out would look like there are
+     *                          none
+     */
+    public static List<Integer> withPatientChartAccess(
+            SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo, List<Integer> demographicNos) {
+        List<String> objects = new ArrayList<>();
+        objects.add(DEMOGRAPHIC);
+        for (Integer demographicNo : demographicNos) {
+            objects.add(DEMOGRAPHIC + "$" + demographicNo);
+            objects.add("_eChart$" + demographicNo);
+        }
+        SecurityInfoManager.PrivilegeSnapshot access = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
+        return demographicNos.stream()
+                .filter(demographicNo -> access.hasPrivilegeOrThrow(
+                        DEMOGRAPHIC, SecurityInfoManager.READ, String.valueOf(demographicNo))
+                        && access.isAllowedAccessToPatientRecord(demographicNo))
+                .toList();
     }
 
     /**

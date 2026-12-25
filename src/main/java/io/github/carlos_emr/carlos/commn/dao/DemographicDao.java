@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.projection.DemographicName;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
+import io.github.carlos_emr.carlos.demographic.data.DemographicIdentitySearch;
 import io.github.carlos_emr.carlos.demographic.data.DemographicListSearch;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicListItemDTO;
@@ -169,6 +170,15 @@ public interface DemographicDao {
 
     /** Returns current patients in database order, including one possible lookahead row beyond the page limit. */
     List<Demographic> searchForPatientList(DemographicListSearch search, String providerNo, boolean outOfDomain);
+
+    /**
+     * Finds every patient whose name and birth date fit, without a limit. Only the numbers are read, so a caller can
+     * leave out the patients its user may not open before it counts them and loads one page.
+     *
+     * @param search DemographicIdentitySearch what to look for; it must ask for something
+     * @return List the demographic numbers, by last name, first name and number
+     */
+    List<Integer> findNumbersByIdentity(DemographicIdentitySearch search);
 
     public List<Demographic> searchMergedDemographicByName(String searchStr, int limit, int offset, String providerNo,
                                                            boolean outOfDomain);

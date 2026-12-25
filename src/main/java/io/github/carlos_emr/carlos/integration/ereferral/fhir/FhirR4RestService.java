@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.data.DemographicIdentitySearch;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria;
@@ -51,12 +52,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -65,6 +65,7 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
@@ -98,9 +99,13 @@ public class FhirR4RestService {
 
     private static final int DEFAULT_COUNT = 20;
     private static final int MAX_COUNT = 100;
+    // More than any clinic has patients: a search that stopped earlier would return its last page for ever.
+    private static final int MAX_OFFSET = 999_999;
     private static final int SCAN_BATCH_SIZE = 200;
+    private static final int ACCESS_BATCH_SIZE = 500;
     private static final int MAX_UNSCOPED_SCAN = 2_000;
     private static final int MAX_REFERRALS_PER_SEARCH = 500;
+    private static final int MAX_ALTERNATIVES = 100;
     private static final String DEFAULT_QUESTIONNAIRE_ID = "q-ontario-ereferral-intake";
     private static final String DEFAULT_QUESTIONNAIRE_URL =
             "http://ehealthontario.ca/fhir/Questionnaire/ontario-ereferral-intake";
@@ -118,7 +123,11 @@ public class FhirR4RestService {
     private static final String PARAM_OFFSET = "_offset";
     private static final String PARAM_SUBJECT = "subject";
     private static final String PARAM_FAMILY = "family";
+    private static final String PARAM_GIVEN = "given";
+    private static final String PARAM_BIRTH_DATE = "birthdate";
     private static final String PARAM_FOCUS = "focus";
+    private static final String PARAM_CODE = "code";
+    private static final Set<String> TOKEN_PARAMETERS = Set.of(PARAM_IDENTIFIER, PARAM_STATUS, PARAM_CODE);
     private static final String TYPE_PATIENT = "Patient";
 
     /** The record number of the referral, then the id the partner gave the appointment. */
@@ -129,10 +138,10 @@ public class FhirR4RestService {
      * that type, because the self link tells the caller that it was.
      */
     private static final Map<String, Set<String>> SEARCH_PARAMETERS = Map.ofEntries(
-            Map.entry(TYPE_PATIENT, Set.of(PARAM_ID, PARAM_IDENTIFIER, PARAM_FAMILY, "given", "birthdate")),
+            Map.entry(TYPE_PATIENT, Set.of(PARAM_ID, PARAM_IDENTIFIER, PARAM_FAMILY, PARAM_GIVEN, PARAM_BIRTH_DATE)),
             Map.entry("ServiceRequest",
                     Set.of(PARAM_ID, PARAM_PATIENT, PARAM_SUBJECT, PARAM_STATUS, PARAM_IDENTIFIER)),
-            Map.entry("Task", Set.of(PARAM_ID, PARAM_PATIENT, PARAM_SUBJECT, PARAM_FOCUS, PARAM_STATUS, "code")),
+            Map.entry("Task", Set.of(PARAM_ID, PARAM_PATIENT, PARAM_SUBJECT, PARAM_FOCUS, PARAM_STATUS, PARAM_CODE)),
             Map.entry("Appointment", Set.of(PARAM_ID, PARAM_PATIENT, PARAM_BASED_ON, PARAM_STATUS)),
             Map.entry("Communication", Set.of(PARAM_ID, PARAM_PATIENT, PARAM_SUBJECT, PARAM_BASED_ON)),
             Map.entry("Questionnaire", Set.of(PARAM_ID, "url")),
@@ -294,7 +303,7 @@ public class FhirR4RestService {
         enforceUserRight(principal, scopeCtx, resourceType);
         Map<String, String> sent = params != null ? params : Map.of();
         int count = parseBoundedInt(sent.get(PARAM_COUNT), DEFAULT_COUNT, 1, MAX_COUNT);
-        int offset = parseBoundedInt(sent.get(PARAM_OFFSET), 0, 0, 10_000);
+        int offset = parseBoundedInt(sent.get(PARAM_OFFSET), 0, 0, MAX_OFFSET);
         String base = (fhirBaseUrl != null && !fhirBaseUrl.isBlank()) ? fhirBaseUrl : "https://carlos.local/fhir/r4";
 
         Map<String, String> criteria = readSupportedCriteria(resourceType, sent);
@@ -309,7 +318,7 @@ public class FhirR4RestService {
 
         // All criteria must hold, and no record belongs to two patients.
         SearchPage searchPage = patients.size() > 1 ? new SearchPage(List.of(), 0) : switch (resourceType) {
-            case TYPE_PATIENT -> slicePage(searchPatients(principal, scopeCtx, criteria), offset, count);
+            case TYPE_PATIENT -> searchPatientsPage(principal, scopeCtx, criteria, count, offset);
             case "ServiceRequest" ->
                     searchServiceRequestsPage(principal, scopeCtx, targetDemo, criteria, count, offset);
             case "Task" -> searchTasksPage(principal, scopeCtx, targetDemo, criteria, count, offset);
@@ -432,13 +441,53 @@ public class FhirR4RestService {
             }
             criteria.put(name, entry.getValue().trim());
         }
-        if (criteria.containsKey(PARAM_ID) && !isResourceId(criteria.get(PARAM_ID))) {
-            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Search parameter _id must be one resource id");
-        }
-        if (criteria.containsKey(PARAM_IDENTIFIER) && extractIdentifierValue(criteria.get(PARAM_IDENTIFIER)) == null) {
-            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Search parameter identifier has no value");
+        for (String name : criteria.keySet()) {
+            requireReadableValues(name, criteria.get(name));
         }
         return criteria;
+    }
+
+    private static void requireReadableValues(String name, String value) {
+        // In a token such as "system|" only the system is given, which is no value to compare.
+        int values = TOKEN_PARAMETERS.contains(name)
+                ? FhirR4SearchValues.tokens(value).size() : FhirR4SearchValues.alternatives(value).size();
+        if (values == 0) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Search parameter " + name + " has no value");
+        }
+        if (values > MAX_ALTERNATIVES) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST,
+                    "Search parameter " + name + " has more than " + MAX_ALTERNATIVES + " values");
+        }
+        if (PARAM_ID.equals(name)
+                && !FhirR4SearchValues.alternatives(value).stream().allMatch(FhirR4RestService::isResourceId)) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Search parameter _id takes resource ids only");
+        }
+        if (PARAM_BIRTH_DATE.equals(name)) {
+            try {
+                FhirR4SearchValues.birthDates(value);
+            } catch (DateTimeException notADate) {
+                throw new SmartProtocolException(400, ERR_INVALID_REQUEST,
+                        "Search parameter birthdate takes a year, a month or a day, without a prefix such as ge");
+            }
+        }
+    }
+
+    /** The alternatives of a criterion, or null when the search does not name it. */
+    private static List<String> alternativesOf(Map<String, String> criteria, String name) {
+        String value = criteria.get(name);
+        return value == null ? null : FhirR4SearchValues.alternatives(value);
+    }
+
+    /** The ids in a criterion that takes an id or a reference, or null when the search does not name it. */
+    private static List<String> referencedIds(Map<String, String> criteria, String name) {
+        List<String> references = alternativesOf(criteria, name);
+        return references == null ? null : references.stream()
+                .map(reference -> reference.substring(reference.lastIndexOf('/') + 1)).distinct().toList();
+    }
+
+    private static Set<String> codesOf(Map<String, String> criteria, String name, String system) {
+        String value = criteria.get(name);
+        return value == null ? null : FhirR4SearchValues.codes(value, system);
     }
 
     /**
@@ -574,6 +623,13 @@ public class FhirR4RestService {
         return id.matches() ? Optional.ofNullable(requestDao.find(Long.valueOf(id.group(1)))) : Optional.empty();
     }
 
+    /** Several of the ids in a search can belong to one referral. */
+    private static List<EReferralRequest> eachOnce(Stream<EReferralRequest> referrals) {
+        Map<Long, EReferralRequest> byId = new LinkedHashMap<>();
+        referrals.filter(Objects::nonNull).forEach(referral -> byId.putIfAbsent(referral.getId(), referral));
+        return List.copyOf(byId.values());
+    }
+
     /** The appointments a partner reported for this referral. The status of a referral never stands for one. */
     private static Stream<Appointment> appointmentsOf(EReferralRequest req) {
         return req.isRevoked() ? Stream.empty() : EReferralAppointments.read(req.getAppointmentsJson()).stream()
@@ -689,92 +745,108 @@ public class FhirR4RestService {
         return resolved;
     }
 
-    private List<Resource> searchPatients(
+    private SearchPage searchPatientsPage(
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
-            Map<String, String> params) {
+            Map<String, String> params,
+            int count,
+            int offset) {
         if (demographicDao == null) {
-            return List.of();
+            return new SearchPage(List.of(), 0);
         }
-        List<Demographic> candidates = loadPatientCandidates(principal, scopeCtx, params);
-        String filterNumber = params.get(PARAM_IDENTIFIER);
-        String filterFamily = normalize(params.get(PARAM_FAMILY));
-        String filterGiven = normalize(params.get("given"));
-        String filterBirthdate = normalize(params.get("birthdate"));
-
-        List<Resource> out = new ArrayList<>();
-        for (Demographic demo : candidates) {
-            if (isPatientAllowed(principal, scopeCtx, demo.getDemographicNo())
-                    && matchesPatientFilters(demo, filterFamily, filterGiven, filterBirthdate)) {
-                Patient patient = FhirR4RestResourceMapper.toFhirPatient(demo);
-                if (filterNumber == null || matchesIdentifier(filterNumber, patient)) {
-                    out.add(patient);
-                }
-            }
+        Set<Integer> named = findNamedPatients(principal, scopeCtx, params);
+        String birthDates = params.get(PARAM_BIRTH_DATE);
+        DemographicIdentitySearch identity = new DemographicIdentitySearch(
+                named,
+                Objects.requireNonNullElse(alternativesOf(params, PARAM_FAMILY), List.of()),
+                Objects.requireNonNullElse(alternativesOf(params, PARAM_GIVEN), List.of()),
+                birthDates == null ? List.of() : FhirR4SearchValues.birthDates(birthDates));
+        List<Integer> found;
+        if (!identity.asksNothing()) {
+            found = demographicDao.findNumbersByIdentity(identity);
+        } else {
+            found = named == null ? List.of() : List.copyOf(named);
         }
-        return out;
-    }
-
-    private List<Demographic> loadPatientCandidates(
-            SmartAuthorizationService.SmartPrincipal principal,
-            ScopeContext scopeCtx,
-            Map<String, String> params) {
-        List<Demographic> candidates = new ArrayList<>();
-        String id = params.get(PARAM_ID);
-        if (id != null) {
-            int demographicNo = parsePositiveInt(id);
-            if (demographicNo <= 0 || !id.equals(String.valueOf(demographicNo))) {
-                return candidates;
-            }
-            enforcePatientAccess(principal, scopeCtx, demographicNo);
-            Demographic d = demographicDao.getDemographicById(demographicNo);
-            if (d != null) {
-                candidates.add(d);
-            }
-            return candidates;
-        }
-        String identifier = params.get(PARAM_IDENTIFIER);
-        String family = params.get(PARAM_FAMILY);
-        if (identifier != null) {
-            List<Demographic> byHin = demographicDao.searchByHealthCard(extractIdentifierValue(identifier));
-            if (byHin != null) {
-                candidates.addAll(byHin);
-            }
-        } else if (family != null) {
-            List<Demographic> byName = demographicDao.searchDemographicByName(family, 50, 0, null, false);
-            if (byName != null) {
-                candidates.addAll(byName);
-            }
-        }
-        return candidates;
-    }
-
-    private static boolean matchesPatientFilters(
-            Demographic demo,
-            String filterFamily,
-            String filterGiven,
-            String filterBirthdate) {
-        if (filterFamily != null && (demo.getLastName() == null
-                || !demo.getLastName().toLowerCase(Locale.ROOT).startsWith(filterFamily))) {
-            return false;
-        }
-        if (filterGiven != null && (demo.getFirstName() == null
-                || !demo.getFirstName().toLowerCase(Locale.ROOT).startsWith(filterGiven))) {
-            return false;
-        }
-        return filterBirthdate == null || matchesBirthDate(demo, filterBirthdate);
+        // Named patients were checked when they were found.
+        List<Integer> allowed = named != null ? found : allowedPatients(principal, scopeCtx, found);
+        int from = Math.min(offset, allowed.size());
+        int to = Math.min(from + count, allowed.size());
+        List<Resource> page = allowed.subList(from, to).stream()
+                .map(demographicDao::getDemographicById)
+                .filter(Objects::nonNull)
+                .map(demographic -> (Resource) FhirR4RestResourceMapper.toFhirPatient(demographic))
+                .toList();
+        return new SearchPage(page, allowed.size());
     }
 
     /**
-     * Compares a FHIR token with the identifiers that are returned: {@code system|value} needs that
+     * The patients a search names by id or by health card number, as far as the caller may see them. An id the caller
+     * may not see is refused, as when it is read.
+     *
+     * @return Set the demographic numbers in the order found, or null when the search names no patient this way
+     */
+    private Set<Integer> findNamedPatients(
+            SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, Map<String, String> params) {
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        List<FhirR4SearchValues.Token> healthNumbers =
+                params.containsKey(PARAM_IDENTIFIER) ? FhirR4SearchValues.tokens(params.get(PARAM_IDENTIFIER)) : null;
+        if (ids == null && healthNumbers == null) {
+            return null;
+        }
+        List<Demographic> candidates = new ArrayList<>();
+        if (ids != null) {
+            for (String id : ids) {
+                int demographicNo = parsePositiveInt(id);
+                if (demographicNo > 0 && id.equals(String.valueOf(demographicNo))) {
+                    enforcePatientAccess(principal, scopeCtx, demographicNo);
+                    candidates.add(demographicDao.getDemographicById(demographicNo));
+                }
+            }
+        } else {
+            // A number may be typed with spaces or dashes, and a chart may hold it that way.
+            healthNumbers.stream().map(FhirR4SearchValues.Token::value)
+                    .flatMap(number -> Stream.of(number, toPlainHealthNumber(number))).distinct()
+                    .flatMap(number -> demographicDao.searchByHealthCard(number).stream())
+                    .filter(patient -> isPatientAllowed(principal, scopeCtx, patient.getDemographicNo()))
+                    .forEach(candidates::add);
+        }
+        return candidates.stream()
+                .filter(Objects::nonNull)
+                .filter(patient -> healthNumbers == null
+                        || matchesIdentifier(healthNumbers, FhirR4RestResourceMapper.toFhirPatient(patient)))
+                .map(Demographic::getDemographicNo)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** Asks for many patients at once what {@link #isPatientAllowed} asks for one. */
+    private List<Integer> allowedPatients(
+            SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, List<Integer> patients) {
+        if (scopeCtx.patientScopedOnly() || isBackendService(principal, scopeCtx)
+                || securityInfoManager == null || principal.providerNo() == null) {
+            return patients.stream().filter(patient -> isPatientAllowed(principal, scopeCtx, patient)).toList();
+        }
+        List<Integer> allowed = new ArrayList<>();
+        for (int from = 0; from < patients.size(); from += ACCESS_BATCH_SIZE) {
+            List<Integer> batch = patients.subList(from, Math.min(from + ACCESS_BATCH_SIZE, patients.size()));
+            allowed.addAll(SmartPrivileges.withPatientChartAccess(
+                    securityInfoManager, toLoggedInInfo(principal), batch));
+        }
+        return allowed;
+    }
+
+    /**
+     * Compares FHIR tokens with the identifiers that are returned: {@code system|value} needs that
      * system, {@code |value} an identifier without one, and {@code value} alone matches in any system.
      */
-    private static boolean matchesIdentifier(String token, Patient patient) {
-        int pipe = token.indexOf('|');
-        String system = pipe < 0 ? null : token.substring(0, pipe).trim();
-        String value = extractIdentifierValue(token);
-        return patient.getIdentifier().stream().anyMatch(identifier -> Objects.equals(value, identifier.getValue())
-                && (system == null || system.equals(Objects.requireNonNullElse(identifier.getSystem(), ""))));
+    private static boolean matchesIdentifier(List<FhirR4SearchValues.Token> tokens, Patient patient) {
+        return patient.getIdentifier().stream().anyMatch(identifier -> tokens.stream().anyMatch(token ->
+                toPlainHealthNumber(token.value()).equals(identifier.getValue())
+                        && (token.system() == null
+                                || token.system().equals(Objects.requireNonNullElse(identifier.getSystem(), "")))));
+    }
+
+    private static String toPlainHealthNumber(String number) {
+        return number.replaceAll("[^0-9A-Za-z]", "");
     }
 
     private SearchPage searchServiceRequestsPage(
@@ -784,18 +856,20 @@ public class FhirR4RestService {
             Map<String, String> params,
             int count,
             int offset) {
-        String status = params.get(PARAM_STATUS);
-        String identifier = extractIdentifierValue(params.get(PARAM_IDENTIFIER));
+        Set<String> statuses =
+                codesOf(params, PARAM_STATUS, ServiceRequest.ServiceRequestStatus.ACTIVE.getSystem());
+        String identifiers = params.get(PARAM_IDENTIFIER);
         EReferralRequestCriteria wanted = new EReferralRequestCriteria(
                 targetDemo,
-                status == null ? null : FhirR4ReferralStatuses.storedForServiceRequest(
-                        readCodes(status, ServiceRequest.ServiceRequestStatus.ACTIVE.getSystem())),
+                statuses == null ? null : FhirR4ReferralStatuses.storedForServiceRequest(statuses),
                 null,
                 null,
-                identifier == null ? null : Set.of(identifier));
-        String id = params.get(PARAM_ID);
-        if (id != null) {
-            return slicePage(findNamedReferral(id, principal, scopeCtx).stream()
+                // The identifier of a referral has no system, so what a caller sends as one is not compared.
+                identifiers == null ? null : FhirR4SearchValues.tokens(identifiers).stream()
+                        .map(FhirR4SearchValues.Token::value).collect(Collectors.toUnmodifiableSet()));
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        if (ids != null) {
+            return slicePage(findNamedReferrals(ids, principal, scopeCtx)
                     .filter(wanted::matches)
                     .map(req -> (Resource) FhirR4RestResourceMapper.toFhirServiceRequest(req)).toList(),
                     offset, count);
@@ -811,23 +885,22 @@ public class FhirR4RestService {
             Map<String, String> params,
             int count,
             int offset) {
-        String focusRef = params.get(PARAM_FOCUS);
-        String focusId = focusRef != null ? focusRef.substring(focusRef.lastIndexOf('/') + 1) : null;
-        String id = params.get(PARAM_ID);
-        String status = params.get(PARAM_STATUS);
-        String code = params.get("code");
+        Set<String> statuses = codesOf(params, PARAM_STATUS, Task.TaskStatus.REQUESTED.getSystem());
+        Set<String> codes = codesOf(params, PARAM_CODE, FhirR4RestResourceMapper.TASK_CODE_SYSTEM);
         EReferralRequestCriteria wanted = new EReferralRequestCriteria(
                 targetDemo,
                 null,
-                status == null ? null : FhirR4ReferralStatuses.storedForTask(
-                        readCodes(status, Task.TaskStatus.REQUESTED.getSystem())),
-                code == null ? null : readTaskWorkflows(code),
+                statuses == null ? null : FhirR4ReferralStatuses.storedForTask(statuses),
+                codes == null ? null : storedWorkflows(codes),
                 null);
-        if (focusId != null || id != null) {
+        List<String> focusIds = referencedIds(params, PARAM_FOCUS);
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        if (focusIds != null || ids != null) {
             // The id of a Task is the id of its referral behind a prefix, so both name one referral.
-            String referralId = focusId != null ? focusId : id.replaceFirst("^task-", "");
-            return slicePage(findNamedReferral(referralId, principal, scopeCtx).stream()
-                    .filter(req -> id == null || id.equals("task-" + req.getFhirServiceRequestId()))
+            List<String> referralIds = focusIds != null ? focusIds
+                    : ids.stream().map(id -> id.replaceFirst("^task-", "")).distinct().toList();
+            return slicePage(findNamedReferrals(referralIds, principal, scopeCtx)
+                    .filter(req -> ids == null || ids.contains("task-" + req.getFhirServiceRequestId()))
                     .filter(wanted::matches)
                     .map(req -> (Resource) FhirR4RestResourceMapper.toFhirTask(req)).toList(),
                     offset, count);
@@ -836,9 +909,8 @@ public class FhirR4RestService {
                 principal, scopeCtx, wanted, count, offset, FhirR4RestResourceMapper::toFhirTask);
     }
 
-    /** The stored workflows whose Task is returned with this code. */
-    private static Set<String> readTaskWorkflows(String token) {
-        Set<String> codes = readCodes(token, FhirR4RestResourceMapper.TASK_CODE_SYSTEM);
+    /** The stored workflows whose Task is returned with one of these codes. */
+    private static Set<String> storedWorkflows(Set<String> codes) {
         Set<String> workflows = new LinkedHashSet<>();
         if (codes.contains(FhirR4RestResourceMapper.TASK_CODE_EREFERRAL)) {
             workflows.add(EReferralRequest.WORKFLOW_EREFERRAL);
@@ -849,26 +921,17 @@ public class FhirR4RestService {
         return workflows;
     }
 
-    /** Reads {@code code} or {@code system|code}. A code of another system is none of the codes that are returned. */
-    private static Set<String> readCodes(String token, String system) {
-        int pipe = token.indexOf('|');
-        if (pipe >= 0 && !system.equals(token.substring(0, pipe).trim())) {
-            return Set.of();
-        }
-        return Set.of(token.substring(pipe + 1).trim().toLowerCase(Locale.ROOT));
-    }
-
-    /** The referral with this id, unless it is revoked or not for this caller. */
-    private List<EReferralRequest> findNamedReferral(
-            String serviceRequestId,
+    /** The referrals with these ids, without the revoked ones and those that are not for this caller. */
+    private Stream<EReferralRequest> findNamedReferrals(
+            List<String> serviceRequestIds,
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx) {
         // The database compares ids without regard to case; FHIR ids are case-sensitive.
-        return requestDao.findByFhirServiceRequestId(serviceRequestId).stream()
-                .filter(req -> serviceRequestId.equals(req.getFhirServiceRequestId()))
+        return serviceRequestIds.stream()
+                .flatMap(id -> requestDao.findByFhirServiceRequestId(id).stream()
+                        .filter(req -> id.equals(req.getFhirServiceRequestId())))
                 .filter(req -> !req.isRevoked())
-                .filter(req -> isPatientAllowed(principal, scopeCtx, req.getDemographicNo()))
-                .toList();
+                .filter(req -> isPatientAllowed(principal, scopeCtx, req.getDemographicNo()));
     }
 
     private SearchPage searchActiveReferralsPage(
@@ -941,14 +1004,13 @@ public class FhirR4RestService {
             ScopeContext scopeCtx,
             Integer targetDemo,
             Map<String, String> params) {
-        String id = params.get(PARAM_ID);
-        String basedOn = params.get(PARAM_BASED_ON);
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        List<String> basedOn = referencedIds(params, PARAM_BASED_ON);
         List<EReferralRequest> referrals = new ArrayList<>();
         if (basedOn != null) {
-            referrals.addAll(findNamedReferral(
-                    basedOn.substring(basedOn.lastIndexOf('/') + 1), principal, scopeCtx));
-        } else if (id != null) {
-            findReferralOfAppointment(id).ifPresent(referrals::add);
+            referrals.addAll(findNamedReferrals(basedOn, principal, scopeCtx).toList());
+        } else if (ids != null) {
+            referrals.addAll(eachOnce(ids.stream().map(this::findReferralOfAppointment).flatMap(Optional::stream)));
         } else {
             List<EReferralRequest> batch;
             do {
@@ -957,15 +1019,13 @@ public class FhirR4RestService {
                 referrals.addAll(batch);
             } while (batch.size() == SCAN_BATCH_SIZE && referrals.size() < MAX_UNSCOPED_SCAN);
         }
-        String status = params.get(PARAM_STATUS);
-        Set<String> statuses = status == null ? null
-                : readCodes(status, Appointment.AppointmentStatus.BOOKED.getSystem());
+        Set<String> statuses = codesOf(params, PARAM_STATUS, Appointment.AppointmentStatus.BOOKED.getSystem());
         return referrals.stream()
                 .filter(req -> req.getAppointmentsJson() != null)
                 .filter(req -> targetDemo == null || targetDemo.equals(req.getDemographicNo()))
                 .filter(req -> isPatientAllowed(principal, scopeCtx, req.getDemographicNo()))
                 .flatMap(FhirR4RestService::appointmentsOf)
-                .filter(appt -> id == null || id.equals(appt.getIdElement().getIdPart()))
+                .filter(appt -> ids == null || ids.contains(appt.getIdElement().getIdPart()))
                 .filter(appt -> statuses == null || statuses.contains(appt.getStatus().toCode()))
                 .map(Resource.class::cast)
                 .toList();
@@ -979,15 +1039,14 @@ public class FhirR4RestService {
         if (communicationDao == null) {
             return List.of();
         }
-        String id = params.get(PARAM_ID);
-        String basedOn = params.get(PARAM_BASED_ON);
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        List<String> basedOn = referencedIds(params, PARAM_BASED_ON);
         List<EReferralRequest> parents;
         if (basedOn != null) {
-            String srId = basedOn.substring(basedOn.lastIndexOf('/') + 1);
-            parents = requestDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
-        } else if (id != null) {
-            parents = communicationDao.findByFhirCommunicationId(id)
-                    .map(comm -> requestDao.find(comm.getEreferralRequestId())).map(List::of).orElse(List.of());
+            parents = findNamedReferrals(basedOn, principal, scopeCtx).toList();
+        } else if (ids != null) {
+            parents = eachOnce(ids.stream().map(communicationDao::findByFhirCommunicationId).flatMap(Optional::stream)
+                    .map(comm -> requestDao.find(comm.getEreferralRequestId())));
         } else if (targetDemo != null) {
             parents = requestDao.searchActive(
                     EReferralRequestCriteria.ofPatient(targetDemo), 0, MAX_REFERRALS_PER_SEARCH);
@@ -1004,7 +1063,7 @@ public class FhirR4RestService {
                     continue;
                 }
                 for (EReferralCommunication comm : communicationDao.findByEReferralRequestId(parent.getId())) {
-                    if (!comm.isPayloadRedacted() && (id == null || id.equals(comm.getFhirCommunicationId()))) {
+                    if (!comm.isPayloadRedacted() && (ids == null || ids.contains(comm.getFhirCommunicationId()))) {
                         out.add(FhirR4RestResourceMapper.toFhirCommunication(comm, parent));
                     }
                 }
@@ -1021,21 +1080,20 @@ public class FhirR4RestService {
         if (qrDao == null) {
             return List.of();
         }
-        String id = params.get(PARAM_ID);
+        List<String> ids = alternativesOf(params, PARAM_ID);
         List<EReferralRequest> parents;
-        if (id != null) {
-            parents = qrDao.findByFhirQrId(id)
-                    .map(row -> requestDao.find(row.getEreferralRequestId())).map(List::of).orElse(List.of());
+        if (ids != null) {
+            parents = eachOnce(ids.stream().map(qrDao::findByFhirQrId).flatMap(Optional::stream)
+                    .map(row -> requestDao.find(row.getEreferralRequestId())));
         } else if (targetDemo != null) {
             parents = requestDao.searchActive(
                     EReferralRequestCriteria.ofPatient(targetDemo), 0, MAX_REFERRALS_PER_SEARCH);
         } else {
             parents = List.of();
         }
-        String filterQuestionnaire = params.get("questionnaire");
-        String status = params.get(PARAM_STATUS);
-        Set<String> statuses = status == null ? null
-                : readCodes(status, QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED.getSystem());
+        List<String> questionnaires = alternativesOf(params, "questionnaire");
+        Set<String> statuses =
+                codesOf(params, PARAM_STATUS, QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED.getSystem());
 
         List<Resource> out = new ArrayList<>();
         if (parents != null) {
@@ -1046,10 +1104,10 @@ public class FhirR4RestService {
                     continue;
                 }
                 for (EReferralQuestionnaireResponse row : qrDao.findByEReferralRequestId(parent.getId())) {
-                    if (row.getResponseJson() == null || (id != null && !id.equals(row.getFhirQrId()))) {
+                    if (row.getResponseJson() == null || (ids != null && !ids.contains(row.getFhirQrId()))) {
                         continue;
                     }
-                    if (filterQuestionnaire != null && !filterQuestionnaire.equals(row.getQuestionnaireUrl())) {
+                    if (questionnaires != null && !questionnaires.contains(row.getQuestionnaireUrl())) {
                         continue;
                     }
                     QuestionnaireResponse response =
@@ -1072,9 +1130,9 @@ public class FhirR4RestService {
         if (documentDao == null) {
             return List.of();
         }
-        String id = params.get(PARAM_ID);
-        if (id != null) {
-            return findNamedDocument(principal, scopeCtx, targetDemo, id);
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        if (ids != null) {
+            return ids.stream().flatMap(id -> findNamedDocument(principal, scopeCtx, targetDemo, id).stream()).toList();
         }
         if (targetDemo == null) {
             return List.of();
@@ -1106,11 +1164,11 @@ public class FhirR4RestService {
     }
 
     private List<Resource> searchQuestionnaires(Map<String, String> params) {
-        String filterUrl = params.get("url");
-        String filterId = params.get(PARAM_ID);
+        List<String> urls = alternativesOf(params, "url");
+        List<String> ids = alternativesOf(params, PARAM_ID);
         Map<String, Resource> byId = new LinkedHashMap<>();
-        if ((filterId == null || filterId.isBlank() || DEFAULT_QUESTIONNAIRE_ID.equals(filterId.trim()))
-                && (filterUrl == null || filterUrl.isBlank() || DEFAULT_QUESTIONNAIRE_URL.equals(filterUrl.trim()))) {
+        if ((ids == null || ids.contains(DEFAULT_QUESTIONNAIRE_ID))
+                && (urls == null || urls.contains(DEFAULT_QUESTIONNAIRE_URL))) {
             byId.put(DEFAULT_QUESTIONNAIRE_ID, FhirR4RestResourceMapper.toFhirQuestionnaire(
                     DEFAULT_QUESTIONNAIRE_ID, DEFAULT_QUESTIONNAIRE_URL, "Ontario eReferral Intake Questionnaire"));
         }
@@ -1118,8 +1176,8 @@ public class FhirR4RestService {
     }
 
     private List<Resource> searchOrganizations(Map<String, String> params) {
-        String id = params.get(PARAM_ID);
-        if (id != null && !id.isBlank() && !FhirR4RestResourceMapper.LOCAL_ORGANIZATION_ID.equals(id.trim())) {
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        if (ids != null && !ids.contains(FhirR4RestResourceMapper.LOCAL_ORGANIZATION_ID)) {
             return List.of();
         }
         Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
@@ -1127,8 +1185,8 @@ public class FhirR4RestService {
     }
 
     private List<Resource> searchLocations(Map<String, String> params) {
-        String id = params.get(PARAM_ID);
-        if (id != null && !id.isBlank() && !FhirR4RestResourceMapper.LOCAL_LOCATION_ID.equals(id.trim())) {
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        if (ids != null && !ids.contains(FhirR4RestResourceMapper.LOCAL_LOCATION_ID)) {
             return List.of();
         }
         Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
@@ -1136,8 +1194,8 @@ public class FhirR4RestService {
     }
 
     private List<Resource> searchHealthcareServices(Map<String, String> params) {
-        String id = params.get(PARAM_ID);
-        if (id != null && !id.isBlank() && !FhirR4RestResourceMapper.LOCAL_HEALTHCARE_SERVICE_ID.equals(id.trim())) {
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        if (ids != null && !ids.contains(FhirR4RestResourceMapper.LOCAL_HEALTHCARE_SERVICE_ID)) {
             return List.of();
         }
         Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
@@ -1148,30 +1206,26 @@ public class FhirR4RestService {
         if (providerDao == null) {
             return List.of();
         }
-        String id = params.get(PARAM_ID);
-        if (id != null && !id.isBlank()) {
-            Provider p = providerDao.getProvider(id.trim());
-            return p != null ? List.of(FhirR4RestResourceMapper.toFhirPractitioner(p)) : List.of();
-        }
-        return List.of();
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        return ids == null ? List.of() : ids.stream().map(providerDao::getProvider).filter(Objects::nonNull)
+                .map(provider -> (Resource) FhirR4RestResourceMapper.toFhirPractitioner(provider)).toList();
     }
 
     private List<Resource> searchPractitionerRoles(Map<String, String> params) {
         if (providerDao == null) {
             return List.of();
         }
-        String prac = params.get("practitioner");
-        String id = params.get(PARAM_ID);
-        if (prac == null && id == null) {
+        List<String> practitioners = referencedIds(params, "practitioner");
+        List<String> ids = alternativesOf(params, PARAM_ID);
+        if (practitioners == null && ids == null) {
             return List.of();
         }
-        String provNo = prac != null ? prac.substring(prac.lastIndexOf('/') + 1) : id.replaceFirst("^pr-", "");
-        Provider p = providerDao.getProvider(provNo);
-        if (p == null) {
-            return List.of();
-        }
-        Resource role = FhirR4RestResourceMapper.toFhirPractitionerRole(p);
-        return id == null || id.equals(role.getIdElement().getIdPart()) ? List.of(role) : List.of();
+        List<String> providerNos = practitioners != null ? practitioners
+                : ids.stream().map(id -> id.replaceFirst("^pr-", "")).distinct().toList();
+        return providerNos.stream().map(providerDao::getProvider).filter(Objects::nonNull)
+                .map(provider -> (Resource) FhirR4RestResourceMapper.toFhirPractitionerRole(provider))
+                .filter(role -> ids == null || ids.contains(role.getIdElement().getIdPart()))
+                .toList();
     }
 
     private record ScopeContext(boolean patientAllowed, boolean userAllowed, boolean systemAllowed) {
@@ -1314,31 +1368,6 @@ public class FhirR4RestService {
         }
     }
 
-    private static String extractIdentifierValue(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        int pipe = trimmed.indexOf('|');
-        String val = pipe >= 0 ? trimmed.substring(pipe + 1) : trimmed;
-        String digits = val.replaceAll("[^0-9A-Za-z._-]", "");
-        return digits.isEmpty() ? null : digits;
-    }
-
-    private static boolean matchesBirthDate(Demographic demo, String expectedIsoDate) {
-        Calendar cal = demo.getBirthDay();
-        if (cal == null) {
-            return false;
-        }
-        String formatted = String.format(
-                Locale.ROOT,
-                "%04d-%02d-%02d",
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH) + 1,
-                cal.get(Calendar.DAY_OF_MONTH));
-        return expectedIsoDate.equals(formatted);
-    }
-
     private static boolean isResourceId(String raw) {
         return raw != null && raw.matches("^[A-Za-z0-9._-]{1,128}$");
     }
@@ -1360,9 +1389,5 @@ public class FhirR4RestService {
         }
         int parsed = Integer.parseInt(raw.trim());
         return Math.max(min, Math.min(parsed, max));
-    }
-
-    private static String normalize(String raw) {
-        return (raw == null || raw.isBlank()) ? null : raw.trim().toLowerCase(Locale.ROOT);
     }
 }

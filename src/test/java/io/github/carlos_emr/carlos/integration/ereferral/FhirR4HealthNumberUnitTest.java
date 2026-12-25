@@ -114,7 +114,10 @@ class FhirR4HealthNumberUnitTest {
         visitor.setDemographicNo(2);
         Demographic unknown = patient(null, "9990000002", null);
         unknown.setDemographicNo(3);
-        when(demographicDao.searchByHealthCard("9990000002")).thenReturn(List.of(ontarian, visitor, unknown));
+        List<Demographic> holders = List.of(ontarian, visitor, unknown);
+        when(demographicDao.searchByHealthCard("9990000002")).thenReturn(holders);
+        holders.forEach(holder ->
+                when(demographicDao.getDemographicById(holder.getDemographicNo())).thenReturn(holder));
         return new FhirR4RestService(ontario, demographicDao, null, null, mock(EReferralRequestDao.class), null, null,
                 security, null);
     }

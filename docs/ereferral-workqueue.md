@@ -187,6 +187,12 @@ service has no clinician behind it; its permissions alone decide.
   the code system `https://ehealthontario.ca/fhir/CodeSystem/task-code`.
 - **Health card number.** The identifier names the province that issued it. For a chart without a
   health card type the number comes without a province.
+- **Finding a patient.** A search by family name looks at every patient whose name starts that way,
+  together with the given name and the birth date when they are sent. A birth date can be a year, a
+  month or a day; `ge`, `lt` and the like are refused. Patients whose chart the clinician may not
+  open are neither shown nor counted.
+- **Several values.** Commas separate alternatives: `status=active,completed` finds both. This holds
+  for every parameter except `patient` and `subject`, which name one patient.
 
 ## Whether a message reaches the other side
 

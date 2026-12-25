@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.data.DemographicIdentitySearch;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria;
@@ -38,6 +40,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +69,7 @@ class FhirR4PatientFilterUnitTest {
 
     private final EReferralRequestDao requestDao = mock(EReferralRequestDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final DemographicDao demographicDao = mock(DemographicDao.class);
     private FhirR4RestService rest;
 
     @BeforeEach
@@ -77,13 +82,20 @@ class FhirR4PatientFilterUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), anyInt()))
                 .thenAnswer(call -> !Objects.equals(call.getArgument(1), 3));
 
-        DemographicDao demographicDao = mock(DemographicDao.class);
         List<Demographic> patients = List.of(
                 patient(1, "FAKE-Alpha", "FAKE-Ann", "9990000001"),
                 patient(2, "FAKE-Beta", "FAKE-Bob", "9990000002"),
                 patient(3, "FAKE-Closed", "FAKE-Cam", "9990000003"));
         patients.forEach(p -> when(demographicDao.getDemographicById(p.getDemographicNo())).thenReturn(p));
         when(demographicDao.searchByHealthCard("9990000002")).thenReturn(List.of(patients.get(1)));
+        when(demographicDao.searchByHealthCard("9990000001")).thenReturn(List.of(patients.get(0)));
+        when(demographicDao.findNumbersByIdentity(any())).thenAnswer(call -> {
+            DemographicIdentitySearch wanted = call.getArgument(0);
+            return patients.stream().filter(p -> wanted.among().contains(p.getDemographicNo()))
+                    .filter(p -> startsWithOne(p.getLastName(), wanted.lastNames()))
+                    .filter(p -> startsWithOne(p.getFirstName(), wanted.firstNames()))
+                    .map(Demographic::getDemographicNo).toList();
+        });
 
         List<EReferralRequest> referrals = List.of(referral(11L, 1), referral(12L, 2), referral(13L, 3));
         referrals.forEach(r -> {
@@ -212,8 +224,44 @@ class FhirR4PatientFilterUnitTest {
     @DisplayName("should answer 400 for an id or an identifier that is not one")
     void shouldRefuseTheValue_thatIsNoId() {
         assertRefused(400, USER_TOKEN, "Patient", Map.of("_id", "Patient/2"));
-        assertRefused(400, USER_TOKEN, "ServiceRequest", Map.of("_id", "fake-sr-1,fake-sr-2"));
+        assertRefused(400, USER_TOKEN, "ServiceRequest", Map.of("_id", "fake-sr-1,Patient/2"));
         assertRefused(400, USER_TOKEN, "ServiceRequest", Map.of("identifier", "urn:fake|"));
+        assertRefused(400, USER_TOKEN, "ServiceRequest", Map.of("status", " , "));
+        assertRefused(400, USER_TOKEN, "Task", Map.of("focus", IntStream.rangeClosed(0, 100)
+                .mapToObj(i -> "fake-sr-" + i).collect(Collectors.joining(","))));
+    }
+
+    @ParameterizedTest(name = "{0}?{1}={2}")
+    @CsvSource(delimiter = ';', value = {
+            "Patient; _id; 1,2; 1 2",
+            "Patient; _id; 2,99999; 2",
+            "Patient; identifier; 9990000001,9990000002; 1 2",
+            "Patient; identifier; 9990-000-002; 2",
+            "ServiceRequest; _id; fake-sr-1,fake-sr-2,fake-sr-3; fake-sr-1 fake-sr-2",
+            "ServiceRequest; status; completed,active; fake-sr-1 fake-sr-2",
+            "ServiceRequest; status; completed,on-hold; ''",
+            "ServiceRequest; identifier; FAKE/A 1,FAKE\\,B; fake-sr-1 fake-sr-2",
+            "ServiceRequest; identifier; FAKEA1,FAKE; ''",
+            "Task; _id; task-fake-sr-1,task-fake-sr-2; task-fake-sr-1 task-fake-sr-2",
+            "Task; status; rejected,accepted; task-fake-sr-1 task-fake-sr-2",
+            "Task; code; process-request-consult,process-request; task-fake-sr-1 task-fake-sr-2",
+            "Task; focus; ServiceRequest/fake-sr-1,fake-sr-2; task-fake-sr-1 task-fake-sr-2",
+            "Appointment; _id; appt-11-fake-visit,appt-12-fake-visit; appt-11-fake-visit appt-12-fake-visit",
+            "Appointment; _id; appt-11-fake-visit,appt-11-other; appt-11-fake-visit",
+            "Appointment; based-on; fake-sr-1,ServiceRequest/fake-sr-2; appt-11-fake-visit appt-12-fake-visit",
+            "Appointment; status; cancelled,booked; appt-11-fake-visit appt-12-fake-visit",
+            "Communication; _id; fake-comm-1,fake-comm-2,fake-comm-3; fake-comm-1 fake-comm-2",
+            "Communication; based-on; fake-sr-1,fake-sr-2; fake-comm-1 fake-comm-2",
+            "QuestionnaireResponse; _id; fake-qr-1,fake-qr-2,fake-qr-1; fake-qr-1 fake-qr-2",
+            "DocumentReference; _id; 501,502,503; 501 502",
+            "Practitioner; _id; 999998,777; 999998",
+            "PractitionerRole; practitioner; Practitioner/777,Practitioner/999998; pr-999998",
+            "PractitionerRole; _id; pr-999998,777; pr-999998",
+            "Organization; _id; other,org-carlos-clinic; org-carlos-clinic"})
+    @DisplayName("should read a comma between two values as or")
+    void shouldFindTheRecordsOfEachValue_inAList(String type, String parameter, String values, String expectedIds) {
+        assertThat(String.join(" ", ids(search(TOKEN_WITHOUT_PATIENT, type, Map.of(parameter, values)))))
+                .isEqualTo(expectedIds);
     }
 
     @ParameterizedTest(name = "{0}?{1}")
@@ -356,11 +404,31 @@ class FhirR4PatientFilterUnitTest {
     void shouldAnswerABackendService_withoutAUser() {
         grant("_con", false);
         grant("_edoc", false);
-        var backend = new SmartAuthorizationService.SmartPrincipal(
-                "g-backend", "backend-app", null, null, null, null, null, "system/*.rs", null, "BACKEND_SERVICES");
+        var backend = backend();
 
         assertThat(ids(search(backend, "ServiceRequest", Map.of("patient", "2")))).containsExactly("fake-sr-2");
         assertThat(ids(search(backend, "DocumentReference", Map.of("patient", "2")))).containsExactly("502");
+    }
+
+    @Test
+    @DisplayName("should reach the last patient of a clinic with more than ten thousand of them")
+    void shouldGoOnToTheLastPatient_inALargeClinic() {
+        doReturn(IntStream.rangeClosed(1, 10_130).boxed().toList()).when(demographicDao).findNumbersByIdentity(any());
+        when(demographicDao.getDemographicById(anyInt()))
+                .thenAnswer(call -> patient(call.getArgument(0), "FAKE-Many", "FAKE-Given", null));
+
+        Bundle page = search(backend(), "Patient", Map.of("family", "FAKE", "_count", "100", "_offset", "9950"));
+        assertThat(page.getTotal()).isEqualTo(10_130);
+        assertThat(page.getLink("next").getUrl()).endsWith("_offset=10050");
+
+        Bundle last = search(backend(), "Patient", Map.of("family", "FAKE", "_count", "100", "_offset", "10050"));
+        assertThat(ids(last)).hasSize(80).startsWith("10051").endsWith("10130");
+        assertThat(last.getLink("next")).isNull();
+    }
+
+    private static SmartAuthorizationService.SmartPrincipal backend() {
+        return new SmartAuthorizationService.SmartPrincipal(
+                "g-backend", "backend-app", null, null, null, null, null, "system/*.rs", null, "BACKEND_SERVICES");
     }
 
     private void grant(String securityObject, boolean allowed) {
@@ -433,11 +501,16 @@ class FhirR4PatientFilterUnitTest {
         return rows.stream().filter(wanted::matches).toList();
     }
 
+    private static boolean startsWithOne(String name, List<String> beginnings) {
+        return beginnings.isEmpty() || beginnings.stream().anyMatch(name::startsWith);
+    }
+
     private static EReferralRequest referral(long id, int patient) {
         EReferralRequest r = new EReferralRequest();
         r.setId(id);
         r.setFhirServiceRequestId("fake-sr-" + patient);
         r.setDemographicNo(patient);
+        r.setPlacerIdentifier(patient == 1 ? "FAKE/A 1" : "FAKE,B");
         r.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
         r.setStatus("active");
         r.setTaskStatus("accepted");
