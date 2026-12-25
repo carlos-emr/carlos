@@ -92,6 +92,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
         access = mockStatic(IncomingDocumentCapacityResponse.class);
         access.when(() -> IncomingDocumentCapacityResponse.positiveId(anyString())).thenCallRealMethod();
         access.when(() -> IncomingDocumentCapacityResponse.requireQueueAccess(any(), any(), anyString())).thenCallRealMethod();
+        access.when(() -> IncomingDocumentCapacityResponse.mayUseQueue(any(), any(), anyString())).thenCallRealMethod();
         common = mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
         common.when(() -> CommonLabResultData.updateReportStatus(anyInt(), anyString(), eq('F'), eq(""), anyString()))
                 .thenAnswer(call -> {
