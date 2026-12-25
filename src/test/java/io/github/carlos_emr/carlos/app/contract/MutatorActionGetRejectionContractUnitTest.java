@@ -210,6 +210,8 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action", "_admin.smart", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action", "_admin.smart", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
                 // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoice2Action's gate.
@@ -2352,6 +2354,8 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action",
                         "io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action",
                         "io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action",
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoAppt2Action",
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNo2Action")
                 .contains(actionClass.getName())) {

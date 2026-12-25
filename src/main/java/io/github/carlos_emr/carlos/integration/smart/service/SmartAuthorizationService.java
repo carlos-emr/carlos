@@ -85,6 +85,9 @@ public class SmartAuthorizationService {
     /** Maximum lifetime of a single-use authorization code (60 seconds). */
     public static final Duration AUTH_CODE_TTL = Duration.ofSeconds(60);
 
+    /** Longest lifetime of an access token and of the identity token issued with it, whatever is configured. */
+    static final long MAX_ACCESS_TOKEN_SECONDS = 3600;
+
     /** Maximum lifetime of a staged browser consent handle (5 minutes). */
     public static final Duration CONSENT_STAGE_TTL = Duration.ofMinutes(5);
 
@@ -747,7 +750,7 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Clinician account is no longer active");
         }
 
-        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
+        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS);
         long refreshTtlSec = boundedTtl(config.getRefreshTokenTtlSeconds(), 300, 86400);
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), cap);
         Instant grantExp = requestsOffline
@@ -844,7 +847,7 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Clinician account is no longer active");
         }
 
-        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
+        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS);
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
         String idToken = issueIdToken(prior, effectiveScopes, fhirBaseUrl, now, accessExp);
 

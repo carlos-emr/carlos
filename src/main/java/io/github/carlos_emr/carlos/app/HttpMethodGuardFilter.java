@@ -617,6 +617,8 @@ public class HttpMethodGuardFilter implements Filter {
                 || "/admin/ereferral/requeuemessage".equals(normalizedPathLower)
                 || "/admin/smart/saveclient".equals(normalizedPathLower)
                 || "/admin/smart/rotatekey".equals(normalizedPathLower)
+                || "/admin/smart/withdrawkey".equals(normalizedPathLower)
+                || "/admin/smart/setclientenabled".equals(normalizedPathLower)
                 || "/admin/smart/revokegrants".equals(normalizedPathLower)) {
             return true;
         }

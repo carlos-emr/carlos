@@ -40,10 +40,14 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.text.ParseException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -55,6 +59,27 @@ import org.springframework.transaction.annotation.Transactional;
 public class SmartAdminService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    /**
+     * How long applications can still fetch a key after it was replaced: the longest life of an identity
+     * token plus five minutes for clocks that differ. OpenID Connect Core 10.1.1 asks to keep a replaced
+     * key published for a while; afterwards nothing it signed is valid any more.
+     */
+    private static final Duration PUBLISHED_AFTER_REPLACEMENT =
+            Duration.ofSeconds(SmartAuthorizationService.MAX_ACCESS_TOKEN_SECONDS).plusMinutes(5);
+
+    /**
+     * A signing key applications can fetch.
+     *
+     * @param key   the stored key
+     * @param until when it stops being published; null for the key in use
+     */
+    public record PublishedKey(SmartSigningKey key, Instant until) {
+    }
+
+    /** A key that was not withdrawn, and when it was replaced; null for the key in use. */
+    private record TrustedKey(SmartSigningKey key, Instant replacedAt) {
+    }
 
     private final SmartFeatureAvailability availability;
     private final SmartClientDao clientDao;
@@ -124,8 +149,8 @@ public class SmartAdminService {
         client.setJwksJson(trimToNull(jwksJson));
         client.setRedirectUrisJson(serializeRedirectUris(redirectUris));
         client.setAllowedScopes(normalizedScopes);
-        client.setEnabled(true);
         if (isNew) {
+            client.setEnabled(true);
             client.setCreatedAt(now);
         }
         client.setLastUpdateUser(admin.getLoggedInProviderNo());
@@ -204,11 +229,52 @@ public class SmartAdminService {
         return signingKeyDao.findPrimaryActiveKey().isPresent();
     }
 
-    /** Lists the server's signing keys, newest first, after checking {@code _admin.smart r}. */
+    /** Lists the signing keys applications can fetch, newest first, after checking {@code _admin.smart r}. */
     @Transactional(readOnly = true)
-    public List<SmartSigningKey> listSigningKeys(LoggedInInfo admin) {
+    public List<PublishedKey> listSigningKeys(LoggedInInfo admin) {
         requireAdmin(admin, "r");
-        return signingKeyDao.findActiveKeys();
+        return publishedKeys();
+    }
+
+    private List<PublishedKey> publishedKeys() {
+        Instant now = clock.instant();
+        List<PublishedKey> published = new ArrayList<>();
+        for (TrustedKey trusted : trustedKeys()) {
+            Instant until = trusted.replacedAt() != null
+                    ? trusted.replacedAt().plus(PUBLISHED_AFTER_REPLACEMENT) : null;
+            if (until == null || now.isBefore(until)) {
+                published.add(new PublishedKey(trusted.key(), until));
+            }
+        }
+        return published;
+    }
+
+    private List<TrustedKey> trustedKeys() {
+        List<TrustedKey> trusted = new ArrayList<>();
+        Instant nextMadeAt = null;
+        for (SmartSigningKey key : signingKeyDao.findActiveKeys()) {
+            // Keys replaced before CARLOS noted when: the next newer key took over the day it was made.
+            trusted.add(new TrustedKey(key, key.getRetiredAt() != null ? key.getRetiredAt() : nextMadeAt));
+            if (key.getRetiredAt() == null) {
+                nextMadeAt = key.getCreatedAt();
+            }
+        }
+        return trusted;
+    }
+
+    /**
+     * Waits for a change that another request has begun, then stores the dates worked out for keys replaced
+     * before CARLOS noted when. Without them the change would count such a key as replaced today and publish
+     * it again, perhaps the very key that was replaced because somebody else had copied it.
+     */
+    private void beginKeyChange(String actor) {
+        signingKeyDao.lockForChange();
+        Instant now = clock.instant();
+        for (TrustedKey trusted : trustedKeys()) {
+            if (trusted.key().getRetiredAt() == null && trusted.replacedAt() != null) {
+                signingKeyDao.retire(trusted.key().getKid(), trusted.replacedAt(), actor, now);
+            }
+        }
     }
 
     /**
@@ -240,20 +306,62 @@ public class SmartAdminService {
     }
 
     /**
-     * Generates and activates a new server JWK signing key
-     * ({@link SmartKeyEnvelopeService#SIGNING_ALGORITHMS}).
+     * Generates a new server JWK signing key ({@link SmartKeyEnvelopeService#SIGNING_ALGORITHMS}), signs
+     * with it from now on and marks the earlier keys as replaced.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
         requireAdmin(admin, "w");
-        Instant now = clock.instant();
-        SmartSigningKey created = envelopeService.generateSigningKey(algorithm, admin.getLoggedInProviderNo(), now);
-        signingKeyDao.persist(created);
+        beginKeyChange(admin.getLoggedInProviderNo());
+        SmartSigningKey created = replaceSigningKey(admin.getLoggedInProviderNo(), algorithm);
         if (auditService != null) {
             auditService.record(admin.getLoggedInProviderNo(), null, "SMART_SIGNING_KEY_ROTATED",
                     "ADMIN", null, "SUCCESS", null, null);
         }
         return created;
+    }
+
+    private SmartSigningKey replaceSigningKey(String actor, String algorithm) {
+        Instant now = clock.instant();
+        SmartSigningKey created = envelopeService.generateSigningKey(algorithm, actor, now);
+        signingKeyDao.persist(created);
+        signingKeyDao.retireOthers(created.getKid(), actor, now);
+        return created;
+    }
+
+    /**
+     * Ends the trust in a key at once, for a key that may have become known ({@code _admin.smart w}). When it
+     * is the key in use, a new one of the same signature type takes over. A key withdrawn before stays as it is.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void withdrawSigningKey(LoggedInInfo admin, String kid) {
+        requireAdmin(admin, "w");
+        String actor = admin.getLoggedInProviderNo();
+        beginKeyChange(actor);
+        Optional<SmartSigningKey> inUse = signingKeyDao.findPrimaryActiveKey();
+        if (!signingKeyDao.withdraw(kid, actor, clock.instant())) {
+            return;
+        }
+        if (inUse.isPresent() && inUse.get().getKid().equals(kid)) {
+            replaceSigningKey(actor, inUse.get().getAlgorithm());
+        }
+        if (auditService != null) {
+            auditService.record(actor, null, "SMART_SIGNING_KEY_WITHDRAWN", "ADMIN", null, "SUCCESS", null, null);
+        }
+    }
+
+    /**
+     * Switches a registered application on or off ({@code _admin.smart w}). While it is off, CARLOS refuses
+     * its launches, token requests and access tokens.
+     */
+    @Transactional
+    public void setClientEnabled(LoggedInInfo admin, String clientId, boolean enabled) {
+        requireAdmin(admin, "w");
+        String actor = admin.getLoggedInProviderNo();
+        if (clientDao.setEnabled(clientId, enabled, actor, clock.instant()) && auditService != null) {
+            auditService.record(actor, null, enabled ? "SMART_CLIENT_ENABLED" : "SMART_CLIENT_DISABLED",
+                    "ADMIN", clientId, "SUCCESS", null, null);
+        }
     }
 
     /**
@@ -280,7 +388,7 @@ public class SmartAdminService {
         if (!availability.isOntarioBillingRegion()) {
             return Map.of("keys", List.of());
         }
-        return envelopeService.exportPublicJwks(signingKeyDao.findActiveKeys());
+        return envelopeService.exportPublicJwks(publishedKeys().stream().map(PublishedKey::key).toList());
     }
 
     private void requireAdmin(LoggedInInfo admin, String privilege) {

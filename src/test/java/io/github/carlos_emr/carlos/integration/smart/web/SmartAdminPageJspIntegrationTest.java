@@ -85,13 +85,80 @@ class SmartAdminPageJspIntegrationTest {
     @DisplayName("should show the key in use, its signature type and when it was created")
     void shouldShowKeyInUse_withTypeAndDate() throws Exception {
         Document html = page(Locale.ENGLISH, request -> request.setAttribute("smartSigningKeys", List.of(
-                new SmartSigningKeyDto("FAKE-key-<1>", "RS256", "2026-12-24 07:05"))));
+                new SmartSigningKeyDto("FAKE-key-<1>", "RS256", "2026-12-24 07:05", null))));
 
         assertThat(html.select("#smartSigningKeys tbody td").eachText())
                 .startsWith("FAKE-key-<1>", "RS256", "2026-12-24 07:05");
         assertThat(html.select("#smartNoSigningKey")).isEmpty();
         assertThat(html.select("form[action$=/admin/smart/rotateKey] button").text())
                 .isEqualTo(text(Locale.ENGLISH, "smart.admin.btn.rotateKey"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should offer to withdraw each key and say which one is in use")
+    void shouldOfferToWithdrawKeys_withTheirState(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        Document html = page(locale, request -> request.setAttribute("smartSigningKeys", List.of(
+                new SmartSigningKeyDto("FAKE-key-<2>", "RS256", "2026-12-24 07:05", null),
+                new SmartSigningKeyDto("FAKE-key-1", "ES384", "2026-11-01 09:00", "2026-12-24 08:10"))));
+
+        assertThat(html.select("#smartSigningKeys form[method=post][action$=/admin/smart/withdrawKey] input[name=kid]")
+                .eachAttr("value")).containsExactly("FAKE-key-<2>", "FAKE-key-1");
+        assertThat(html.select("#smartSigningKeys tbody tr").get(0).text())
+                .contains(text(locale, "smart.admin.key.inUse"));
+        assertThat(html.select("#smartSigningKeys tbody tr").get(1).text())
+                .contains("2026-12-24 08:10").doesNotContain(text(locale, "smart.admin.key.inUse"));
+        assertThat(html.select("#smartSigningKeys form[data-confirm-action=revoke]").eachAttr("data-confirm-message"))
+                .hasSize(2).containsOnly(text(locale, "smart.admin.confirm.withdrawKey"));
+        assertThat(html.text()).doesNotContain("???");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should offer to switch each application off or on again")
+    void shouldOfferSwitch_forEachClient(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        Document html = page(locale, request -> request.setAttribute("smartClients",
+                List.of(client("FAKE-on", "FAKE <L'App>", true), client("FAKE-off", "FAKE Old App", false))));
+
+        assertThat(html.select("form[method=post][action$=/admin/smart/setClientEnabled] input[name=clientId]")
+                .eachAttr("value")).containsExactly("FAKE-on", "FAKE-off");
+        assertThat(html.select("form[action$=/admin/smart/setClientEnabled] input[name=enabled]").eachAttr("value"))
+                .containsExactly("false", "true");
+        assertThat(html.select("form[action$=/admin/smart/setClientEnabled] button").eachText())
+                .containsExactly(text(locale, "smart.admin.btn.switchOff"), text(locale, "smart.admin.btn.switchOn"));
+        assertThat(html.select("form[data-confirm-action=revoke][action$=/admin/smart/setClientEnabled]")
+                .eachAttr("data-confirm-message")).singleElement().asString().contains("FAKE <L'App>");
+        assertThat(html.text()).contains(text(locale, "smart.admin.client.on"), text(locale, "smart.admin.client.off"))
+                .doesNotContain("???");
+    }
+
+    @Test
+    @DisplayName("should show no button that changes something to a user who may only read")
+    void shouldShowNoButtons_forReadOnlyUser() throws Exception {
+        Document html = page(Locale.ENGLISH, request -> {
+            request.setAttribute("canWriteSmart", false);
+            request.setAttribute("smartClients", List.of(client("FAKE-on", "FAKE App", true)));
+            request.setAttribute("smartSigningKeys",
+                    List.of(new SmartSigningKeyDto("FAKE-key", "RS256", "2026-12-24 07:05", null)));
+        });
+
+        assertThat(html.select("form, button")).isEmpty();
+        assertThat(html.text()).contains(text(Locale.ENGLISH, "smart.admin.key.inUse"),
+                text(Locale.ENGLISH, "smart.admin.client.on"));
+    }
+
+    private static SmartClient client(String clientId, String name, boolean enabled) {
+        SmartClient client = new SmartClient();
+        client.setClientId(clientId);
+        client.setDisplayName(name);
+        client.setAuthMethod(SmartClient.AUTH_PRIVATE_KEY_JWT);
+        client.setAllowedScopes("launch");
+        client.setEnabled(enabled);
+        return client;
     }
 
     private static Document page(Locale locale, JspRenderServer.RequestSetup setup) throws Exception {

@@ -88,7 +88,7 @@ class SmartAdminActionsUnitTest {
         assertThat(request.getAttribute("smartSigningKeys")).asInstanceOf(LIST).singleElement()
                 .hasToString("SmartSigningKeyDto[kid=" + key.getKid() + ", algorithm=ES384, created="
                         + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
-                                .format(key.getCreatedAt()) + "]");
+                                .format(key.getCreatedAt()) + ", until=null]");
     }
 
     @Test

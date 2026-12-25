@@ -46,6 +46,8 @@
             <th scope="col"><fmt:message key="smart.admin.col.displayName"/></th>
             <th scope="col"><fmt:message key="smart.admin.col.authMethod"/></th>
             <th scope="col"><fmt:message key="smart.admin.col.scopes"/></th>
+            <th scope="col"><fmt:message key="smart.admin.col.state"/></th>
+            <c:if test="${canWriteSmart}"><th scope="col"><fmt:message key="smart.admin.col.action"/></th></c:if>
         </tr>
         </thead>
         <tbody>
@@ -55,6 +57,19 @@
                 <td><carlos:encode value="${client.displayName}"/></td>
                 <td><carlos:encode value="${client.authMethod}"/></td>
                 <td><carlos:encode value="${client.allowedScopes}"/></td>
+                <td><fmt:message key="${client.enabled ? 'smart.admin.client.on' : 'smart.admin.client.off'}"/></td>
+                <c:if test="${canWriteSmart}">
+                    <td>
+                        <fmt:message key="smart.admin.confirm.switchOff" var="confirmSwitchOff">
+                            <fmt:param value="${client.displayName}"/>
+                        </fmt:message>
+                        <form method="post" action="<c:url value='/admin/smart/setClientEnabled'/>"<c:if test="${client.enabled}"> data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmSwitchOff)}"</c:if>>
+                            <input type="hidden" name="clientId" value="${carlos:forHtmlAttribute(client.clientId)}">
+                            <input type="hidden" name="enabled" value="${not client.enabled}">
+                            <button type="submit" class="btn btn-sm ${client.enabled ? 'btn-outline-danger' : 'btn-outline-primary'}"><fmt:message key="${client.enabled ? 'smart.admin.btn.switchOff' : 'smart.admin.btn.switchOn'}"/></button>
+                        </form>
+                    </td>
+                </c:if>
             </tr>
         </c:forEach>
         </tbody>
@@ -72,6 +87,8 @@
                     <th scope="col"><fmt:message key="smart.admin.key.kid"/></th>
                     <th scope="col"><fmt:message key="smart.admin.key.algorithm"/></th>
                     <th scope="col"><fmt:message key="smart.admin.key.created"/></th>
+                    <th scope="col"><fmt:message key="smart.admin.col.state"/></th>
+                    <c:if test="${canWriteSmart}"><th scope="col"><fmt:message key="smart.admin.col.action"/></th></c:if>
                 </tr>
                 </thead>
                 <tbody>
@@ -80,6 +97,21 @@
                         <td><carlos:encode value="${signingKey.kid}"/></td>
                         <td><carlos:encode value="${signingKey.algorithm}"/></td>
                         <td><carlos:encode value="${signingKey.created}"/></td>
+                        <td>
+                            <c:choose>
+                                <c:when test="${empty signingKey.until}"><fmt:message key="smart.admin.key.inUse"/></c:when>
+                                <c:otherwise><fmt:message key="smart.admin.key.replaced"><fmt:param value="${signingKey.until}"/></fmt:message></c:otherwise>
+                            </c:choose>
+                        </td>
+                        <c:if test="${canWriteSmart}">
+                            <td>
+                                <fmt:message key="smart.admin.confirm.withdrawKey" var="confirmWithdraw"/>
+                                <form method="post" action="<c:url value='/admin/smart/withdrawKey'/>" data-confirm-action="revoke" data-confirm-message="${carlos:forHtmlAttribute(confirmWithdraw)}">
+                                    <input type="hidden" name="kid" value="${carlos:forHtmlAttribute(signingKey.kid)}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><fmt:message key="smart.admin.btn.withdrawKey"/></button>
+                                </form>
+                            </td>
+                        </c:if>
                     </tr>
                 </c:forEach>
                 </tbody>

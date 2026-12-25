@@ -377,6 +377,8 @@
         </action>
         <action name="admin/smart/saveClient" class="io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action"/>
         <action name="admin/smart/rotateKey" class="io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action"/>
+        <action name="admin/smart/withdrawKey" class="io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action"/>
+        <action name="admin/smart/setClientEnabled" class="io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action"/>
         <action name="admin/smart/revokeGrants" class="io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action"/>
 
     </package>
