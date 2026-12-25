@@ -830,7 +830,7 @@ public class EReferralDirectMessagingService {
             LocalDateTime now) {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         String routingSrId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
-        String originSrId = extractOriginServiceRequestId(sr, routingSrId);
+        String originSrId = serviceRequestIdsOf(sr.getBasedOn(), bundle, caller).stream().findFirst().orElse(routingSrId);
 
         EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestId(originSrId)
                 .or(() -> requestDao.findByFhirServiceRequestId(routingSrId)), caller);
@@ -880,11 +880,8 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_TASK_STATUS", "Task.status is required");
         }
         // The guide requires the referral in basedOn. Not every sender fills focus, and it can name something else.
-        String srId = Stream.concat(Stream.of(task.getFocus()), task.getBasedOn().stream())
-                .map(reference -> serviceRequestIdOf(reference, bundle, caller))
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElseGet(() -> resolveTargetServiceRequestId(bundle, header));
+        String srId = targetServiceRequestId(
+                Stream.concat(Stream.of(task.getFocus()), task.getBasedOn().stream()).toList(), bundle, header, caller);
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_TASK_FOCUS",
@@ -983,8 +980,7 @@ public class EReferralDirectMessagingService {
             LocalDateTime now,
             Supplier<CallerAuthorization> forChanges) {
         Appointment appt = requireFirstResource(bundle, Appointment.class, "MISSING_APPOINTMENT");
-        String srId = basedOnServiceRequestIds(appt, bundle, caller).stream().findFirst()
-                .orElseGet(() -> resolveTargetServiceRequestId(bundle, header));
+        String srId = targetServiceRequestId(appt.getBasedOn(), bundle, header, caller);
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_APPOINTMENT_BASED_ON",
@@ -1041,8 +1037,11 @@ public class EReferralDirectMessagingService {
                 throw new EReferralMessageValidationException(
                         422, ISSUE_REQUIRED, "MISSING_APPOINTMENT_STATUS", "Appointment.status is required");
             }
-            List<String> basedOn = basedOnServiceRequestIds(appointment, bundle, caller);
-            if (!basedOn.isEmpty() && !basedOn.contains(entity.getFhirServiceRequestId())) {
+            List<String> basedOn = serviceRequestIdsOf(appointment.getBasedOn(), bundle, caller);
+            boolean ofThisReferral = basedOn.isEmpty()
+                    ? appointment.getBasedOn().stream().noneMatch(EReferralDirectMessagingService::leadsNowhere)
+                    : basedOn.contains(entity.getFhirServiceRequestId());
+            if (!ofThisReferral) {
                 throw new EReferralMessageValidationException(
                         422, "invariant", "APPOINTMENT_REFERRAL_MISMATCH",
                         "Every Appointment must be based on the ServiceRequest of the message");
@@ -1094,16 +1093,7 @@ public class EReferralDirectMessagingService {
             LocalDateTime now) {
         Communication comm = requireFirstResource(bundle, Communication.class, "MISSING_COMMUNICATION");
         String commId = requireBoundedResourceId(comm, "MISSING_COMMUNICATION_ID");
-        String srId = null;
-        for (Reference ref : comm.getBasedOn()) {
-            srId = extractServiceRequestRefId(ref);
-            if (srId != null) {
-                break;
-            }
-        }
-        if (srId == null || srId.isBlank()) {
-            srId = resolveTargetServiceRequestId(bundle, header);
-        }
+        String srId = targetServiceRequestId(comm.getBasedOn(), bundle, header, caller);
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_COMMUNICATION_BASED_ON",
@@ -1812,10 +1802,25 @@ public class EReferralDirectMessagingService {
         return null;
     }
 
-    /** The referrals an appointment names. */
-    private List<String> basedOnServiceRequestIds(
-            Appointment appointment, Bundle message, CallerAuthorization caller) {
-        return appointment.getBasedOn().stream()
+    /**
+     * The referral a part of a message belongs to: the one its references name, or else the one the message is about.
+     * Null when they name one by an id that leads nowhere: the message can hold the referral of another patient.
+     */
+    private String targetServiceRequestId(
+            List<Reference> named, Bundle message, MessageHeader header, CallerAuthorization caller) {
+        return serviceRequestIdsOf(named, message, caller).stream().findFirst()
+                .orElseGet(() -> named.stream().anyMatch(EReferralDirectMessagingService::leadsNowhere)
+                        ? null : resolveTargetServiceRequestId(message, header));
+    }
+
+    /** Whether the reference names a resource by its id only, and no entry of the message has that address. */
+    private static boolean leadsNowhere(Reference reference) {
+        return reference.getResource() == null && reference.hasReference()
+                && !withoutUuidPrefix(reference.getReference().trim()).equals(reference.getReference().trim());
+    }
+
+    private List<String> serviceRequestIdsOf(List<Reference> references, Bundle message, CallerAuthorization caller) {
+        return references.stream()
                 .map(reference -> serviceRequestIdOf(reference, message, caller))
                 .filter(Objects::nonNull)
                 .toList();
@@ -1864,16 +1869,6 @@ public class EReferralDirectMessagingService {
         String id = reference.substring(idx + SR_REFERENCE.length());
         int version = id.indexOf("/_history");
         return version < 0 ? id : id.substring(0, version);
-    }
-
-    private static String extractOriginServiceRequestId(ServiceRequest sr, String fallback) {
-        for (Reference ref : sr.getBasedOn()) {
-            String origin = extractServiceRequestRefId(ref);
-            if (origin != null) {
-                return origin;
-            }
-        }
-        return fallback;
     }
 
     private static String extractFirstIdentifier(ServiceRequest sr) {

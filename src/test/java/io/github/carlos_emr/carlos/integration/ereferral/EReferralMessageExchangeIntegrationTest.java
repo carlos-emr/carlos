@@ -801,6 +801,79 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getAppointmentsJson()).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "ServiceRequest/" + SR, "urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6a02", "urn:uuid:" + SR
+    })
+    void shouldFileTextWithItsReferral_whenMessageHoldsAnotherOneToo(String reference) {
+        receiveReferral();
+        receiveReferralOfSam();
+        Bundle message = withTwoReferrals(communication("mh-comm", "fake-comm-1", "FAKE text about Jane"));
+        partOf(message, Communication.class).setBasedOn(List.of(new Reference(reference)));
+
+        receive(message);
+
+        assertThat(communicationDao.findByFhirCommunicationId("fake-comm-1").orElseThrow().getEreferralRequestId())
+                .isEqualTo(stored().getId());
+    }
+
+    /** The other referral in the message is a stored one of another patient, so a guess would file the part there. */
+    @ParameterizedTest
+    @ValueSource(classes = {Task.class, Appointment.class, Communication.class})
+    void shouldRefusePart_whenItsReferralIsUnknownButAnotherIsInTheMessage(Class<? extends Resource> kind) {
+        receiveReferralOfSam();
+        Bundle message = kind == Task.class ? taskOf("mh-part", Task.TaskStatus.ACCEPTED, null, null)
+                : kind == Appointment.class
+                        ? appointmentMessage("mh-part", Appointment.AppointmentStatus.BOOKED, null)
+                        : communication("mh-part", "fake-comm-1", "FAKE text about somebody else");
+        List<Reference> unknown = List.of(new Reference("urn:uuid:fake-sr-unknown"));
+        switch (partOf(message, kind)) {
+            case Task task -> task.setFocus(null).setBasedOn(unknown);
+            case Appointment appointment -> appointment.setBasedOn(unknown);
+            case Communication communication -> communication.setBasedOn(unknown);
+            default -> throw new IllegalArgumentException(kind.getName());
+        }
+        ServiceRequest sams = referral("FAKE reason of Sam");
+        sams.setId(SAMS_SR);
+        message.addEntry().setFullUrl("urn:uuid:0c9c6b5e-6a7e-4b53-9d1f-0d0d8a3f6a01").setResource(sams);
+
+        assertThat(refused(message, app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(422);
+        EReferralRequest kept = requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow();
+        assertThat(kept.getTaskStatus()).isEqualTo("received");
+        assertThat(kept.getAppointmentsJson()).isNull();
+        assertThat(communicationDao.findByFhirCommunicationId("fake-comm-1")).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseMessage_whenOneOfItsAppointmentsNamesAnUnknownReferral() {
+        receiveReferral();
+        Bundle message = appointmentMessage("mh-a", Appointment.AppointmentStatus.BOOKED, null);
+        Appointment second = appointment(Appointment.AppointmentStatus.BOOKED);
+        second.setId("fake-appt-unknown");
+        second.setBasedOn(List.of(new Reference("urn:uuid:fake-sr-unknown")));
+        message.addEntry().setFullUrl(PARTNER + "/Appointment/fake-appt-unknown").setResource(second);
+
+        assertThat(refused(message, app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(422);
+        assertThat(stored().getAppointmentsJson()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ServiceRequest/" + SR, "urn:uuid:" + SR})
+    void shouldRecordTheRouting_whateverFormNamesTheReferral(String reference) {
+        receiveReferral();
+        Bundle message = messageAbout(EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, SR);
+        partOf(message, ServiceRequest.class).setBasedOn(List.of(new Reference(reference)));
+
+        receive(message);
+
+        assertThat(stored().getCentralIntakeRoutingId()).isEqualTo("fake-sr-routed");
+    }
+
+    private static <T extends Resource> T partOf(Bundle message, Class<T> kind) {
+        return message.getEntry().stream().map(Bundle.BundleEntryComponent::getResource)
+                .filter(kind::isInstance).map(kind::cast).findFirst().orElseThrow();
+    }
+
     @Test
     void shouldAnswerAlike_whenUuidNamesReferralUnknownOrNotPermitted() {
         receiveReferralOfSam();
