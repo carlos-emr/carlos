@@ -261,6 +261,38 @@ class AppointmentDaySheetJspIntegrationTest {
         assertThat(page.html()).doesNotContainIgnoringCase("Closedchart").doesNotContain("Occupied");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"day of one provider, viewall, 0", "day of a group, viewall, 1", "week, weekView, true"})
+    @DisplayName("the column says how many visits lie outside the hours shown, which draw none of them")
+    void shouldSayHowManyVisitsAreNotDrawn_outsideTheHoursShown(String view, String parameter, String value) throws Exception {
+        visit(11, 501, patient(501, "Earlychart"), "t", "06:00", "06:14");
+        visit(12, 502, patient(502, "Closedchart"), "t", "07:45", "07:59");
+        CLOSED.add(502);
+        visit(13, 503, patient(503, "Reachingin"), "t", "07:50", "08:04");
+        // An end hour of 18 is drawn up to 19:00.
+        visit(14, 504, patient(504, "Lastchart"), "t", "18:45", "19:14");
+        booking(15, "FAKE-Walkin, Wim", "19:00", "19:14");
+        visit(16, 505, patient(505, "Cancelledchart"), "C", "20:00", "20:14");
+
+        Document page = open(parameter, value);
+
+        assertThat(page.select(".outside-hours").eachText()).containsExactly("2 visits before 08:00", "1 visit after 19:00");
+        assertThat(cellOf(page, 13).text()).containsIgnoringCase("Reachingin");
+        assertThat(cellOf(page, 14).text()).containsIgnoringCase("Lastchart");
+        assertThat(page.select("td.appt")).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("nothing is said of the hours when they show every visit")
+    void shouldSayNothingOfTheHours_whenTheyShowEveryVisit() throws Exception {
+        visit(11, 501, patient(501, "Openchart"), "t", "08:00", "08:14");
+        visit(12, 502, patient(502, "Lastchart"), "t", "18:45", "18:59");
+        // Runs past midnight from the day before, on which it is counted.
+        visit(13, 503, patient(503, "Nightchart"), "t", "23:30", "00:29").setAppointmentDate(Date.valueOf(DAY.minusDays(1)));
+
+        assertThat(open("viewall", "0").select(".outside-hours")).isEmpty();
+    }
+
     @Test
     @DisplayName("a user without the general right to patient records still gets the day")
     void shouldDrawTheDay_forAUserWithoutTheGeneralRight() throws Exception {

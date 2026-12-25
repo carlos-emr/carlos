@@ -125,6 +125,11 @@ Either way an appointment is drawn at its own start and length. When your hours 
 slots, the last slot runs a little past them. When it would run past midnight it ends there, and the
 time column counts in shorter steps, such as 30 minutes, beside columns that keep their own slots.
 
+The hours are those of your own preferences, for every provider you look at. When a provider has visits
+wholly before or after them, a line under the provider's name (in the week, under the day) says so, such as
+"1 visit before 08:00". Cancelled visits and no-shows are not counted. To see such a visit, print the day,
+which lists every visit, or choose wider hours in your preferences. The legacy schedule has the same line.
+
 The tooltip lines follow the legacy order. While a provider's reasons are hidden, the tooltip
 shows only the patient's name and the time, and hovering the `!`, `A`, `N` or stop-sign marker says
 only what kind it is, so nothing else can be read over a shoulder. Reasons you hide are gone at once,

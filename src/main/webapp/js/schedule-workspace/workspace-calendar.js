@@ -1768,6 +1768,32 @@
       });
     }
 
+    // How many visits of a column the hours shown leave out, by its provider and date (outsideHours).
+    var outside = {};
+
+    /**
+     * Counts the visits of each column that lie wholly outside the hours shown, which are the viewer's own
+     * preference: the grid draws none of them. A cancelled one is not missed.
+     */
+    function outsideHours() {
+      var counts = {};
+      if (!range || state.mode === 'month') {
+        return counts;
+      }
+      range.appointments.forEach(function (appointment) {
+        var date = String(appointment.start).slice(0, 10);
+        // One that starts at the end of the hours or later, or ends at their start or earlier, on its own day.
+        var after = String(appointment.start) >= date + 'T' + range.slotMaxTime;
+        if (appointment.cancelled || !(after || String(appointment.end) <= date + 'T' + range.slotMinTime)) {
+          return;
+        }
+        var key = appointment.resourceId + ' ' + date;
+        counts[key] = counts[key] || {before: 0, after: 0};
+        counts[key][after ? 'after' : 'before']++;
+      });
+      return counts;
+    }
+
     /** Puts the current range on the calendar in one batch. */
     function apply(force) {
       // The cell a tooltip belongs to is about to be replaced.
@@ -1775,7 +1801,9 @@
       var held = focusHeld();
       var own = ownSlots();
       var slot = range ? [range.axisMinutes, range.slotMinTime, range.slotMaxTime, snapMinutes(), own].join('|') : '';
-      var nextResources = JSON.stringify(range ? range.resources : []);
+      outside = outsideHours();
+      // The headings are drawn again when what they say has changed.
+      var nextResources = JSON.stringify([range ? range.resources : [], outside]);
       calendar.batchRendering(function () {
         if (range && slot !== slotKey) {
           slotKey = slot;
@@ -2828,9 +2856,29 @@
         Object.assign({}, headerOptions, {zoomed: !!state.zoomProvider}));
     }
 
+    /** Adds what the hours shown leave out to the heading of a column: how many visits, before and after them. */
+    function addOutside(holder, resourceId, date) {
+      var count = outside[resourceId + ' ' + render.isoDate(date)];
+      if (!range || !count) {
+        return;
+      }
+      function line(visits, text, time) {
+        if (visits) {
+          holder.appendChild(render.el(doc, 'span', 'sw-outside-hours',
+            text.replace('{0}', String(visits)).replace('{1}', String(time).slice(0, 5))));
+        }
+      }
+      line(count.before, count.before === 1 ? label('visitBefore', '{0} visit before {1}')
+        : label('visitsBefore', '{0} visits before {1}'), range.slotMinTime);
+      line(count.after, count.after === 1 ? label('visitAfter', '{0} visit after {1}')
+        : label('visitsAfter', '{0} visits after {1}'), range.slotMaxTime);
+    }
+
     function headerNodes(resource, date) {
       var dto = resource.extendedProps.sw;
-      var nodes = headingNodes(dto, date || parseDay(state.date));
+      var day = date || parseDay(state.date);
+      var nodes = headingNodes(dto, day);
+      addOutside(nodes[0], dto.id, day);
       drawn['h' + dto.id] = nodes[0];
       return {domNodes: nodes};
     }
@@ -3235,6 +3283,7 @@
           navigateTo(render.isoDate(arg.date), 'day');
         });
         var holder = weekHeading(arg.date, button);
+        addOutside(holder, state.weekProvider, arg.date);
         drawn['d' + render.isoDate(arg.date)] = holder;
         return {domNodes: [holder]};
       },

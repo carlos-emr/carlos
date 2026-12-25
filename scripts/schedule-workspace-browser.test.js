@@ -209,3 +209,29 @@ test('a visit of two slots whose links do not all fit offers the rest, as one of
     assert.deepEqual([first, second], [[false, true], [false, true]], 'a row of the timeline is as high as its visits need');
   });
 });
+
+test('a column says how many of its visits the hours shown leave out, before them and after them', async () => {
+  const at = (id, from, to, extra) => visit({id, appointmentNo: Number(id.slice(2)), name: `FAKE-${id}`, start: `2026-12-21T${from}:00`,
+    end: `2026-12-21T${to}:00`, ...extra});
+  const early = [at('a-1', '06:00', '06:15'), at('a-2', '07:45', '08:00')];
+  const drawn = [at('a-3', '07:50', '08:05'), at('a-4', '17:45', '18:15')];
+  const late = [at('a-5', '18:00', '18:15'), at('a-6', '19:00', '19:15', {cancelled: true})];
+  const lines = ({tab}) => tab.locator('#sw-calendar .sw-outside-hours').allInnerTexts();
+  for (const mode of ['day', 'week', 'timeline']) {
+    let visits = [...early, ...drawn, ...late];
+    const dates = mode === 'week' ? WEEK : undefined;
+    const answer = () => rangeAnswer({mode, start: '2026-12-21', end: mode === 'week' ? '2026-12-26' : '2026-12-22', slotMinTime: '08:00:00',
+      slotMaxTime: '18:00:00', appointments: visits, resources: mode === 'week' ? [provider('101', 'FAKE-ONE', 0, dates)] : THREE});
+    const page = await openWorkspace(browser, {range: answer, config: {mode, weekProvider: mode === 'week' ? '101' : undefined}});
+    try {
+      assert.deepEqual(await lines(page), ['2 visits before 08:00', '1 visit after 18:00'], mode);
+      // Moved into the hours by someone else: the number of the day's visits is the same as before.
+      visits = [early[0], at('a-2', '09:00', '09:15'), ...drawn, at('a-5', '10:00', '10:15')];
+      await page.tab.evaluate(() => window.CarlosScheduleWorkspace.controller.refresh());
+      await page.tab.locator('[data-sw-appointment="a-5"]').waitFor({timeout: 3000});
+      assert.deepEqual(await lines(page), ['1 visit before 08:00'], mode + ', after a refresh');
+    } finally {
+      await page.close();
+    }
+  }
+});

@@ -454,6 +454,14 @@ body.sw-page {
     font-size: 11px;
 }
 
+/* How many visits the hours shown leave out: a line of its own under the name or the day. */
+.sw-outside-hours {
+    flex-basis: 100%;
+    color: #842029;
+    font-size: 11px;
+    text-align: center;
+}
+
 .sw-timeline-heading {
     font-weight: bold;
 }

@@ -1707,6 +1707,34 @@
                                     }
                                 }
 
+                                // The hours of the viewer's preferences may end before this provider's visits do. The rows
+                                // below then leave visits out, so the heading says how many, before and after the hours.
+                                int firstDrawnMinute = startHour * 60;
+                                int endDrawnMinute = firstDrawnMinute
+                                        + (Math.floorDiv(endHour * 60 + (60 / depth - 1) * depth - firstDrawnMinute, depth) + 1) * depth;
+                                int visitsBefore = 0;
+                                int visitsAfter = 0;
+                                for (Appointment appointment : appointments) {
+                                    java.time.LocalDate visitDate = ScheduleWallClock.localDate(appointment.getAppointmentDate());
+                                    String site = appointment.getLocation() == null ? "" : appointment.getLocation().trim();
+                                    boolean siteShown = !bMultisites || (selectedSite == null && CurrentSiteMap.get(site) != null) || site.equals(selectedSite);
+                                    if (!shownDate.equals(visitDate) || !siteShown
+                                            || (appointment.getStatus() != null && noCountStatus.contains(appointment.getStatus().trim()))) {
+                                        continue;
+                                    }
+                                    ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(shownDate, visitDate,
+                                            ScheduleWallClock.localTime(appointment.getStartTime()), ScheduleWallClock.localTime(appointment.getEndTime())).orElse(null);
+                                    if (taken != null && taken.lastMinute() < firstDrawnMinute) {
+                                        visitsBefore++;
+                                    } else if (taken != null && taken.firstMinute() >= endDrawnMinute) {
+                                        visitsAfter++;
+                                    }
+                                }
+                                pageContext.setAttribute("visitsBefore", visitsBefore);
+                                pageContext.setAttribute("visitsAfter", visitsAfter);
+                                pageContext.setAttribute("firstHourDrawn", String.format("%02d:%02d", firstDrawnMinute / 60, firstDrawnMinute % 60));
+                                pageContext.setAttribute("endOfHoursDrawn", String.format("%02d:%02d", endDrawnMinute / 60, endDrawnMinute % 60));
+
                                 bColor = bColor ? false : true;
                         %>
                         <td valign="top" width="<%=isWeekView?100/7:100/numProvider%>%">
@@ -1773,6 +1801,16 @@
                                             <%
                                                 }
                                             %>
+                                            <c:if test="${visitsBefore > 0}">
+                                                <div class="outside-hours"><fmt:message key="${visitsBefore == 1 ? 'schedule.workspace.visitBefore' : 'schedule.workspace.visitsBefore'}">
+                                                    <fmt:param value="${visitsBefore}"/><fmt:param value="${firstHourDrawn}"/>
+                                                </fmt:message></div>
+                                            </c:if>
+                                            <c:if test="${visitsAfter > 0}">
+                                                <div class="outside-hours"><fmt:message key="${visitsAfter == 1 ? 'schedule.workspace.visitAfter' : 'schedule.workspace.visitsAfter'}">
+                                                    <fmt:param value="${visitsAfter}"/><fmt:param value="${endOfHoursDrawn}"/>
+                                                </fmt:message></div>
+                                            </c:if>
 
 
 
