@@ -228,7 +228,8 @@
                     + "&teamVar=" + SafeEncode.forUriComponent(team);
             %>
             <a class="btn btn-primary btn-sm"
-               href="javascript:popupConsultation(700,960,'<carlos:encode value='<%= newConsultUrl %>' context="javaScriptAttribute"/>')">
+               href="<carlos:encode value='<%= newConsultUrl %>' context="htmlAttribute"/>"
+               onclick="popupConsultation(700,960,this.href); return false;">
                 <i class="fa-solid fa-plus me-1"></i><fmt:message key="encounter.oscarConsultationRequest.ConsultChoice.btnNewCon"/>
             </a>
             <input type="button" class="btn btn-secondary btn-sm"
@@ -290,7 +291,7 @@
                         case "2": urgencyKey = "encounter.oscarConsultationRequest.ConsultationFormRequest.msgNUrgent"; break;
                         case "3": urgencyKey = "encounter.oscarConsultationRequest.ConsultationFormRequest.msgReturn"; break;
                     }
-                    // Prebuild view URL for JS embedding (JS-attribute-encoded to prevent XSS)
+                    // An ordinary address the onclick opens: inside a javascript: address the browser would decode it first
                     String viewRequestUrl = request.getContextPath()
                         + "/encounter/ViewRequest"
                         + "?de=" + SafeEncode.forUriComponent(demo)
@@ -308,14 +309,14 @@
                     <% } %>
                 </td>
                 <td class="stat<carlos:encode value='<%= status %>' context="htmlAttribute"/>">
-                    <a href="javascript:popupConsultation(700,960,'<carlos:encode value='<%= viewRequestUrl %>' context="javaScriptAttribute"/>')">
+                    <a href="<carlos:encode value='<%= viewRequestUrl %>' context="htmlAttribute"/>" onclick="popupConsultation(700,960,this.href); return false;">
                         <carlos:encode value='<%= patient %>' context="html"/>
                     </a>
                 </td>
                 <td class="stat<carlos:encode value='<%= status %>' context="htmlAttribute"/>"><carlos:encode value='<%= provider %>' context="html"/></td>
                 <td class="stat<carlos:encode value='<%= status %>' context="htmlAttribute"/>"><%= (cProv != null) ? SafeEncode.forHtmlContent(cProv.getLastName() + ", " + cProv.getFirstName()) : "" %></td>
                 <td class="stat<carlos:encode value='<%= status %>' context="htmlAttribute"/>">
-                    <a href="javascript:popupConsultation(700,960,'<carlos:encode value='<%= viewRequestUrl %>' context="javaScriptAttribute"/>')">
+                    <a href="<carlos:encode value='<%= viewRequestUrl %>' context="htmlAttribute"/>" onclick="popupConsultation(700,960,this.href); return false;">
                         <carlos:encode value='<%= StringUtils.trimToEmpty(service) %>' context="html"/>
                     </a>
                 </td>

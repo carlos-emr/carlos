@@ -547,8 +547,7 @@
                 return div.innerHTML;
             }
 
-            // encodeURIComponent leaves "'" alone, and these URLs sit inside a javascript: href's
-            // string literal; %27 is its percent-encoding.
+            // For the addresses buildAttachmentLink puts in an HTML attribute; encodeURIComponent leaves "'" alone.
             function encodeUrlParam(value) {
                 return encodeURIComponent(value).replace(/'/g, '%27');
             }
@@ -564,29 +563,29 @@
                 var encodedId = encodeUrlParam(link.tableId);
                 var url = '';
                 if (tableName === 'MDS') {
-                    url = 'javascript:reportWindow(\'' + ctx + '/oscarMDS/ViewSegmentDisplay?segmentID=' + encodedId + '\')';
+                    url = ctx + '/oscarMDS/ViewSegmentDisplay?segmentID=' + encodedId;
                 } else if (tableName === 'CML') {
-                    url = 'javascript:reportWindow(\'' + ctx + '/lab/CA/ON/ViewCMLDisplay?segmentID=' + encodedId + '\')';
+                    url = ctx + '/lab/CA/ON/ViewCMLDisplay?segmentID=' + encodedId;
                 } else if (tableName === 'HL7') {
-                    url = 'javascript:reportWindow(\'' + ctx + '/lab/CA/ALL/ViewLabDisplay?segmentID=' + encodedId + '\')';
+                    url = ctx + '/lab/CA/ALL/ViewLabDisplay?segmentID=' + encodedId;
                 } else if (tableName === 'DOC' || tableName === 'document') {
-                    url = 'javascript:reportWindow(\'' + ctx + '/documentManager/ManageDocument?method=display&doc_no=' + encodedId + '\')';
+                    url = ctx + '/documentManager/ManageDocument?method=display&doc_no=' + encodedId;
                 } else if (tableName === 'HRM') {
-                    url = 'javascript:reportWindow(\'' + ctx + '/hospitalReportManager/Display?id=' + encodedId + '&segmentID=' + encodedId + '\')';
+                    url = ctx + '/hospitalReportManager/Display?id=' + encodedId + '&segmentID=' + encodedId;
                 } else if (tableName === 'EFORM') {
-                    url = 'javascript:reportWindow(\'' + ctx + '/eform/efmshowform_data?fdid=' + encodedId + '\')';
+                    url = ctx + '/eform/efmshowform_data?fdid=' + encodedId;
                 } else if (tableName === 'FORM') {
                     // Encounter forms span many tables, so the id alone cannot address one; without
                     // the server-resolved name there is no URL to build.
                     if (!link.formName) {
                         return ' <i class="fas fa-paperclip" title="' + i18nViewAttachment + '"></i>';
                     }
-                    url = 'javascript:reportWindow(\'' + ctx + '/form/forwardshortcutname?formname=' + encodeUrlParam(link.formName)
-                        + '&demographic_no=' + encodeUrlParam(row.demographicNo) + '&formId=' + encodedId + '\')';
+                    url = ctx + '/form/forwardshortcutname?formname=' + encodeUrlParam(link.formName)
+                        + '&demographic_no=' + encodeUrlParam(row.demographicNo) + '&formId=' + encodedId;
                 } else {
-                    url = 'javascript:reportWindow(\'' + ctx + '/lab/CA/BC/ViewLabDisplay?segmentID=' + encodedId + '\')';
+                    url = ctx + '/lab/CA/BC/ViewLabDisplay?segmentID=' + encodedId;
                 }
-                return ' <a title="' + i18nViewAttachment + '" href="' + url + '"><i class="fas fa-paperclip"></i></a>';
+                return ' <a title="' + i18nViewAttachment + '" href="' + url + '" onclick="reportWindow(this.href); return false;"><i class="fas fa-paperclip"></i></a>';
             }
 
             function openNoteDialog(demographicNo, ticklerNo) {

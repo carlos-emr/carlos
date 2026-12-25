@@ -56,8 +56,7 @@
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     String user_no = (String) session.getAttribute("user");
-    // URI-encoded once for the javascript:reportWindow(...) attachment links below; the
-    // encoded form is also safe inside the JS string and the surrounding HTML attribute.
+    // URI-encoded once for the addresses of the attachment links below.
     String userNoParam = SafeEncode.forUriComponent(user_no);
     int nItems = 0;
     String strLimit1 = "0";
@@ -1048,7 +1047,7 @@
                                         }
                                         if (href != null) {
                                 %>
-                                <a href="javascript:reportWindow('<%=SafeEncode.forJavaScript(href)%>')" title="<carlos:encode value='<%= attachment.getDisplayName() %>' context="htmlAttribute"/>">ATT</a>
+                                <a href="<carlos:encode value='<%= href %>' context="htmlAttribute"/>" onclick="reportWindow(this.href); return false;" title="<carlos:encode value='<%= attachment.getDisplayName() %>' context="htmlAttribute"/>">ATT</a>
                                 <%
                                         } else {
                                 %>
