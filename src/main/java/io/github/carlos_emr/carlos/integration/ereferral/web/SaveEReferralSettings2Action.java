@@ -87,7 +87,6 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     private boolean smartEnabled;
     private boolean directMessagingEnabled;
     private boolean contextualLaunchEnabled;
-    private boolean cwmAnalyticsEnabled;
     private String fhirBaseUrl;
     private String pccgEndpointUrl;
     private String otnhubLaunchUrl;
@@ -140,11 +139,6 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     @StrutsParameter
     public void setContextualLaunchEnabled(boolean contextualLaunchEnabled) {
         this.contextualLaunchEnabled = contextualLaunchEnabled;
-    }
-
-    @StrutsParameter
-    public void setCwmAnalyticsEnabled(boolean cwmAnalyticsEnabled) {
-        this.cwmAnalyticsEnabled = cwmAnalyticsEnabled;
     }
 
     @StrutsParameter
@@ -277,7 +271,8 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         config.setSmartEnabled(smartEnabled);
         config.setDirectMessagingEnabled(directMessagingEnabled);
         config.setContextualLaunchEnabled(contextualLaunchEnabled);
-        config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
+        // Not on the page: the events have no destination, and one that comes later needs a new decision.
+        config.setCwmAnalyticsEnabled(false);
         config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
         config.setPccgEndpointUrl(trimToNull(pccgEndpointUrl));
         config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));

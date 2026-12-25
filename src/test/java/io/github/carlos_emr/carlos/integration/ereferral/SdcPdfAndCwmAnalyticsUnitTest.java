@@ -43,6 +43,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -177,6 +178,7 @@ class SdcPdfAndCwmAnalyticsUnitTest {
 
         // Zero SQL outside Ontario
         CwmAnalyticsContributorService bcService = new CwmAnalyticsContributorService(bcAvail, cfgDao, clock);
+        bcService.setEventSink(event -> { });
         assertThat(bcService.isEnabled()).isFalse();
         verify(cfgDao, never()).findSingleton();
 
@@ -189,6 +191,7 @@ class SdcPdfAndCwmAnalyticsUnitTest {
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
 
         CwmAnalyticsContributorService service = new CwmAnalyticsContributorService(onAvail, cfgDao, clock);
+        service.setEventSink(event -> { });
         EReferralRequest req = new EReferralRequest();
         req.setFhirServiceRequestId("fake-sr-cwm");
         req.setDemographicNo(1001);
@@ -215,5 +218,32 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 .doesNotContain("9991112222")
                 .doesNotContain("1001")
                 .doesNotContain("payloadJson");
+    }
+
+    /** An installation can still hold the setting from the time when the page offered it. */
+    @Test
+    void shouldBuildNoAnalyticsEvent_withoutADestination() {
+        SmartFeatureAvailability ontario = mock(SmartFeatureAvailability.class);
+        when(ontario.isOntarioBillingRegion()).thenReturn(true);
+        SmartPlatformConfig config = new SmartPlatformConfig();
+        config.setEnabled(true);
+        config.setCwmAnalyticsEnabled(true);
+        SmartPlatformConfigDao configDao = mock(SmartPlatformConfigDao.class);
+        when(configDao.findSingleton()).thenReturn(Optional.of(config));
+        var service = new CwmAnalyticsContributorService(ontario, configDao, Clock.systemUTC());
+        EReferralRequest referral = new EReferralRequest();
+
+        assertThat(service.isEnabled()).isFalse();
+        assertThat(service.publishRedactedEventIfEnabled(
+                referral, "add-service-request", null, null, null, null, false)).isEmpty();
+
+        List<String> received = new ArrayList<>();
+        service.setEventSink(received::add);
+        assertThat(service.publishRedactedEventIfEnabled(
+                referral, "add-service-request", null, null, null, null, false)).isPresent();
+        assertThat(received).hasSize(1);
+
+        service.setEventSink(null);
+        assertThat(service.isEnabled()).isFalse();
     }
 }

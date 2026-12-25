@@ -404,6 +404,20 @@ class EReferralSettingsUnitTest {
                 .containsExactly("partnerCredential: replaced, the values are not recorded");
     }
 
+    /** The page no longer offers the analytics, for which there is no destination, so it takes back an earlier choice. */
+    @Test
+    void shouldSwitchOffAnalytics_whenTheSettingsAreSaved() throws Exception {
+        SmartPlatformConfig config = new SmartPlatformConfig();
+        config.setEnabled(true);
+        config.setCwmAnalyticsEnabled(true);
+        saved.set(config);
+
+        save(action -> action.setEnabled(true));
+
+        assertThat(saved.get().isCwmAnalyticsEnabled()).isFalse();
+        assertThat(settingChanges).containsExactly("cwmAnalyticsEnabled: true -> false");
+    }
+
     @Test
     void shouldNotSaveSettings_whenTheChangeCannotBeRecorded() {
         logAction.when(() -> LogAction.addLogStrict(any(LoggedInInfo.class), any(), any(), any(), any(), any()))

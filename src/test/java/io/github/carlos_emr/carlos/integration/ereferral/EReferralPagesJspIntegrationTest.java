@@ -309,6 +309,13 @@ class EReferralPagesJspIntegrationTest {
     }
 
     @Test
+    @DisplayName("should offer only switches that have an effect on the settings page")
+    void shouldOfferSwitches_onlyForWorkingFeatures() throws Exception {
+        assertThat(settings(Locale.ENGLISH).select("form[action$=/saveSettings] input[type=checkbox]").eachAttr("name"))
+                .containsExactly("enabled", "smartEnabled", "directMessagingEnabled", "contextualLaunchEnabled");
+    }
+
+    @Test
     @DisplayName("should say in the guide where they are made and which settings OTNhub needs")
     void shouldSayWhereReferralsAreCreated_inTheGuide() throws Exception {
         String guide = Files.readString(Path.of("docs/ereferral-workqueue.md")).replaceAll("\\s+", " ");

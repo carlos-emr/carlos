@@ -67,13 +67,9 @@
             <input class="form-check-input" type="checkbox" id="directMessagingEnabled" name="directMessagingEnabled" value="true" <c:if test="${ereferralConfig.directMessagingEnabled}">checked</c:if>>
             <label class="form-check-label" for="directMessagingEnabled"><fmt:message key="ereferral.admin.flag.directMessagingEnabled"/></label>
         </div>
-        <div class="form-check mb-2">
+        <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" id="contextualLaunchEnabled" name="contextualLaunchEnabled" value="true" <c:if test="${ereferralConfig.contextualLaunchEnabled}">checked</c:if>>
             <label class="form-check-label" for="contextualLaunchEnabled"><fmt:message key="ereferral.admin.flag.contextualLaunchEnabled"/></label>
-        </div>
-        <div class="form-check mb-3">
-            <input class="form-check-input" type="checkbox" id="cwmAnalyticsEnabled" name="cwmAnalyticsEnabled" value="true" <c:if test="${ereferralConfig.cwmAnalyticsEnabled}">checked</c:if>>
-            <label class="form-check-label" for="cwmAnalyticsEnabled"><fmt:message key="ereferral.admin.flag.cwmAnalyticsEnabled"/></label>
         </div>
         <div class="mb-3">
             <label for="fhirBaseUrl" class="form-label"><fmt:message key="ereferral.admin.label.fhirBaseUrl"/></label>

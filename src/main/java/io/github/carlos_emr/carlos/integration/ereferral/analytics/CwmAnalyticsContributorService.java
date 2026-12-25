@@ -37,14 +37,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
 /**
  * Optional Ontario Health Referral Event Contributor emitting strictly redacted
  * {@code eReferral MDS} analytics events for Central Waitlist Management (CWM).
  *
- * <p>Disabled by default ({@code ereferral_config.cwm_analytics_enabled = 0}) and performs
+ * <p>CARLOS has no destination for these events, so the settings page does not offer them and this
+ * service builds none until a sink is registered. Even then it stays off by default
+ * ({@code ereferral_config.cwm_analytics_enabled = 0}) and performs
  * ZERO database queries outside Ontario ({@code billregion=ON}). Serialized JSON payloads
  * are checked against a forbidden-field denylist so patient name, HIN, DOB, address, telecom,
  * and clinical free text can NEVER be emitted.</p>
@@ -55,8 +55,6 @@ import org.apache.logging.log4j.Logger;
         value = "IMPROPER_UNICODE",
         justification = "ASCII JSON key denylist comparison using Locale.ROOT")
 public class CwmAnalyticsContributorService {
-
-    private static final Logger LOG = LogManager.getLogger(CwmAnalyticsContributorService.class);
 
     private static final ObjectMapper JSON = new ObjectMapper()
             .setSerializationInclusion(JsonInclude.Include.NON_NULL);
@@ -71,7 +69,7 @@ public class CwmAnalyticsContributorService {
     private final SmartFeatureAvailability availability;
     private final SmartPlatformConfigDao configDao;
     private final Clock clock;
-    private volatile Consumer<String> eventSink = payload -> LOG.info("CWM redacted event emitted: {}", payload);
+    private volatile Consumer<String> eventSink;
 
     public CwmAnalyticsContributorService(
             SmartFeatureAvailability availability,
@@ -82,18 +80,20 @@ public class CwmAnalyticsContributorService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
-    /** Registers a sink receiving strictly redacted, denylist-checked CWM event JSON payloads. */
+    /**
+     * Registers the destination of the strictly redacted, denylist-checked CWM event JSON payloads.
+     *
+     * @param eventSink the destination, or {@code null} for none, which switches the events off
+     */
     public void setEventSink(Consumer<String> eventSink) {
-        this.eventSink = eventSink != null
-                ? eventSink
-                : payload -> LOG.info("CWM redacted event emitted: {}", payload);
+        this.eventSink = eventSink;
     }
 
     /**
-     * Checks whether CWM analytics emission is enabled (zero SQL outside Ontario).
+     * Checks whether CWM events have a destination and are switched on (zero SQL outside Ontario).
      */
     public boolean isEnabled() {
-        if (!availability.isOntarioBillingRegion()) {
+        if (eventSink == null || !availability.isOntarioBillingRegion()) {
             return false;
         }
         return configDao.findSingleton()
