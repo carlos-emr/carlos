@@ -324,6 +324,9 @@
             </fieldset>
 
             <h2 class="h5">Results</h2>
+            <c:if test="${dxReportUnknownGroup}">
+            <div class="alert alert-warning" role="alert"><fmt:message key="oscarReport.oscarReportDxReg.groupNotFound"/></div>
+            </c:if>
             <div class="table-responsive mb-3">
                 <table class="table table-striped table-hover table-sm w-100" id="listview">
 <thead><tr>
