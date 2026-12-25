@@ -56,6 +56,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParser;
@@ -118,6 +120,9 @@ public class OlisFhirBundleParser {
 
     /** Naming system of the licence numbers of the College of Physicians and Surgeons of Ontario, without its host. */
     private static final String ONTARIO_PHYSICIAN_LICENCE = "/ca-on-license-physician";
+
+    /** The province is part of the system name of a health number, such as {@code ca-bc-patient-healthcare-id}. */
+    private static final Pattern HEALTH_NUMBER_SYSTEM = Pattern.compile("/ca-([a-z]{2})-patient-(?:hcn|healthcare-id)");
 
     private static final String REQUEST_STATUS_EXTENSION =
             "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-ext-lab-request-status";
@@ -1048,6 +1053,7 @@ public class OlisFhirBundleParser {
         }
         String hin = "";
         String hinVersion = "";
+        String hinProvince = "";
         String mrn = "";
         String mrnAuth = "";
         for (Identifier id : patient.getIdentifier()) {
@@ -1057,8 +1063,11 @@ public class OlisFhirBundleParser {
             String typeCode = extractIdentifierType(id);
             String sys = id.hasSystem() ? id.getSystem().toLowerCase(Locale.ROOT) : "";
             if ("JHN".equals(typeCode) || sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip")) {
+                Matcher province = HEALTH_NUMBER_SYSTEM.matcher(sys);
+                hinProvince = province.find() ? province.group(1).toUpperCase(Locale.ROOT) : "";
                 String raw = id.getValue().trim().replaceAll("\\s+", "");
-                if (raw.length() == 12 && raw.substring(0, 10).chars().allMatch(Character::isDigit)) {
+                // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
+                if (raw.matches("\\d{10}[A-Za-z]{2}")) {
                     hin = raw.substring(0, 10);
                     hinVersion = raw.substring(10).toUpperCase(Locale.ROOT);
                 } else {
@@ -1095,7 +1104,7 @@ public class OlisFhirBundleParser {
 
         return new PatientSnapshot(
                 hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
-                false, reportNotes);
+                false, reportNotes, hinProvince);
     }
 
     private static String mapFhirGender(String code) {

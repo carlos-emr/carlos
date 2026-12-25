@@ -442,9 +442,11 @@ public class OlisHl7v251ResponseParser {
                 if (val.isEmpty()) {
                     continue;
                 }
+                // A hospital record number (MR) can have ten digits too: only a number without a type is judged by them.
                 if ("JHN".equals(idType) || "HC".equals(idType) || "OHIP".equals(idType)
-                        || (pb.hin.isEmpty() && isLikelyHin(val))) {
+                        || (idType.isEmpty() && pb.hin.isEmpty() && isLikelyHin(val))) {
                     extractHinAndVersion(val, extraVer, pb);
+                    pb.hinProvince = provinceOf(component(c, 8), auth);
                 } else if ("MR".equals(idType) || pb.mrn.isEmpty()) {
                     pb.mrn = val;
                     pb.mrnAuth = auth;
@@ -470,9 +472,9 @@ public class OlisHl7v251ResponseParser {
             String cleaned = OlisHl7EscapeCodec.unescape(pid19, false).replaceAll("\\s+", "");
             if (pb.hin.isEmpty()) {
                 extractHinAndVersion(cleaned, "", pb);
-            } else if (pb.hinVersion.isEmpty() && cleaned.length() == 12
+            } else if (pb.hinVersion.isEmpty() && cleaned.length() == pb.hin.length() + 2
                     && cleaned.startsWith(pb.hin)) {
-                pb.hinVersion = cleaned.substring(10).toUpperCase(Locale.ROOT);
+                pb.hinVersion = cleaned.substring(pb.hin.length()).toUpperCase(Locale.ROOT);
             }
         }
 
@@ -493,13 +495,23 @@ public class OlisHl7v251ResponseParser {
 
     private static void extractHinAndVersion(String raw, String explicitVersion, PatientBuilder pb) {
         String compact = raw.replaceAll("\\s+", "");
-        if (compact.length() == 12 && compact.substring(0, 10).chars().allMatch(Character::isDigit)) {
+        // Twelve digits are a whole number, as Newfoundland and Labrador issues them.
+        if (compact.matches("\\d{10}[A-Za-z]{2}")) {
             pb.hin = compact.substring(0, 10);
             pb.hinVersion = compact.substring(10).toUpperCase(Locale.ROOT);
         } else {
             pb.hin = compact;
             pb.hinVersion = OlisHl7EscapeCodec.unescape(explicitVersion, false).trim().toUpperCase(Locale.ROOT);
         }
+    }
+
+    /** OLIS names the province in PID-3.9, a copy written by CARLOS in PID-3.4. */
+    private static String provinceOf(String jurisdiction, String authority) {
+        String code = OlisHl7EscapeCodec.unescape(jurisdiction.split("&", -1)[0], false);
+        if (code.isBlank() && authority.matches("[A-Za-z]{2}")) {
+            code = authority;
+        }
+        return code.trim().toUpperCase(Locale.ROOT);
     }
 
     private static boolean isLikelyHin(String val) {
@@ -1168,6 +1180,7 @@ public class OlisHl7v251ResponseParser {
     private static final class PatientBuilder {
         String hin = "";
         String hinVersion = "";
+        String hinProvince = "";
         String mrn = "";
         String mrnAuth = "";
         String lastName = "";
@@ -1349,7 +1362,7 @@ public class OlisHl7v251ResponseParser {
             ReportStatus status = reportStatus != null ? reportStatus : deriveReportStatus(requests);
             PatientSnapshot snapshot = new PatientSnapshot(
                     hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
-                    effectivePatientBlocked, patientNotes);
+                    effectivePatientBlocked, patientNotes, hinProvince);
 
             return new OlisNormalizedReport(
                     effectivePlacerGroup,

@@ -421,7 +421,7 @@ public class OlisFhirToHl7Converter {
         if (!patient.hin().isEmpty()) {
             StringBuilder h = new StringBuilder();
             h.append(OlisHl7EscapeCodec.escapeComponent(patient.hin()))
-                    .append("^^^ON^JHN");
+                    .append("^^^").append(OlisHl7EscapeCodec.escapeComponent(patient.hinProvince())).append("^JHN");
             if (!patient.hinVersion().isEmpty()) {
                 h.append('^').append(OlisHl7EscapeCodec.escapeComponent(patient.hinVersion()));
             }

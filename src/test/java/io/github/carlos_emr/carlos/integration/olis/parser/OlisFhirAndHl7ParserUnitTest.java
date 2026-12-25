@@ -867,6 +867,29 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(chart.getDocName()).isEqualTo("FAKE-DOC FAKE-ORDERING");
     }
 
+    /** The systems are those of the identifier list in Ontario Health's guide. */
+    @ParameterizedTest
+    @CsvSource({
+        "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn, 9999999944, ON",
+        "https://fhir.infoway-inforoute.ca/NamingSystem/ca-bc-patient-healthcare-id, 9999999944, BC",
+        "https://fhir.infoway-inforoute.ca/NamingSystem/ca-nl-patient-healthcare-id, 999999994412, NL"
+    })
+    void shouldKeepTheProvinceOfTheHealthNumber_inTheStoredCopy(String system, String number, String province)
+            throws Exception {
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(FAKE_CONTAINED_CULTURE_JSON.replace(
+                "\"value\": \"9999999999\"",
+                "\"system\": \"" + system + "\", \"value\": \"" + number + "\"")).reports().get(0);
+
+        String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(copy);
+
+        assertThat(copy).contains("PID|1||" + number + "^^^" + province + "^JHN");
+        assertThat(chart.getHealthNum()).isEqualTo(number);
+        assertThat(chart.getHealthNumVersion()).isEmpty();
+        assertThat(chart.getNormalizedReport().patient().hinProvince()).isEqualTo(province);
+    }
+
     @Test
     void shouldFileEachResultUnderItsOwnRequest_whenTheReportNamesOnlyOneRequest() {
         String oneNamed = FAKE_CONTAINED_CULTURE_JSON.replace("\"subject\": {",

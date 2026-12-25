@@ -30,6 +30,9 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Reads replies that have the segments and field positions of the OLIS interface specification,
@@ -69,6 +72,51 @@ class OlisPublishedHl7ReplyUnitTest {
         assertThat(patientOf("9999999941^^^^JHN^^^^ON&Ontario&HL70347").hinVersion()).isEmpty();
         assertThat(patientOf("654789^^^FAKE-SITE^MR^^^^^^ZZ~9999999941^^^^JHN^^^^ON&Ontario&HL70347").hinVersion())
                 .isEmpty();
+    }
+
+    /** Both forms of the specification: a record number alone, and one in front of the health number. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1234567890", "1234567890123"})
+    void shouldKeepAHospitalRecordNumber_whenItLooksLikeAHealthNumber(String number) {
+        String recordNumber = number + "^^^&2.16.840.1.113883.3.59.1:4004&ISO^MR";
+
+        PatientSnapshot alone = patientOf(recordNumber);
+        PatientSnapshot inFront = patientOf(recordNumber + "~" + ONTARIO_NUMBER);
+        MessageHandler page = Factory.getHandler("OLIS_HL7", reply(patient(recordNumber), result("F")));
+
+        assertThat(alone.hin()).isEmpty();
+        assertThat(alone.mrn()).isEqualTo(number);
+        assertThat(inFront.hin()).isEqualTo("9999999941");
+        assertThat(inFront.mrn()).isEqualTo(number);
+        assertThat(page.getHealthNum()).isEmpty();
+    }
+
+    @Test
+    void shouldTakeTenDigitsForAHealthNumber_onlyWithoutAType() {
+        assertThat(patientOf("9999999942^^^&2.16.840.1.113883.3.59.1:4004&ISO^ANON").hin()).isEmpty();
+        assertThat(patientOf("9999999942").hin()).isEqualTo("9999999942");
+    }
+
+    /** {@code expected} is empty where the reply does not say which province issued the number. */
+    @ParameterizedTest
+    @CsvSource({
+        "9999999943^^^^JHN^^^^BC&British Columbia&HL70347, BC",
+        "9999999943^^^^JHN^^^^ON&Ontario&HL70347^^PQ, ON",
+        "9999999943^^^QC^JHN, QC",
+        "9999999943^^^FAKE-SITE^JHN, ''",
+        "999999994312^^^^JHN^^^^NL&Newfoundland and Labrador&HL70347, NL"
+    })
+    void shouldKeepTheProvinceOfAHealthNumber_inTheStoredCopy(String identifier, String expected) {
+        OlisNormalizedReport report = parser.parseSingleReport(reply(patient(identifier), result("F")));
+
+        String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
+        PatientSnapshot stored = parser.parseSingleReport(copy).patient();
+
+        String number = identifier.substring(0, identifier.indexOf('^'));
+        assertThat(copy).contains("PID|1||" + number + "^^^" + expected + "^JHN");
+        assertThat(stored.hin()).isEqualTo(number);
+        assertThat(stored.hinProvince()).isEqualTo(report.patient().hinProvince()).isEqualTo(expected);
+        assertThat(stored.hinVersion()).isEqualTo(report.patient().hinVersion());
     }
 
     private PatientSnapshot patientOf(String identifiers) {

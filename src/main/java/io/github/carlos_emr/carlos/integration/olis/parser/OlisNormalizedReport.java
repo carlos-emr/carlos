@@ -219,6 +219,8 @@ public record OlisNormalizedReport(
      * @param sex                   String sex code ({@code M}, {@code F}, {@code O}, {@code U})
      * @param patientLevelBlocked   boolean {@code true} if patient-level OLIS consent block ({@code 920}/{@code ZPD}) applies
      * @param patientNotes          List&lt;String&gt; patient-level {@code NTE} comments
+     * @param hinProvince           String two-letter code of the province that issued the health number, empty when
+     *                              the source does not say (nullable)
      */
     public record PatientSnapshot(
             String hin,
@@ -231,7 +233,8 @@ public record OlisNormalizedReport(
             String dob,
             String sex,
             boolean patientLevelBlocked,
-            List<String> patientNotes) {
+            List<String> patientNotes,
+            String hinProvince) {
 
         /** Empty fallback patient snapshot. */
         public static final PatientSnapshot EMPTY =
@@ -249,6 +252,24 @@ public record OlisNormalizedReport(
             dob = nonNull(dob);
             sex = nonNull(sex);
             patientNotes = patientNotes == null ? List.of() : List.copyOf(patientNotes);
+            hinProvince = nonNull(hinProvince);
+        }
+
+        /** A patient whose health number came without the province that issued it. */
+        public PatientSnapshot(
+                String hin,
+                String hinVersion,
+                String mrn,
+                String mrnAssigningAuthority,
+                String lastName,
+                String firstName,
+                String middleName,
+                String dob,
+                String sex,
+                boolean patientLevelBlocked,
+                List<String> patientNotes) {
+            this(hin, hinVersion, mrn, mrnAssigningAuthority, lastName, firstName, middleName, dob, sex,
+                    patientLevelBlocked, patientNotes, "");
         }
 
         /**
