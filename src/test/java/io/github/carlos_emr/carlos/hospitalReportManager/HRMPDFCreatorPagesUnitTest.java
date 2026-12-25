@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.apache.pdfbox.Loader;
@@ -75,6 +76,63 @@ class HRMPDFCreatorPagesUnitTest extends CarlosUnitTestBase {
         List<String> pages = print(lines(150));
 
         assertThat(pages).hasSizeGreaterThan(1).allSatisfy(page -> assertThat(page).contains(statement));
+    }
+
+    @Test
+    void shouldNameThePatientAndThePage_onEveryPage() throws Exception {
+        List<String> pages = print(lines(150));
+
+        assertThat(pages).hasSizeGreaterThan(1);
+        for (int page = 1; page <= pages.size(); page++) {
+            assertThat(pages.get(page - 1))
+                    .contains("FAKE-Nguyễn, FAKE-Łukasz DOB: 1980-02-03 HCN: 1234567890 AB")
+                    .contains("Page " + page + " of " + pages.size());
+        }
+    }
+
+    @Test
+    void shouldStartTheTextOnTheFirstPage_whenItDoesNotFitThere() throws Exception {
+        List<String> pages = print(lines(150));
+
+        assertThat(pages.get(0)).contains("Demographic Info:", "FAKE line 1.", "FAKE line 20.");
+        // The closing box is read as one block, so it is not torn apart by a page end.
+        assertThat(pages.get(pages.size() - 1)).contains("Message Unique ID:", "Result Status:");
+        assertThat(Pattern.compile("FAKE line (\\d+)\\.").matcher(String.join(" ", pages)).results()
+                .map(line -> Integer.valueOf(line.group(1))))
+                .containsExactlyElementsOf(IntStream.rangeClosed(1, 150).boxed().toList());
+    }
+
+    /** Only the length decides where a page ends, so try every length around the end of a page. */
+    @Test
+    void shouldKeepTheClosingBoxTogether_whereverThePageEnds() throws Exception {
+        for (int count = 25; count <= 60; count++) {
+            assertThat(print(lines(count))).as("%d lines", count)
+                    .filteredOn(page -> page.contains("Message Unique ID:") || page.contains("Result Status:"))
+                    .singleElement().asString().contains("Message Unique ID:", "Result Status:");
+        }
+    }
+
+    @Test
+    void shouldLeaveOutWhatTheReportDoesNotSay_fromThePageHeading() throws Exception {
+        when(report.getDateOfBirthAsString()).thenReturn("");
+        when(report.getHCN()).thenReturn(null);
+        when(report.getHCNVersion()).thenReturn(null);
+
+        List<String> pages = print(lines(150));
+
+        assertThat(pages.get(1)).contains("FAKE-Nguyễn, FAKE-Łukasz").doesNotContain("DOB", "HCN", "null");
+    }
+
+    /** The heading grows with the name instead of running off the paper or into the text. */
+    @Test
+    void shouldPrintTheWholeName_whenItIsLongerThanALine() throws Exception {
+        String name = "FAKE-" + "Longname-".repeat(20) + "Last, FAKE-" + "Given-".repeat(12) + "End";
+        when(report.getLegalName()).thenReturn(name);
+
+        List<String> pages = print(lines(150));
+
+        assertThat(pages).allSatisfy(page -> assertThat(page.replace(" ", "")).contains(name.replace(" ", "")));
+        assertThat(pages.get(1)).contains("DOB: 1980-02-03 HCN: 1234567890 AB");
     }
 
     private List<String> print(String text) throws Exception {

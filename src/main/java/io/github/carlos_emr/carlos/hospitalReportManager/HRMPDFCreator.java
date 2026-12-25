@@ -56,6 +56,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
+import java.util.StringJoiner;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -77,8 +79,8 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  *   <li><strong>PDF attachments:</strong> Validated and emitted with their original bytes</li>
  * </ul>
  *
- * <p>Every page of a text report carries the clinic's confidentiality statement and the page
- * number ({@link PdfWriterFactory}). Uses OpenPDF ({@code org.openpdf.*}) for PDF generation.</p>
+ * <p>Every page of a text report names the patient and carries the clinic's confidentiality
+ * statement and the page number ({@link PdfWriterFactory}). Uses OpenPDF ({@code org.openpdf.*}) for PDF generation.</p>
  *
  * @see HRMReport
  * @see HRMReportParser
@@ -206,8 +208,10 @@ public class HRMPDFCreator {
         try {
             try (OutputStream file = Files.newOutputStream(staged); Document pages = new Document(PageSize.LETTER)) {
                 if (content == null) {
+                    PatientHeading heading = new PatientHeading(pages, hrmReport);
                     // HRM 4.3 (HRM04.03): the clinic's confidentiality statement is on every page.
-                    PdfWriterFactory.newInstanceWithWrappedFooter(pages, file, FontSettings.HELVETICA_10PT);
+                    PdfWriterFactory.newInstanceWithWrappedFooter(pages, file, FontSettings.HELVETICA_10PT)
+                            .setPageEvent(heading);
                 } else {
                     PdfWriter.getInstance(pages, file);
                     pages.setMargins(0, 0, 0, 0);
@@ -338,6 +342,8 @@ public class HRMPDFCreator {
         //Creates the main page table
         PdfPTable mainPage = new PdfPTable(1);
         mainPage.setWidthPercentage(100);
+        // The text is one cell. Start it here and continue it, instead of moving it to page 2.
+        mainPage.setSplitLate(false);
         PdfPCell cell = new PdfPCell();
         cell.setBorder(0);
 
@@ -434,11 +440,55 @@ public class HRMPDFCreator {
         cell = new PdfPCell(metaDataBox);
         cell.setBorder(15);
 
-        //Adds the metaDataBox to the main page
-        mainPage.addCell(cell);
-
         //Adds the table to the document
         document.add(mainPage);
+
+        //Adds the metaDataBox in a table of its own, which moves to the next page as a whole
+        PdfPTable closingBox = new PdfPTable(1);
+        closingBox.setWidthPercentage(100);
+        closingBox.addCell(cell);
+        document.add(closingBox);
+    }
+
+    /**
+     * Writes above the text of every page whose report it is, so that a page which gets separated
+     * can still be matched to its patient.
+     */
+    private static final class PatientHeading extends PdfPageEventHelper {
+        private static final float PAPER_MARGIN = 18;
+        private static final float GAP = 6;
+        private final PdfPTable table = new PdfPTable(1);
+
+        /** Reserves the heading's space, so the document must not be open yet. */
+        PatientHeading(Document pages, HRMReport report) throws IOException, DocumentException {
+            StringJoiner patient = new StringJoiner("  ");
+            addKnown(patient, "", report.getLegalName());
+            addKnown(patient, "DOB: ", report.getDateOfBirthAsString());
+            if (report.getHCN() != null) {
+                addKnown(patient, "HCN: ", report.getHCN() + " " + Objects.toString(report.getHCNVersion(), ""));
+            }
+            BaseFont baseFont = PdfFonts.createFont(BaseFont.COURIER, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
+            PdfPCell cell = new PdfPCell(PdfFonts.phrase(patient.toString(), new Font(baseFont, 8, Font.BOLD)));
+            cell.setBorder(Rectangle.NO_BORDER);
+            cell.setPadding(0);
+            table.setTotalWidth(pages.right() - pages.left());
+            table.setLockedWidth(true);
+            table.addCell(cell);
+            pages.setMargins(pages.leftMargin(), pages.rightMargin(),
+                    Math.max(pages.topMargin(), PAPER_MARGIN + table.getTotalHeight() + GAP), pages.bottomMargin());
+        }
+
+        private static void addKnown(StringJoiner line, String label, String value) {
+            if (value != null && !value.isBlank()) {
+                line.add(label + value.strip());
+            }
+        }
+
+        @Override
+        public void onEndPage(PdfWriter writer, Document document) {
+            table.writeSelectedRows(0, -1, document.left(),
+                    document.getPageSize().getHeight() - PAPER_MARGIN, writer.getDirectContent());
+        }
     }
 
     /** Only a report that was sent as signed may be printed as signed. */
