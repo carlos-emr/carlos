@@ -31,6 +31,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 
@@ -42,13 +43,15 @@ public interface ReportAgeSexDao extends AbstractDao<ReportAgeSex> {
     void deleteAllByDate(Date reportDate);
 
     /**
-     * Appends report rows for patients born in or after the supplied year, using the
-     * database's current date for both the report date and age in completed years.
-     * Age increments on the birthday. Existing report rows are not removed.
+     * Replaces the whole working table of the Age-Sex report with one row for each patient born in
+     * 1800 or later, in one transaction. The rows are removed whatever their date, because the count
+     * queries do not look at it: a row that stays is counted again.
      *
-     * @param yearOfBirth inclusive lower bound for the stored birth year
+     * @param clinicDate LocalDate the clinic's date, for the report date and for the age in completed
+     *                   years (age increments on the birthday). The database's own date can be another
+     *                   day when the server runs in another time zone.
      */
-    void populateAll(String yearOfBirth);
+    void rebuild(LocalDate clinicDate);
 
     Long count_reportagesex_noroster(String roster, String sex, String providerNo, int minAge, int maxAge, Date dateStarted, Date dateEnded);
 

@@ -22,19 +22,28 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ReportAgeSex;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.transaction.AfterTransaction;
+import org.springframework.test.context.transaction.BeforeTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Connection;
+import java.sql.Statement;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -52,10 +61,38 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 public class ReportAgeSexDaoIntegrationTest extends CarlosTestBase {
 
+    private static final String PROVIDER = "994471";
+
     @Autowired
     private ReportAgeSexDao dao;
+    @Autowired
+    private DataSource dataSource;
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     private final DateFormat dfm = new SimpleDateFormat("yyyyMMdd");
+
+    /**
+     * The report's INSERT uses a MariaDB function that H2 lacks. A real MariaDB server has its own.
+     * H2 commits on such a statement, so it stays outside the test's transaction.
+     */
+    @BeforeTransaction
+    void addDateFunction() throws Exception {
+        onH2("CREATE ALIAS IF NOT EXISTS STR_TO_DATE FOR '" + ReportAgeSexDaoIntegrationTest.class.getName() + ".strToDate'");
+    }
+
+    @AfterTransaction
+    void removeDateFunction() throws Exception {
+        onH2("DROP ALIAS IF EXISTS STR_TO_DATE");
+    }
+
+    private void onH2(String ddl) throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            if ("H2".equals(connection.getMetaData().getDatabaseProductName())) {
+                statement.execute(ddl);
+            }
+        }
+    }
 
     @Test
     @Tag("read")
@@ -111,5 +148,66 @@ public class ReportAgeSexDaoIntegrationTest extends CarlosTestBase {
 
         List<ReportAgeSex> newResult = dao.findBeforeReportDate(date1);
         assertThat(newResult).isEmpty();
+    }
+
+    /**
+     * The clinic's clock and the database's can show different days (a server on UTC in the
+     * evening), so rows dated tomorrow can be left from an earlier run.
+     */
+    @Test
+    @Tag("create")
+    @DisplayName("should hold every patient once, at the clinic's date, however often the report is rebuilt")
+    void shouldHoldEveryPatientOnce_whenRebuiltRepeatedly() throws Exception {
+        int patient = patient("1990", "01", "01", "RO", "AC");
+        LocalDate clinicDate = LocalDate.of(2024, 6, 30);
+        ReportAgeSex leftOver = row(null, "AC", null);
+        leftOver.setDemographicNo(patient);
+        leftOver.setReportDate(java.sql.Date.valueOf(LocalDate.now().plusDays(1)));
+        dao.persist(leftOver);
+
+        dao.rebuild(clinicDate);
+        dao.rebuild(clinicDate);
+
+        entityManager.flush();
+        entityManager.clear();
+        List<ReportAgeSex> rows = entityManager.createQuery(
+                "select x from ReportAgeSex x where x.demographicNo=:patient", ReportAgeSex.class)
+                .setParameter("patient", patient).getResultList();
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).getReportDate()).hasToString("2024-06-30");
+        assertThat(rows.get(0).getAge()).as("age on the clinic's date").isEqualTo(34);
+    }
+
+    private static ReportAgeSex row(String roster, String status, String dateJoined) {
+        ReportAgeSex row = new ReportAgeSex();
+        row.setAge(42);
+        row.setSex("M");
+        row.setProviderNo(PROVIDER);
+        row.setRoster(roster);
+        row.setStatus(status);
+        row.setDateJoined(dateJoined == null ? null : java.sql.Date.valueOf(dateJoined));
+        return row;
+    }
+
+    private int patient(String year, String month, String day, String roster, String status) {
+        Demographic patient = new Demographic();
+        patient.setFirstName("FAKE-Age");
+        patient.setLastName("FAKE-Report");
+        patient.setSex("M");
+        patient.setYearOfBirth(year);
+        patient.setMonthOfBirth(month);
+        patient.setDateOfBirth(day);
+        patient.setProviderNo(PROVIDER);
+        patient.setRosterStatus(roster);
+        patient.setPatientStatus(status);
+        entityManager.persist(patient);
+        entityManager.flush();
+        return patient.getDemographicNo();
+    }
+
+    /** Called by H2 for {@code STR_TO_DATE(text, '%Y-%m-%d')}. */
+    public static java.sql.Date strToDate(String text, String format) {
+        assertThat(format).isEqualTo("%Y-%m-%d");
+        return text == null ? null : java.sql.Date.valueOf(text);
     }
 }
