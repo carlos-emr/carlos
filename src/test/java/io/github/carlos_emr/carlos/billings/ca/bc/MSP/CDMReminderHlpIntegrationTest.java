@@ -226,6 +226,92 @@ class CDMReminderHlpIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("a reminder that a user completed is not made again within the year")
+    void shouldStaySilent_afterAUserCompletedTheReminder() throws Exception {
+        poll("250", "428");
+        completeReminderOf(DIABETIC);
+
+        poll("250", "428");
+        poll("250", "428");
+
+        assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
+                tuple(DIABETES_DUE, Tickler.STATUS.C), tuple(HEART_FAILURE_DUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("a reminder that a user completed stays silent when the patient changed doctor")
+    void shouldStaySilent_whenThePatientChangedDoctorAfterCompletion() throws Exception {
+        poll("250");
+        completeReminderOf(DIABETIC);
+        registry.set(0, new CdmPatientRow(String.valueOf(DIABETIC), COLLEAGUE, "250"));
+
+        poll("250");
+
+        assertThat(reminders()).extracting(Tickler::getStatus).containsExactly(Tickler.STATUS.C);
+    }
+
+    @Test
+    @DisplayName("a year after a reminder was completed the service is reminded of again, once")
+    void shouldRemindAgain_whenTheYearAfterCompletionIsOver() throws Exception {
+        poll("250");
+        completeReminderOf(DIABETIC);
+        moveCompletionTo(LocalDate.now().minusDays(364));
+        poll("250");
+        assertThat(reminders()).extracting(Tickler::getStatus).containsExactly(Tickler.STATUS.C);
+
+        moveCompletionTo(LocalDate.now().minusDays(367));
+        poll("250");
+        poll("250");
+
+        assertThat(reminders()).extracting(Tickler::getMessage, Tickler::getStatus).containsExactly(
+                tuple(DIABETES_DUE, Tickler.STATUS.C), tuple(DIABETES_DUE, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("a completed reminder that a user opened again is left open")
+    void shouldLeaveTheReminderAlone_whenAUserReopenedIt() throws Exception {
+        poll("250");
+        int made = completeReminderOf(DIABETIC);
+        ticklers.updateStatus(system, made, DOCTOR, Tickler.STATUS.A);
+
+        poll("250");
+
+        assertThat(reminders()).extracting(Tickler::getId, Tickler::getStatus)
+                .containsExactly(tuple(made, Tickler.STATUS.A));
+    }
+
+    @Test
+    @DisplayName("a note of staff that begins like a reminder is no reminder of this job")
+    void shouldLeaveOtherTicklersAlone_whenTheyBeginLikeAReminder() throws Exception {
+        Tickler own = new Tickler();
+        own.setDemographicNo(DIABETIC);
+        own.setMessage("SERVICE CODE 14050 - Never billed for this patient? FAKE note: ask MSP");
+        own.setCreator(COLLEAGUE);
+        own.setTaskAssignedTo(COLLEAGUE);
+        entityManager.persist(own);
+
+        poll("428");
+
+        assertThat(reminders()).extracting(Tickler::getCreator, Tickler::getStatus).containsExactly(
+                tuple(COLLEAGUE, Tickler.STATUS.A), tuple(DOCTOR, Tickler.STATUS.A));
+    }
+
+    /** Completes the patient's only reminder as a user does, and returns its number. */
+    private int completeReminderOf(int patient) {
+        int made = reminders().stream().filter(t -> t.getDemographicNo() == patient).findFirst().orElseThrow().getId();
+        ticklers.completeTickler(system, made, DOCTOR);
+        entityManager.flush();
+        entityManager.clear();
+        return made;
+    }
+
+    private void moveCompletionTo(LocalDate day) {
+        entityManager.createQuery("update TicklerUpdate u set u.updateDate = :day where u.status = :completed")
+                .setParameter("day", at(day, 0, 0)).setParameter("completed", Tickler.STATUS.C).executeUpdate();
+        entityManager.clear();
+    }
+
+    @Test
     @DisplayName("a tickler of a user that mentions a service code is no reminder of this job")
     void shouldLeaveOtherTicklersAlone_whenTheyMentionAServiceCode() throws Exception {
         Tickler own = new Tickler();

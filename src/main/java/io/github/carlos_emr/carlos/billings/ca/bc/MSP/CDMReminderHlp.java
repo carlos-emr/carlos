@@ -25,12 +25,15 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import java.text.SimpleDateFormat;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,6 +44,17 @@ import io.github.carlos_emr.carlos.tickler.TicklerCreator;
 import io.github.carlos_emr.carlos.util.LegacyReadResult;
 
 public class CDMReminderHlp {
+
+    /**
+     * The whole text of a reminder of this job, the only mark that tells it from a tickler of a user: it is made in
+     * the name of the patient's doctor, and it may have been handed to anybody.
+     */
+    private static final Pattern REMINDER_TEXT =
+            Pattern.compile("SERVICE CODE \\S+ - (Last Billed On: \\S+|Never billed for this patient)");
+
+    /** The services are paid once in twelve months, so a reminder that a user completed is made again after a year. */
+    private static final int DAYS_OF_A_PERIOD = 365;
+
     public CDMReminderHlp() {
     }
 
@@ -65,6 +79,8 @@ public class CDMReminderHlp {
      * Brings the chronic-disease billing reminders up to date: closes those that are no longer right, and makes one
      * where the yearly service of a configured disease is due and has none. This runs every few minutes, so a
      * reminder that is still right must stay the row it is: a user may have it open or have handed it to a colleague.
+     * For the same reason one that a user completed stays silent for a year, or until the service was billed and is
+     * due again.
      *
      * @param loggedInInfo LoggedInInfo the caller the ticklers are closed and made as
      * @param providerNo String the provider number of that caller
@@ -104,10 +120,10 @@ public class CDMReminderHlp {
                      * Check If the associated service code was billed in the past calendar year
                      */
                     int daysPast = lgc.daysSinceCodeLastBilled(demoNo, cdmServiceCode);
-                    if (daysPast > 365) {
+                    if (daysPast > DAYS_OF_A_PERIOD) {
                         // Not counted back from now: across a change of the clock that names the day after the bill
                         // for one hour of every night, and each change of the text replaces the reminder.
-                        java.util.Date dateLastBilled = lgc.dateCodeLastBilled(demoNo, cdmServiceCode);
+                        Date dateLastBilled = lgc.dateCodeLastBilled(demoNo, cdmServiceCode);
                         SimpleDateFormat formatter = new SimpleDateFormat("dd-MMM-yy");
                         String newfmt = formatter.format(dateLastBilled);
                         String message = remString + " " + cdmServiceCode + " - Last Billed On: " + newfmt;
@@ -121,11 +137,15 @@ public class CDMReminderHlp {
             }
         }
 
-        // A tickler that only mentions a service code is somebody's own note and not a reminder of this job.
+        // A tickler that only mentions a service code, or goes on after it, is somebody's own note.
         crt.resolveTicklersExcept(loggedInInfo, providerNo, cdmPatientNos, remString,
-                tickler -> !tickler.getMessage().startsWith(remString) || due.contains(Reminder.of(tickler)));
+                tickler -> !REMINDER_TEXT.matcher(tickler.getMessage()).matches() || due.contains(Reminder.of(tickler)));
+        Date periodStart = Date.from(ZonedDateTime.now().minusDays(DAYS_OF_A_PERIOD).toInstant());
         for (Reminder reminder : due) {
             MiscUtils.checkShutdownSignaled();
+            if (crt.completedSince(loggedInInfo, reminder.patientNo(), reminder.text(), periodStart)) {
+                continue;
+            }
             crt.createTickler(loggedInInfo, reminder.patientNo(), reminder.doctorNo(), reminder.text());
         }
     }

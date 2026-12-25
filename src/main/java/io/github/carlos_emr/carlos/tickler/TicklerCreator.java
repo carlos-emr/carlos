@@ -29,11 +29,15 @@
 
 package io.github.carlos_emr.carlos.tickler;
 
+import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 import java.util.function.Predicate;
 
+import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.commn.model.TicklerUpdate;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -92,6 +96,33 @@ public class TicklerCreator {
         filter.setStatus("A");
         List<Tickler> ticklers = ticklerManager.getTicklers(loggedInInfo, filter);
         return !ticklers.isEmpty();
+    }
+
+    /**
+     * Whether a user completed a tickler with this text for the patient at or after {@code since}, whoever it was
+     * assigned to.
+     *
+     * @param demoNo String the patient
+     * @param message String the whole text of the tickler
+     * @param since Date the earliest completion that counts
+     * @return boolean
+     */
+    public boolean completedSince(LoggedInInfo loggedInInfo, String demoNo, String message, Date since) {
+        CustomFilter filter = new CustomFilter(true);
+        filter.setDemographicNo(demoNo);
+        filter.setMessage(message);
+        filter.setStatus("C");
+        return ticklerManager.getTicklers(loggedInInfo, filter, 0, TicklerDao.MAX_LIST_RETURN_SIZE,
+                false, true, false, false).stream().anyMatch(tickler -> !completedOn(tickler).before(since));
+    }
+
+    // The tickler's own date does not move when it is completed; its history has the time. A tickler that came from
+    // another system may have no history.
+    private static Date completedOn(Tickler tickler) {
+        return tickler.getUpdates().stream()
+                .filter(update -> update.getStatus() == Tickler.STATUS.C)
+                .map(TicklerUpdate::getUpdateDate)
+                .max(Comparator.naturalOrder()).orElse(tickler.getUpdateDate());
     }
 
     /**
