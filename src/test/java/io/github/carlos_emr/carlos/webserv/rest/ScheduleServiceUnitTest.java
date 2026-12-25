@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import java.time.Duration;
 import java.util.Date;
 import java.util.List;
 
@@ -35,6 +36,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -43,9 +47,11 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentSearch;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -95,6 +101,9 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
     @Mock
     private AppointmentSearchDao appointmentSearchDao;
 
+    @Mock
+    private ProviderPreferenceDao providerPreferenceDao;
+
     private ScheduleService service;
     private LoggedInInfo loggedInInfo;
     /** Headers of the request being served; these tests call the resource without a CXF message. */
@@ -119,6 +128,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "appointmentManager", appointmentManager);
         injectDependency(service, "scheduleManager", scheduleManager);
         injectDependency(service, "appointmentSearchDao", appointmentSearchDao);
+        injectDependency(service, "providerPreferenceDao", providerPreferenceDao);
 
         // Lenient: some tests exercise paths that short-circuit before the privilege check
         // (e.g. findUnknownFilter) or override the stub. Strict-by-default would fail those.
@@ -145,21 +155,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
     /** The session surface writes these values as epoch milliseconds, so the date is part of the answer. */
     @Test
     void shouldAnswerWithMomentsOfVisit_whenVisitIsAdded() {
-        DemographicDao demographics = Mockito.mock(DemographicDao.class);
-        registerMock(DemographicDao.class, demographics);
-        registerMock(ProviderDao.class, Mockito.mock(ProviderDao.class));
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", "42")).thenReturn(true);
-        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
-        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
-        patient.setLastName("FAKE");
-        patient.setFirstName("Patient");
-        when(demographics.getDemographicById(42)).thenReturn(patient);
-        Provider doctor = new Provider();
-        doctor.setProviderNo("999998");
-        loggedInInfo.setLoggedInProvider(doctor);
-        NewAppointmentTo1 visit = new NewAppointmentTo1();
-        visit.setDemographicNo(42);
-        visit.setAppointmentDate("2027-07-20");
+        NewAppointmentTo1 visit = newVisit();
         visit.setStartTime("23:50");
         visit.setDuration(20);
 
@@ -167,6 +163,66 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(answer.getStartTime()).isEqualTo(localMoment("2027-07-20T23:50"));
         assertThat(answer.getEndTime()).isEqualTo(localMoment("2027-07-21T00:09"));
+    }
+
+    @ParameterizedTest(name = "slots of {0} minutes")
+    @CsvSource(nullValues = "none", value = {"20,20", "none,15", "0,15", "121,15"})
+    void shouldBookOneSlotOfTheProvider_whenNoDurationIsSent(Integer everyMin, int booked) {
+        ProviderPreference preference = new ProviderPreference();
+        preference.setEveryMin(everyMin);
+        when(providerPreferenceDao.find("999998")).thenReturn(preference);
+
+        AppointmentTo1 answer = service.addAppointment(newVisit()).getAppointment();
+
+        // The column holds a time without a date.
+        assertThat(storedVisit().getEndTime()).hasHourOfDay(10).hasMinute(14 + booked);
+        assertThat(answer.getEndTime()).isEqualTo(localMoment("2027-07-20T10:14").toInstant()
+                .plus(Duration.ofMinutes(booked)));
+    }
+
+    @Test
+    void shouldBookFifteenMinutes_whenTheProviderHasNoPreferences() {
+        AppointmentTo1 answer = service.addAppointment(newVisit()).getAppointment();
+
+        assertThat(answer.getEndTime()).isEqualTo(localMoment("2027-07-20T10:29"));
+    }
+
+    @Test
+    void shouldRefuseANegativeDuration_beforeAnythingIsStored() {
+        NewAppointmentTo1 visit = newVisit();
+        visit.setDuration(-20);
+
+        assertThatThrownBy(() -> service.addAppointment(visit))
+                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        verifyNoInteractions(appointmentManager);
+    }
+
+    private Appointment storedVisit() {
+        ArgumentCaptor<Appointment> stored = ArgumentCaptor.forClass(Appointment.class);
+        verify(appointmentManager).addAppointment(eq(loggedInInfo), stored.capture());
+        return stored.getValue();
+    }
+
+    /** A visit at 10:15 with provider 999998, whose sender said nothing of its length. */
+    private NewAppointmentTo1 newVisit() {
+        DemographicDao demographics = Mockito.mock(DemographicDao.class);
+        registerMock(DemographicDao.class, demographics);
+        registerMock(ProviderDao.class, Mockito.mock(ProviderDao.class));
+        lenient().when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", "42")).thenReturn(true);
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setLastName("FAKE");
+        patient.setFirstName("Patient");
+        lenient().when(demographics.getDemographicById(42)).thenReturn(patient);
+        Provider doctor = new Provider();
+        doctor.setProviderNo("999998");
+        loggedInInfo.setLoggedInProvider(doctor);
+        NewAppointmentTo1 visit = new NewAppointmentTo1();
+        visit.setDemographicNo(42);
+        visit.setProviderNo("999998");
+        visit.setAppointmentDate("2027-07-20");
+        visit.setStartTime("10:15");
+        return visit;
     }
 
     @Test

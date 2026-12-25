@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -43,10 +44,12 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.OtherId;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -72,6 +75,7 @@ class PhsStarHandlerAppointmentUnitTest extends CarlosUnitTestBase {
     private DemographicDao demographicDao;
     private OscarAppointmentDao appointmentDao;
     private AppointmentArchiveDao archiveDao;
+    private ProviderPreferenceDao preferenceDao;
     private MockedStatic<OtherIdManager> otherIds;
     private PhsStarHandler handler;
 
@@ -132,6 +136,7 @@ class PhsStarHandlerAppointmentUnitTest extends CarlosUnitTestBase {
         demographicDao = createAndRegisterMock(DemographicDao.class);
         appointmentDao = createAndRegisterMock(OscarAppointmentDao.class);
         archiveDao = createAndRegisterMock(AppointmentArchiveDao.class);
+        preferenceDao = createAndRegisterMock(ProviderPreferenceDao.class);
         ProviderDao providerDao = createAndRegisterMock(ProviderDao.class);
         createAndRegisterMock(ProgramDao.class);
         createAndRegisterMock(AdmissionDao.class);
@@ -349,6 +354,68 @@ class PhsStarHandlerAppointmentUnitTest extends CarlosUnitTestBase {
 
         verify(appointmentDao).merge(appointment);
         assertThat(appointment.getStatus()).isEqualTo("E");
+    }
+
+    /** What a sender that states no length puts in SCH-9: nothing, the null of HL7, or 0. */
+    @ParameterizedTest(name = "SCH-9 [{0}]")
+    @ValueSource(strings = {"", "\"\"", "0"})
+    void shouldBookOneSlotOfTheProvider_whenTheMessageStatesNoDuration(String duration) throws Exception {
+        numberNewAppointments();
+        slotsOf(20);
+
+        receive(lasting(duration, message("2.4", "S12", "FAKE-MRN-731^^^TEST^MR", "")));
+
+        ArgumentCaptor<Appointment> saved = ArgumentCaptor.forClass(Appointment.class);
+        verify(appointmentDao).persist(saved.capture());
+        assertThat(new SimpleDateFormat("HH:mm").format(saved.getValue().getEndTime())).isEqualTo("10:19");
+    }
+
+    @Test
+    void shouldMoveToOneSlotOfTheProvider_whenTheMessageStatesNoDuration() throws Exception {
+        Appointment appointment = booked("AN", "FAKE-ACC");
+        slotsOf(20);
+
+        receive(lasting("0", message("2.4", "S13", "FAKE-MRN-731^^^TEST^MR", "")));
+
+        verify(appointmentDao).merge(appointment);
+        assertThat(new SimpleDateFormat("HH:mm").format(appointment.getEndTime())).isEqualTo("10:19");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"S12", "S13"})
+    void shouldRefuseANegativeDuration_beforeAnythingIsStored(String event) {
+        booked("AN", "FAKE-ACC");
+
+        assertThatThrownBy(() -> receive(lasting("-20", message("2.4", event, "FAKE-MRN-731^^^TEST^MR", ""))))
+                .isInstanceOf(HL7Exception.class).hasMessageNotContaining("FAKE");
+
+        verify(appointmentDao, never()).persist(any());
+        verify(appointmentDao, never()).merge(any());
+        verify(archiveDao, never()).archiveAppointment(any());
+    }
+
+    @Test
+    void shouldStoreNoNewPatient_whenTheDurationIsNegative() {
+        doAnswer(invocation -> {
+            invocation.<Demographic>getArgument(0).setDemographicNo(PATIENT);
+            return null;
+        }).when(demographicDao).saveClient(any());
+
+        assertThatThrownBy(() -> receive(lasting("-20", message("2.4", "S12", "FAKE-NEW-1^^^TEST^MR", ""))))
+                .isInstanceOf(HL7Exception.class);
+
+        verify(demographicDao, never()).saveClient(any());
+    }
+
+    private static String lasting(String duration, String message) {
+        assertThat(message).contains("|30|MIN|");
+        return message.replace("|30|MIN|", "|" + duration + "|MIN|");
+    }
+
+    private void slotsOf(int minutes) {
+        ProviderPreference preference = new ProviderPreference();
+        preference.setEveryMin(minutes);
+        when(preferenceDao.find(PROVIDER)).thenReturn(preference);
     }
 
     static Stream<Arguments> versionsWithChangeEvents() {

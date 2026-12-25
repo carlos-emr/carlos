@@ -68,12 +68,14 @@ import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentSearch;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
@@ -138,6 +140,8 @@ public class ScheduleService extends AbstractServiceImpl {
     private AppointmentSearchDao appointmentSearchDao;
     @Autowired
     private BillingONCHeader1Dao billingONCHeader1Dao;
+    @Autowired
+    private ProviderPreferenceDao providerPreferenceDao;
 
     private void requireAppointmentRead(LoggedInInfo actor) {
         if (actor == null || !securityInfoManager.hasPrivilegeReadOnly(actor, "_appointment", "r", null)) {
@@ -262,6 +266,13 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /**
+     * Books a visit for a caller with {@code _appointment} write.
+     *
+     * @param appointmentTo the visit; without a duration, or with 0, it takes one slot of its provider's schedule
+     * @return the stored visit
+     * @throws jakarta.ws.rs.BadRequestException without a payload, or for a negative duration
+     */
     @POST
     @Path("/add")
     @Produces("application/json")
@@ -273,6 +284,16 @@ public class ScheduleService extends AbstractServiceImpl {
 
         if (appointmentTo == null) throw new jakarta.ws.rs.BadRequestException("Appointment payload is required");
         io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.require(getLoggedInInfo(), securityInfoManager, appointmentTo.getDemographicNo(), "w");
+        if (appointmentTo.getDuration() < 0) {
+            throw new jakarta.ws.rs.BadRequestException("Appointment duration must not be negative");
+        }
+        if (appointmentTo.getDuration() == 0) {
+            // Left out, or 0: stored as it is, the visit would end before it starts, which the schedule
+            // reads as running past midnight.
+            String providerNo = appointmentTo.getProviderNo();
+            appointmentTo.setDuration(ProviderPreference.slotMinutes(
+                    providerNo == null ? null : providerPreferenceDao.find(providerNo)));
+        }
         SchedulingResponse response = new SchedulingResponse();
 
         NewAppointmentConverter converter = new NewAppointmentConverter();

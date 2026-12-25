@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -72,6 +73,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.commn.model.OtherId;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.demographic.FamilyDoctorColumn;
 import io.github.carlos_emr.carlos.integration.hl7.model.PatientId;
 import io.github.carlos_emr.carlos.integration.hl7.model.StaffId;
@@ -445,7 +447,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         appt.setCreator("PHS/STAR");
         appt.setDemographicNo(demographicNo);
         appt.setStartTime(getApptStartDate());
-        appt.setEndTime(getApptEndDate());
+        appt.setEndTime(getApptEndDate(provider.getProviderNo()));
         appt.setLocation(getApptLocation());
         appt.setName(demographic.getFormattedName());
         appt.setProviderNo(provider.getProviderNo());
@@ -555,13 +557,16 @@ public class PhsStarHandler extends BasePhsStarHandler {
             }
         }
 
+        // Refuses a duration the message cannot mean, so it too comes before the archive.
+        Date end = getApptEndDate(provider.getProviderNo());
+
         // Keep the replaced version in appointmentArchive before moving the appointment (issue #4589).
         appointmentArchiveDao.archiveAppointment(appt);
 
         appt.setProviderNo(provider.getProviderNo());
         appt.setAppointmentDate(getApptStartDate());
         appt.setStartTime(getApptStartDate());
-        appt.setEndTime(getApptEndDate());
+        appt.setEndTime(end);
         appt.setLocation(getApptLocation());
         appt.setType(getApptType());
         appt.setReason(getApptReason());
@@ -857,6 +862,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             if (demographicNo == null) {
+                // A duration the booking is refused for must not leave a new patient behind.
+                statedMinutes(extractOrEmpty("/SCH-9-1"));
                 demographicNo = createDemographic();
             }
 
@@ -1062,23 +1069,44 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
     }
 
-    public Date getApptEndDate() {
+    /**
+     * The last minute of the appointment.
+     *
+     * @param providerNo the appointment's provider: a message that states no duration, or 0, takes one slot of
+     *                   that provider's schedule
+     * @throws HL7Exception for a negative duration, which would end the visit before it starts
+     */
+    public Date getApptEndDate(String providerNo) throws HL7Exception {
         Date startDate = getApptStartDate();
         String aptDuration = null;
         String aptDurationUnit = null;
 
         try {
-            aptDuration = t.get("/SCH-9-1");
+            aptDuration = extractOrEmpty("/SCH-9-1");
             aptDurationUnit = t.get("/SCH-10-1");
         } catch (Exception e) {
             return null;
         }
 
+        int minutes = statedMinutes(aptDuration);
+        if (minutes == 0) {
+            minutes = ProviderPreference.slotMinutes(SpringUtils.getBean(ProviderPreferenceDao.class).find(providerNo));
+        }
+
         Calendar cal = Calendar.getInstance();
         cal.setTime(startDate);
-        cal.add(Calendar.MINUTE, Integer.parseInt(aptDuration) - 1);
+        cal.add(Calendar.MINUTE, minutes - 1);
 
         return cal.getTime();
+    }
+
+    /** The minutes a message states in SCH-9, or 0 when it states none. */
+    private static int statedMinutes(String duration) throws HL7Exception {
+        int minutes = duration.isBlank() ? 0 : Integer.parseInt(duration);
+        if (minutes < 0) {
+            throw new HL7Exception("The appointment duration is negative");
+        }
+        return minutes;
     }
 
     public String getApptLocation() {

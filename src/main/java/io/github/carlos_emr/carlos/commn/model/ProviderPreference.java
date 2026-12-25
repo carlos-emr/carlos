@@ -119,11 +119,14 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
         }
     }
 
+    private static final int DEFAULT_SLOT_MINUTES = 15;
+    private static final int MAX_SLOT_MINUTES = 120;
+
     @Id
     private String providerNo;
     private Integer startHour = 8;
     private Integer endHour = 18;
-    private Integer everyMin = 15;
+    private Integer everyMin = DEFAULT_SLOT_MINUTES;
     private String myGroupNo = null;
     private String colourTemplate = "deepblue";
     private String newTicklerWarningWindow = "disabled";
@@ -199,6 +202,17 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
 
     public void setEndHour(Integer endHour) {
         this.endHour = endHour;
+    }
+
+    /**
+     * The length of a provider's schedule slots, which a booking that states no length takes.
+     *
+     * @param stored the provider's saved preferences, or {@code null} when there are none
+     * @return the saved length when a schedule can use it (1 to 120 minutes), otherwise 15
+     */
+    public static int slotMinutes(ProviderPreference stored) {
+        Integer saved = stored == null ? null : stored.everyMin;
+        return saved == null || saved < 1 || saved > MAX_SLOT_MINUTES ? DEFAULT_SLOT_MINUTES : saved;
     }
 
     public Integer getEveryMin() {
