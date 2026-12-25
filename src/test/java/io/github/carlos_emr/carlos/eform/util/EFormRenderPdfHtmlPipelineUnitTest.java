@@ -76,6 +76,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
     private static final String EFORM_IMAGES_DIR_PROP = "EFORM_IMAGES_DIR";
+    private static final String RENDER_ADDRESS = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
     private static final String PROJECT_HOME_PROP = "project_home";
     private static final String SAVED_VIEW_PROFILE_PROP = "eform_pdf_browser_saved_view_profile_enabled";
 
@@ -539,6 +540,102 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
         assertThat(form.requestedFiles()).containsExactly(requested);
         assertThat(form.grant().allowsAsset(requested)).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "\"<img src=\\\"@bg.png\\\" alt=\\\"\\\">\"",
+            "\"<img src='@\" + n + \"' alt='x'>\"",
+            "'<img src=\"@' + names[0] + '\" alt=\"x\">'",
+            "'<img src=\"@'+n+'\" alt=\"x\">'",
+            "'<img src=\"@'+n+'.png\" alt=\"x\">'",
+            "`<img src=\"@${n}\" alt=\"x\">`",
+            "`<img src=\"@${names[0]}\" alt=\"x\">`",
+            "'<img src=\\\\\\\"@bg.png\\\\\\\" alt=\\\\\\\"\\\\\\\">'",
+            "'<img src=@' + n + ' alt=x>'",
+            "'@' + n",
+            "'@{0}'.replace('{0}', n)"})
+    void shouldLeaveProgramText_whenScriptWritesPicture(String picture, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("bg.png"), new byte[] {1});
+
+        for (String address : List.of("${oscar_image_path}", "../eform/displayImage.do?imagefile=")) {
+            for (String place : List.of("<script>show(%s);</script>", "<style></style><script>x = 1;\nx = %s</script>")) {
+                Composed form = compose("<!DOCTYPE html><html><body>"
+                        + place.formatted(picture.replace("@", address)) + "</body></html>", images);
+
+                assertThat(form.html()).contains(place.formatted(picture.replace("@", RENDER_ADDRESS)));
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "\"@\"", "'@'", "`@`",
+            "\"<img src='@' alt='x'>\"",
+            "\"<img src=\\\"@\\\" alt=\\\"\\\">\"",
+            "`<img src=\"@\" alt=\"${title}\">`"})
+    void shouldEncodeFileName_whenScriptSpellsItOut(String literal, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("scan (1).png"), new byte[] {1});
+        String authored = literal.replace("@", "../eform/displayImage.do?imagefile=scan (1).png");
+        String expected = literal.replace("@", RENDER_ADDRESS + "scan%20%281%29.png");
+
+        Composed script = compose("<!DOCTYPE html><html><body><script>show(" + authored + ");</script></body></html>",
+                images);
+        Composed handler = compose("<!DOCTYPE html><html><body><a id=\"a\" onclick=\""
+                + authored.replace("\"", "&quot;") + "\">FAKE</a></body></html>", images);
+
+        assertThat(script.html()).contains("show(" + expected + ");");
+        assertThat(script.grant().allowsAsset("scan (1).png")).isTrue();
+        assertThat(Jsoup.parse(handler.html()).getElementById("a").attr("onclick")).isEqualTo(expected);
+        assertThat(handler.grant().allowsAsset("scan (1).png")).isTrue();
+        assertThat(handler.grant().allowsAsset("scan")).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "\"@\"", "`@`",
+            "\"<img src=\\\"@\\\" alt=''>\"",
+            "`<img src=\"@\" alt='${title}'>`"})
+    void shouldAllowPicture_whenItsNameHoldsAnApostrophe(String literal, @TempDir Path images) throws IOException {
+        List<String> names = List.of("Dr O'Neil.png", "Doctors' Signatures.png", "FAKE '26 (1).png");
+        for (String name : names) {
+            Files.write(images.resolve(name), new byte[] {1});
+        }
+
+        for (String name : names) {
+            // A save in CARLOS writes the space as %20 and leaves the apostrophe.
+            for (String address : List.of("${oscar_image_path}" + name,
+                    "/carlos/eform/displayImage?imagefile=" + name.replace(" ", "%20"))) {
+                String authored = literal.replace("@", address);
+
+                Composed script = compose(
+                        "<!DOCTYPE html><html><body><script>show(" + authored + ");</script></body></html>", images);
+                Composed handler = compose("<!DOCTYPE html><html><body onload=\"show("
+                        + authored.replace("\"", "&quot;") + ")\"></body></html>", images);
+
+                for (Composed form : List.of(script, handler)) {
+                    assertThat(form.requestedFiles()).as(address).containsExactly(name);
+                    assertThat(form.grant().allowsAsset(name)).as(address).isTrue();
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "\"<img src='\" + \"@bg.png' alt='FAKE'>\"",
+            "\"<img src='\" + \"@bg.png'alt='x.png\"",
+            "`<img src='${a}@bg.png' alt='x.png' title=\"`"})
+    void shouldEndFileNameAtApostrophe_whenNoFileHasTheLongerName(String picture, @TempDir Path images)
+            throws IOException {
+        Files.write(images.resolve("bg.png"), new byte[] {1});
+        String script = "<script>show(" + picture + ");</script>";
+
+        Composed form = compose("<!DOCTYPE html><html><body>" + script.replace("@", "${oscar_image_path}")
+                + "</body></html>", images);
+
+        assertThat(form.html()).contains(script.replace("@", RENDER_ADDRESS));
+        assertThat(form.grant().allowsAsset("bg.png")).isTrue();
     }
 
     @ParameterizedTest(name = "{0}")

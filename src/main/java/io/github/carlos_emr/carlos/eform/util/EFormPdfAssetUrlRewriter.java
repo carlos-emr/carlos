@@ -137,6 +137,7 @@ final class EFormPdfAssetUrlRewriter {
                 rewritten = LITERAL_MARKER_PATTERN.matcher(rewritten)
                         .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
                 rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
+                rewritten = encodeImageFileParametersInScript(rewritten, imageServletBase);
             } else {
                 rewritten = EFormAssetReferences.foldMarkerLeadingSlash(original);
                 rewritten = replaceRelativePaths(rewritten, imageServletBase, shareBase);
@@ -240,7 +241,7 @@ final class EFormPdfAssetUrlRewriter {
         int searchFrom = 0;
         int idx;
         while ((idx = indexOfIgnoreCase(out, marker, searchFrom)) >= 0) {
-            char quote = detectOpeningQuote(out, idx);
+            char quote = detectOpeningQuote(out, idx, false);
             int paramStart = findImageFileValueStart(out, idx + marker.length(), out.length());
             if (paramStart < 0) {
                 searchFrom = idx + marker.length();
@@ -254,9 +255,10 @@ final class EFormPdfAssetUrlRewriter {
     }
 
     /**
-     * Percent-encodes hostile filename characters following {@code imagefile=} inside JS string
-     * literals, stopping immediately at the closing quote so runtime concatenations such as
-     * {@code '...imagefile=' + name} are untouched.
+     * Percent-encodes hostile filename characters following {@code imagefile=} in program text, where
+     * the text up to the end of the name is the whole name of a file. A form may instead add the name
+     * when it runs ({@code '...imagefile=' + name}, <code>`...imagefile=${name}`</code>), also inside
+     * markup that it writes; such program text stays as authored.
      */
     private static String encodeImageFileParametersInScript(String script, String imageServletBase) {
         String marker = imageServletBase + "?";
@@ -267,23 +269,26 @@ final class EFormPdfAssetUrlRewriter {
         int searchFrom = 0;
         int idx;
         while ((idx = indexOfIgnoreCase(out, marker, searchFrom)) >= 0) {
-            char quote = detectOpeningQuote(out, idx);
+            char quote = detectOpeningQuote(out, idx, true);
             int paramStart = findImageFileValueStart(out, idx + marker.length(), out.length());
             if (paramStart < 0) {
                 searchFrom = idx + marker.length();
                 continue;
             }
-            int paramEnd = findCssValueEnd(out, paramStart, quote);
-            int delta = encodeHostileSlice(out, paramStart, paramEnd, quote != 0);
+            int paramEnd = findScriptValueEnd(out, paramStart, quote);
+            int delta = 0;
+            if (EFormAssetContentType.forFilename(out.substring(paramStart, paramEnd)).isPresent()) {
+                delta = encodeHostileSlice(out, paramStart, paramEnd, quote != 0);
+            }
             searchFrom = paramEnd + delta;
         }
         return out.toString();
     }
 
-    private static char detectOpeningQuote(CharSequence text, int markerIndex) {
+    private static char detectOpeningQuote(CharSequence text, int markerIndex, boolean inScript) {
         for (int i = markerIndex - 1; i >= 0; i--) {
             char c = text.charAt(i);
-            if (c == '"' || c == '\'') {
+            if (c == '"' || c == '\'' || (inScript && c == '`')) {
                 return c;
             }
             if (c == '(' || c == '=' || c == ';' || c == '\n' || c == '\r') {
@@ -343,6 +348,36 @@ final class EFormPdfAssetUrlRewriter {
         return text.length();
     }
 
+    /**
+     * Where a file name ends in program text: at any quote or backtick, a backslash or
+     * <code>${</code>. The first quote need not be the one before the address, because the address
+     * may lie in markup inside a string literal. An apostrophe belongs to a name such as
+     * {@code O'Neil.png} when no apostrophe opened the value and the eForm folder has that file.
+     */
+    private static int findScriptValueEnd(CharSequence text, int start, char quote) {
+        int end = findScriptNameEnd(text, start, quote, false);
+        if ((quote == '"' || quote == '`') && end < text.length() && text.charAt(end) == '\'') {
+            int endWithApostrophe = findScriptNameEnd(text, start, quote, true);
+            if (namesServableFile(text.subSequence(start, endWithApostrophe).toString())) {
+                return endWithApostrophe;
+            }
+        }
+        return end;
+    }
+
+    private static int findScriptNameEnd(CharSequence text, int start, char quote, boolean apostropheInName) {
+        for (int i = start; i < text.length(); i++) {
+            char c = text.charAt(i);
+            char next = i + 1 < text.length() ? text.charAt(i + 1) : '\0';
+            if (c == '"' || (c == '\'' && !apostropheInName) || c == '`' || c == '\\' || (c == '$' && next == '{')
+                    || c == '&' || c == '#' || c == '<' || c == '>' || c == '\n' || c == '\r'
+                    || (quote == 0 && (c == ')' || Character.isWhitespace(c)))) {
+                return i;
+            }
+        }
+        return text.length();
+    }
+
     private static int encodeHostileSlice(
             StringBuilder out, int start, int end, boolean encodeParens) {
         boolean encodePlus = plusBelongsToFileName(out.substring(start, end));
@@ -368,13 +403,15 @@ final class EFormPdfAssetUrlRewriter {
      * encoded, so that is done when the eForm folder has that file and none with the space.
      */
     private static boolean plusBelongsToFileName(String authoredName) {
-        if (authoredName.indexOf('+') < 0) {
-            return false;
-        }
+        return authoredName.indexOf('+') >= 0
+                && !namesServableFile(authoredName)
+                && namesServableFile(authoredName.replace("+", "%2B"));
+    }
+
+    /** Whether the eForm folder has the file that a query value names, as the viewer reads it. */
+    private static boolean namesServableFile(String queryValue) {
         try {
-            return !EFormAssetReferences.isServableAsset(URLDecoder.decode(authoredName, StandardCharsets.UTF_8))
-                    && EFormAssetReferences.isServableAsset(
-                            URLDecoder.decode(authoredName.replace("+", "%2B"), StandardCharsets.UTF_8));
+            return EFormAssetReferences.isServableAsset(URLDecoder.decode(queryValue, StandardCharsets.UTF_8));
         } catch (IllegalArgumentException _) {
             // A malformed escape names no file.
             return false;

@@ -193,9 +193,10 @@ final class EFormPdfRenderGrantScanner {
     private static int findReferenceQueryEnd(String text, int start) {
         for (int i = start; i < text.length(); i++) {
             char c = text.charAt(i);
-            // The backslash belongs to an escaped quote of a script's string literal, never to the name.
-            if (c == '"' || c == '\'' || c == '\\' || c == ')' || c == '<' || c == '>'
-                    || c == '#' || Character.isWhitespace(c)) {
+            // The backslash belongs to an escaped quote of a script's string literal, never to the name;
+            // a backtick or ${ ends the literal part of a template.
+            if (c == '"' || c == '\'' || c == '`' || c == '\\' || c == ')' || c == '<' || c == '>'
+                    || c == '#' || Character.isWhitespace(c) || text.startsWith("${", i)) {
                 return i;
             }
         }
