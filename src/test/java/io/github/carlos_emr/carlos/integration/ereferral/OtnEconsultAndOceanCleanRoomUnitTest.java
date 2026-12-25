@@ -207,8 +207,8 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
                 java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/smart/denied.jsp"), StandardCharsets.UTF_8);
         assertThat(deniedJsp)
                 .doesNotContain("<script>")
-                .contains("data-redirect-url")
-                .contains("/js/integration/ereferral-ui.js");
+                .doesNotContain("data-redirect-url")
+                .contains("smartDeniedReturn");
 
         // Phase C Minor 17: Ocean JS rejects IPv4 & local/internal TLDs and has zero vendor brand names
         for (String js : List.of(

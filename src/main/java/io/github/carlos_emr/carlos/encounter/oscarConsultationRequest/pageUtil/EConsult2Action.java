@@ -168,7 +168,7 @@ public class EConsult2Action extends ActionSupport {
             case DENIED -> response.sendError(HttpServletResponse.SC_FORBIDDEN);
             case DISABLED -> response.sendError(HttpServletResponse.SC_NOT_FOUND);
             default -> {
-                if (result.isPatientContextProblem()) {
+                if (result.isExplainedToUser()) {
                     // The user must learn why eConsult did not open and what to do (CM08.01, CM08.02).
                     request.setAttribute("econsultResumeLocale", LocaleUtils.resolveBundleLocale(request));
                     request.setAttribute("econsultResumeStatus", result.status().name());

@@ -22,13 +22,13 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
-import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
@@ -144,12 +144,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 if (abandoned == null) {
                     throw new SmartProtocolException(503, "temporarily_unavailable", "Maintenance active");
                 }
-                request.setAttribute("smartDeniedReason", "Paused");
-                emitErrorReturn(request, response, abandoned.redirectUri(), abandoned.state(),
-                        abandoned.fhirIssuer(), "temporarily_unavailable");
-                if (request.getAttribute("smartDeniedReturn") != null) {
-                    request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
-                }
+                showRefusal(request, response, "Paused", abandoned, abandoned.fhirIssuer(), "temporarily_unavailable");
                 return;
             }
 
@@ -163,23 +158,31 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
 
             String fhirIssuer = authorizationService.resolveFhirBaseUrl(configOpt.get());
 
-            boolean isPost = "POST".equals(request.getMethod());
-            if (!isPost) {
-                if (renderConsentPage(request, response, staff, handle, configOpt.get(), fhirIssuer)) {
-                    request.getRequestDispatcher("/WEB-INF/jsp/smart/consent.jsp").forward(request, response);
-                } else if (request.getAttribute("smartDeniedReturn") != null) {
-                    request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
-                }
+            boolean opensPage = !"POST".equals(request.getMethod());
+            boolean approved = !opensPage && "approve".equals(request.getParameter("decision"));
+            SmartAuthorizationService.PendingConsent staged = authorizationService.getPendingConsent(handle)
+                    .orElseThrow(() -> new SmartProtocolException(400, "invalid_request", "Consent request expired"));
+            Refusal refusal = opensPage || approved ? refusalOf(staged, staff) : null;
+            Demographic patient = opensPage && refusal == null
+                    ? demographicDao.getDemographicById(staged.demographicNo()) : null;
+            if (refusal == null && opensPage && patient == null) {
+                refusal = new Refusal("Chart", "PATIENT_NOT_FOUND");
+            }
+            if (refusal != null) {
+                authorizationService.refuseConsent(
+                        handle, staff.getLoggedInProviderNo(), refusal.auditReason(), correlationId);
+                SmartBrowser.consume(request.getSession(false), handle);
+                showRefusal(request, response, refusal.page(), staged, fhirIssuer, "access_denied");
+                return;
+            }
+            if (opensPage) {
+                prepareConsentPage(request, response, staff, staged, patient, configOpt.get());
+                request.getRequestDispatcher("/WEB-INF/jsp/smart/consent.jsp").forward(request, response);
                 return;
             }
 
-            Optional<SmartAuthorizationService.PendingConsent> stagedOpt =
-                    authorizationService.getPendingConsent(handle);
-            boolean assuranceVerified = stagedOpt.isPresent()
-                    && SmartBrowser.isClinicianAssuranceVerified(staff, stagedOpt.get().authMethod());
-            boolean approveDecision = assuranceVerified && "approve".equals(request.getParameter("decision"));
             SmartAuthorizationService.ConsentOutcome outcome =
-                    authorizationService.decideConsent(handle, staff, approveDecision, correlationId);
+                    authorizationService.decideConsent(handle, staff, approved, correlationId);
             SmartBrowser.consume(request.getSession(false), handle);
 
             if (outcome.authorizationCode() != null) {
@@ -201,36 +204,44 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         }
     }
 
-    private boolean renderConsentPage(
+    /**
+     * Why CARLOS refuses a request itself.
+     *
+     * @param page        String the reason denied.jsp puts into words
+     * @param auditReason String the reason in the audit log
+     */
+    private record Refusal(String page, String auditReason) {
+    }
+
+    /** Tells why the clinician cannot approve this request, or returns null when that is possible. */
+    private Refusal refusalOf(SmartAuthorizationService.PendingConsent staged, LoggedInInfo staff) {
+        if (!Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
+                || !Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo())) {
+            return new Refusal("OtherUser", "SESSION_MISMATCH");
+        }
+        boolean oneIdLaunch = SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT.equals(staged.authMethod())
+                || staged.oneIdBrowserGrantId() != null;
+        if (!SmartBrowser.isClinicianAssuranceVerified(staff, staged.authMethod())) {
+            return oneIdLaunch ? new Refusal("OneId", "ONEID_SESSION_ENDED") : new Refusal("Mfa", "NATIVE_MFA_REQUIRED");
+        }
+        if (oneIdLaunch) {
+            SmartDirectOneIdVerifier.VerificationResult grant = staged.oneIdBrowserGrantId() == null
+                    ? null : directOneIdVerifier.verify(staged.oneIdBrowserGrantId());
+            if (grant == null || !grant.valid()) {
+                return new Refusal("OneId", grant == null ? "ONEID_GRANT_MISSING" : grant.refusalReason());
+            }
+        }
+        return SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo())
+                ? null : new Refusal("Chart", "CHART_ACCESS_DENIED");
+    }
+
+    private static void prepareConsentPage(
             HttpServletRequest request,
             HttpServletResponse response,
             LoggedInInfo staff,
-            String handle,
-            SmartPlatformConfig config,
-            String fhirIssuer) {
-        SmartAuthorizationService.PendingConsent staged = authorizationService.getPendingConsent(handle)
-                .orElseThrow(() -> new SmartProtocolException(400, "invalid_request", "Consent request expired"));
-
-        boolean sameClinician = Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
-                && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
-        boolean assuranceOk = SmartBrowser.isClinicianAssuranceVerified(staff, staged.authMethod());
-        boolean chartOk = sameClinician
-                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo());
-        boolean requiresDirectOneId = io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext
-                .AUTH_METHOD_ONEID_DIRECT.equals(staged.authMethod()) || staged.oneIdBrowserGrantId() != null;
-        boolean oneIdOk = !requiresDirectOneId
-                || (staged.oneIdBrowserGrantId() != null
-                        && directOneIdVerifier.verify(staged.oneIdBrowserGrantId()).valid());
-
-        Demographic patient = chartOk ? demographicDao.getDemographicById(staged.demographicNo()) : null;
-
-        if (!sameClinician || !assuranceOk || patient == null || !oneIdOk) {
-            authorizationService.abandonPendingConsent(handle);
-            SmartBrowser.consume(request.getSession(false), handle);
-            emitErrorReturn(request, response, staged.redirectUri(), staged.state(), fhirIssuer, "access_denied");
-            return false;
-        }
-
+            SmartAuthorizationService.PendingConsent staged,
+            Demographic patient,
+            SmartPlatformConfig config) {
         URI callback = URI.create(staged.redirectUri());
         response.setHeader(
                 ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
@@ -245,14 +256,13 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         request.setAttribute("smartSummary", SmartConsentSummary.of(staged.scopeList()));
         request.setAttribute("smartLifetime", SmartConsentSummary.format(
                 SmartAuthorizationService.maximumGrantLifetime(config, staged.grantedScopes())));
-        request.setAttribute("smartRequest", handle);
+        request.setAttribute("smartRequest", staged.handle());
         CsrfGuard guard = CsrfGuard.getInstance();
         var logicalSession = guard.getLogicalSessionExtractor().extract(request);
         if (logicalSession != null) {
             request.setAttribute("smartCsrfName", guard.getTokenName());
             request.setAttribute("smartCsrfToken", guard.getTokenService().getMasterToken(logicalSession.getKey()));
         }
-        return true;
     }
 
     private static void verifyCsrf(HttpServletRequest request) {
@@ -277,19 +287,18 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         }
     }
 
-    private static void emitErrorReturn(
+    /** Shows the clinician why the launch ends here; the button on the page tells the application. */
+    private static void showRefusal(
             HttpServletRequest request,
             HttpServletResponse response,
-            String redirectUri,
-            String state,
+            String reason,
+            SmartAuthorizationService.PendingConsent staged,
             String issuer,
-            String errorCode) {
-        String target = SmartCallback.withError(redirectUri, errorCode, null, state, issuer);
-        if ("GET".equals(request.getMethod()) && SmartBrowser.CONSENT.equals(ContainerRequestPath.of(request))) {
-            request.setAttribute("smartDeniedReturn", target);
-            return;
-        }
-        SmartCallback.send(response, target);
+            String errorCode) throws IOException, ServletException {
+        request.setAttribute("smartDeniedReason", reason);
+        request.setAttribute("smartDeniedReturn",
+                SmartCallback.withError(staged.redirectUri(), errorCode, null, staged.state(), issuer));
+        request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
     }
 
     private static String formatProviderName(Provider provider) {

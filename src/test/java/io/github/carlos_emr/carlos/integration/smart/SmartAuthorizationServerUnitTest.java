@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidat
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartPkceValidator;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartScopeParser;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
@@ -142,6 +143,7 @@ class SmartAuthorizationServerUnitTest {
     private final Map<String, SmartLaunchContext> launchesByHash = new ConcurrentHashMap<>();
     private final Map<Long, SmartLaunchContext> launchesById = new ConcurrentHashMap<>();
     private final Map<Long, SmartAuthorization> authsById = new ConcurrentHashMap<>();
+    private final SmartAuditService auditService = mock(SmartAuditService.class);
     private final Set<String> usedJtis = ConcurrentHashMap.newKeySet();
     private final AtomicLong seq = new AtomicLong(100L);
 
@@ -298,7 +300,7 @@ class SmartAuthorizationServerUnitTest {
         authService = new SmartAuthorizationService(
                 ontarioAvailability, configDao, clientDao, launchContextDao, authorizationDao,
                 jwtVerifier, idTokenIssuer, directOneIdVerifier, new SmartOriginValidator(),
-                securityInfoManager, null, fixedClock);
+                securityInfoManager, auditService, fixedClock);
         launchService = new SmartEhrLaunchService(
                 ontarioAvailability, launchContextDao, securityInfoManager, null, fixedClock);
     }
@@ -965,6 +967,8 @@ class SmartAuthorizationServerUnitTest {
     void shouldReturnToApplication_whenUserOrStateIsWrong() throws Exception {
         assertThat(answerTo(REDIRECT_URI, authorize(authorizeRequest(43))))
                 .containsEntry("error", "access_denied").containsEntry("state", "FAKE state&x=1");
+        verify(auditService).record(eq("999998"), eq(1001), eq("SMART_CONSENT_DECISION"), any(), eq(CLIENT_ID),
+                eq("DENIED"), any(), eq("SESSION_MISMATCH"));
 
         MockHttpServletRequest withoutState = authorizeRequest(42);
         withoutState.removeParameter("state");

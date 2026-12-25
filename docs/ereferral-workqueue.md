@@ -258,6 +258,13 @@ not take the address from the request, because whoever sends a request can choos
 - An application finds the address of the key list and the signature type in
   `.well-known/openid-configuration` below the FHIR base URL. Anybody may read that page.
 
+**Who can open an application.** A clinician has to sign in to CARLOS with multi-factor
+authentication (MFA) or with ONE ID. An administrator turns MFA on for each login. Without it CARLOS
+opens no registered application from the chart, and says there what is missing. When CARLOS refuses a
+request later, the page names the reason (missing MFA, an ended ONE ID sign-in, another CARLOS user or
+no access to the chart) and stays until the clinician presses **Return to application**. The audit log
+keeps the refusal and its reason.
+
 **Applications.** A vendor proves who it is with a client secret or with keys of its own.
 
 - With keys, enter the address of the vendor's public key set, or paste the set. CARLOS refuses a

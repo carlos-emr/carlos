@@ -381,7 +381,8 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 correlationId);
 
         if (!Objects.equals(sessionSecurity.getSecurityNo(), staged.securityNo())) {
-            authorizationService.abandonPendingConsent(staged.handle());
+            authorizationService.refuseConsent(
+                    staged.handle(), sessionSecurity.getProviderNo(), "SESSION_MISMATCH", correlationId);
             throw new SmartProtocolException(
                     403, "access_denied", "Authenticated EHR session does not match launch context");
         }

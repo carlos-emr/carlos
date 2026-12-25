@@ -53,7 +53,9 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -155,6 +157,7 @@ public class ContextualLaunchService {
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
     private final Clock clock;
+    private SmartAuthorizationService authorizationService;
 
     /**
      * Constructs the OntarioMD Contextual Launch service (backward-compatible 14-arg constructor).
@@ -229,6 +232,15 @@ public class ContextualLaunchService {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /**
+     * Sets the SMART authorization server, which knows the applications that ask for the clinician's consent.
+     *
+     * @param authorizationService SmartAuthorizationService authorization server of this CARLOS
+     */
+    public void setAuthorizationService(SmartAuthorizationService authorizationService) {
+        this.authorizationService = authorizationService;
     }
 
     /**
@@ -323,6 +335,26 @@ public class ContextualLaunchService {
         }
         OneIdLaunchContext oneIdContext = launchContextOpt.get();
 
+        // The SMART launch token below is bound to the Direct ONE ID primary browser grant whenever the primary
+        // session is Direct ONE ID (including hybrid Direct ONE ID + Step-Up gateway sessions).
+        DirectGrantResolution grantResolution = resolveDirectOneIdGrantId(httpRequest, verified);
+        if (grantResolution.unresolved()) {
+            stageNonPhiResumeNote(httpRequest, launchRequest);
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
+                    launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
+            return ContextualLaunchResult.stepUpRequired(
+                    OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
+        }
+        if (grantResolution.grantId() == null && !SmartBrowser.isNativeMfaVerified(loggedInInfo)
+                && authorizationService != null
+                && authorizationService.resolveRegisteredCorsOrigins().contains(canonicalOrigin)) {
+            // This application comes back for the consent of a clinician who signed in with MFA. Say so now,
+            // before the patient is sent anywhere. Other launch targets never ask for that consent.
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "DENIED",
+                    launchRequest.correlationId(), ContextualLaunchResult.MFA_REQUIRED);
+            return ContextualLaunchResult.unavailable(ContextualLaunchResult.MFA_REQUIRED);
+        }
+
         // Synchronize OntarioMD CMS user + patient context when CMS toolbar endpoint is available.
         CmsContextOutcome cmsContext = synchronizeCmsContext(
                 httpRequest, loggedInInfo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
@@ -335,17 +367,7 @@ public class ContextualLaunchService {
         }
         String cmsHubTopic = cmsContext.hubTopic();
 
-        // Mint short-lived opaque SMART EHR launch token bound to clinician, patient, and Direct
-        // ONE ID primary browser grant whenever the primary session is Direct ONE ID (including
-        // hybrid Direct ONE ID + Step-Up gateway sessions).
-        DirectGrantResolution grantResolution = resolveDirectOneIdGrantId(httpRequest, verified);
-        if (grantResolution.unresolved()) {
-            stageNonPhiResumeNote(httpRequest, launchRequest);
-            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
-                    launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
-            return ContextualLaunchResult.stepUpRequired(
-                    OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
-        }
+        // Mint short-lived opaque SMART EHR launch token bound to clinician, patient and that grant.
         SmartEhrLaunchService.IssuedLaunch issuedLaunch = ehrLaunchService.createEhrLaunch(
                 loggedInInfo,
                 demographicNo,

@@ -24,8 +24,8 @@
   Handles OneIdReturnDestination.ECONSULT_RESUME (/econsult/resume) after ONE ID step-up.
   EConsultResume2Action supplies econsultResumeLocale, econsultResumeStatus, and validated
   econsultLaunchUrl (when READY). Also the page EConsult2Action (/econsult) shows when the patient
-  could not be set in Ontario Health's context service: econsultErrorCategory says why, and
-  econsultMissingItems names what the chart lacks.
+  could not be set in Ontario Health's context service or the clinician signed in without MFA:
+  econsultErrorCategory says why, and econsultMissingItems names what the chart lacks.
   @since 2026-12-21
 --%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>
@@ -95,6 +95,11 @@
                     <fmt:message key="smart.launch.stepup.btn"/>
                 </button>
             </form>
+        </c:when>
+        <c:when test="${econsultErrorCategory eq 'NATIVE_MFA_REQUIRED'}">
+            <div class="alert alert-warning" role="alert">
+                <fmt:message key="smart.denied.msgMfa"/>
+            </div>
         </c:when>
         <c:otherwise>
             <div class="alert alert-warning" role="alert">

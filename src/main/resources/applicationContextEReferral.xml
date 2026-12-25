@@ -224,6 +224,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="authorizationService" ref="smartAuthorizationService"/>
     </bean>
 
     <!-- Ontario eReferral-eConsult DAOs (Batch 11b) -->

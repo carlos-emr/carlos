@@ -564,6 +564,20 @@ public class SmartAuthorizationService {
     }
 
     /**
+     * Ends a staged consent request that CARLOS itself refuses, before or in place of the clinician's
+     * decision, and records why.
+     *
+     * @param handle        String opaque consent handle
+     * @param providerNo    String provider signed in now, who need not be the one the launch belongs to
+     * @param reason        String fixed reason for the audit log
+     * @param correlationId String correlation id of the request
+     */
+    public void refuseConsent(String handle, String providerNo, String reason, String correlationId) {
+        abandonPendingConsent(handle).ifPresent(staged -> recordAudit(providerNo, staged.demographicNo(),
+                OP_CONSENT_DECISION, staged.clientId(), OUTCOME_DENIED, correlationId, reason));
+    }
+
+    /**
      * Processes a clinician's approve/deny consent submission at {@code POST /smart/consent},
      * verifying clinician identity, #3903 patient-chart authorization, single-use launch consumption,
      * and issuing a single-use authorization code (&lt;= 60s TTL).

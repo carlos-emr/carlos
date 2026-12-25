@@ -60,18 +60,24 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
@@ -329,6 +335,55 @@ class ContextualLaunchServiceUnitTest {
         assertThat(failRes.status()).isEqualTo(ContextualLaunchResult.Status.STEP_UP_REQUIRED);
         assertThat(failRes.errorCategory()).isEqualTo("ONEID_PRIMARY_GRANT_UNRESOLVED");
         verify(ehrLaunchService, never()).createEhrLaunch(any(), eq(1001), eq(null), eq(null), eq(null), eq("corr-hybrid-fail"));
+    }
+
+    /** With ONE ID connected after a password sign-in the consent page asks for MFA, and only that page does. */
+    @ParameterizedTest
+    @CsvSource({"true,false,false", "true,true,true", "false,false,true"})
+    @DisplayName("should stop a launch that would end at the consent page because MFA is missing")
+    void shouldAskForMfa_whenApplicationNeedsConsent(boolean registered, boolean mfa, boolean opened) {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        LoggedInInfo staff = fakeClinician(42, "999998");
+        staff.setSession(req.getSession(true));
+        if (mfa) {
+            req.getSession().setAttribute(MobileBrowser.class.getName() + ".verifiedLogin", 42);
+        }
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setId(99L);
+        grant.setFlowMode("STEP_UP");
+        var verified = new OneIdGrantEnforcementService.VerifiedGatewayGrant(
+                new OneIdProfileConfig(), mock(OneIdRegistrationProfile.class), grant);
+        when(enforcementService.resolveGatewayGrant(req))
+                .thenReturn(new OneIdGrantEnforcementService.GatewayGrantDecision(verified, null));
+        when(launchContextResolver.resolve(verified)).thenReturn(Optional.of(new OneIdLaunchContext(
+                99L, "FAKE-UAO-001", "FAKE Clinic", OneIdLaunchParameters.EMPTY,
+                NOW.plusSeconds(600), NOW.plusSeconds(600))));
+        when(ehrLaunchService.createEhrLaunch(any(), eq(1001), any(), any(), any(), any()))
+                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-launch", NOW.plusSeconds(180)));
+        SmartAuditService audit = mock(SmartAuditService.class);
+        ContextualLaunchService service = new ContextualLaunchService(
+                new SmartFeatureAvailability(() -> "ON"),
+                configDao, enforcementService, launchContextResolver,
+                null, null, null, ehrLaunchService, new SmartOriginValidator(),
+                demographicDao, providerDao, securityInfoManager, audit, FIXED_CLOCK);
+        SmartAuthorizationService applications = mock(SmartAuthorizationService.class);
+        when(applications.resolveRegisteredCorsOrigins())
+                .thenReturn(registered ? Set.of("https://otnhub.example.test") : Set.of("https://pccg.example.test"));
+        service.setAuthorizationService(applications);
+
+        ContextualLaunchResult result = service.prepareLaunch(req, staff,
+                new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-mfa"));
+
+        if (opened) {
+            assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.READY);
+            return;
+        }
+        assertThat(result.errorCategory()).isEqualTo(ContextualLaunchResult.MFA_REQUIRED);
+        assertThat(result.isExplainedToUser()).isTrue();
+        verify(ehrLaunchService, never()).createEhrLaunch(any(), any(Integer.class), any(), any(), any(), any());
+        verify(audit).record(eq("999998"), eq(1001), eq("CONTEXTUAL_LAUNCH"), any(), any(), eq("DENIED"),
+                eq("corr-mfa"), eq("NATIVE_MFA_REQUIRED"));
     }
 
     private static LoggedInInfo fakeClinician(int secNo, String provNo) {

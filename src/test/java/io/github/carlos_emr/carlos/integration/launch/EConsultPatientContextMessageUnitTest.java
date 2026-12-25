@@ -99,6 +99,19 @@ class EConsultPatientContextMessageUnitTest {
     }
 
     @Test
+    @DisplayName("should ask for MFA when eConsult is opened from the chart without it")
+    void shouldShowMessage_whenMfaIsMissing() throws Exception {
+        when(launchService.prepareLaunch(any(), any(), any())).thenReturn(
+                ContextualLaunchResult.unavailable(ContextualLaunchResult.MFA_REQUIRED));
+
+        assertThat(openFromChart()).isEqualTo("notLaunched");
+
+        assertThat(request.getAttribute("econsultErrorCategory")).isEqualTo("NATIVE_MFA_REQUIRED");
+        assertThat(Files.readString(Path.of("src/main/webapp" + PAGE)))
+                .contains("econsultErrorCategory eq 'NATIVE_MFA_REQUIRED'", "smart.denied.msgMfa");
+    }
+
+    @Test
     @DisplayName("should answer any other launch problem as before")
     void shouldAnswerUnavailable_forOtherProblems() throws Exception {
         when(launchService.prepareLaunch(any(), any(), any())).thenReturn(

@@ -62,6 +62,9 @@ public record ContextualLaunchResult(
     /** The context service did not confirm that it now holds this patient (CM05.01, CM08.02). */
     public static final String PATIENT_CONTEXT_NOT_CONFIRMED = "PATIENT_CONTEXT_NOT_CONFIRMED";
 
+    /** The application needs a clinician who signed in with MFA or ONE ID, and this one did neither. */
+    public static final String MFA_REQUIRED = "NATIVE_MFA_REQUIRED";
+
     /** High-level contextual launch outcomes. */
     public enum Status {
         /** Context established and validated HTTPS launch URL constructed. */
@@ -127,10 +130,11 @@ public record ContextualLaunchResult(
     }
 
     /**
-     * @return boolean whether the launch stopped at the patient context, which the user is told in words
+     * @return boolean whether the user can do something about it, and is therefore told the reason in words
      */
-    public boolean isPatientContextProblem() {
-        return PATIENT_CONTEXT_INCOMPLETE.equals(errorCategory) || PATIENT_CONTEXT_NOT_CONFIRMED.equals(errorCategory);
+    public boolean isExplainedToUser() {
+        return PATIENT_CONTEXT_INCOMPLETE.equals(errorCategory) || PATIENT_CONTEXT_NOT_CONFIRMED.equals(errorCategory)
+                || MFA_REQUIRED.equals(errorCategory);
     }
 
     @Override
