@@ -631,8 +631,8 @@
                                                         </strong></td>
                                                 </tr>
                                                 <tr>
-                                                    <td>&nbsp;</td>
-                                                    <td>&nbsp;</td>
+                                                    <%-- A saved bill does not keep the tax apart from its amount, so only this much is known. --%>
+                                                    <td colspan="2" align="right"><fmt:message key="billing.bc.invoice.amountsIncludeGst"/></td>
                                                 </tr>
                                             </table>
                                             <table width="100%" border="0" cellspacing="1" cellpadding="1">
