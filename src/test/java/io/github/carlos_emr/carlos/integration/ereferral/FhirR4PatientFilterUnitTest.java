@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -63,13 +64,15 @@ class FhirR4PatientFilterUnitTest {
     private static final SmartAuthorizationService.SmartPrincipal TOKEN_WITHOUT_PATIENT = token("user/*.rs", null);
 
     private final EReferralRequestDao requestDao = mock(EReferralRequestDao.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private FhirR4RestService rest;
 
     @BeforeEach
     void setUp() {
         SmartFeatureAvailability ontario = mock(SmartFeatureAvailability.class);
         when(ontario.isOntarioBillingRegion()).thenReturn(true);
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        grant("_con", true);
+        grant("_edoc", true);
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), any(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt()))
                 .thenAnswer(call -> !Objects.equals(call.getArgument(1), 3));
@@ -311,6 +314,65 @@ class FhirR4PatientFilterUnitTest {
                 .containsExactly("task-fake-sr-2");
     }
 
+    @Test
+    @DisplayName("should refuse the documents to an application whose user may not open documents")
+    void shouldRefuseDocuments_withoutTheDocumentRight() {
+        grant("_edoc", false);
+
+        for (var token : List.of(USER_TOKEN, PATIENT_TOKEN, TOKEN_WITHOUT_PATIENT)) {
+            assertRefused(403, token, "DocumentReference", Map.of("patient", "1"));
+            assertRefused(403, token, "DocumentReference", Map.of("_id", "501"));
+            assertReadRefused(token, "DocumentReference", "501");
+        }
+        assertThat(ids(search(USER_TOKEN, "ServiceRequest", Map.of("patient", "2")))).containsExactly("fake-sr-2");
+    }
+
+    @ParameterizedTest(name = "{0}/{1}")
+    @CsvSource({"ServiceRequest, fake-sr-1", "Task, task-fake-sr-1", "Appointment, appt-11-fake-visit",
+            "Communication, fake-comm-1", "QuestionnaireResponse, fake-qr-1"})
+    @DisplayName("should give referral data to a user who may open consultations or eReferrals, and to nobody else")
+    void shouldGiveReferralData_byEitherConsultationRight(String type, String id) {
+        for (String right : List.of("_con", "_ereferral")) {
+            grant("_con", false);
+            grant("_ereferral", false);
+            grant(right, true);
+            assertThat(ids(search(USER_TOKEN, type, Map.of("patient", "1")))).as(right).containsExactly(id);
+            assertThat(rest.readResource(PATIENT_TOKEN, type, id, "corr").getIdElement().getIdPart()).isEqualTo(id);
+        }
+
+        grant("_con", false);
+        grant("_ereferral", false);
+        for (var token : List.of(USER_TOKEN, PATIENT_TOKEN, TOKEN_WITHOUT_PATIENT)) {
+            assertRefused(403, token, type, Map.of("patient", "1"));
+            assertRefused(403, token, type, Map.of("_id", id));
+            assertReadRefused(token, type, id);
+        }
+        assertThat(ids(search(USER_TOKEN, "DocumentReference", Map.of("patient", "1")))).containsExactly("501");
+        assertThat(ids(search(USER_TOKEN, "Patient", Map.of("_id", "1")))).containsExactly("1");
+    }
+
+    @Test
+    @DisplayName("should not ask for the rights of a user when a backend service has none behind it")
+    void shouldAnswerABackendService_withoutAUser() {
+        grant("_con", false);
+        grant("_edoc", false);
+        var backend = new SmartAuthorizationService.SmartPrincipal(
+                "g-backend", "backend-app", null, null, null, null, null, "system/*.rs", null, "BACKEND_SERVICES");
+
+        assertThat(ids(search(backend, "ServiceRequest", Map.of("patient", "2")))).containsExactly("fake-sr-2");
+        assertThat(ids(search(backend, "DocumentReference", Map.of("patient", "2")))).containsExactly("502");
+    }
+
+    private void grant(String securityObject, boolean allowed) {
+        when(security.hasPrivilege(any(), eq(securityObject), eq("r"), isNull(String.class))).thenReturn(allowed);
+    }
+
+    private void assertReadRefused(SmartAuthorizationService.SmartPrincipal token, String type, String id) {
+        assertThatThrownBy(() -> rest.readResource(token, type, id, "corr"))
+                .isInstanceOfSatisfying(SmartProtocolException.class,
+                        refusal -> assertThat(refusal.getHttpStatus()).isEqualTo(403));
+    }
+
     @ParameterizedTest(name = "Task?code={0}")
     @CsvSource({
             "process-request, task-fake-sr-1 task-fake-sr-2",
@@ -380,6 +442,7 @@ class FhirR4PatientFilterUnitTest {
         r.setStatus("active");
         r.setTaskStatus("accepted");
         r.setRevoked(false);
+        r.setAppointmentsJson("[{\"id\":\"fake-visit\",\"status\":\"booked\"}]");
         return r;
     }
 

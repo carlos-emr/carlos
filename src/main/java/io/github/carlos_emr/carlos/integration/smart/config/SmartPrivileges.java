@@ -48,6 +48,9 @@ public final class SmartPrivileges {
     /** Chart/patient demographic object checked for #3903 patient-chart authorization. */
     public static final String DEMOGRAPHIC = "_demographic";
 
+    private static final String CONSULTATIONS = "_con";
+    private static final String DOCUMENTS = "_edoc";
+
     private SmartPrivileges() {
     }
 
@@ -70,5 +73,25 @@ public final class SmartPrivileges {
         }
         return securityInfoManager.hasPrivilege(loggedInInfo, DEMOGRAPHIC, "r", String.valueOf(demographicNo))
                 && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
+    }
+
+    /**
+     * Checks the right that the CARLOS pages with the same data ask for. An application never sees more than its
+     * user, so this comes on top of the scope of its token and of {@link #hasPatientChartAccess}.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo the user of the application
+     * @param resourceType        String FHIR resource type
+     * @return boolean whether the user may read records of this type at all
+     */
+    public static boolean mayReadResourceType(
+            SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo, String resourceType) {
+        return switch (resourceType) {
+            case "DocumentReference" -> securityInfoManager.hasPrivilege(loggedInInfo, DOCUMENTS, "r", null);
+            case "ServiceRequest", "Task", "Appointment", "Communication", "QuestionnaireResponse" ->
+                    securityInfoManager.hasPrivilege(loggedInInfo, EREFERRAL, "r", null)
+                            || securityInfoManager.hasPrivilege(loggedInInfo, CONSULTATIONS, "r", null);
+            default -> true;
+        };
     }
 }

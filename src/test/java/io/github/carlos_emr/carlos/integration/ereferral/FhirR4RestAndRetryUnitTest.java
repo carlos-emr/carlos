@@ -139,6 +139,8 @@ class FhirR4RestAndRetryUnitTest {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_edoc"), eq("r"), eq(null))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         FhirR4RestService restService = new FhirR4RestService(
@@ -277,6 +279,8 @@ class FhirR4RestAndRetryUnitTest {
         EReferralQuestionnaireResponseDao qrDao = mock(EReferralQuestionnaireResponseDao.class);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_edoc"), eq("r"), eq(null))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         // Phase C B2: Document 500 belongs to Patient 2002; Document 501 belongs to Patient 1001; Document 502 unlinked
@@ -426,6 +430,7 @@ class FhirR4RestAndRetryUnitTest {
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         EReferralRequest referral = new EReferralRequest();
         referral.setId(20L);
@@ -811,6 +816,7 @@ class FhirR4RestAndRetryUnitTest {
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         EReferralRequest olderMatch1 = new EReferralRequest();

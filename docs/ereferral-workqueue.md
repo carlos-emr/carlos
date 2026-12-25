@@ -164,6 +164,30 @@ arrive at `$process-message`.
   Otherwise the referral is refused with 422. Open the application from the patient's chart and send
   it again.
 
+## What an application can read
+
+An application that a clinician opened can also read and search at the FHIR address. It never gets
+more than its permissions (scopes) and the clinician's own rights allow:
+
+| Records | The clinician needs, besides access to the patient's chart |
+|---|---|
+| `ServiceRequest`, `Task`, `Appointment`, `Communication`, `QuestionnaireResponse` | `_ereferral` read or `_con` read |
+| `DocumentReference` | `_edoc` read |
+
+Without the right, the answer is 403, also for an application that was opened earlier. A backend
+service has no clinician behind it; its permissions alone decide.
+
+- **Content of a referral.** Reason, service, urgency, dates, notes, requester and performer are
+  the ones in the partner's last message. The people and organizations are contained in the
+  resource. When CARLOS cannot read the message, the requester and the date are left out.
+- **Status.** The status of a `ServiceRequest` belongs to the one who asked, so a referral that a
+  specialist declined stays `active`. The refusal is the status of its `Task`. A search by status
+  finds a referral under the status it is returned with.
+- **eReferral or eConsult.** `Task.code` says `process-request` or `process-request-consult`, from
+  the code system `https://ehealthontario.ca/fhir/CodeSystem/task-code`.
+- **Health card number.** The identifier names the province that issued it. For a chart without a
+  health card type the number comes without a province.
+
 ## Whether a message reaches the other side
 
 CARLOS sends the messages written on the details page only when, on the settings page, **Enable

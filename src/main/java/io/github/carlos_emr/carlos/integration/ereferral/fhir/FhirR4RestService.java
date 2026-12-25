@@ -219,6 +219,7 @@ public class FhirR4RestService {
             String correlationId) {
         requireOntarioAndType(resourceType);
         ScopeContext scopeCtx = evaluateScope(principal, resourceType, 'r');
+        enforceUserRight(principal, scopeCtx, resourceType);
         if (!isResourceId(resourceId)) {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Invalid FHIR resource id");
         }
@@ -290,6 +291,7 @@ public class FhirR4RestService {
             boolean postSearch) {
         requireOntarioAndType(resourceType);
         ScopeContext scopeCtx = evaluateScope(principal, resourceType, 's');
+        enforceUserRight(principal, scopeCtx, resourceType);
         Map<String, String> sent = params != null ? params : Map.of();
         int count = parseBoundedInt(sent.get(PARAM_COUNT), DEFAULT_COUNT, 1, MAX_COUNT);
         int offset = parseBoundedInt(sent.get(PARAM_OFFSET), 0, 0, 10_000);
@@ -882,9 +884,7 @@ public class FhirR4RestService {
             }
             return directSqlActiveReferralsPage(wanted, count, offset, mapper);
         }
-        boolean systemWithoutProvider = scopeCtx.systemOnly()
-                && (principal == null || principal.providerNo() == null || principal.providerNo().isBlank());
-        if (systemWithoutProvider) {
+        if (isBackendService(principal, scopeCtx)) {
             return directSqlActiveReferralsPage(wanted, count, offset, mapper);
         }
 
@@ -1203,6 +1203,24 @@ public class FhirR4RestService {
         return new ScopeContext(patientOk, userOk, systemOk);
     }
 
+    /** A backend service has no user behind it. What it may read is settled by its scopes alone. */
+    private void enforceUserRight(
+            SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, String resourceType) {
+        if (isBackendService(principal, scopeCtx)) {
+            return;
+        }
+        if (securityInfoManager == null || !SmartPrivileges.mayReadResourceType(
+                securityInfoManager, toLoggedInInfo(principal), resourceType)) {
+            throw new SmartProtocolException(
+                    403, ERR_ACCESS_DENIED, "The user of this application may not read " + resourceType);
+        }
+    }
+
+    private static boolean isBackendService(
+            SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx) {
+        return scopeCtx.systemOnly() && (principal.providerNo() == null || principal.providerNo().isBlank());
+    }
+
     private void enforcePatientAccess(
             SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, Integer demographicNo) {
         if (demographicNo == null || demographicNo <= 0) {
@@ -1220,8 +1238,7 @@ public class FhirR4RestService {
             }
             return;
         }
-        if (scopeCtx.systemOnly()
-                && (principal == null || principal.providerNo() == null || principal.providerNo().isBlank())) {
+        if (isBackendService(principal, scopeCtx)) {
             return;
         }
         if (!isUserChartAuthorized(principal, demographicNo)) {
@@ -1238,8 +1255,7 @@ public class FhirR4RestService {
             return Objects.equals(principal.demographicNo(), demographicNo)
                     && isUserChartAuthorized(principal, demographicNo);
         }
-        if (scopeCtx.systemOnly()
-                && (principal == null || principal.providerNo() == null || principal.providerNo().isBlank())) {
+        if (isBackendService(principal, scopeCtx)) {
             return true;
         }
         return isUserChartAuthorized(principal, demographicNo);
@@ -1252,11 +1268,15 @@ public class FhirR4RestService {
                 || principal.providerNo().isBlank()) {
             return false;
         }
-        LoggedInInfo syntheticInfo = new LoggedInInfo();
-        Provider p = new Provider();
-        p.setProviderNo(principal.providerNo());
-        syntheticInfo.setLoggedInProvider(p);
-        return SmartPrivileges.hasPatientChartAccess(securityInfoManager, syntheticInfo, demographicNo);
+        return SmartPrivileges.hasPatientChartAccess(securityInfoManager, toLoggedInInfo(principal), demographicNo);
+    }
+
+    private static LoggedInInfo toLoggedInInfo(SmartAuthorizationService.SmartPrincipal principal) {
+        LoggedInInfo user = new LoggedInInfo();
+        Provider provider = new Provider();
+        provider.setProviderNo(principal.providerNo());
+        user.setLoggedInProvider(provider);
+        return user;
     }
 
     private static int requireBoundPatient(SmartAuthorizationService.SmartPrincipal principal) {

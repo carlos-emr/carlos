@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -69,6 +70,7 @@ class FhirR4AppointmentUnitTest {
         when(ontario.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), any(String.class))).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_con"), eq("r"), isNull(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt()))
                 .thenAnswer(call -> !Objects.equals(call.getArgument(1), 3));
 
