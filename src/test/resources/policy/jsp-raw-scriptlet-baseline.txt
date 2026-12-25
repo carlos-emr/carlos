@@ -79,7 +79,7 @@
 2	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp
 4	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp
 43	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp
-17	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp
+2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp
 79	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billStatus.jsp
 10	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billTransactions.jsp
 3	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAccountReports.jsp
