@@ -225,10 +225,27 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         var valid = claim();
         valid.setBillingmasterNo(124);
         var preview = submission(true, invalid, valid);
-        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "Invoice 41 \u2014 ", "printable ASCII");
+        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "printable ASCII");
         assertThat(preview.getMspFile()).containsOnlyOnce("C02").contains("C02A12349999999", "0000124")
                 .doesNotContain("N01", "0000123");
         assertThatThrownBy(() -> submission(false, invalid, valid)).hasMessageContaining("printable ASCII");
+    }
+
+    /** The row of such a claim stands under the claim before it, where that claim's own errors would stand too. */
+    @Test
+    void shouldNameTheClaimAndItsPatient_whenTheSimulationLeavesItOut() throws Exception {
+        var valid = claim();
+        valid.setBillingmasterNo(122);
+        var invalid = claim();
+        invalid.setIcbcClaimNo("L1005214");
+        String report = submissionFor("ICBC", null, true, valid, invalid).getHtmlFile();
+        assertThat(report).contains("Invoice 41 \u2014 Local ID 0000123 \u2014 TEST,ALICE \u2014 not in the file: "
+                + TeleplanExportErrors.INVALID_ICBC_NUMBER + "</a>");
+        assertThat(report.indexOf("not in the file")).isGreaterThan(report.indexOf("billingmaster_no=0000122"));
+
+        var workSafe = workSafeClaim("19937", "1", 123, "12.345");
+        assertThat(compensation(workSafe, true).getHtmlFile()).contains("Invoice 41 \u2014 Local ID 0000123 \u2014 "
+                + "TEST,ALICE \u2014 not in the file: Teleplan claim amount must use whole cents</a>");
     }
 
     @Test

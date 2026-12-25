@@ -69,6 +69,8 @@ raised digits: 10⁹ must not arrive as 109.
 The writer checks printable ASCII and the byte widths of VS1, C02 and N01
 records. If a claim or its note cannot be encoded, simulation links the
 claim for correction and skips the entire service without using a sequence.
+The row names the invoice, the Local ID and the patient of the skipped claim,
+because it stands under the row of the claim before it.
 Generation stops before publishing any part of the batch and names the invoice
 to correct.
 

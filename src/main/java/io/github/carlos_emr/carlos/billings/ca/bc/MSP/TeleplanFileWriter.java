@@ -219,7 +219,7 @@ public class TeleplanFileWriter {
                         c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners, testRun);
                     } else if (billType.equals("WCB")) {
                         log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
-                        c = createWCB2(loggedInInfo, billing_no, mspPractitioners, testRun);
+                        c = createWCB2(loggedInInfo, billing_no, demoName, mspPractitioners, testRun);
                     }
                 } catch (IllegalArgumentException invalid) {
                     // One claim stops the whole batch, so the operator has to know which invoice to correct.
@@ -276,8 +276,21 @@ public class TeleplanFileWriter {
                 .toList();
     }
 
-    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, Set<String> contributingPractitioners,
-                              boolean preview) {
+    /**
+     * The text of the simulation's row for a claim that cannot be written. That row stands under the claim before it,
+     * where the errors of that claim stand too, so it names its own claim and patient. The patient's name is added
+     * here because the messages of {@link TeleplanExportErrors} also go to the log.
+     */
+    private static String omittedClaim(String invoiceNo, Billingmaster claim, String patient,
+                                       IllegalArgumentException invalid) {
+        String localId = Misc.forwardZero(String.valueOf(claim.getBillingmasterNo()), 7);
+        return TeleplanExportErrors.forInvoice(invoiceNo, "Local ID " + localId + " — "
+                + StringUtils.defaultIfBlank(patient, "patient name missing") + " — not in the file: "
+                + TeleplanExportErrors.describe(invalid).message());
+    }
+
+    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, String demoName,
+                              Set<String> contributingPractitioners, boolean preview) {
         List<Billingmaster> openLines = openClaimLines(billing_no, preview);
         if (openLines.isEmpty()) {
             return new Claims();
@@ -343,7 +356,7 @@ public class TeleplanFileWriter {
         } catch (IllegalArgumentException invalid) {
             if (!preview) throw invalid;
             appendToHTML(HtmlTeleplanHelper.wcbCorrectionErrorRow(String.valueOf(bm.getBillingmasterNo()),
-                    TeleplanExportErrors.forInvoice(billing_no, TeleplanExportErrors.describe(invalid).message())));
+                    omittedClaim(billing_no, bm, demoName, invalid)));
             return new Claims();
         }
 
@@ -388,7 +401,7 @@ public class TeleplanFileWriter {
                     throw invalid;
                 }
                 appendToHTML(checkData.printErrorMsg(String.valueOf(bm.getBillingmasterNo()),
-                        TeleplanExportErrors.forInvoice(billing_no, TeleplanExportErrors.describe(invalid).message())));
+                        omittedClaim(billing_no, bm, demoName, invalid)));
                 continue;
             }
 

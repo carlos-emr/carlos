@@ -273,7 +273,10 @@ async function workflow(s) {
     const expectConflict = async (invalid, fault) => {
       const conflict = `Invoice ${invalid.billingNo} — ${fault}`;
       await createReport(frame, SIM_ROUTE, 'GET', 'The conflicting registration simulation');
-      const correction = frame.getByRole('link', { name: conflict, exact: true });
+      // The simulation puts the Local ID and the patient between the invoice and the fault.
+      const [omittedInvoice, omittedFault] = [`Invoice ${invalid.billingNo} — Local ID ${invalid.billingmasterNo.padStart(7, '0')} — `,
+        ` — not in the file: ${fault}`];
+      const correction = frame.getByRole('link', { name: omittedInvoice }).filter({ hasText: omittedFault });
       h.assert(await correction.isVisible() &&
         (await correction.getAttribute('onclick')).includes(`reprocessBill?billingmaster_no=${invalid.billingmasterNo}'`),
         'The validation error does not link to the affected claim');
