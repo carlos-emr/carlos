@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PhraseBuffer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 124,
+    "lines": 95.96774193548387,
+    "instructions": 96.38386648122392,
+    "branches": 86.92307692307692,
+    "sourceBlob": "36f9249071114ba2abdf6b62b17e691937d68c03"
+  },
+  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+}

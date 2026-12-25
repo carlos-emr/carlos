@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseStepFinalizer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 129,
+    "lines": 98.44961240310077,
+    "instructions": 97.05882352941177,
+    "branches": 92.45283018867924,
+    "sourceBlob": "ed01601d7cf97ca31a0332524c877cc11e48624b"
+  },
+  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+}

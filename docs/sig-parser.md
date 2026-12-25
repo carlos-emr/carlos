@@ -472,7 +472,7 @@ The guide [Checking prescription quantities](rx/prescribing-quantities.md) shows
 | --- | --- |
 | The parser | `src/main/java/io/github/carlos_emr/carlos/prescript/sig/`, described in its `package-info.java` |
 | The way in for the rest of CARLOS | `prescript/util/RxUtil.java`; a test makes sure that nothing else calls `SigParser` |
-| What the card and editor do with an answer | `prescript/pageUtil/StagedSig.java`, `StagedSigCalculator.java`, and `RxWriteScript2Action.java` |
+| What the card and editor do with an answer | `prescript/data/StagedSig.java`, and `prescript/pageUtil/StagedSigCalculator.java`, `StagedSigNoticeFormatter.java`, `LegacySigPreviewService.java`, and `RxWriteScript2Action.java` |
 | Browser card and full-page editor scripts | `src/main/webapp/share/javascript/rx-sig-card.js` and `rx-legacy-sig.js` |
 | The messages on the card | `src/main/resources/oscarResources_*.properties`, keys `WriteScript.noQuantity.*` and `WriteScript.quantityNotice.*` |
 | The tests | `src/test/java/io/github/carlos_emr/carlos/prescript/sig/` |

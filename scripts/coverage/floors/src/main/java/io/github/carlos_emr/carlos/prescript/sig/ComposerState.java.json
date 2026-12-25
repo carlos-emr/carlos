@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ComposerState.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 69,
+    "lines": 97.10144927536231,
+    "instructions": 96.38888888888889,
+    "branches": 77.94117647058823,
+    "sourceBlob": "ca73b547d2d462157aa719717652cfe6e0b3c2c5"
+  },
+  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+}

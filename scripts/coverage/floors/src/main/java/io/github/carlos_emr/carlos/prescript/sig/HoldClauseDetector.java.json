@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/HoldClauseDetector.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.5,
+    "sourceBlob": "6bdd9549f8f74c28a8ae5a03fabbcb3e48649fe5"
+  },
+  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
+}

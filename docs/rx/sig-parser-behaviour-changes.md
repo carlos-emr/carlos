@@ -380,4 +380,10 @@ In **61** of the 8,657 answer-key rows, the true quantity and arithmetic are ret
 | `development.tsv` | TABLET | `1 tab BID x 28 days. Do not take ibuprofen for 7 days` | 56 | — (`UNREAD_TEXT`) |
 | … | *(49 additional conservative-gap rows across the answer key)* | | | |
 
+## Pre-release clinical safety hardening (#7327)
+
+- **Combination-product daily maximum validation (B1):** Single-strength combination products (for example, `325 mg / 5 mg` acetaminophen/oxycodone tablets, oral liquids, and enemas) now scale every ingredient's strength by the per-dose unit count (`ProductDoseResolver.drugIn`) before `MaximumDoseValidator` evaluates daily and rolling-window limits, ensuring multi-tablet doses cannot under-count acetaminophen or secondary ingredients.
+- **Multi-fill end-date protection (`RxUtil.coversAllFills`, B2):** End-date duration-covers-all-fills detection now fails closed on container dispensing units (such as inhalers, bottles, or packs), `Mitte` day-supply entries, `PRN` directions, and bare container counts that cover less than 80% of the recorded course, preventing premature end-date truncation on multi-fill prescriptions.
+- **Unchanged issued renewal vs. Favorite policy enforcement (M5):** `StagedSig.CardOrigin` separates `RENEWAL_FROM_ISSUED` from `FAVORITE_TEMPLATE`, so newly staged Favorites always undergo S19 ambiguous-eye and save-blocker validation rather than inheriting the unchanged-issued-renewal exemption.
+
 The [SIG parser guide](../sig-parser.md) describes the architecture, every withholding reason, and how to add new rules or test directions.

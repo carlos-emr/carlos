@@ -3,21 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/EventRules.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 79,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 95.67901234567901,
-    "missedLines": [],
-    "missedBranchLines": [
-      56,
-      57,
-      71,
-      76,
-      105,
-      153,
-      154
-    ],
-    "executableLines": 79,
-    "sourceBlob": "2bd5478f46cd7fec188ad0b1cfc9a69f81094484"
+    "sourceBlob": "f847430692f279a0c9e5f02ab6844cca86b51433"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
 }

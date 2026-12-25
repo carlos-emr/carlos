@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInstructionPolicy.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 82,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      313,
-      316,
-      321
-    ],
-    "executableLines": 35,
-    "sourceBlob": "e2e764d460e815832c44338f9988d51534dfa131"
+    "sourceBlob": "7f839dd787dd5c0ee82744f5763c93079a7deb03"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
 }

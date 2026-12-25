@@ -3,41 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/LeftoverRules.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 160,
     "lines": 98.125,
     "instructions": 98.08841099163679,
     "branches": 92.03296703296704,
-    "missedLines": [
-      124,
-      179,
-      180
-    ],
-    "missedBranchLines": [
-      81,
-      90,
-      123,
-      153,
-      163,
-      176,
-      194,
-      195,
-      196,
-      199,
-      215,
-      216,
-      217,
-      242,
-      249,
-      291,
-      305,
-      317,
-      318,
-      334,
-      335,
-      341,
-      345
-    ],
-    "executableLines": 160,
-    "sourceBlob": "5dc5b104402835cf45c228c867295cd308ef16e1"
+    "sourceBlob": "428bfa0b64675c68b412bd206c60e6fc8515a816"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "6e2ba8a7d42b8d9ff0c518de9fe38d0e39a41fa57c487adfc03986188df4f0fa"
 }
