@@ -837,7 +837,7 @@
 
                     <%if (dhirEnabled && !isSSOLoggedIn && !hideSSOWarning) {%>
                     <div class="alert alert-warning d-flex align-items-center" id="ssoWarning" role="alert">
-                        <span class="me-2">Warning: You are not logged into OneId and will not be able to submit data to DHIR</span>
+                        <span class="me-2"><fmt:message key="oscarprevention.addpreventiondata.dhirWarning"/></span>
                         <button type="button" class="btn-close ms-auto" aria-label="Dismiss" onclick="disableSSOWarning()"></button>
                     </div>
                     <% } %>

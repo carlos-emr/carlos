@@ -13,6 +13,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
@@ -54,8 +55,14 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.ResourceBundle;
+import java.util.Set;
+import org.assertj.core.api.SoftAssertions;
+import org.hl7.fhir.dstu3.model.Bundle;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -100,6 +107,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     private static final String INDEX = "/WEB-INF/jsp/prevention/index.jsp";
     private static final String PAGE = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp";
     private static final String ADD = "/WEB-INF/jsp/prevention/AddPreventionData.jsp";
+    private static final String REVIEW = "/WEB-INF/jsp/prevention/review.jsp";
     private static final int MARKUP_PATIENT = 1001;
     private static final int ACCENTED_PATIENT = 1002;
     private static final int CHART_PATIENT = 1003;
@@ -195,6 +203,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 .jsp(PAGE)
                 .jsp(ADD)
                 .jsp(INDEX)
+                .jsp(REVIEW)
+                .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(DHIRSubmissionManager.class, mock(DHIRSubmissionManager.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .bean(PreventionManager.class, mock(PreventionManager.class))
@@ -323,6 +333,40 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             if (old == null) properties.remove("dhir.enabled");
             else properties.setProperty("dhir.enabled", old);
         }
+    }
+
+    @Test
+    void shouldSayThatNothingCanBeSent_whenDhirIsSwitchedOn() throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String old = (String) properties.setProperty("dhir.enabled", "true");
+        SoftAssertions pages = new SoftAssertions();
+        Set<String> messages = new HashSet<>();
+        try {
+            for (String language : List.of("en", "fr", "es", "pl", "pt-BR")) {
+                String message = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language))
+                        .getString("oscarprevention.addpreventiondata.dhirWarning");
+                messages.add(message);
+                pages.assertThat(message).as(language).contains("CARLOS EMR", "DHIR", "ONE ID").doesNotContain("OneId");
+                for (String page : List.of(INDEX, ADD, REVIEW)) {
+                    // The nurse has signed in to ONE ID, which fills none of the values the submission needs.
+                    Document html = server.request(page).header("Accept-Language", language)
+                            .parameter("demographic_no", String.valueOf(ACCENTED_PATIENT)).parameter("prevention", "Tdap")
+                            .render(request -> {
+                                signIn(request);
+                                request.getSession().removeAttribute("oneIdEmail");
+                                request.setAttribute("bundle", new Bundle());
+                                request.setAttribute("demographicNo", String.valueOf(ACCENTED_PATIENT));
+                            }).assertOk().document();
+                    pages.assertThat(html.text()).as(page + " in " + language)
+                            .contains(message).doesNotContain("not logged into OneId");
+                }
+            }
+        } finally {
+            if (old == null) properties.remove("dhir.enabled");
+            else properties.setProperty("dhir.enabled", old);
+        }
+        pages.assertThat(messages).as("one translation for each language").hasSize(5);
+        pages.assertAll();
     }
 
     @Test
