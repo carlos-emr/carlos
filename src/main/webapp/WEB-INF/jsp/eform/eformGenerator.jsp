@@ -76,6 +76,7 @@ and other liscences (MIT, LGPL etc) as indicated
 <fmt:message key="eFormGenerator.loadFileAgain" var="loadImageAgainMessage"/>
 <fmt:message key="eFormGenerator.Again" var="loadImageAgainSuffix"/>
 <fmt:message key="eFormGenerator.stampRefused" var="stampRefusedMessage"/>
+<fmt:message key="eform.floatingToolbar.ticklerNotCreated" var="ticklerNotCreatedMessage"/>
 <%
     boolean eformGeneratorIndivicaPrintEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_print_enabled");
     boolean eformGeneratorIndivicaFaxEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_fax_enabled");
@@ -1147,10 +1148,18 @@ and other liscences (MIT, LGPL etc) as indicated
             textTop += "function releaseDirtyFlag(){\n"
             textTop += "\tneedToConfirm = false; //Call this function to prevent an alert.\n"
             if (document.getElementById('includeTicklerControl').checked) {
-                textTop += "\t$.when(setAtickler()).then(function( data, textStatus, jqXHR ) {\n"
-                textTop += "\t\tif ( jqXHR.status != 200 ){ alert('ERROR ('+jqXHR.status+') automatic tickler FAILED to be set');}\n"
-                textTop += "\t\tdocument.getElementById('FormName').submit()\n"
-                textTop += "\t});\n"
+                // The form is saved whatever becomes of its tickler.
+                textTop += htmlEncode([
+                    "\tvar ticklerFailed = function() { alert(" + JSON.stringify("${carlos:forJavaScript(ticklerNotCreatedMessage)}") + "); };",
+                    "\tvar saveForm = function() { document.getElementById('FormName').submit(); };",
+                    "\t$.when(setAtickler()).then(function( answer ) {",
+                    "\t\tif ( answer && answer.status == 'ERROR' ){ ticklerFailed(); }",
+                    "\t\tsaveForm();",
+                    "\t}, function() {",
+                    "\t\tticklerFailed();",
+                    "\t\tsaveForm();",
+                    "\t});",
+                ].join("\n") + "\n");
             } else {
                 textTop += "\tdocument.getElementById('FormName').submit()\n"
             }
@@ -1651,14 +1660,14 @@ and other liscences (MIT, LGPL etc) as indicated
             }
             //tickler settings
             if (document.getElementById('includeTicklerControl').checked) {
-                textBottom += "&lt;input id=&quot;tickler_patient_id&quot; type=&quot;hidden&quot; oscarDB=patient_id&gt;\n"
-                textBottom += "&lt;input id=&quot;tickler_send_to&quot; type=&quot;hidden&quot; oscarDB=" + document.getElementById('tickler_send_to').value + "&gt;\n"
+                textBottom += "&lt;input id=&quot;tickler_patient_id&quot; name=&quot;tickler_patient_id&quot; type=&quot;hidden&quot; oscarDB=patient_id&gt;\n"
+                textBottom += "&lt;input id=&quot;tickler_send_to&quot; name=&quot;tickler_send_to&quot; type=&quot;hidden&quot; oscarDB=" + document.getElementById('tickler_send_to').value + "&gt;\n"
                 if (!document.getElementById('endUserTicklerWeekAdj').checked) {
-                    textBottom += "&lt;input id=&quot;tickler_weeks&quot; type=&quot;hidden&quot; value=&quot;" + document.getElementById('tickler_weeks').value + "&quot;&gt;\n"
+                    textBottom += "&lt;input id=&quot;tickler_weeks&quot; name=&quot;tickler_weeks&quot; type=&quot;hidden&quot; value=&quot;" + document.getElementById('tickler_weeks').value + "&quot;&gt;\n"
                 }
-                textBottom += "&lt;input id=&quot;tickler_priority&quot; type=&quot;hidden&quot; value=&quot;" + document.getElementById('tickler_priority').value + "&quot;&gt;\n"
+                textBottom += "&lt;input id=&quot;tickler_priority&quot; name=&quot;tickler_priority&quot; type=&quot;hidden&quot; value=&quot;" + document.getElementById('tickler_priority').value + "&quot;&gt;\n"
                 if (document.getElementById('tickler_message').value.length > 0) {
-                    textBottom += "&lt;input id=&quot;tickler_message&quot; type=&quot;hidden&quot; value=&quot;" + htmlEncode(htmlEncode(document.getElementById('tickler_message').value)) + "&quot;&gt;\n"
+                    textBottom += "&lt;input id=&quot;tickler_message&quot; name=&quot;tickler_message&quot; type=&quot;hidden&quot; value=&quot;" + htmlEncode(htmlEncode(document.getElementById('tickler_message').value)) + "&quot;&gt;\n"
                 }
             }
 
@@ -1685,7 +1694,7 @@ and other liscences (MIT, LGPL etc) as indicated
                 if (!document.getElementById('endUserTicklerWeekAdj').checked) {
                     textBottom += document.getElementById('tickler_weeks').value;
                 } else {
-                    textBottom += "&lt;input id=&quot;tickler_weeks&quot; size=&quot;3&quot; type=&quot;number&quot; value=&quot;" + document.getElementById('tickler_weeks').value + "&quot;&gt;";
+                    textBottom += "&lt;input id=&quot;tickler_weeks&quot; name=&quot;tickler_weeks&quot; size=&quot;3&quot; type=&quot;number&quot; value=&quot;" + document.getElementById('tickler_weeks').value + "&quot;&gt;";
                 }
                 textBottom += " weeks time. &lt;br&gt;\n";
             }

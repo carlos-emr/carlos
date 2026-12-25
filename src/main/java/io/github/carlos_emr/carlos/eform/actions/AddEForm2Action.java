@@ -734,9 +734,9 @@ public class AddEForm2Action extends ActionSupport {
 	
     /**
      * Whether the submitted form tells its reader that a tickler will be set. Both of the visual
-     * editor's named fields must have been sent, blank or not. The forms of the older generator have the
-     * fields without names and post their own tickler request, as a form written by hand may do too; a
-     * second tickler from here would double theirs.
+     * editor's named fields must have been sent, blank or not. The forms of the older generator post their
+     * own tickler request, as a form written by hand may do too; a second tickler from here would double
+     * theirs.
      */
     private boolean promisesTickler(EForm savedForm) {
         return request.getParameter(TICKLER_ASSIGNEE_FIELD) != null

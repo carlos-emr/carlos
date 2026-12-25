@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", function(){
      */
     hideElements();
     nameTicklerWeeksBox();
-    useLocalDaysForGeneratorTickler();
+    superviseGeneratorTickler();
     addNavElement();
     disableTextareaResize();
     moveSubjectReverse();
@@ -2004,31 +2004,99 @@ function nameTicklerWeeksBox() {
 }
 
 /**
- * A form of the eForm Generator with "Include automatic ticklers" asks for its tickler itself, in
- * setAtickler(). Templates and saved copies keep the script they were generated with, and the older one
- * cuts its dates out of toISOString(). That is the UTC day: from the late afternoon on it is tomorrow in
- * the clinic. The REST route reads such a date as a day in the clinic, so the script must send one.
+ * A form of the eForm Generator with "Include automatic ticklers" asks for its tickler itself: its Save
+ * calls setAtickler() and submits the form once that request has succeeded. Templates and saved copies
+ * keep the script they were generated with, so what the older script gets wrong is put right here:
+ *
+ * - A tickler that is refused must not keep the form from being saved. The clinician is told, and the
+ *   form's script is answered as if the request had succeeded, because then it submits the form.
+ * - A saved copy does not ask for a tickler. Every later save, print, download or fax stores a new copy
+ *   and would add one more reminder to that of the first save. The clinician is told that too.
+ * - One page asks for one tickler, however often Save is pressed.
  */
-function useLocalDaysForGeneratorTickler() {
+function superviseGeneratorTickler() {
     const setAtickler = window.setAtickler;
     if (typeof setAtickler !== "function" || !String(setAtickler).includes("/tickler/add")) {
         return;
     }
+    // A clinic can have given its form a button that only sets a tickler. That button keeps asking.
+    const askedBySave = String(window.releaseDirtyFlag).includes("setAtickler(");
+    const savedCopy = Boolean(document.getElementById("fdid")?.value);
+    let asked = null;
     window.setAtickler = function () {
-        const toISOString = Date.prototype.toISOString;
-        // The same moment with the clinic's date, time and offset, only while the form builds its request.
-        Date.prototype.toISOString = function () {
-            const offset = -this.getTimezoneOffset();
-            const twoDigits = (number) => String(Math.floor(number)).padStart(2, "0");
-            return toISOString.call(new Date(this.getTime() + offset * 60000)).slice(0, -1)
-                + (offset < 0 ? "-" : "+") + twoDigits(Math.abs(offset) / 60) + ":" + twoDigits(Math.abs(offset) % 60);
-        };
-        try {
-            return setAtickler.apply(this, arguments);
-        } finally {
-            Date.prototype.toISOString = toISOString;
+        const ask = () => withLocalDays(() => setAtickler.apply(this, arguments));
+        if (!askedBySave) {
+            return ask();
         }
+        if (asked) {
+            return asked;
+        }
+        const outcome = eformToolbarJQuery().Deferred();
+        const saveWithout = function (message) {
+            asked = null;
+            window.alert(message);
+            outcome.resolve(null, "success", {status: 200});
+            return outcome.promise();
+        };
+        if (savedCopy) {
+            return saveWithout(ticklerNotRepeatedMessage());
+        }
+        let request;
+        try {
+            request = ask();
+        } catch {
+            return saveWithout(ticklerNotCreatedMessage());
+        }
+        if (typeof request?.then !== "function") {
+            return request;
+        }
+        asked = outcome.promise();
+        request.then(function (answer) {
+            if (answer?.status === "ERROR") {
+                saveWithout(ticklerNotCreatedMessage());
+            } else {
+                outcome.resolve.apply(outcome, arguments);
+            }
+        }, function () {
+            saveWithout(ticklerNotCreatedMessage());
+        });
+        return asked;
     };
+}
+
+/**
+ * Runs an older generator script, which cuts its dates out of toISOString(). That is the UTC day: from
+ * the late afternoon on it is tomorrow in the clinic. The REST route reads such a date as a day in the
+ * clinic, so meanwhile toISOString() gives the same moment with the clinic's date, time and offset.
+ */
+function withLocalDays(buildRequest) {
+    const toISOString = Date.prototype.toISOString;
+    Date.prototype.toISOString = function () {
+        const offset = -this.getTimezoneOffset();
+        const twoDigits = (number) => String(Math.floor(number)).padStart(2, "0");
+        return toISOString.call(new Date(this.getTime() + offset * 60000)).slice(0, -1)
+            + (offset < 0 ? "-" : "+") + twoDigits(Math.abs(offset) / 60) + ":" + twoDigits(Math.abs(offset) % 60);
+    };
+    try {
+        return buildRequest();
+    } finally {
+        Date.prototype.toISOString = toISOString;
+    }
+}
+
+/** The texts of superviseGeneratorTickler(), rendered like subjectNotAnOptionMessage(). */
+function ticklerNotCreatedMessage() {
+    const toolbar = document.getElementById("eform_floating_toolbar");
+    const message = toolbar ? toolbar.getAttribute("data-tickler-not-created") : null;
+    return message || "The follow-up tickler for this eForm could not be created. Please arrange this follow-up "
+        + "yourself. The eForm will still be saved.";
+}
+
+function ticklerNotRepeatedMessage() {
+    const toolbar = document.getElementById("eform_floating_toolbar");
+    const message = toolbar ? toolbar.getAttribute("data-tickler-not-repeated") : null;
+    return message || "This eForm was saved before, so saving it now does not create a follow-up tickler. "
+        + "If you still need one, please add it yourself.";
 }
 
 /**

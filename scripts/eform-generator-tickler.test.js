@@ -22,6 +22,11 @@ const AFTERNOON = '2026-12-23T19:00:00Z'; // 14:00 in Toronto
 const EVENING = '2026-12-24T01:01:00Z'; // 20:01 in Toronto, already 24 December in UTC
 const MRP = '900001';
 const PATIENT = '123';
+const NOT_CREATED = 'FAKE warning: "not created"';
+const NOT_REPEATED = 'FAKE notice: no second tickler';
+// The toolbar's root element carries the texts of the page script in the reader's language.
+const TOOLBAR = `<div id="eform_floating_toolbar" data-tickler-not-created='${NOT_CREATED}'
+  data-tickler-not-repeated="${NOT_REPEATED}"></div>`;
 
 const OLDER_FORM = `<script language="javascript">
 function setDate(weeks){
@@ -91,7 +96,8 @@ function decode(html) {
 /** The form the generator writes now, with a weeks box the clinician can change. */
 function generatedForm() {
   const source = read('WEB-INF/jsp/eform/eformGenerator.jsp')
-    .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos');
+    .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')
+    .replace(/\$\{carlos:forJavaScript\(ticklerNotCreatedMessage\)\}/g, NOT_CREATED.replace(/"/g, '\\x22'));
   const settings = {
     includeTicklerControl: { checked: true }, endUserTicklerWeekAdj: { checked: true }, AddSignature: { checked: false },
     tickler_send_to: { value: 'doctor_provider_no' }, tickler_weeks: { value: '6' },
@@ -110,14 +116,26 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-/** Opens a new form in Toronto at `now` and returns what its Submit button sends and shows. */
-async function save(form, { now = AFTERNOON } = {}) {
-  const [head, fields] = form
-    .replace(/oscarDB=(\w+)/g, (tag, name) => `${tag} value="${{ patient_id: PATIENT, doctor_provider_no: MRP }[name]}"`)
-    .split('<!--fields-->');
+/** The page as the server draws it: a new form with its database fields filled in, or a saved copy with what was sent. */
+function draw(fields, saved) {
+  const patientData = { patient_id: PATIENT, doctor_provider_no: MRP };
+  return fields.replace(/<input[^>]*>/g, (field) => {
+    if (!saved) return field.replace(/oscarDB=(\w+)/, (tag, name) => `${tag} value="${patientData[name]}"`);
+    const [, name] = field.match(/ name="([^"]*)"/) || [];
+    return name && name in saved ? field.replace(/ value="[^"]*"/, '').replace('>', ` value="${saved[name]}">`) : field;
+  });
+}
+
+/**
+ * Opens a form in Toronto at `now`, lets `act` press its buttons and returns what was sent and shown.
+ * `answer` is what the server says to the tickler request, `pageScript: false` leaves the form on its own.
+ */
+async function use(form, { now = AFTERNOON, saved = null, answer = { status: 200, body: '{"status":"SUCCESS"}' },
+  pageScript = true, act = () => document.getElementById('SubmitButton').click() } = {}) {
+  const [head, fields] = form.split('<!--fields-->');
   const context = await browser.newContext({ timezoneId: 'America/Toronto' });
   const page = await context.newPage();
-  const seen = { ticklers: [], messages: [], forms: 0, errors: [] };
+  const seen = { ticklers: [], messages: [], forms: [], errors: [] };
   page.on('dialog', (dialog) => { seen.messages.push(dialog.message()); return dialog.accept(); });
   page.on('pageerror', (error) => seen.errors.push(error.message));
   try {
@@ -126,22 +144,25 @@ async function save(form, { now = AFTERNOON } = {}) {
       const url = new URL(route.request().url());
       if (url.pathname === '/carlos/ws/rs/tickler/add') {
         seen.ticklers.push(route.request().postDataJSON());
-        return route.fulfill({ contentType: 'application/json', body: '{"status":"SUCCESS"}' });
+        return answer ? route.fulfill({ contentType: 'application/json', ...answer }) : route.abort();
       }
       if (url.pathname === '/carlos/eform/addEForm') {
-        seen.forms += 1;
+        seen.forms.push(Object.fromEntries(new URLSearchParams(route.request().postData())));
         return route.fulfill({ contentType: 'text/html', body: '<title>saved</title>' });
       }
-      return route.fulfill({ contentType: 'text/html', body: route.request().isNavigationRequest()
-        ? `<!DOCTYPE html><html><head><script>${jquery}</script>${head}</head><body>
+      if (!route.request().isNavigationRequest()) {
+        return route.fulfill({ contentType: 'text/html', body: url.pathname.endsWith('/eform_floating_toolbar') ? TOOLBAR : '' });
+      }
+      return route.fulfill({ contentType: 'text/html', body: `<!DOCTYPE html><html><head><script>${jquery}</script>${head}</head><body>
            <form id="FormName" name="FormName" method="post" action="/carlos/eform/addEForm">
-             <input type="hidden" name="carlosEformSubmission" value="FAKE-token">${fields}</form>
+             <input type="hidden" name="carlosEformSubmission" value="FAKE-token">${draw(fields, saved)}</form>
            <input type="hidden" id="context" value="/carlos"><input type="hidden" id="fid" value="1">
-           <input type="hidden" id="demographicNo" value="${PATIENT}"><input type="hidden" id="fdid">
-           <script>${toolbar}</script></body></html>` : '' });
+           <input type="hidden" id="demographicNo" value="${PATIENT}"><input type="hidden" id="fdid"${saved ? ' value="77"' : ''}>
+           <div id="oscar-spinner-screen"></div><div id="oscar-spinner"></div>
+           ${pageScript ? `<script>${toolbar}</script>` : ''}</body></html>` });
     });
-    await page.goto('http://carlos.invalid/eform');
-    await page.evaluate(() => document.getElementById('SubmitButton').click());
+    await page.goto('http://carlos.invalid/carlos/eform/page');
+    await page.evaluate(act);
     await page.waitForFunction(() => document.title === 'saved', null, { timeout: 2000 }).catch(() => {});
     return seen;
   } finally {
@@ -149,16 +170,95 @@ async function save(form, { now = AFTERNOON } = {}) {
   }
 }
 
-for (const [name, form] of [['a form generated now', generatedForm], ['an older form', () => OLDER_FORM]]) {
+const FORMS = [['a form generated now', generatedForm], ['an older form', () => OLDER_FORM]];
+
+for (const [name, form] of FORMS) {
   for (const [time, now] of [['in the afternoon', AFTERNOON], ['in the evening', EVENING]]) {
     test(`${name}, saved ${time}, names the day of the clinic and the day six weeks later`, async () => {
-      const { ticklers, forms, errors } = await save(form(), { now });
+      const { ticklers, forms, messages, errors } = await use(form(), { now });
       assert.deepEqual(ticklers, [{
         demographicNo: PATIENT, message: 'Check for results of test ordered 2026-12-23', taskAssignedTo: MRP,
         serviceDate: '2027-02-03', priority: 'Normal',
       }]);
-      assert.equal(forms, 1);
+      assert.equal(forms.length, 1);
+      assert.deepEqual([messages, errors], [[], []]);
+    });
+  }
+
+  test(`${name} is saved again without a second tickler, and says so`, async () => {
+    const first = await use(form(), { act: () => {
+      document.getElementById('tickler_weeks').value = '3';
+      document.getElementById('SubmitButton').click();
+    } });
+    const again = await use(form(), { saved: first.forms[0] });
+    assert.deepEqual(again.ticklers, []);
+    assert.deepEqual(again.messages, [NOT_REPEATED]);
+    assert.equal(again.forms.length, 1);
+    assert.deepEqual(again.errors, []);
+  });
+
+  test(`${name} can be downloaded again`, async () => {
+    const { ticklers, messages, forms } = await use(form(), { saved: {}, act: () => window.remoteDownload() });
+    assert.deepEqual(ticklers, []);
+    assert.deepEqual(messages, [NOT_REPEATED]);
+    assert.equal(forms.length, 1);
+    assert.equal(forms[0].saveAndDownloadEForm, 'true');
+  });
+
+  for (const [reason, answer] of [
+    ['the server refuses the tickler', { status: 403, body: '{}' }],
+    ['the server could not store the tickler', { status: 200, body: '{"status":"ERROR","body":null}' }],
+    ['the tickler request gets no answer', null],
+  ]) {
+    test(`${name} is saved with a warning when ${reason}`, async () => {
+      const { ticklers, messages, forms, errors } = await use(form(), { answer });
+      assert.equal(ticklers.length, 1);
+      assert.deepEqual(messages, [NOT_CREATED]);
+      assert.equal(forms.length, 1);
       assert.deepEqual(errors, []);
     });
   }
+
+  test(`${name} is saved with a warning when its weeks are no date`, async () => {
+    const { messages, forms, errors } = await use(form(), { answer: { status: 400, body: '{}' }, act: () => {
+      document.getElementById('tickler_weeks').value = '999999999999';
+      document.getElementById('SubmitButton').click();
+    } });
+    assert.deepEqual(messages, [NOT_CREATED]);
+    assert.equal(forms.length, 1);
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${name} asks for one tickler when Submit is pressed twice`, async () => {
+    const { ticklers, forms } = await use(form(), { act: () => {
+      document.getElementById('SubmitButton').click();
+      document.getElementById('SubmitButton').click();
+    } });
+    assert.equal(ticklers.length, 1);
+    assert.equal(forms.length, 1);
+  });
 }
+
+test('a form generated now keeps the chosen weeks and says what went wrong without the page script', async () => {
+  const { messages, forms } = await use(generatedForm(), { pageScript: false, answer: { status: 403, body: '{}' }, act: () => {
+    document.getElementById('tickler_weeks').value = '3';
+    document.getElementById('SubmitButton').click();
+  } });
+  assert.deepEqual(messages, [NOT_CREATED]);
+  assert.equal(forms.length, 1);
+  assert.equal(forms[0].tickler_weeks, '3');
+  assert.equal(forms[0].tickler_patient_id, PATIENT);
+  assert.equal(forms[0].tickler_send_to, MRP);
+});
+
+test('a button of a clinic\'s own form that only sets a tickler sets one each time', async () => {
+  const own = OLDER_FORM.replace(/\$\.when\(setAtickler\(\)\)[^]*?\}\);/, "document.getElementById('FormName').submit();");
+  assert.notEqual(own, OLDER_FORM);
+  const { ticklers, messages, forms } = await use(own, { saved: {}, act: async () => {
+    document.getElementById('tickler_patient_id').value = '123';
+    await window.setAtickler();
+    await window.setAtickler();
+  } });
+  assert.equal(ticklers.length, 2);
+  assert.deepEqual([messages, forms], [[], []]);
+});

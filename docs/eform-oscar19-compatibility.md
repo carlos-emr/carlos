@@ -190,6 +190,23 @@ report-only violation blocks nothing, so the shim ignores events whose `disposit
 is `report`. Counting them had put the advisory on every eForm that has an inline
 event handler (`scripts/eform-timer-compat-report-only.test.js`).
 
+## Automatic ticklers of the eForm Generator
+
+A form built with "Include automatic ticklers" posts its own request to `/ws/rs/tickler/add`
+and submits itself once that request has succeeded. Templates and saved copies keep the
+script they were generated with, here or in OSCAR 19, so `superviseGeneratorTickler` in
+`eform_floating_toolbar.js` stands between that script and its answer:
+
+- The form is saved whatever becomes of the tickler. When it is refused, the clinician is told
+  first and arranges the follow-up. The patient check of the route stays as strict as it is.
+- A saved copy does not ask for another tickler, and the clinician is told so. Every later save,
+  print, download and fax stores a new copy, and each would otherwise add one more reminder.
+- One page asks for one tickler, however often Save is pressed.
+- The older script cuts its dates out of `toISOString()`, the UTC day. It gets the clinic's day.
+
+The visual editor's forms do not post a request; `EFormFollowUpTicklerService` sets their tickler.
+`scripts/eform-generator-tickler.test.js` runs the generator's present script and an older one.
+
 ## OSCAR 19 page addresses
 
 `LegacyPageRedirectFilter` redirects GET and HEAD requests for a closed list of
