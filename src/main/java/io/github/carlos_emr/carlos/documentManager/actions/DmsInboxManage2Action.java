@@ -68,7 +68,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.sql.SQLException;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -518,16 +517,6 @@ public class DmsInboxManage2Action extends ActionSupport {
             }
         }
 
-        Date newestLab = null;
-        String newestDateParam = request.getParameter("newestDate");
-        if (newestDateParam != null && !newestDateParam.isBlank()) {
-            try {
-                newestLab = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(newestDateParam.trim());
-            } catch (ParseException e) {
-                logger.debug("Ignoring malformed newestDate parameter: {}", LogSafe.sanitize(newestDateParam));
-            }
-        }
-
         ArrayList<LabResultData> labdocs = new ArrayList<>();
         boolean documentPageOccupied = false;
         boolean hospitalReportPageOccupied = false;
@@ -599,7 +588,6 @@ public class DmsInboxManage2Action extends ActionSupport {
 
         if (!"labs".equals(view) && !"abnormal".equals(view)) {
             HRMResultsData hrmResult = new HRMResultsData();
-            Date hrmUpperBound = endDate != null ? endDate : newestLab;
             Collection<LabResultData> hrmDocuments = hrmResult.populateHRMdocumentsResultsData(
                     loggedInInfo,
                     searchProviderNo,
@@ -608,7 +596,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                     patientHealthNumber,
                     demographicNo,
                     ackStatus,
-                    hrmUpperBound,
+                    endDate,
                     startDate,
                     true,
                     page,

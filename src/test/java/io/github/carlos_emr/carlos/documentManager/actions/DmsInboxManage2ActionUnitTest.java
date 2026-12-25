@@ -533,6 +533,32 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /**
+     * Hospital reports are paged by offset. A date bound that moved with the page would shrink the set
+     * the offset counts in, and the reports in between would never be shown.
+     */
+    @ParameterizedTest
+    @CsvSource(value = {"NONE,NONE", "2026-03-10,2026-03-10 23:59:59.999"}, nullValues = "NONE")
+    void shouldReadHospitalReportsWithinTheDatesAskedFor_onLaterPages(String endDate, String expected) throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter("view", "hrms");
+        request.setParameter("page", "2");
+        request.setParameter("newestDate", "2026-03-01 09:00:00");
+        if (endDate != null) request.setParameter("endDate", endDate);
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+
+        try (var hrm = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData.class)) {
+            assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+
+            var newest = org.mockito.ArgumentCaptor.forClass(Date.class);
+            verify(hrm.constructed().get(0)).populateHRMdocumentsResultsData(any(), any(), any(), any(), any(), any(),
+                    any(), newest.capture(), isNull(), eq(true), eq(1), eq(20));
+            assertThat(newest.getValue())
+                    .isEqualTo(expected == null ? null : java.sql.Timestamp.valueOf(expected));
+        }
+    }
+
     /** Page.jsp must not report the end of the inbox when this page's rows were only hidden. */
     @Test
     void shouldKeepPaging_whenEveryDocumentOnThePageIsHidden() throws Exception {

@@ -431,9 +431,6 @@
             params.set("lname", state.lname);
             params.set("hnum", state.hnum);
             params.set("view", state.categoryKind || "all");
-            if (pageOneBased > 1 && oldestLab) {
-                params.set("newestDate", oldestLab);
-            }
             if (state.patientId !== "") {
                 params.set("demographicNo", state.patientId);
             }
