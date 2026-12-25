@@ -231,7 +231,7 @@ public class OlisHl7v251ResponseParser {
                 case "ZPD" -> {
                     if (currentPatient != null) {
                         if (layout == OlisHl7Layout.EARLIER_CARLOS_COPY) {
-                            applyEarlierZpd(currentPatient, fields, consentWarningCodes, envelopeWarnings);
+                            applyEarlierZpd(currentPatient, fields);
                         } else {
                             applyZpd(layout, currentPatient, fields);
                         }
@@ -348,12 +348,14 @@ public class OlisHl7v251ResponseParser {
         }
 
         // OLIS leaves out what it may not release. What it does return with a 320 or 920 warning, or with
-        // a block mark, was released to a practitioner named on the order and must stay readable.
-        boolean warningsWithhold = layout != OlisHl7Layout.PUBLISHED;
-        boolean err920 = warningsWithhold
-                && consentWarningCodes.contains(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE);
-        boolean err320 = warningsWithhold
-                && consentWarningCodes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
+        // a block mark, was released to a practitioner named on the order and must stay readable. A copy
+        // written by CARLOS marks what it withholds on its own patient, request or result.
+        List<ConsentWarning> sharedWarnings = envelopeWarnings;
+        if (patients.size() > 1) {
+            // A 920 warning speaks of one patient: with several, only their own mark says which one.
+            sharedWarnings = envelopeWarnings.stream()
+                    .filter(w -> !PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code())).toList();
+        }
         int totalEstimatedReports = 0;
         for (PatientBuilder pb : patients) {
             totalEstimatedReports += pb.estimatedReportCount();
@@ -362,8 +364,7 @@ public class OlisHl7v251ResponseParser {
         String rawForSingle = totalEstimatedReports == 1 ? normalizedEr7 : "";
         List<ConsentWarning> allWarnings = envelopeWarnings;
         for (PatientBuilder pb : patients) {
-            reports.addAll(pb.buildReports(
-                    withPatientBlockWarning(envelopeWarnings, pb), rawForSingle, err920, err320));
+            reports.addAll(pb.buildReports(withPatientBlockWarning(sharedWarnings, pb), rawForSingle));
             allWarnings = withPatientBlockWarning(allWarnings, pb);
         }
 
@@ -540,21 +541,13 @@ public class OlisHl7v251ResponseParser {
         }
     }
 
-    private static void applyEarlierZpd(
-            PatientBuilder pb,
-            String[] fields,
-            Set<String> consentWarningCodes,
-            List<ConsentWarning> warnings) {
+    private static void applyEarlierZpd(PatientBuilder pb, String[] fields) {
         String blockIndicator = field(fields, 2).trim().toUpperCase(Locale.ROOT);
         String overrideIndicator = field(fields, 3).trim().toUpperCase(Locale.ROOT);
         if ("Y".equals(blockIndicator) || "TRUE".equals(blockIndicator) || "1".equals(blockIndicator)
                 || "BLOCKED".equals(blockIndicator)) {
             pb.patientLevelBlocked = true;
-            if (consentWarningCodes.add(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE)) {
-                warnings.add(new ConsentWarning(
-                        PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE,
-                        PcoiConsentCodes.OLIS_BLOCK_920_NOTICE));
-            }
+            pb.blockMarked = true;
         }
         if ("Y".equals(overrideIndicator) || "TRUE".equals(overrideIndicator) || "1".equals(overrideIndicator)) {
             pb.overrideApplied = true;
@@ -858,32 +851,40 @@ public class OlisHl7v251ResponseParser {
         }
     }
 
+    /**
+     * OLIS repeats {@code ERR-1} for each error, warning and notice and gives the code in {@code ERR-1.4.1}.
+     * HL7 2.5.1 has the codes in {@code ERR-3} and {@code ERR-5}, which count only when {@code ERR-1} has none.
+     */
     private static void extractErrCodes(
             String[] fields,
             Set<String> errorCodes,
             Set<String> consentWarningCodes,
             List<ConsentWarning> warnings) {
-        // ERR-3 (HL7 error code), ERR-5 (OLIS application error code: 320 / 920), ERR-8 (user message)
-        for (int idx : new int[]{3, 5}) {
-            String raw = field(fields, idx);
-            if (raw.isEmpty()) {
-                continue;
+        Set<String> codes = new LinkedHashSet<>();
+        for (String error : field(fields, 1).split("~", -1)) {
+            String code = component(component(error.split("\\^", -1), 3).split("&", -1), 0).trim();
+            if (SAFE_CODE_TOKEN.matcher(code).matches()) {
+                codes.add(code);
             }
-            String[] comps = raw.split("\\^", -1);
-            String code = component(comps, 0).trim();
-            if (PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE.equals(code)) {
-                errorCodes.add(code);
-                if (consentWarningCodes.add(code)) {
-                    warnings.add(new ConsentWarning(code, PcoiConsentCodes.OLIS_BLOCK_320_NOTICE));
+        }
+        if (codes.isEmpty()) {
+            for (int position : new int[]{3, 5}) {
+                String code = component(field(fields, position).split("\\^", -1), 0).trim();
+                if (SAFE_CODE_TOKEN.matcher(code).matches()) {
+                    codes.add(code);
                 }
-            } else if (PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(code)) {
-                errorCodes.add(code);
-                if (consentWarningCodes.add(code)) {
-                    warnings.add(new ConsentWarning(code, PcoiConsentCodes.OLIS_BLOCK_920_NOTICE));
-                }
-            } else if (SAFE_CODE_TOKEN.matcher(code).matches()) {
-                errorCodes.add(code);
             }
+        }
+        errorCodes.addAll(codes);
+        if (codes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)
+                && consentWarningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
+            warnings.add(new ConsentWarning(
+                    PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE, PcoiConsentCodes.OLIS_BLOCK_320_NOTICE));
+        }
+        if (codes.contains(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE)
+                && consentWarningCodes.add(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE)) {
+            warnings.add(new ConsentWarning(
+                    PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE, PcoiConsentCodes.OLIS_BLOCK_920_NOTICE));
         }
     }
 
@@ -1220,18 +1221,14 @@ public class OlisHl7v251ResponseParser {
             return Math.max(1, partitionOrdersByPlacerGroup().size());
         }
 
-        List<OlisNormalizedReport> buildReports(
-                List<ConsentWarning> warnings,
-                String rawHl7,
-                boolean err920,
-                boolean err320) {
+        List<OlisNormalizedReport> buildReports(List<ConsentWarning> warnings, String rawHl7) {
             Map<String, List<OrderBuilder>> grouped = partitionOrdersByPlacerGroup();
             if (grouped.size() <= 1) {
-                return List.of(buildForOrders(placerGroupNumber, orders, warnings, rawHl7, err920, err320));
+                return List.of(buildForOrders(placerGroupNumber, orders, warnings, rawHl7));
             }
             List<OlisNormalizedReport> out = new ArrayList<>(grouped.size());
             for (Map.Entry<String, List<OrderBuilder>> entry : grouped.entrySet()) {
-                out.add(buildForOrders(entry.getKey(), entry.getValue(), warnings, "", err920, err320));
+                out.add(buildForOrders(entry.getKey(), entry.getValue(), warnings, ""));
             }
             return out;
         }
@@ -1264,12 +1261,9 @@ public class OlisHl7v251ResponseParser {
                 String groupPlacerNumber,
                 List<OrderBuilder> groupOrders,
                 List<ConsentWarning> warnings,
-                String rawHl7,
-                boolean err920,
-                boolean err320) {
-            boolean effectivePatientBlocked = patientLevelBlocked || err920;
+                String rawHl7) {
             List<TestRequestRecord> requests = new ArrayList<>(groupOrders.size());
-            boolean anyBlocked = effectivePatientBlocked || err320;
+            boolean anyBlocked = patientLevelBlocked;
             String groupFillerOrderNumber = "";
             String groupLastUpdated = "";
             String groupDiscipline = "";
@@ -1282,7 +1276,7 @@ public class OlisHl7v251ResponseParser {
             Set<PractitionerInfo> groupCopiedTo = new LinkedHashSet<>();
 
             for (OrderBuilder ob : groupOrders) {
-                TestRequestRecord tr = ob.build(effectivePatientBlocked, overrideApplied, markAllRequests);
+                TestRequestRecord tr = ob.build(patientLevelBlocked, overrideApplied, markAllRequests);
                 requests.add(tr);
                 if (tr.testRequestBlocked() || hasAnyBlocked(tr.observations())) {
                     anyBlocked = true;
@@ -1362,7 +1356,7 @@ public class OlisHl7v251ResponseParser {
             ReportStatus status = reportStatus != null ? reportStatus : deriveReportStatus(requests);
             PatientSnapshot snapshot = new PatientSnapshot(
                     hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
-                    effectivePatientBlocked, patientNotes, hinProvince);
+                    patientLevelBlocked, patientNotes, hinProvince);
 
             return new OlisNormalizedReport(
                     effectivePlacerGroup,

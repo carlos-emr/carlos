@@ -579,13 +579,13 @@ class OlisFhirAndHl7ParserUnitTest {
     }
 
     @Test
-    void shouldClearBlockedMetadataAndPropagateErr920And320_whenParsingHl7WithoutOverride() {
+    void shouldClearBlockedMetadata_whenAnEarlierCopyHasNoOverride() {
         String err920Message = String.join("\r",
                 "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||RSP^K11|FAKE-ERR-920|P|2.5.1",
                 "MSA|AA|FAKE-QRY-920",
-                "ERR|||920^Patient consent directive blocks all lab results|W",
                 "QAK|FAKE-QRY-920|OK|Z01",
                 "PID|1||9999999910^^^ON^JHN^AB||FAKE-BLK920^FAKE-PT||19840101|F",
+                "ZPD|1|Y|N",
                 "ORC|RE|FAKE-P920|FAKE-F920|FAKE-PGN-920",
                 "OBR|1|FAKE-P920|FAKE-F920|TR10101-1^CBC^LN|||202612200900||||||||||||||||||F",
                 "OBX|1|NM|2823-3^Potassium^LN|1|6.8|mmol/L|3.5-5.1|HH|||F");
@@ -595,6 +595,7 @@ class OlisFhirAndHl7ParserUnitTest {
 
         assertThat(parsed920.reports()).hasSize(1);
         OlisNormalizedReport report920 = parsed920.reports().get(0);
+        assertThat(report920.consentWarnings()).extracting(w -> w.code()).containsExactly("920");
         assertThat(report920.patient().patientLevelBlocked()).isTrue();
         assertThat(report920.containsBlockedData()).isTrue();
         ObservationRecord obs920 = report920.testRequests().get(0).observations().get(0);
@@ -607,7 +608,6 @@ class OlisFhirAndHl7ParserUnitTest {
         String err320Message = String.join("\r",
                 "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||RSP^K11|FAKE-ERR-320|P|2.5.1",
                 "MSA|AA|FAKE-QRY-320",
-                "ERR|||320^Test request blocked by consent directive|W",
                 "QAK|FAKE-QRY-320|OK|Z01",
                 "PID|1||9999999911^^^ON^JHN^AB||FAKE-BLK320^FAKE-PT||19840101|F",
                 "ORC|RE|FAKE-P320|FAKE-F320|FAKE-PGN-320",
@@ -616,6 +616,7 @@ class OlisFhirAndHl7ParserUnitTest {
                 "ZBX|1|1|Y|N");
 
         OlisNormalizedReport report320 = parser.parse(err320Message).reports().get(0);
+        assertThat(report320.consentWarnings()).extracting(w -> w.code()).containsExactly("320");
         assertThat(report320.containsBlockedData()).isTrue();
         ObservationRecord obs320 = report320.testRequests().get(0).observations().get(0);
         assertThat(obs320.value()).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);

@@ -305,8 +305,12 @@ class OlisConformanceHarnessUnitTest {
         OlisHl7v251ResponseParser.OlisHl7ParseResult hl7Block320 =
                 hl7ResponseParser.parse(readFixture("hl7-consent-block-320.hl7"));
         assertThat(hl7Block320.consentWarnings()).anyMatch(w -> "320".equals(w.code()));
-        assertThat(hl7Block320.reports()).hasSize(1);
-        OlisNormalizedReport blockedReport = hl7Block320.reports().getFirst();
+        assertThat(hl7Block320.errorCodes()).containsExactly("320");
+        assertThat(hl7Block320.reports()).isEmpty();
+
+        OlisNormalizedReport blockedReport =
+                hl7ResponseParser.parseSingleReport(readFixture("hl7-earlier-copy-consent-block.hl7"));
+        assertThat(blockedReport.consentWarnings()).anyMatch(w -> "320".equals(w.code()));
         assertThat(blockedReport.testRequests().getFirst().observations().getFirst().blocked()).isTrue();
 
         int beforeExt = storedMeasurementsExts.size();
@@ -316,6 +320,8 @@ class OlisConformanceHarnessUnitTest {
         OlisHl7v251ResponseParser.OlisHl7ParseResult hl7Block920 =
                 hl7ResponseParser.parse(readFixture("hl7-consent-block-920.hl7"));
         assertThat(hl7Block920.consentWarnings()).anyMatch(w -> "920".equals(w.code()));
+        assertThat(hl7Block920.errorCodes()).containsExactly("920");
+        assertThat(hl7Block920.reports()).isEmpty();
     }
 
     @Test

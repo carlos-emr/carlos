@@ -32,9 +32,10 @@ polling. These rows differ as well:
 
 | Row | In release 2026.08 |
 | --- | --- |
-| OLIS04, patient consent | In a message from OLIS the consent marks are `ZPD.3` and `ZBR.1`; `ZBX` has no block indicator. Such results stay readable and are marked. An override is read only from the `ZCO` segment of a CARLOS copy, or from a copy in the earlier layout. |
+| OLIS04, patient consent | In a message from OLIS the consent marks are `ZPD.3` and `ZBR.1`; `ZBX` has no block indicator. Such results stay readable and are marked. The warnings 320 and 920 are read from every repetition of `ERR.1`. They are notices: OLIS has already left out what it withholds, so what it returns beside them stays readable. An override is read only from the `ZCO` segment of a CARLOS copy, or from a copy in the earlier layout. |
 | OLIS05, provincial segments | They are read at the published positions. `OlisHl7Layout` recognises the two layouts that CARLOS wrote itself. The organism on sensitivity panels, the collector's comment and the test method are read and shown. |
-| Fixtures `hl7-rsp-k11-dsc.hl7` and `hl7-consent-block-320.hl7` | These use the earlier CARLOS layout, not the published one. The published layout is tested with the `hl7-published-*.hl7` files, and stored CARLOS copies with the `hl7-stored-copy-*.hl7` files. |
+| Fixtures `hl7-rsp-k11-dsc.hl7` and `hl7-earlier-copy-consent-block.hl7` | These use the earlier CARLOS layout, not the published one. The published layout is tested with the `hl7-published-*.hl7` files, and stored CARLOS copies with the `hl7-stored-copy-*.hl7` files. |
+| Fixtures `hl7-consent-block-320.hl7` and `hl7-consent-block-920.hl7` | The published answer (`ERP^Z99`, HL7 2.3.1) to a query whose results OLIS withholds: the code is in `ERR.1.4.1` and no report follows. |
 
 ## eReferral and eConsult
 

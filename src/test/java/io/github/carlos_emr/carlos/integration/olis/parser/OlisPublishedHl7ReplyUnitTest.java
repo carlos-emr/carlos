@@ -24,9 +24,12 @@ package io.github.carlos_emr.carlos.integration.olis.parser;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser.OlisHl7ParseResult;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -117,6 +120,68 @@ class OlisPublishedHl7ReplyUnitTest {
         assertThat(stored.hin()).isEqualTo(number);
         assertThat(stored.hinProvince()).isEqualTo(report.patient().hinProvince()).isEqualTo(expected);
         assertThat(stored.hinVersion()).isEqualTo(report.patient().hinVersion());
+    }
+
+    @Test
+    void shouldReadTheCodeOfEveryError_fromThePublishedPosition() {
+        String rejected = "ERR|ORC^1^1^103&The identifier or code 'FAKE' is not a valid value&HL70357~" + consent("320");
+        String fallback = "ERR|||920^FAKE text^HL70357|W";
+
+        assertThat(parser.parse(reply(rejected)).errorCodes()).containsExactly("103", "320");
+        assertThat(parser.parse(reply(rejected)).consentWarnings()).extracting(ConsentWarning::code)
+                .containsExactly("320");
+        assertThat(parser.parse(reply("ERR|" + consent("920"))).consentWarnings()).extracting(ConsentWarning::code)
+                .containsExactly("920");
+        assertThat(parser.parse(reply(fallback)).consentWarnings()).extracting(ConsentWarning::code)
+                .containsExactly("920");
+    }
+
+    /** The specification's own case: OLIS leaves out what is blocked and returns the rest beside the warning. */
+    @ParameterizedTest
+    @ValueSource(strings = {"320", "920"})
+    void shouldShowReturnedResultsAndTheNotice_whenOlisLeftOutOthers(String code) {
+        String reply = reply("ERR|" + consent(code), patient(ONTARIO_NUMBER), result("F"));
+
+        OlisHl7DisplayHandler page = (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", reply);
+
+        assertThat(page.getNteForPID()).contains("[OLIS " + code + "]");
+        assertThat(page.getOBXResult(0, 0)).isEqualTo("141");
+        assertThat(page.isTestResultBlocked(0, 0)).isFalse();
+        assertThat(page.getNormalizedReport().containsBlockedData()).isFalse();
+    }
+
+    @Test
+    void shouldNotTellOnePatientAboutTheBlock_ofAnother() {
+        String reply = reply(
+                "ERR|" + consent("920"),
+                patient(ONTARIO_NUMBER) + "\rZPD|||Y|", result("F"),
+                patient("9999999945^^^^JHN^^^^ON&Ontario&HL70347"), result("F"));
+
+        OlisHl7ParseResult answer = parser.parse(reply);
+
+        assertThat(answer.consentWarnings()).extracting(ConsentWarning::code).containsExactly("920");
+        assertThat(answer.reports()).extracting(report -> report.consentWarnings().size()).containsExactly(1, 0);
+        assertThat(answer.reports()).extracting(OlisNormalizedReport::containsBlockedData).containsExactly(false, false);
+    }
+
+    /** {@code ZPD-2} is where a message in the earlier CARLOS layout marks a patient whose results are withheld. */
+    @Test
+    void shouldWithholdOnlyTheResultsOfTheMarkedPatient_inTheEarlierLayout() {
+        String message = reply(patient(ONTARIO_NUMBER) + "\rZPD|1|Y|N", result("F"),
+                        patient("9999999945^^^^JHN^^^^ON&Ontario&HL70347"), result("F"))
+                .replace("|ERP^Z99^ERP_R09|", "|RSP^K11^RSP_K11|").replace("|P|2.3.1|", "|P|2.5.1|");
+
+        OlisHl7ParseResult answer = parser.parse(message);
+
+        assertThat(answer.reports()).extracting(report -> report.testRequests().getFirst().observations().getFirst().value())
+                .containsExactly(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER, "141");
+        assertThat(answer.reports()).extracting(OlisNormalizedReport::containsBlockedData).containsExactly(true, false);
+        assertThat(answer.reports()).extracting(report -> report.consentWarnings().size()).containsExactly(1, 0);
+    }
+
+    private static String consent(String code) {
+        return "^^^" + code + "& Some or all of the requested laboratory information was not returned due to a patient "
+                + "consent directive. If appropriate, the query may be resubmitted with an override.&HL70357~";
     }
 
     private PatientSnapshot patientOf(String identifiers) {
