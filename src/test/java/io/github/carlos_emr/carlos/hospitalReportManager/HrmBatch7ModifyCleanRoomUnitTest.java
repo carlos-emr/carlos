@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -119,6 +120,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private LoggedInInfo loggedInInfo;
+    private String answer;
 
     @BeforeEach
     void setUp() {
@@ -213,6 +215,38 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(body.get("message").asText()).isEqualTo("Success");
         assertThat(body.get("clearedCount").asInt()).isEqualTo(2);
         assertThat(observedIsolations).containsOnly(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    }
+
+    @Test
+    @DisplayName("an unknown recipient is dismissed by POST, with write access, once a provider holds the report")
+    void shouldDismissTheUnknownRecipient_whenAProviderHoldsTheReport() throws Exception {
+        for (String refused : List.of("GET", "HEAD")) {
+            request.setMethod(refused);
+            assertThat(dismissUnknownRecipients()).isEqualTo(405);
+        }
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.WRITE, null))
+                .thenReturn(false, true);
+        assertThatThrownBy(this::dismissUnknownRecipients)
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_hrm)");
+        verify(hrmProviderRoutingService, never()).dismissUnknownRecipients(anyInt());
+
+        stubOpenDocument(77);
+        when(hrmProviderRoutingService.dismissUnknownRecipients(77)).thenReturn(false, true);
+        assertThat(dismissUnknownRecipients()).as("no provider holds the report").isEqualTo(400);
+
+        assertThat(dismissUnknownRecipients()).isEqualTo(200);
+        assertThat(JSON.readTree(answer).get("unknownRecipients").asBoolean(true)).isFalse();
+    }
+
+    /** Sends the request, leaves a new one behind and returns the status. */
+    private int dismissUnknownRecipients() throws Exception {
+        request.setParameter("method", "dismissUnknownRecipients");
+        request.setParameter("reportId", "77");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        int status = response.getStatus();
+        answer = response.getContentAsString();
+        resetHttp();
+        return status;
     }
 
     @Test
