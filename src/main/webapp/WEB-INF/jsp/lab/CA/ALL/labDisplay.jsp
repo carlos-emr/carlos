@@ -2860,7 +2860,7 @@ input[id^='acklabel_']{
             <%      }
             %>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="<%="NarrativeRes"%>"><%
-                                   			if(handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k-1)) && (obxCount>1) && ! handler.getMsgType().equals("MEDITECH") ){%>
+                                   			if(MessageHandler.isSameTestAsRowBefore(handler, j, k, (String) pageContext.getAttribute("unnamedTest")) && (obxCount>1) && ! handler.getMsgType().equals("MEDITECH") ){%>
                 <td style="vertical-align:top;  text-align:left;"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                         href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%= URLEncoder.encode(obxName, "UTF-8") %>&amp;demo=<%= demographicID != null ? URLEncoder.encode(demographicID, "UTF-8") : "" %>&amp;labType=HL7&amp;identifier=<%= URLEncoder.encode(handler.getOBXIdentifier(j, k), "UTF-8")%>" onclick="popupStart('660','900',this.href); return false;"></a><%
                                    			}else if(! handler.getMsgType().equals("MEDITECH") ) {%>
@@ -2906,7 +2906,7 @@ input[id^='acklabel_']{
 
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="<%=lineClass%>">
 
-                    <% if(handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount>1) && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k-1)) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))){%>
+                    <% if(handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount>1) && MessageHandler.isSameTestAsRowBefore(handler, j, k, (String) pageContext.getAttribute("unnamedTest")) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))){%>
                 <td style="vertical-align:top;  text-align:left;"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                         href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%= URLEncoder.encode(obxName, "UTF-8") %>&amp;demo=<%= demographicID != null ? URLEncoder.encode(demographicID, "UTF-8") : "" %>&amp;labType=HL7&amp;identifier=<%= URLEncoder.encode(handler.getOBXIdentifier(j, k), "UTF-8") %>" onclick="popupStart('660','900',this.href); return false;"></a><%
                                    			} else {

@@ -19,6 +19,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -180,6 +181,29 @@ class LabViewerAndPreviewJspIntegrationTest {
         }
     }
 
+    /** Text rows that belong to one test show its name once; without a code only the name tells two tests apart. */
+    @ParameterizedTest
+    @CsvSource({"CLS, CHEM", "PATHL7, CHEM", "PATHL7, CELLPATH"})
+    void shouldNameEachTextResult_whenNoneHasACode(String type, String section) throws Exception {
+        int lab = pages.store(type, textRows(type, section, "^Colour", "^Clarity", "^Clarity", ""));
+
+        assertThat(nameCells(pages.viewer(lab))).containsExactly("Colour", "Clarity", "", "Unnamed test");
+        // The preview has no layout of its own for CLS text and names every row.
+        assertThat(nameCells(pages.preview(lab)))
+                .containsExactly("Colour", "Clarity", "CLS".equals(type) ? "Clarity" : "", "Unnamed test");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CLS, CHEM", "PATHL7, CHEM", "PATHL7, CELLPATH"})
+    void shouldNameTheTestOnce_forTextRowsThatShareACode(String type, String section) throws Exception {
+        int lab = pages.store(type, textRows(type, section, "UC^FAKE culture", "UC^FAKE culture", "ZQ7", "ZQ7"));
+
+        assertThat(nameCells(pages.viewer(lab))).containsExactly("FAKE culture", "", "ZQ7", "");
+        if ("PATHL7".equals(type)) {
+            assertThat(nameCells(pages.preview(lab))).containsExactly("FAKE culture", "", "ZQ7", "");
+        }
+    }
+
     /** GDML and MEDITECH send comments as text rows; Alpha 2.2 repeats a result as a form and as a coded value. */
     @ParameterizedTest
     @ValueSource(strings = {"GDML", "ALPHA", "MEDITECH"})
@@ -323,6 +347,19 @@ class LabViewerAndPreviewJspIntegrationTest {
                 + "OBR|1|PL|FAKE-ACC-6|" + order + "|R|20261001100000|20261001100000|||||||20261001100000"
                 + "||99999^FAKE-ORDERING^DOC||||FAKE-RAD||20261001110000|||F\r"
                 + "NTE|1|L|FAKE request comment\r";
+    }
+
+    /** A report of text rows only, one for each test identifier (OBX-3); PATHL7 lays out a CELLPATH section as text. */
+    private static String textRows(String type, String section, String... tests) {
+        String hl7 = LabReportPages.unnamedResults(type).replace("||CHEM|F\r", "||" + section + "|F\r");
+        return hl7.substring(0, hl7.indexOf("OBX|")) + IntStream.rangeClosed(1, tests.length)
+                .mapToObj(row -> "OBX|" + row + "|TX|" + tests[row - 1] + "||FAKE" + row + "||||||F|||20261001110000\r")
+                .collect(joining());
+    }
+
+    /** The name in front of each value FAKE1, FAKE2 and so on. */
+    private static List<String> nameCells(Document page) {
+        return page.select("tr:has(> td:eq(1):matches(^FAKE[0-9]$)) > td:eq(0) > a").stream().map(Element::text).toList();
     }
 
     /** What the page says without the received message that it can unfold at its end. */

@@ -1245,7 +1245,7 @@
                     // row below for its Download PDF link and preview; text keeps the narrative layout
                     // (and the CELLPATHR RTF rendering).
                     if (isUnstructuredDoc && !isEmbeddedDocumentResult && !isUndisplayableEmbeddedDocument) {
-                        if (handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (obxCount > 1)) {%>
+                        if (MessageHandler.isSameTestAsRowBefore(handler, j, k, (String) pageContext.getAttribute("unnamedTest")) && (obxCount > 1)) {%>
                     <td valign="top" align="left"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                             href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%=URLEncoder.encode(obxName, StandardCharsets.UTF_8)%>&amp;demo=<carlos:encode value='<%= demographicID %>' context="uriComponent"/>&amp;labType=HL7&amp;identifier=<%=URLEncoder.encode(handler.getOBXIdentifier(j, k), StandardCharsets.UTF_8)%>" onclick="popupStart('660','900',this.href); return false;"></a><%
 	                                   				}
@@ -1294,7 +1294,7 @@
                     <%
                     } else {//if it isn't a PATHL7 doc
                         //if there are duplicate FT/TX obxNames, only display the first (only if handler is PATHL7)
-                        if (handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount > 1) && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))) {
+                        if (handler.getMsgType().equals("PATHL7") && !isAllowedDuplicate && (obxCount > 1) && MessageHandler.isSameTestAsRowBefore(handler, j, k, (String) pageContext.getAttribute("unnamedTest")) && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))) {
                     %>
                     <td valign="top" align="left"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                             href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%=URLEncoder.encode(obxName, StandardCharsets.UTF_8)%>&amp;demo=<carlos:encode value='<%= demographicID %>' context="uriComponent"/>&amp;labType=HL7&amp;identifier=<%=URLEncoder.encode(handler.getOBXIdentifier(j, k), StandardCharsets.UTF_8)%>" onclick="popupStart('660','900',this.href); return false;"></a><%

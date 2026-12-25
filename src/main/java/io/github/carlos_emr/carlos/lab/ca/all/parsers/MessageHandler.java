@@ -416,6 +416,19 @@ public interface MessageHandler {
     }
 
     /**
+     * Whether an observation belongs to the test of the row before it, so that a view which names a test once
+     * leaves the name of this row out. Without a code only the name tells two tests apart.
+     *
+     * @param unnamed what the view calls a result that has neither name nor code
+     */
+    static boolean isSameTestAsRowBefore(MessageHandler handler, int i, int j, String unnamed) {
+        if (j == 0) return false;
+        String code = handler.getOBXCode(i, j);
+        return code.equalsIgnoreCase(handler.getOBXCode(i, j - 1))
+                && (!code.isBlank() || displayName(handler, i, j, unnamed).equals(displayName(handler, i, j - 1, unnamed)));
+    }
+
+    /**
      * The entry of {@link #getHeaders} under which the report views list an observation. A MEDITECH order without a
      * name of its own is listed under a heading that stands in for it, which {@link #getObservationHeader} leaves
      * blank; compared with that, all its results would disappear.
