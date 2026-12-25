@@ -468,6 +468,7 @@ public class BillingmasterDAO {
             return ":serviceDate" + serviceDates.size();
         }));
 
+        // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- fixed clauses only; every value is bound below.
         Query query = entityManager.createNativeQuery(sb.toString());
 
         if (hasStatusType) {
