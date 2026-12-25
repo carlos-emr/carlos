@@ -91,8 +91,6 @@ class ShippedIndicatorTemplateSubstitutionUnitTest {
         List<Path> templates = new ArrayList<>();
         try (Stream<Path> files = Files.list(TEMPLATE_DIR)) {
             files.filter(p -> p.getFileName().toString().endsWith(".xml"))
-                    // The authoring skeleton has empty placeholder attributes, not a real indicator.
-                    .filter(p -> !p.getFileName().toString().equals("IndicatorXMLTemplate.xml"))
                     .sorted()
                     .forEach(templates::add);
         }
