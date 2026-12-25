@@ -167,7 +167,7 @@ class ViewEReferralDetail2ActionUnitTest {
                 new SmartFeatureAvailability(() -> "ON"), requestDao, mock(EReferralCommunicationDao.class),
                 mock(EReferralQuestionnaireResponseDao.class),
                 mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class), demographicDao,
-                configDao);
+                configDao, new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
         action.setServiceRequestId("FAKE-sr-1");
         return action;
     }

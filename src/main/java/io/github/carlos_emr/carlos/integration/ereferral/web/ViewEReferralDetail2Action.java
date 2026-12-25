@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralEarlierTexts;
@@ -42,17 +43,21 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -67,6 +72,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 public class ViewEReferralDetail2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+    private static final Logger LOG = MiscUtils.getLogger();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
@@ -77,6 +83,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private transient ConsultationRequestDao consultationRequestDao;
     private final transient DemographicDao demographicDao;
     private final transient SmartPlatformConfigDao configDao;
+    private final transient SdcQuestionnaireService sdcService;
 
     private String serviceRequestId;
 
@@ -89,7 +96,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                 SpringUtils.getBean(EReferralQuestionnaireResponseDao.class),
                 SpringUtils.getBean(EReferralMessageLogDao.class),
                 SpringUtils.getBean(DemographicDao.class),
-                SpringUtils.getBean(SmartPlatformConfigDao.class));
+                SpringUtils.getBean(SmartPlatformConfigDao.class),
+                SpringUtils.getBean(SdcQuestionnaireService.class));
         this.consultationRequestDao = SpringUtils.getBean(ConsultationRequestDao.class);
     }
 
@@ -101,7 +109,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
             EReferralQuestionnaireResponseDao qrDao,
             EReferralMessageLogDao messageLogDao,
             DemographicDao demographicDao,
-            SmartPlatformConfigDao configDao) {
+            SmartPlatformConfigDao configDao,
+            SdcQuestionnaireService sdcService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
@@ -110,6 +119,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
         this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
+        this.sdcService = Objects.requireNonNull(sdcService, "sdcService");
     }
 
     public void setConsultationRequestDao(ConsultationRequestDao consultationRequestDao) {
@@ -185,10 +195,38 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralDeliveryStates", deliveryStates(comms));
         request.setAttribute("ereferralMessagesDelivered", configDao.findSingleton()
                 .filter(SmartPlatformConfig::isMessageDeliveryConfigured).isPresent());
-        request.setAttribute("ereferralQuestionnaires", qrs);
+        showForms(request, qrs);
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
         return SUCCESS;
+    }
+
+    /**
+     * Hands the page the answers of each stored form. A form that cannot be read only sets a flag, so that the
+     * rest of the referral is still shown. The stored HTML of a form is never used.
+     */
+    private void showForms(HttpServletRequest request, List<EReferralQuestionnaireResponse> forms) {
+        List<List<SdcQuestionnaireService.ExtractedAnswer>> answersByForm = new ArrayList<>();
+        boolean unreadable = false;
+        for (EReferralQuestionnaireResponse form : forms) {
+            if (form.getResponseJson() == null || form.getResponseJson().isBlank()) {
+                continue;
+            }
+            try {
+                List<SdcQuestionnaireService.ExtractedAnswer> answers = sdcService.extractAnswers(
+                        sdcService.parseQuestionnaireResponse(form.getResponseJson()));
+                if (!answers.isEmpty()) {
+                    answersByForm.add(answers);
+                }
+            } catch (RuntimeException e) {
+                unreadable = true;
+                // Only the kind of error: the message of a parser can repeat what the form says.
+                LOG.warn("Stored eReferral form {} cannot be shown: {}",
+                        LogSafe.sanitizeObject(form.getId()), e.getClass().getSimpleName());
+            }
+        }
+        request.setAttribute("ereferralFormAnswers", answersByForm);
+        request.setAttribute("ereferralFormUnreadable", unreadable);
     }
 
     /** Text key of the delivery state of each message this clinic wrote, by the FHIR id of the message. */

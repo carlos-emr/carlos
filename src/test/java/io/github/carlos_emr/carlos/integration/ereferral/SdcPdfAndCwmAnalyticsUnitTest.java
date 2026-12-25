@@ -144,7 +144,7 @@ class SdcPdfAndCwmAnalyticsUnitTest {
                 "FAKE-Patient \u9673 (\u00c9l\u00e8ve)",
                 "FAKE Clinical reason for cardiology assessment.",
                 List.of(new SdcQuestionnaireService.ExtractedAnswer(
-                        "q1", "Primary symptom", List.of("FAKE Exertional dyspnea"))),
+                        "q1", "Primary symptom", List.of("FAKE Exertional dyspnea"), false)),
                 List.of(new EReferralPdfComposer.AttachmentEntry(
                         "FAKE ECG Report", "application/pdf", attOut.toByteArray())));
 

@@ -144,7 +144,7 @@
                     <c:forEach items="${ereferralClinicalDetails.reasons}" var="reason">
                         <p class="mb-1" style="white-space: pre-line"><carlos:encode value="${reason}"/></p>
                     </c:forEach>
-                    <c:if test="${empty ereferralClinicalDetails.reasons}"><fmt:message key="${empty ereferralQuestionnaires ? 'ereferral.detail.noReason' : 'ereferral.detail.reasonInForm'}"/></c:if>
+                    <c:if test="${empty ereferralClinicalDetails.reasons}"><fmt:message key="${empty ereferralFormAnswers ? 'ereferral.detail.noReason' : 'ereferral.detail.reasonInForm'}"/></c:if>
                 </dd>
                 <c:if test="${not empty ereferralClinicalDetails.service}">
                     <dt class="col-sm-3"><fmt:message key="ereferral.detail.requestedService"/></dt>
@@ -163,6 +163,28 @@
                     </dd>
                 </c:if>
             </dl>
+
+            <c:if test="${ereferralFormUnreadable}">
+                <div class="alert alert-warning" role="status"><fmt:message key="ereferral.detail.formUnreadable"/></div>
+            </c:if>
+            <c:if test="${not empty ereferralFormAnswers}">
+                <h2 class="h5"><fmt:message key="ereferral.detail.formAnswers"/></h2>
+                <c:forEach items="${ereferralFormAnswers}" var="formAnswers">
+                    <dl class="row border rounded bg-white mx-0 mb-3 py-2">
+                        <c:forEach items="${formAnswers}" var="row">
+                            <dt class="col-sm-3"><carlos:encode value="${row.questionText()}"/></dt>
+                            <dd class="col-sm-9">
+                                <c:forEach items="${row.answers()}" var="answer">
+                                    <p class="mb-1" style="white-space: pre-line"><carlos:encode value="${answer}"/></p>
+                                </c:forEach>
+                                <c:if test="${row.incomplete()}">
+                                    <p class="alert alert-warning py-1 px-2 mb-1"><fmt:message key="ereferral.detail.answerNotShown"/></p>
+                                </c:if>
+                            </dd>
+                        </c:forEach>
+                    </dl>
+                </c:forEach>
+            </c:if>
 
             <c:if test="${not empty ereferralClinicalDetails.appointments}">
                 <h2 class="h5"><fmt:message key="ereferral.detail.appointments"/></h2>

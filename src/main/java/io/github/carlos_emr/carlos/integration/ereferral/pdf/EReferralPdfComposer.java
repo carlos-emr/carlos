@@ -68,6 +68,9 @@ public class EReferralPdfComposer {
     /** Hard ceiling on total pages in a merged legal referral packet PDF to prevent memory exhaustion. */
     public static final int MAX_MERGED_PAGES = 200;
 
+    private static final String ANSWER_NOT_SHOWN =
+            "The answer holds a file or other content that CARLOS cannot show. Ask the sender for it.";
+
     /** Descriptor for an attachment included in or appended to the consolidated referral PDF. */
     public record AttachmentEntry(String title, String contentType, byte[] pdfBytes) {
         public AttachmentEntry {
@@ -242,7 +245,11 @@ public class EReferralPdfComposer {
                 qa.setWidthPercentage(100f);
                 qa.setWidths(new float[] {40f, 60f});
                 for (SdcQuestionnaireService.ExtractedAnswer row : sdcAnswers) {
-                    addRow(qa, safe(row.questionText()), String.join("; ", row.answers()), labelFont, bodyFont);
+                    String answers = String.join("; ", row.answers());
+                    if (row.incomplete()) {
+                        answers += (answers.isEmpty() ? "" : "\n") + ANSWER_NOT_SHOWN;
+                    }
+                    addRow(qa, safe(row.questionText()), answers, labelFont, bodyFont);
                 }
                 doc.add(qa);
             }

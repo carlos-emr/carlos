@@ -72,6 +72,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -87,12 +88,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Address;
 import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.Attachment;
+import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeType;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -103,19 +107,23 @@ import org.hl7.fhir.r4.model.Location;
 import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PractitionerRole;
+import org.hl7.fhir.r4.model.Quantity;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.StringType;
 import org.hl7.fhir.r4.model.Task;
+import org.hl7.fhir.r4.model.Type;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -804,7 +812,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private MockHttpServletRequest showDetail(String srId) throws Exception {
         var action = new ViewEReferralDetail2Action(
                 securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao);
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao,
+                new SdcQuestionnaireService());
         action.setServiceRequestId(srId);
         return show(action, "/ereferral/viewDetail");
     }
@@ -1095,6 +1104,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     private static final String NO_REASON = "The newest message gives no reason for referral.";
+    private static final String ANSWER_NOT_SHOWN =
+            "The answer holds a file or other content that CARLOS cannot show. Ask the sender for it.";
+    private static final String UCUM = "http://unitsofmeasure.org";
 
     @Test
     void shouldShowReasonServicePriorityAndNotes_onPageAndInBothPdfs(@TempDir Path directory) throws Exception {
@@ -1132,10 +1144,146 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         List<String> copies = readCopies("fake-sr-form", null, directory);
 
         assertThat(copies).allSatisfy(copy -> assertThat(copy).doesNotContain(NO_REASON)
-                .contains("The newest message gives no separate reason for referral."));
-        assertThat(copies.get(0)).contains("A form came with this referral and may give it: see the PDF packet.");
-        assertThat(copies.subList(1, 3)).allSatisfy(pdf -> assertThat(pdf).contains(
-                "A form came with this referral and may give it: see its answers below.", CANARY_QR_ANSWER));
+                .contains("The newest message gives no separate reason for referral.",
+                        "A form came with this referral and may give it: see its answers below.",
+                        "Clinical Reason", CANARY_QR_ANSWER));
+    }
+
+    @Test
+    void shouldShowAnswersOfEachForm_onTheDetailsPage(@TempDir Path directory) throws Exception {
+        QuestionnaireResponse first = buildFakeQr("fake-qr-first");
+        first.getItem().getFirst().addAnswer().setValue(new StringType("FAKE <b>second</b> answer & more"));
+        first.addItem().setLinkId("empty").setText("FAKE question left blank");
+        QuestionnaireResponse second = new QuestionnaireResponse();
+        second.setId("fake-qr-second");
+        second.setQuestionnaire("https://eforms.example.test/Questionnaire/fake-history");
+        second.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        second.addItem().setLinkId("group").setText("FAKE group").addItem().setLinkId("smoker").setText("FAKE smoker?")
+                .addAnswer().setValue(new BooleanType(false));
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-forms",
+                buildFakeServiceRequest("fake-sr-forms", "eReferral"), first, second);
+
+        String page = readDetailPage("fake-sr-forms", null, directory);
+
+        assertThat(page).contains("Answers in the Attached Form")
+                .containsSubsequence("Clinical Reason", CANARY_QR_ANSWER, "FAKE <b>second</b> answer & more")
+                .contains("FAKE smoker? false")
+                .doesNotContain("FAKE question left blank", "CARLOS cannot show its answers");
+    }
+
+    static List<Arguments> answersThatAreNotText() {
+        Reference unnamed = new Reference();
+        unnamed.setIdentifier(new Identifier().setValue("FAKE-77"));
+        StringType declined = new StringType();
+        declined.addExtension("http://hl7.org/fhir/StructureDefinition/data-absent-reason", new CodeType("asked-declined"));
+        return List.of(
+                Arguments.of("a file with a title", "FAKE letter.pdf",
+                        new Attachment().setTitle("FAKE letter.pdf").setUrl("https://eforms.example.test/Binary/1")),
+                Arguments.of("a file without a title", "",
+                        new Attachment().setContentType("image/png").setData("FAKE picture".getBytes(StandardCharsets.UTF_8))),
+                Arguments.of("a file whose title looks like markup", "", new Attachment().setTitle("FAKE <form 1>.pdf")),
+                Arguments.of("a reference without a name", "", unnamed),
+                Arguments.of("a reason why there is no answer", "", declined));
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("answersThatAreNotText")
+    void shouldSayThatAnswerIsNotShown_whenItIsNoText(
+            String kind, String shown, Type value, @TempDir Path directory) throws Exception {
+        QuestionnaireResponse form = buildFakeQr("fake-qr-file");
+        form.getItem().getFirst().setText("FAKE referral letter").getAnswer().getFirst().setValue(value);
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr-file", "eReferral");
+        sr.setReasonCode(null);
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-file", sr, form);
+
+        assertThat(readCopies("fake-sr-file", null, directory)).allSatisfy(copy -> assertThat(copy)
+                .doesNotContain(NO_REASON)
+                .contains("A form came with this referral and may give it: see its answers below.")
+                .containsSubsequence("FAKE referral letter", shown, ANSWER_NOT_SHOWN));
+    }
+
+    @Test
+    void shouldShowOtherAnswers_besideTheOneThatIsAFile(@TempDir Path directory) throws Exception {
+        QuestionnaireResponse form = buildFakeQr("fake-qr-mixed");
+        form.getItem().getFirst().addAnswer().setValue(new Attachment().setTitle("FAKE letter.pdf"));
+        form.addItem().setLinkId("smoker").setText("FAKE smoker?").addAnswer().setValue(new BooleanType(false));
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-mixed",
+                buildFakeServiceRequest("fake-sr-mixed", "eReferral"), form);
+
+        assertThat(readCopies("fake-sr-mixed", null, directory)).allSatisfy(copy -> assertThat(copy)
+                .containsSubsequence(CANARY_QR_ANSWER, "FAKE letter.pdf", ANSWER_NOT_SHOWN, "FAKE smoker?", "false")
+                .containsOnlyOnce(ANSWER_NOT_SHOWN));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"<, mL/min, , < 15 mL/min", "<=, , mg/dL, <= 15 mg/dL", ">=, mL/min, mg/dL, >= 15 mL/min",
+            ">, , , > 15", ", mL/min, , 15 mL/min"})
+    void shouldShowMeasuredAnswer_withItsLimitAndUnit(
+            String comparator, String unit, String code, String shown, @TempDir Path directory) throws Exception {
+        Quantity measured = new Quantity().setValue(new BigDecimal("15"))
+                .setUnit(unit).setCode(code).setSystem(code == null ? null : UCUM);
+        if (comparator != null) {
+            measured.setComparator(Quantity.QuantityComparator.fromCode(comparator));
+        }
+
+        assertThat(readCopiesOfMeasuredAnswer(measured, directory)).allSatisfy(copy -> assertThat(copy)
+                .containsPattern("FAKE measured ?" + Pattern.quote(shown) + "\\s*FAKE next question"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({UCUM + ", , 1", ", , 1", UCUM + ", 1, 1", UCUM + ", , {score}", UCUM + ", , 1{score}"})
+    void shouldShowNumberAlone_whenItHasNoUnit(
+            String system, String unit, String code, @TempDir Path directory) throws Exception {
+        Quantity count = new Quantity().setValue(new BigDecimal("3")).setUnit(unit).setCode(code).setSystem(system);
+
+        assertThat(readCopiesOfMeasuredAnswer(count, directory)).allSatisfy(copy -> assertThat(copy)
+                .containsPattern("FAKE measured ?3\\s*FAKE next question"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"http://snomed.info/sct, 258684004", ", mg/dL"})
+    void shouldSayThatUnitIsNotShown_whenItsCodeIsUnknown(
+            String system, String code, @TempDir Path directory) throws Exception {
+        Quantity dose = new Quantity().setValue(new BigDecimal("500")).setCode(code).setSystem(system);
+
+        assertThat(readCopiesOfMeasuredAnswer(dose, directory)).allSatisfy(copy -> assertThat(copy)
+                .containsPattern("FAKE measured ?500\\s*" + Pattern.quote(ANSWER_NOT_SHOWN) + "\\s*FAKE next question"));
+    }
+
+    private List<String> readCopiesOfMeasuredAnswer(Quantity measured, Path directory) throws Exception {
+        QuestionnaireResponse form = buildFakeQr("fake-qr-measured");
+        form.getItem().getFirst().setText("FAKE measured").getAnswer().getFirst().setValue(measured);
+        form.addItem().setLinkId("next").setText("FAKE next question").addAnswer().setValue(new BooleanType(false));
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-measured",
+                buildFakeServiceRequest("fake-sr-measured", "eReferral"), form);
+        return readCopies("fake-sr-measured", null, directory);
+    }
+
+    @Test
+    void shouldSayThatFormCannotBeShown_whenStoredFormIsUnreadable(@TempDir Path directory) throws Exception {
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-damaged",
+                buildFakeServiceRequest("fake-sr-damaged", "eReferral"), buildFakeQr("fake-qr-damaged"),
+                buildFakeQr("fake-qr-whole"));
+        qrStore.get("fake-qr-damaged").setResponseJson("{ not a form");
+
+        assertThat(readDetailPage("fake-sr-damaged", null, directory))
+                .contains("A form came with this referral, but CARLOS cannot show its answers.",
+                        CANARY_REASON, CANARY_QR_ANSWER);
+    }
+
+    @Test
+    void shouldGiveNoFormSection_whenFormHasNoAnswers(@TempDir Path directory) throws Exception {
+        QuestionnaireResponse blank = new QuestionnaireResponse();
+        blank.setId("fake-qr-blank");
+        blank.setQuestionnaire("https://eforms.example.test/Questionnaire/fake-cardio");
+        blank.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        blank.addItem().setLinkId("reason").setText("Clinical Reason");
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr-blank", "eReferral");
+        sr.setReasonCode(null);
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-blank", sr, blank);
+
+        assertThat(readDetailPage("fake-sr-blank", null, directory)).contains(NO_REASON)
+                .doesNotContain("Answers in the Attached Form", "see its answers below");
     }
 
     @Test
@@ -1201,7 +1349,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
             throws Exception {
         var action = new ViewEReferralDetail2Action(
                 securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao);
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao,
+                new SdcQuestionnaireService());
         action.setConsultationRequestDao(consultations);
         action.setServiceRequestId(srId);
         MockHttpServletRequest shown = new MockHttpServletRequest("GET", "/ereferral/viewDetail");
