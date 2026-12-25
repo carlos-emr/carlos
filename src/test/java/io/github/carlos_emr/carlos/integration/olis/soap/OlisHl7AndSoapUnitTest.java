@@ -49,6 +49,7 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.TimeZone;
 import org.apache.cxf.configuration.jsse.TLSClientParameters;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
@@ -59,6 +60,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
 
@@ -77,6 +79,31 @@ public class OlisHl7AndSoapUnitTest {
 
     private final OlisHl7QueryBuilder queryBuilder =
             new OlisHl7QueryBuilder(Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+
+    /** Interface Specification, time stamps: the digits are the clinic's local time and its offset follows them. */
+    @ParameterizedTest
+    @CsvSource({
+            "America/Toronto,  2026-12-17T05:00:00Z, 2026-12-18T04:59:59Z, 20261217000000-0500^20261217235959-0500",
+            "America/Toronto,  2026-07-14T04:00:00Z, 2026-07-15T03:59:59Z, 20260714000000-0400^20260714235959-0400",
+            "America/Regina,   2026-12-17T06:00:00Z, 2026-12-18T05:59:59Z, 20261217000000-0600^20261217235959-0600"})
+    void shouldStateTheClinicsTimeWithItsOffset_forTheSearchPeriod(
+            String clinicZone, Instant start, Instant end, String period) {
+        OlisHl7QueryRequest req = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z01)
+                .patientHin("0000000004")
+                .patientDob(LocalDate.of(1985, 5, 10))
+                .patientSex("F")
+                .startTimestamp(start)
+                .endTimestamp(end)
+                .build();
+        TimeZone before = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(clinicZone));
+            assertThat(queryBuilder.buildQuery(req, "CARLOS_TEST", "FAKE_CLINIC", "FAKE-CTRL-TIME"))
+                    .contains("|" + period + "|");
+        } finally {
+            TimeZone.setDefault(before);
+        }
+    }
 
     @Test
     void shouldBuildValidHl7v251Queries_forAllEightOlisProfiles() throws Exception {

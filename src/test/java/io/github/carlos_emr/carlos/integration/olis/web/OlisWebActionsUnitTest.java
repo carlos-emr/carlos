@@ -71,6 +71,7 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisRequestNomenclatureD
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisTransactionLogDao;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
+import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryCriteria;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
@@ -105,6 +106,7 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Parameter;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -118,6 +120,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TimeZone;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -511,6 +514,50 @@ class OlisWebActionsUnitTest {
                 .contains("\"ok\":true")
                 .contains("\"transport\":\"FHIR_R4\"")
                 .contains("\"transactionLogId\":89");
+    }
+
+    /** The user types days as the clinic counts them, which in the west of Ontario is not Toronto time. */
+    @ParameterizedTest
+    @CsvSource({
+            "America/Toronto,  2026-12-17, 2026-12-17, 2026-12-17T05:00:00Z, 2026-12-18T04:59:59Z",
+            "America/Toronto,  2026-07-14, 2026-07-14, 2026-07-14T04:00:00Z, 2026-07-15T03:59:59Z",
+            "America/Toronto,  2026-03-08, 2026-03-08, 2026-03-08T05:00:00Z, 2026-03-09T03:59:59Z",
+            "America/Regina,   2026-12-01, 2026-12-17, 2026-12-01T06:00:00Z, 2026-12-18T05:59:59Z"})
+    void shouldSearchWholeDaysOfTheClinic_forTheDatesTyped(
+            String clinicZone, String from, String to, String start, String end) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Demographic patient = fakePatient();
+        when(demographicDao.getDemographicById(1001)).thenReturn(patient);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(emptyAnswer());
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("startDate", from);
+        request.setParameter("endDate", to);
+        TimeZone before = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(clinicZone));
+            queryAction(asReleased(), gateway).execute();
+        } finally {
+            TimeZone.setDefault(before);
+        }
+
+        ArgumentCaptor<OlisFhirQueryCriteria> asked = ArgumentCaptor.forClass(OlisFhirQueryCriteria.class);
+        verify(gateway).executeFhirPatientQuery(any(), any(), asked.capture(), isNull());
+        assertThat(asked.getValue().getStartDate()).isEqualTo(Instant.parse(start));
+        assertThat(asked.getValue().getEndDate()).isEqualTo(Instant.parse(end));
+        assertThat(URLDecoder.decode(
+                asked.getValue().toEncodedQueryString(asked.getValue().getEndDate()), StandardCharsets.UTF_8))
+                .contains("issued=ge" + start, "issued=le" + end);
+    }
+
+    /** What OLIS answers when it has nothing for the search. */
+    private static OlisFhirQueryResult emptyAnswer() {
+        return new OlisFhirQueryResult(
+                OlisTransactionLog.Outcome.SUCCESS, 200, List.of(), List.of(),
+                OlisFhirConsentDetector.ConsentDetectionResult.NONE,
+                "FAKE-REQ-003", "FAKE-CORR-003", "FAKE-GTWY-003", "FAKE-LOB-003", "FAKE-SUP-003",
+                false, null, null, 1, 0, 12L, 90L);
     }
 
     @Test

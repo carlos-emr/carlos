@@ -60,7 +60,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -674,14 +674,15 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         }
     }
 
+    /** The user types days of the clinic's calendar. Not every Ontario clinic is on Toronto time. */
     private static Instant parseInstantStart(String raw) {
         LocalDate d = parseDate(raw);
-        return d == null ? null : d.atStartOfDay().toInstant(ZoneOffset.UTC);
+        return d == null ? null : d.atStartOfDay(ZoneId.systemDefault()).toInstant();
     }
 
     private static Instant parseInstantEnd(String raw) {
         LocalDate d = parseDate(raw);
-        return d == null ? null : d.atTime(23, 59, 59).toInstant(ZoneOffset.UTC);
+        return d == null ? null : d.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant();
     }
 
     private static String formatDemoDob(Demographic patient) {

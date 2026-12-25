@@ -32,7 +32,7 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationExcepti
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
@@ -62,8 +62,7 @@ public class OlisHl7QueryBuilder {
     /** HL7 v2.5.1 version identifier. */
     public static final String HL7_VERSION = "2.5.1";
 
-    private static final DateTimeFormatter HL7_TS_FORMAT =
-            DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC);
+    private static final DateTimeFormatter HL7_TS_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmssZ");
     private static final DateTimeFormatter HL7_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMdd");
 
@@ -163,7 +162,7 @@ public class OlisHl7QueryBuilder {
             msh.getSendingFacility().getNamespaceID().setValue(sendFac);
             msh.getReceivingApplication().getNamespaceID().setValue(RECEIVING_APPLICATION);
             msh.getReceivingFacility().getNamespaceID().setValue(RECEIVING_FACILITY);
-            msh.getDateTimeOfMessage().getTime().setValue(HL7_TS_FORMAT.format(now));
+            msh.getDateTimeOfMessage().getTime().setValue(localTime(now));
             msh.getMessageType().getMessageStructure().setValue("QBP_Q11");
             msh.getMessageControlID().setValue(controlId);
             msh.getVersionID().getVersionID().setValue(HL7_VERSION);
@@ -258,13 +257,18 @@ public class OlisHl7QueryBuilder {
         return qpd.toString();
     }
 
+    /** The Interface Specification asks for the local time of the site, followed by its offset from UTC. */
+    private static String localTime(Instant instant) {
+        return HL7_TS_FORMAT.format(instant.atZone(ZoneId.systemDefault()));
+    }
+
     private static void appendDateRange(StringBuilder qpd, OlisHl7QueryRequest req) {
         qpd.append('|');
         if (req.getStartTimestamp() != null) {
-            qpd.append(HL7_TS_FORMAT.format(req.getStartTimestamp()));
+            qpd.append(localTime(req.getStartTimestamp()));
         }
         if (req.getEndTimestamp() != null) {
-            qpd.append('^').append(HL7_TS_FORMAT.format(req.getEndTimestamp()));
+            qpd.append('^').append(localTime(req.getEndTimestamp()));
         }
     }
 
