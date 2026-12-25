@@ -322,7 +322,8 @@
                                 if (labLabel == null || labLabel.isEmpty()) labLabel = StringUtils.trimToEmpty(result.getDiscipline());
                             %>
                             <a href="<%=SafeEncode.forHtmlAttribute(labUrl)%>" onclick="reportWindow(this.href); return false;">
-                                <%=SafeEncode.forHtmlContent(labLabel)%>
+                                <% if (result.isAttachmentUnavailable()) { %><fmt:message key="oscarMDS.index.msgReportUnavailable"/><% } else { %>
+                                <%=SafeEncode.forHtmlContent(labLabel)%><% } %>
                             </a>
                         </td>
                         <td><%=SafeEncode.forHtmlContent(StringUtils.trimToEmpty(result.getRequestingClient()))%></td>
@@ -332,7 +333,8 @@
                             <% } %>
                         </td>
                         <td>
-                            <% if (result.isFinal()) { %>
+                            <% if (result.isAttachmentUnavailable()) { %><%-- Nothing is known of its status. --%>
+                            <% } else if (result.isFinal()) { %>
                             <fmt:message key="oscarMDS.index.msgFinal"/>
                             <% } else { %>
                             <fmt:message key="oscarMDS.index.msgPartial"/>

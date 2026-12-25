@@ -476,6 +476,29 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** The panel names a report whose stored message is missing in the reader's language, as the lab list does. */
+    @Test
+    void shouldTranslateTheTitle_whenALabReportIsUnavailable() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(OscarLogDao.class);
+        var missing = mdsLab("7", "Lab report unavailable");
+        missing.setAttachmentUnavailable(true);
+        var action = spy(new EctDisplayLabAction22Action());
+        doReturn("Labs").when(action).getText(anyString());
+        doReturn("Rapport non disponible").when(action).getText("oscarMDS.index.msgReportUnavailable");
+        var panel = new NavBarDisplayDAO();
+
+        try (var results = mockConstruction(CommonLabResultData.class, (labs, context) ->
+                when(labs.populateLabResultsData(user, "", "101", "", "", "", "U"))
+                        .thenReturn(new ArrayList<>(List.of(missing))))) {
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+        }
+
+        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo("Rapport non disponible ");
+    }
+
     /**
      * The allergy title is HTML and must be encoded once; the tooltip is attribute-encoded by
      * LeftNavBarDisplay.jsp, so the panel must hand it the plain text or it shows "&amp;" on hover.
