@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
+import ca.uhn.hl7v2.model.Primitive;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.Type;
 import ca.uhn.hl7v2.parser.Parser;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.logging.log4j.Logger;
 
 /**
@@ -566,22 +568,27 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns patient-level {@code NTE} comment for v2.3 ({@code ""} for v2.2).
+     * Returns every note about the patient: each {@code NTE} after {@code PID}, and each repetition of
+     * its {@code NTE-3}, is a line of its own, separated by {@code <br />}.
      *
-     * @return String patient NTE comment or {@code ""}
+     * @return String patient notes or {@code ""}
      */
     @Override
     public String getNteForPID() {
-        if (msgV23 == null) {
-            return "";
-        }
         try {
-            var patient = msgV23.getRESPONSE().getPATIENT();
-            if (patient.getNTEReps() == 0) {
+            Stream<Primitive> comments;
+            if (msgV22 != null) {
+                comments = msgV22.getPATIENT_RESULT().getPATIENT().getNTEAll().stream()
+                        .flatMap(note -> Arrays.stream(note.getComment()));
+            } else if (msgV23 != null) {
+                comments = msgV23.getRESPONSE().getPATIENT().getNTEAll().stream()
+                        .flatMap(note -> Arrays.stream(note.getComment()));
+            } else {
                 return "";
             }
-            return getString(getRawField(patient.getNTE(0), 3, 0, 1, 1));
-        } catch (RuntimeException e) {
+            return comments.map(comment -> getString(comment.getValue())).filter(text -> !text.isEmpty())
+                    .collect(Collectors.joining("<br />"));
+        } catch (HL7Exception | RuntimeException e) {
             LOG.debug("Unable to read patient-level NTE segment", e);
             return "";
         }

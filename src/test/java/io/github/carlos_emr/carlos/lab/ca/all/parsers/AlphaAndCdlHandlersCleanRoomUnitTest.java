@@ -253,6 +253,33 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource(textBlock = """
+            2.2 | FAKE specimen haemolysed           | FAKE please call today | FAKE specimen haemolysed<br />FAKE please call today
+            2.3 | FAKE specimen haemolysed           | FAKE please call today | FAKE specimen haemolysed<br />FAKE please call today
+            2.2 | ''                                 | FAKE please call today | FAKE please call today
+            2.3 | ''                                 | FAKE please call today | FAKE please call today
+            2.2 | FAKE one~FAKE two^part two~~A&B    | ''                     | FAKE one<br />FAKE two part two<br />A B
+            2.3 | FAKE one~FAKE two^part two~~A&B    | ''                     | FAKE one<br />FAKE two part two<br />A B
+            2.2 | FAKE one\\.br\\FAKE two            | FAKE three             | FAKE one<br />FAKE two<br />FAKE three
+            2.3 | ''                                 | ''                     | ''
+            """, delimiter = '|')
+    @DisplayName("Alpha shows every note about the patient, each on a line of its own")
+    void shouldShowEveryPatientNote_inBothAlphaVersions(String version, String first, String second, String expected)
+            throws Exception {
+        AlphaHandler alpha = new AlphaHandler();
+        alpha.init(String.join("\r",
+                "MSH|^~\\&|ALPHA|FAC|CARLOS|CLINIC|20261015080000||ORU^R01|FAKENOTE|P|" + version,
+                "PID|1||FAKE-CLI-22||FAKE-DOE^FAKE-JANE||19850102|F",
+                "NTE|1||" + first,
+                "NTE|2||" + second,
+                "OBR|1|PL1|ACC-22|100^CHEMISTRY^^CHEMISTRY||20261015070000|20261015073000",
+                "OBX|1|NM|K^Potassium^Serum K||4.2|mmol/L|^3.5-5.0|N|||F") + "\r");
+
+        assertThat(alpha.getNteForPID()).isEqualTo(expected);
+        assertThat(alpha.getOBXCommentCount(0, 0)).as("a note about the patient is not one about the result").isZero();
+    }
+
+    @ParameterizedTest
     @CsvSource({"CBC^CBC Form^CBC Form Long^^^FORM,''", "CBC^CBC Form^CBC Form Long^^FORM,Neutrophils",
             "CBC^CBC Form^CBC Form Long,Neutrophils"})
     @DisplayName("Only an Alpha form marked in the sixth part of OBX-3 replaces the single results")
