@@ -120,14 +120,16 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
 
     /**
      * Request attribute: the note text the user posted when the page refused it (#6139), so the refused row's
-     * note box shows what they typed. It is set only with {@link #NOTE_ERRORS}, from the validated row's own
-     * note parameter, and the page encodes it for the text-area body; the page never echoes a raw parameter.
+     * note box shows what they typed. It is set only with {@link #NOTE_ERRORS} or {@link #ENTRY_GONE}, from the
+     * validated row's own note parameter, and the page encodes it for the text-area body; the page never echoes a raw parameter.
      */
     static final String NOTE_SUBMITTED = "waitingListSubmittedNote";
     /** Submitted date belonging to the same refused row as {@link #NOTE_SUBMITTED}. */
     static final String DATE_SUBMITTED = "waitingListSubmittedDate";
     /** Request attribute: true when {@link #NOTE_ERRORS} holds the refusal of the row's date. */
     static final String DATE_REFUSED = "waitingListDateRefused";
+    /** Request attribute: true when the patient of the posted row is no longer on the list, so nothing was saved. */
+    static final String ENTRY_GONE = "waitingListEntryGone";
 
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
@@ -288,8 +290,15 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
                     // is an edit, and treating the empty box as "no row selected" left the old
                     // note on the record.
                     if (anySelector) {
-                        WLWaitingListUtil.updateWaitingListRecord(waitingListId,
-                                waitingListNote == null ? "" : waitingListNote, demographicNo, onListSince);
+                        // Someone may have taken the patient off the list since this page was drawn. Saving
+                        // the row then would put the patient back, so it is not saved, and the page says so.
+                        if (!WLWaitingListUtil.updateCurrentWaitingListRecord(waitingListId,
+                                waitingListNote == null ? "" : waitingListNote, demographicNo, onListSince)) {
+                            log.info("WLSetupDisplayWaitingList2Action/execute(): refused an update of a patient who is no longer on the list"); // NOSONAR javasecurity:S5145 — fixed text, no request data
+                            request.setAttribute(ENTRY_GONE, Boolean.TRUE);
+                            request.setAttribute(NOTE_SUBMITTED, waitingListNote);
+                            response.setStatus(HttpServletResponse.SC_CONFLICT);
+                        }
                     } else {
                         WLWaitingListUtil.rePositionWaitingList(waitingListId);
                     }

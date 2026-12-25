@@ -132,6 +132,18 @@
             </div>
         </c:if>
 
+        <%-- The posted row's patient was taken off the list since the page was drawn. Nothing was saved, and no
+             row is left to hold the typed note, so the message shows it. --%>
+        <c:if test="${waitingListEntryGone}">
+            <div role="alert" data-carlos-waiting-list-entry-gone="true" style="color: #b00020; font-weight: bold; margin: 4px;">
+                <fmt:message key="oscarwaitinglist.displayWaitingList.entryGone"/>
+                <c:if test="${not empty waitingListSubmittedNote}">
+                    <fmt:message key="oscarwaitinglist.displayWaitingList.typedNote"/>
+                    <div style="color: #000000; font-weight: normal; white-space: pre-wrap;"><carlos:encode value="${waitingListSubmittedNote}"/></div>
+                </c:if>
+            </div>
+        </c:if>
+
         <input type="hidden" name="demographicNumSelected" value=""/>
         <input type="hidden" name="wlNoteSelected" value=""/>
         <input type="hidden" name="onListSinceSelected" value=""/>

@@ -92,6 +92,30 @@ class WaitingListPageJspIntegrationTest {
     }
 
     @Test
+    void shouldSayThatThePatientIsOffTheListAndShowTheTypedNote_whenTheEntryIsGone() throws Exception {
+        Document page = page(request -> {
+            request.setAttribute(WLSetupDisplayWaitingList2Action.ENTRY_GONE, Boolean.TRUE);
+            request.setAttribute(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED, "FAKE typed <b>note</b>\nsecond line");
+        });
+
+        Element alert = page.selectFirst("[data-carlos-waiting-list-entry-gone]");
+        assertThat(alert.attr("role")).isEqualTo("alert");
+        assertThat(alert.text()).contains("no longer on this waiting list", "not saved", "FAKE typed <b>note</b>");
+        assertThat(alert.select("b")).isEmpty();
+        // The rows of the other patients show what is stored.
+        assertThat(page.getElementById("waitingListNote_1").wholeText().strip()).isEqualTo("FAKE saved 102");
+        assertThat(page.select("[aria-invalid]")).isEmpty();
+    }
+
+    @Test
+    void shouldShowNoNoteLine_whenTheEntryIsGoneAndNoNoteWasTyped() throws Exception {
+        Document page = page(request -> request.setAttribute(WLSetupDisplayWaitingList2Action.ENTRY_GONE, Boolean.TRUE));
+
+        assertThat(page.selectFirst("[data-carlos-waiting-list-entry-gone]").text()).endsWith("not saved.");
+        assertThat(page(request -> { }).select("[role=alert]")).isEmpty();
+    }
+
+    @Test
     void shouldSayWhyNothingWasSaved_whenTheMasterRecordPostedAnUnreadableDate() throws Exception {
         Document page = server.request("/WEB-INF/jsp/demographic/demographicupdatearecord.jsp").post().render(request -> {
             request.getSession().setAttribute("user", "999998");
