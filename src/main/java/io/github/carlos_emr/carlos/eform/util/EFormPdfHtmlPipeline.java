@@ -23,12 +23,15 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.List;
+import java.util.Set;
 import org.apache.logging.log4j.Logger;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -125,6 +128,8 @@ final class EFormPdfHtmlPipeline {
                 removeSynthesizedDoctype(document);
             }
             EFormPdfAssetUrlRewriter.rewriteDocument(document, effectiveContextPath);
+            Set<String> inputFiles = EFormPdfAssetUrlRewriter.rewriteTemplateInputValues(
+                    document, effectiveContextPath, () -> blankTemplateHtml(eForm));
 
             // Stage 6: Passive renderer view profile & interactive script stripping
             EFormPdfPassiveViewProfile.apply(document, eForm, formDataId, effectiveContextPath);
@@ -137,7 +142,7 @@ final class EFormPdfHtmlPipeline {
                     html, eForm, grant != null && grant.allowsMeasurementHistory());
 
             // Stage 8: Render grant population (assets, provider stamps, APCache keys)
-            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, renderToken);
+            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, inputFiles, renderToken);
 
             // Stage 9: Finalization
             eForm.setFormHtml(html);
@@ -152,6 +157,13 @@ final class EFormPdfHtmlPipeline {
                     e.getClass().getName(), RenderLogRedaction.stackSummary(e));
             throw new IllegalStateException("eForm PDF HTML composition failed", e);
         }
+    }
+
+    /** The HTML of the clinic's blank form, or {@code null} when it is no longer there. */
+    private static String blankTemplateHtml(EForm savedForm) {
+        var template = SpringUtils.getBean(EFormDao.class)
+                .findById(ConversionUtils.fromIntString(savedForm.getFid()));
+        return template == null ? null : template.getFormHtml();
     }
 
     private static EFormValue findFirstValueByName(List<EFormValue> values, String targetName) {

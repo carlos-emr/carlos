@@ -26,10 +26,13 @@ package io.github.carlos_emr.carlos.eform.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
@@ -80,9 +83,12 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     private static final String PROJECT_HOME_PROP = "project_home";
     private static final String SAVED_VIEW_PROFILE_PROP = "eform_pdf_browser_saved_view_profile_enabled";
 
+    private EFormDao eFormDao;
+
     @BeforeEach
     void setUp() {
         createAndRegisterMock(NioFileManager.class);
+        eFormDao = createAndRegisterMock(EFormDao.class);
     }
 
     @Test
@@ -721,6 +727,92 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
+            "<select><option value=\"@\">FAKE Dr A</option></select>",
+            "<img src=\"\" data-img=\"@\">",
+            "<svg><image xlink:href=\"@\"></image></svg>"})
+    void shouldLoadPicture_whoseAddressAScriptOrDrawingUses(String markup, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("Dr A (1).png"), new byte[] {1});
+
+        for (String address : List.of(
+                "${oscar_image_path}Dr A (1).png",
+                "$%7Boscar_image_path%7DDr A (1).png",
+                "../eform/displayImage.do?imagefile=Dr A (1).png",
+                "/carlos/eform/displayImage?imagefile=Dr%20A%20%281%29.png",
+                "displayImage?imagefile=Dr+A+(1).png")) {
+            Composed form = compose("<!DOCTYPE html><html><body>" + markup.replace("@", address) + "</body></html>", images);
+
+            assertThat(form.requestedFiles()).as(address).containsExactly("Dr A (1).png");
+            assertThat(form.grant().allowsAsset("Dr A (1).png")).as(address).isTrue();
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<option value=\"${oscar_image_path}bg.png|FAKE Dr A|123\">FAKE Dr A</option>",
+            "<option value=\"see ${oscar_image_path}bg.png\">FAKE</option>",
+            "<option value=\"/carlos/eform/displayImage?imagefile=\">FAKE</option>",
+            "<option>../eform/displayImage.do?imagefile=bg.png</option>",
+            "<p data-note=\"${oscar_image_path}bg.png and more\">FAKE</p>",
+            "<p title=\"${oscar_image_path}bg.png\">FAKE</p>",
+            "<button value=\"${oscar_image_path}bg.png\">FAKE</button>"})
+    void shouldLeaveValue_whenItIsNotOnlyAPictureAddress(String markup, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("bg.png"), new byte[] {1});
+
+        Composed form = compose("<!DOCTYPE html><html><body>" + markup + "</body></html>", images);
+
+        assertThat(form.html()).contains(markup);
+        assertThat(form.grant().allowsAsset("bg.png")).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<input type=\"hidden\" name=\"sig\" value=\"${oscar_image_path}DrA (1).png\">",
+            "<input type=\"radio\" name=\"sig\" value=\"../eform/displayImage.do?imagefile=DrA (1).png\">",
+            "<input name=\"sig\"><select><option value=\"${oscar_image_path}DrA (1).png\">FAKE Dr A</option></select>",
+            "<input name=\"sig\"><script>sig.value = '${oscar_image_path}DrA (1).png';</script>"})
+    void shouldLoadPictureOfInputValue_whenBlankTemplateNamesIt(String template, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("DrA (1).png"), new byte[] {1});
+        blankTemplate("<html><body>" + template + "</body></html>");
+
+        // A save expands the marker, so the stored value is spelled differently from the template.
+        Composed form = compose("<!DOCTYPE html><html><body><input name=\"sig\" "
+                + "value=\"/carlos/eform/displayImage?imagefile=DrA%20%281%29.png\"></body></html>", images);
+
+        assertThat(form.requestedFiles()).containsExactly("DrA (1).png");
+        assertThat(form.grant().allowsAsset("DrA (1).png")).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "${oscar_image_path}secret.png",
+            "/carlos/eform/displayImage?imagefile=secret.png",
+            "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=secret.png"})
+    void shouldNotAllowPictureOfInputValue_whenBlankTemplateLacksIt(String typed, @TempDir Path images)
+            throws IOException {
+        Files.write(images.resolve("secret.png"), new byte[] {1});
+        String input = "<input name=\"note\" value=\"" + typed + "\">";
+
+        for (String template : Arrays.asList(null, "",
+                "<input name=\"note\"><p>secret.png " + typed + "</p>",
+                "<input name=\"note\" value=\"${oscar_image_path}other.png\">")) {
+            blankTemplate(template);
+
+            Composed form = compose("<!DOCTYPE html><html><body>" + input + "</body></html>", images);
+
+            assertThat(form.html()).contains(input);
+            assertThat(form.grant().allowsAsset("secret.png")).isFalse();
+        }
+    }
+
+    @Test
+    void shouldNotReadBlankTemplate_whenNoInputHoldsAPictureAddress(@TempDir Path images) {
+        compose("<!DOCTYPE html><html><body><input name=\"note\" value=\"FAKE note\"></body></html>", images);
+
+        verifyNoInteractions(eFormDao);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
             "faxControlTotals.js", "printController.js", "editControls.js", "editControl3.js",
             "imageControlHelper.js", "signatureControlled.js", "eform_floating_toolbar_extra.js"})
     void shouldKeepClinicScript_whenItsNameBeginsLikeLibraryScript(String script, @TempDir Path images)
@@ -886,6 +978,16 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                     .map(address -> URLDecoder.decode(address.group(1), StandardCharsets.UTF_8))
                     .toList();
         }
+    }
+
+    /** Sets the clinic's blank template of the form that {@link #compose} uses; null for a template that is gone. */
+    private void blankTemplate(String html) {
+        io.github.carlos_emr.carlos.commn.model.EForm template = null;
+        if (html != null) {
+            template = new io.github.carlos_emr.carlos.commn.model.EForm();
+            template.setFormHtml(html);
+        }
+        when(eFormDao.findById(12)).thenReturn(template);
     }
 
     /** Composes a stored form as the PDF renderer does, with {@code images} as the eForm image folder. */

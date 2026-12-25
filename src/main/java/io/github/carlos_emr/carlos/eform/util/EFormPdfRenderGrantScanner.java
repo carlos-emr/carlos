@@ -97,12 +97,26 @@ final class EFormPdfRenderGrantScanner {
             EForm eForm,
             List<EFormValue> values,
             EFormRenderTokenService.RenderToken renderToken) {
+        return populateRenderGrants(html, eForm, values, Set.of(), renderToken);
+    }
+
+    /**
+     * The same with {@code inputFiles}, the files whose addresses stand in input values and in the
+     * blank template. An input value itself never adds a grant, because it may have been typed.
+     */
+    static String populateRenderGrants(
+            String html,
+            EForm eForm,
+            List<EFormValue> values,
+            Set<String> inputFiles,
+            EFormRenderTokenService.RenderToken renderToken) {
         Document document = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(html);
         Set<String> assets = new LinkedHashSet<>();
         Set<String> clinicScriptFiles = new LinkedHashSet<>();
 
         extractReferencedAssets(document, assets, clinicScriptFiles);
         collectNamesAddedAtRunTime(document, assets);
+        assets.addAll(inputFiles);
 
         boolean stampMissing = resolveConditionalProviderStamp(html, eForm, values, assets);
         String resultHtml = html;
@@ -142,17 +156,26 @@ final class EFormPdfRenderGrantScanner {
         return keys;
     }
 
+    /** The eForm files that the addresses, scripts and styles of a rewritten document name. */
+    static Set<String> referencedAssets(Document document) {
+        Set<String> assets = new LinkedHashSet<>();
+        extractReferencedAssets(document, assets, new LinkedHashSet<>());
+        return assets;
+    }
+
     private static void extractReferencedAssets(
             Document document, Set<String> assets, Set<String> clinicScriptFiles) {
         for (Element element : document.getAllElements()) {
             String tag = element.tagName().toLowerCase(Locale.ROOT);
             for (Attribute attr : element.attributes()) {
                 String lowerKey = attr.getKey().toLowerCase(Locale.ROOT);
-                if (!EFormPdfAssetUrlRewriter.isResourceOrEventAttribute(lowerKey)) {
-                    continue;
-                }
                 String value = attr.getValue();
                 if (value == null || value.isEmpty()) {
+                    continue;
+                }
+                boolean isAuthoredAddress = EFormPdfAssetUrlRewriter.isAuthoredAddressAttribute(element, lowerKey)
+                        && EFormPdfAssetUrlRewriter.isWholeAssetAddress(value);
+                if (!isAuthoredAddress && !EFormPdfAssetUrlRewriter.isResourceOrEventAttribute(lowerKey)) {
                     continue;
                 }
                 boolean isScriptSrc = "script".equals(tag) && "src".equals(lowerKey);

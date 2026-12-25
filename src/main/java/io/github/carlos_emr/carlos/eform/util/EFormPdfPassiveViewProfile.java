@@ -184,12 +184,12 @@ final class EFormPdfPassiveViewProfile {
     }
 
     static String extractScriptNameLowercase(String rawSrc) {
-        String name = extractScriptName(rawSrc);
+        String name = extractFileName(rawSrc);
         return name == null ? null : name.toLowerCase(Locale.ROOT);
     }
 
-    /** The file a script address loads: its {@code imagefile} value, or else the last part of its path. */
-    static String extractScriptName(String rawSrc) {
+    /** The file an address loads: its {@code imagefile} value, or else the last part of its path. */
+    static String extractFileName(String rawSrc) {
         if (rawSrc == null || rawSrc.isBlank()) {
             return null;
         }

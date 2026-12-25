@@ -27,8 +27,10 @@ import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
 import java.io.File;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.nodes.Attribute;
@@ -58,10 +60,11 @@ final class EFormPdfAssetUrlRewriter {
     /**
      * Resource-bearing attributes rewritten by Stage 5. Clinical form-value attributes such as
      * {@code value} are deliberately excluded so patient data can never inject asset URLs into
-     * render grants.
+     * render grants; see {@link #isAuthoredAddressAttribute} and {@link #rewriteTemplateInputValues}
+     * for the values that the form's author wrote.
      */
     static final Set<String> RESOURCE_ATTRIBUTES = Set.of(
-            "background", "data", "href", "poster", "src", "style");
+            "background", "data", "href", "poster", "src", "style", "xlink:href");
 
     /**
      * Filename characters percent-encoded after {@code ?imagefile=} so Tomcat request-target
@@ -89,6 +92,10 @@ final class EFormPdfAssetUrlRewriter {
             Pattern.compile("\\$\\{oscar_image_path\\}", Pattern.CASE_INSENSITIVE);
     private static final Pattern ENCODED_MARKER_PATTERN =
             Pattern.compile("\\$%7Boscar_image_path%7D", Pattern.CASE_INSENSITIVE);
+
+    /** A rewritten value that holds the address of one file and nothing else. */
+    private static final Pattern WHOLE_ASSET_ADDRESS = Pattern.compile(
+            "(?:/[^?#\\s\"'<>]*)?" + IMAGE_SERVLET_PATH + "\\?" + IMAGEFILE_QUERY + "([^&#\\s\"'<>]+)(?:[&#]\\S*)?");
 
     private EFormPdfAssetUrlRewriter() {
     }
@@ -118,6 +125,75 @@ final class EFormPdfAssetUrlRewriter {
         pruneMissingStampsScript(document);
     }
 
+    /**
+     * Rewrites the values of {@code input} elements that hold only the address of a file which the
+     * clinic's blank template names as well, for example in a list whose choice a script copies into
+     * a hidden field. Any other value may have been typed, so it stays as it is.
+     *
+     * @param document             parsed eForm document after {@link #rewriteDocument}
+     * @param effectiveContextPath normalized effective context path ({@code ""} or {@code "/ctx"})
+     * @param blankTemplate        reads the HTML of the blank template, {@code null} when there is
+     *                             none; asked only when an input value holds an address
+     * @return the files of the rewritten values, for the render grant
+     */
+    static Set<String> rewriteTemplateInputValues(
+            Document document, String effectiveContextPath, Supplier<String> blankTemplate) {
+        Set<String> rewrittenFiles = new LinkedHashSet<>();
+        Set<String> filesOfTemplate = null;
+        for (Element input : document.select("input[value]")) {
+            String address = wholeAssetAddress(input.attr("value"), effectiveContextPath);
+            if (address == null) {
+                continue;
+            }
+            if (filesOfTemplate == null) {
+                filesOfTemplate = templateFiles(blankTemplate.get(), effectiveContextPath);
+            }
+            String file = EFormPdfPassiveViewProfile.extractFileName(address);
+            if (filesOfTemplate.contains(file)) {
+                input.attr("value", address);
+                rewrittenFiles.add(file);
+            }
+        }
+        return rewrittenFiles;
+    }
+
+    /** The files that a blank template names in its addresses, scripts, styles and own field values. */
+    private static Set<String> templateFiles(String templateHtml, String effectiveContextPath) {
+        if (templateHtml == null || templateHtml.isBlank()) {
+            return Set.of();
+        }
+        Document template = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(templateHtml);
+        rewriteDocument(template, effectiveContextPath);
+        Set<String> files = EFormPdfRenderGrantScanner.referencedAssets(template);
+        for (Element input : template.select("input[value]")) {
+            String address = wholeAssetAddress(input.attr("value"), effectiveContextPath);
+            if (address != null) {
+                files.add(EFormPdfPassiveViewProfile.extractFileName(address));
+            }
+        }
+        return files;
+    }
+
+    /** The render address of a value that is the address of one eForm file, otherwise {@code null}. */
+    private static String wholeAssetAddress(String value, String effectiveContextPath) {
+        String address = rewriteAddress(value.strip(), effectiveContextPath + IMAGE_SERVLET_PATH,
+                effectiveContextPath + "/share/");
+        return isWholeAssetAddress(address) ? address : null;
+    }
+
+    static boolean isWholeAssetAddress(String value) {
+        Matcher address = WHOLE_ASSET_ADDRESS.matcher(value);
+        return address.matches() && EFormAssetContentType.forFilename(address.group(1)).isPresent();
+    }
+
+    /**
+     * Attributes that only the form's author fills and that a script reads an address from. A save
+     * writes no submitted text into them.
+     */
+    static boolean isAuthoredAddressAttribute(Element element, String lowerKey) {
+        return lowerKey.startsWith("data-") || ("value".equals(lowerKey) && "option".equals(element.normalName()));
+    }
+
     static boolean isResourceOrEventAttribute(String lowerKey) {
         return RESOURCE_ATTRIBUTES.contains(lowerKey) || isEventHandler(lowerKey);
     }
@@ -131,11 +207,18 @@ final class EFormPdfAssetUrlRewriter {
         for (Attribute attr : element.attributes()) {
             String key = attr.getKey();
             String lowerKey = key.toLowerCase(Locale.ROOT);
-            if (!isResourceOrEventAttribute(lowerKey)) {
-                continue;
-            }
             String original = attr.getValue();
             if (original == null || original.isEmpty()) {
+                continue;
+            }
+            if (isAuthoredAddressAttribute(element, lowerKey)) {
+                String address = rewriteAddress(original.strip(), imageServletBase, shareBase);
+                if (isWholeAssetAddress(address)) {
+                    element.attr(key, address);
+                }
+                continue;
+            }
+            if (!isResourceOrEventAttribute(lowerKey)) {
                 continue;
             }
             String rewritten;
@@ -146,26 +229,34 @@ final class EFormPdfAssetUrlRewriter {
                         .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
                 rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
                 rewritten = encodeImageFileParametersInScript(rewritten, imageServletBase);
+            } else if ("style".equals(lowerKey)) {
+                rewritten = encodeImageFileParametersInCss(
+                        expandAddresses(original, imageServletBase, shareBase), imageServletBase);
             } else {
-                rewritten = EFormAssetReferences.foldMarkerLeadingSlash(original);
-                rewritten = replaceRelativePaths(rewritten, imageServletBase, shareBase);
-                rewritten = LITERAL_MARKER_PATTERN.matcher(rewritten)
-                        .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
-                rewritten = ENCODED_MARKER_PATTERN.matcher(rewritten)
-                        .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
-                rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
-                rewritten = PAGE_RELATIVE_ADDRESS_AT_START.matcher(rewritten)
-                        .replaceFirst("$1" + Matcher.quoteReplacement(imageServletBase));
-                if ("style".equals(lowerKey)) {
-                    rewritten = encodeImageFileParametersInCss(rewritten, imageServletBase);
-                } else {
-                    rewritten = encodeImageFileParametersInUrl(rewritten, imageServletBase);
-                }
+                rewritten = rewriteAddress(original, imageServletBase, shareBase);
             }
             if (!rewritten.equals(original)) {
                 element.attr(key, rewritten);
             }
         }
+    }
+
+    /** Rewrites an attribute value that is one address. */
+    private static String rewriteAddress(String value, String imageServletBase, String shareBase) {
+        return encodeImageFileParametersInUrl(expandAddresses(value, imageServletBase, shareBase), imageServletBase);
+    }
+
+    private static String expandAddresses(String value, String imageServletBase, String shareBase) {
+        String imageServletPrefix = imageServletBase + "?" + IMAGEFILE_QUERY;
+        String expanded = EFormAssetReferences.foldMarkerLeadingSlash(value);
+        expanded = replaceRelativePaths(expanded, imageServletBase, shareBase);
+        expanded = LITERAL_MARKER_PATTERN.matcher(expanded)
+                .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
+        expanded = ENCODED_MARKER_PATTERN.matcher(expanded)
+                .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
+        expanded = replaceLegacyDisplayImagePaths(expanded, imageServletBase);
+        return PAGE_RELATIVE_ADDRESS_AT_START.matcher(expanded)
+                .replaceFirst("$1" + Matcher.quoteReplacement(imageServletBase));
     }
 
     private static void rewriteDataNodes(
@@ -450,7 +541,7 @@ final class EFormPdfAssetUrlRewriter {
     private static void pruneMissingStampsScript(Document document) {
         for (Element script : document.select("script[src]")) {
             String src = script.attr("src");
-            String name = EFormPdfPassiveViewProfile.extractScriptName(src);
+            String name = EFormPdfPassiveViewProfile.extractFileName(src);
             boolean inEFormFolder = src.indexOf('/') < 0 || indexOfIgnoreCase(src, IMAGE_SERVLET_PATH + "?", 0) >= 0;
             if (!inEFormFolder || !OPTIONAL_STAMPS_SCRIPT.equalsIgnoreCase(name)) {
                 continue;
