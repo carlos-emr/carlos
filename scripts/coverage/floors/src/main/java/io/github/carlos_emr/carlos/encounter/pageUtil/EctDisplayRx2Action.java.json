@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "executableLines": 9,
-    "instructions": 100.0,
+    "executableLines": 100,
     "lines": 100.0,
-    "missedBranchLines": [],
-    "missedLines": [],
-    "sourceBlob": "004b9a80acfb63f50946364c0a08587554250ece"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1dd9df81af07f3edf741c301b7350e5fd899df54"
   },
-  "evidenceSha256": "55d393394b18d9a45354f465392ba0c6f341e15b3389aa05df8388b774fdb8b1"
+  "evidenceSha256": "bbdb55a19a53edfe6d79e6159e296b8233c9e13e1ba5ba2cf7b4be77f4865ac7"
 }

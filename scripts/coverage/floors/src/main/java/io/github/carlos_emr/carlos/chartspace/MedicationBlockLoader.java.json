@@ -3,19 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "branches": 92.5,
     "executableLines": 60,
-    "instructions": 96.96969696969697,
     "lines": 98.33333333333333,
-    "missedBranchLines": [
-      168,
-      170,
-      178
-    ],
-    "missedLines": [
-      78
-    ],
-    "sourceBlob": "9f957d2b61d49cc632830c98b238dbdd8d38e696"
+    "instructions": 96.96969696969697,
+    "branches": 92.5,
+    "sourceBlob": "7e7e90efd93c78fff3170ac993092b95a5249ac4"
   },
-  "evidenceSha256": "55d393394b18d9a45354f465392ba0c6f341e15b3389aa05df8388b774fdb8b1"
+  "evidenceSha256": "bbdb55a19a53edfe6d79e6159e296b8233c9e13e1ba5ba2cf7b4be77f4865ac7"
 }
