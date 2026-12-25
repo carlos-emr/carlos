@@ -57,10 +57,17 @@ public final class IncomingDocumentCapacityResponse {
     public static void requireQueueAccess(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
                                           io.github.carlos_emr.carlos.utility.LoggedInInfo info, String queue) {
         if (!positiveId(queue)) throw new SecurityException("Invalid directory parameters");
-        if (Integer.parseInt(queue) != io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID
-                && !security.hasPrivilege(info, "_queue." + queue, "r", (String) null)) {
+        if (!mayUseQueue(security, info, queue)) {
             throw new SecurityException("You do not have access to this document queue.");
         }
+    }
+
+    /** The rule of {@link #requireQueueAccess}, for a page that offers only the queues this operator can use. */
+    public static boolean mayUseQueue(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
+                                      io.github.carlos_emr.carlos.utility.LoggedInInfo info, String queue) {
+        return positiveId(queue)
+                && (Integer.parseInt(queue) == io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID
+                || security.hasPrivilege(info, "_queue." + queue, "r", (String) null));
     }
 
     /** A refile may read only patient records and active queues visible to this operator. */

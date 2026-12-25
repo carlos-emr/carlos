@@ -63,6 +63,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
@@ -157,6 +158,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPopulateImmutableViewModel_whenViewDocumentUploaderAuthorized() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_queue.2", "r", (String) null)).thenReturn(true);
         Provider p1 = new Provider();
         p1.setProviderNo("101");
         p1.setLastName("Doctor");
@@ -193,6 +195,26 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(vm.providers().get(0).providerNo()).isEqualTo("101");
         assertThat(vm.queues()).extracting(DocumentUploaderViewModel.QueueOption::queueId)
                 .containsExactly(1, 2);
+    }
+
+    @Test
+    void shouldOfferOnlyQueuesThatAcceptTheUpload_forUserWithoutQueueRight() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_queue.3", "r", (String) null)).thenReturn(true);
+        HashMap<Integer, String> queues = new HashMap<>();
+        queues.put(1, "Default");
+        queues.put(2, "FAKE-Radiology");
+        queues.put(3, "FAKE-Referrals");
+        when(queueDao.getHashMapOfQueues()).thenReturn(queues);
+        request.getSession().setAttribute("preferredQueue", "2");
+
+        new ViewDocumentUploader2Action(securityInfoManager, providerDao, queueDao, userPropertyDao).execute();
+
+        DocumentUploaderViewModel vm =
+                (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploader2Action.VIEW_MODEL_ATTRIBUTE);
+        assertThat(vm.queues()).extracting(DocumentUploaderViewModel.QueueOption::queueId)
+                .containsExactly(1, 3);
+        assertThat(vm.selectedQueueId()).as("a queue the page does not offer is not preselected").isEqualTo(1);
     }
 
     @Test
@@ -337,6 +359,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             request.setMethod("POST");
             request.setParameter("destination", UserProperty.PENDINGDOCS);
             request.setParameter("queue", "9");
+            request.addPreferredLocale(Locale.FRENCH);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_queue.9", "r", (String) null)).thenReturn(false);
 
@@ -345,7 +368,9 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             action.execute();
 
             assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(JSON.readTree(response.getContentAsString()).get(0).hasNonNull("error")).isTrue();
+            // The page shows this reason, so it is in the user's language.
+            assertThat(JSON.readTree(response.getContentAsString()).get(0).path("error").asText())
+                    .isEqualTo("Vous n\u2019avez pas acc\u00e8s \u00e0 cette file de documents.");
             try (var files = Files.list(docDir)) {
                 assertThat(files.toList()).isEmpty();
             }

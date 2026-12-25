@@ -280,27 +280,21 @@
             if (xhr.readyState !== 4) {
                 return;
             }
-            if (xhr.status >= 200 && xhr.status < 300) {
-                try {
-                    var parsed = JSON.parse(xhr.responseText);
-                    if (Array.isArray(parsed) && parsed.length === 1 && parsed[0]) {
-                        var item = parsed[0];
-                        if (item.error) {
-                            entry.statusText = MSG_FILE_ERROR + ": " + String(item.error);
-                            msgEl.textContent = String(item.error);
-                        } else {
-                            entry.uploaded = true;
-                            entry.statusText = "Uploaded (" + String(item.name || entry.file.name) + ")";
-                            msgUEl.textContent = String(item.name || entry.file.name);
-                        }
-                    } else {
-                        entry.statusText = MSG_UPLOAD_FAILED;
-                        msgEl.textContent = MSG_UPLOAD_FAILED;
-                    }
-                } catch (_err) {
-                    entry.statusText = MSG_UPLOAD_FAILED;
-                    msgEl.textContent = MSG_UPLOAD_FAILED;
-                }
+            var item = null;
+            try {
+                var parsed = JSON.parse(xhr.responseText);
+                item = Array.isArray(parsed) && parsed.length === 1 ? parsed[0] : null;
+            } catch (_err) {
+                // Not an answer of the upload, such as an error page: reported as a failed upload below.
+            }
+            if (item && item.error) {
+                // A refusal gives its reason in the same form with any status, such as 403 for a queue without access.
+                entry.statusText = MSG_FILE_ERROR + ": " + String(item.error);
+                msgEl.textContent = String(item.error);
+            } else if (item && xhr.status >= 200 && xhr.status < 300) {
+                entry.uploaded = true;
+                entry.statusText = "Uploaded (" + String(item.name || entry.file.name) + ")";
+                msgUEl.textContent = String(item.name || entry.file.name);
             } else {
                 entry.statusText = MSG_UPLOAD_FAILED;
                 msgEl.textContent = MSG_UPLOAD_FAILED;

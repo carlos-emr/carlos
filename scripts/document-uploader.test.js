@@ -168,3 +168,23 @@ test('sends a refused file again with the next press of Upload', () => withUploa
   await uploader.finished();
   assert.deepEqual(uploader.sent, ['FAKE-1.pdf', 'FAKE-2.pdf', 'FAKE-1.pdf']);
 }));
+
+test('shows the reason the server gives for refusing a file', () => withUploader(async (uploader) => {
+  const reason = 'You do not have access to this document queue. <b>FAKE</b>';
+  await uploader.choose('FAKE-1.pdf');
+  await uploader.upload();
+  await uploader.answer('FAKE-1.pdf', { status: 403, body: JSON.stringify([{ error: reason }]) });
+  await uploader.finished();
+  assert.deepEqual(await uploader.rows(), [`FAKE-1.pdf — Error: ${reason}`]);
+  assert.equal(await uploader.page.textContent('#msg'), reason);
+}));
+
+for (const [what, body] of [['an error page', '<html>FAKE error page</html>'], ['no reason', '[{}]'], ['nothing', ''], ['null', 'null']]) {
+  test(`says that the upload failed when the refusal carries ${what}`, () => withUploader(async (uploader) => {
+    await uploader.choose('FAKE-1.pdf');
+    await uploader.upload();
+    await uploader.answer('FAKE-1.pdf', { status: 403, body });
+    await uploader.finished();
+    assert.deepEqual(await uploader.rows(), ['FAKE-1.pdf — Error: Upload failed, check the file']);
+  }));
+}
