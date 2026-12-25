@@ -361,13 +361,19 @@
       }
     }
 
+    /**
+     * Leaves for the sign-out page, as the legacy schedule's refresh does: it signs out the other windows
+     * too, and ends a session the server still holds past its inactivity limit. Staying would leave the
+     * patients readable where somebody has walked away. The notice is said until that page is here.
+     */
     function sessionEnded() {
       stopped = true;
-      // The page stays and says so: a change the session was too old for was not saved.
       leaving = null;
       stopPolling();
       endWait();
-      notice('sessionExpired', {actions: [{label: label('signIn', 'Sign in again'), href: ctx + '/'}]});
+      var signOut = ctx + '/logoutPage';
+      notice('sessionExpired', {actions: [{label: label('signIn', 'Sign in again'), href: signOut}]});
+      root.location.href = signOut;
     }
 
     /** Turns a failed request into the notice that says what happened. */
@@ -1922,7 +1928,7 @@
     function load(poll) {
       if (stopped) {
         if (!poll) {
-          // Closed, the message would leave an unread day looking like a free one.
+          // Still here: an unread day must not look like a free one.
           sessionEnded();
         }
         return Promise.resolve();

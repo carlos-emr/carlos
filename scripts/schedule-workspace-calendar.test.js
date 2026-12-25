@@ -1597,7 +1597,7 @@ test('the way on is on each refusal once, and never opens the page a session has
   ended.posts[0].reject({kind: 'session', status: 401});
   await ended.settle();
   assert.deepEqual(noticesShown(ended), ['sessionExpired']);
-  assert.equal(ended.sandbox.location.href, address, 'the page says the move was not saved');
+  assert.equal(ended.sandbox.location.href, '/carlos/logoutPage', 'to the sign-out page, not to the one that was to be opened');
 });
 
 test('a status change not answered yet holds the page open as a move does', async () => {
@@ -2229,17 +2229,36 @@ test('a status click waits for the move of the same visit, as the move does for 
   assert.equal(page.posts.length, 2);
 });
 
-test('a session that has ended is said again whenever the page is asked to read', async () => {
-  const page = await shown();
-  page.controller.refresh();
-  await page.refuse({kind: 'session', status: 401});
-  assert.deepEqual(noticesShown(page), ['sessionExpired']);
-  const notice = page.byId('sw-notices').childNodes[0];
-  all(notice, (node) => node.className === 'sw-notice-close')[0].fire('click');
-  assert.deepEqual(noticesShown(page), []);
-  page.controller.step(1);
-  assert.deepEqual(noticesShown(page), ['sessionExpired'], 'an unread day must not pass for a free one');
-  assert.equal(page.unanswered().length, 0);
+test('a session that has ended takes the patients off the screen, whoever finds out: the timer, a click or a change', async () => {
+  const finds = {
+    'the refresh timer': async (page) => {
+      page.poll();
+      await page.refuse({kind: 'session', status: 200});
+    },
+    'the Refresh button': async (page) => {
+      page.controller.refresh();
+      await page.refuse({kind: 'session', status: 401});
+    },
+    'a status click': async (page) => {
+      statusButton(page, appointment()).fire('click');
+      page.posts[0].reject({kind: 'session', status: 401});
+      await page.settle();
+    },
+    'the quick search': async (page) => { page.quickSearch.sessionEnded(); }
+  };
+  for (const [who, find] of Object.entries(finds)) {
+    const quickSearch = {install(options) { quickSearch.options = options; }, openPending() {}};
+    const page = await shown({config: {refreshSeconds: 180}, quickSearch});
+    page.quickSearch = quickSearch.options;
+    await find(page);
+    // That page signs out the chart windows too, as the legacy schedule's refresh does.
+    assert.equal(page.sandbox.location.href, '/carlos/logoutPage', who);
+    assert.deepEqual(noticesShown(page), ['sessionExpired'], 'said until the sign-out page is there');
+    page.sandbox.location.href = 'about:blank';
+    page.controller.step(1);
+    assert.equal(page.sandbox.location.href, '/carlos/logoutPage', 'an unread day must not pass for a free one');
+    assert.equal(page.unanswered().length, 0);
+  }
 });
 
 test('a refused day takes its patients off the screen and still says why', async () => {
