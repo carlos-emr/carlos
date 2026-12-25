@@ -181,9 +181,12 @@ free, and it is not shown at all.
 
 - Click a status icon to move the appointment to its next status. If someone changed it in the
   meantime, the workspace refuses the change and reloads.
-- Drag an appointment to move it, or drag its bottom edge to change its length. While you hold the
+- Drag an appointment to move it, or drag its bottom edge to change its length. It goes to the provider or
+  the day under the pointer, wherever you hold it. While you hold the
   mouse button down, no refresh, question or other date takes the schedule from under you: they wait
-  until you let go. A question about a move names the appointment and its new time. A move the
+  until you let go. A question about a move names the appointment, its provider, day and new time, and so does
+  the message after the move, without the patient. An appointment that you let go outside the times stays
+  where it was, and the page says so. A move the
   template forbids is refused with the template's reason. A move that overlaps another
   appointment, or that the template allows only after a prompt, asks first. Your answer covers
   that kind of warning: if a warning of another kind appears while you answer (an overlap after

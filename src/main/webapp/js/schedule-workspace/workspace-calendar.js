@@ -34,7 +34,7 @@
   };
 
   /** Notices that clear themselves, after these milliseconds; the others stay until dismissed or replaced. */
-  var TRANSIENT = {moved: 4000, rangeLoading: 4000};
+  var TRANSIENT = {moved: 8000, notMoved: 8000, rangeLoading: 4000};
 
   /**
    * The narrowest a provider's day or a day of the week may be, in pixels: the name and the links of
@@ -1200,13 +1200,48 @@
       }).join('\n\n');
     }
 
-    /** Asks about one move, naming the visit and the time it would go to. */
-    function askAbout(appointment, begins, question) {
-      return root.confirm(render.fullName(appointment) + ' \u2014 ' + render.isoDate(begins) + ' '
-        + render.hhmm(begins) + '\n\n' + question);
+    /** Where a move puts a visit, in words: a drop on the wrong column looks right at a glance. */
+    function placeName(resourceId, begins, ends) {
+      var provider = resourceById(resourceId);
+      return (provider ? provider.title + ', ' : '') + render.isoDate(begins) + ' ' + render.hhmm(begins)
+        + '\u2013' + render.hhmm(ends);
+    }
+
+    /** Asks about one move, naming the visit and the place it would go to. */
+    function askAbout(appointment, place, question) {
+      return root.confirm(render.fullName(appointment) + ' \u2014 ' + place + '\n\n' + question);
+    }
+
+    // The drag under way or the last one, and whether FullCalendar has reported it as a move.
+    var lastDrag = {};
+
+    /** Whether the pointer was let go on the visit itself, which is where it was held or put back. */
+    function onItself(appointment, event) {
+      var point = event.changedTouches ? event.changedTouches[0] : event;
+      return drawnVisit(appointment.id).some(function (visit) {
+        var box = visit.getBoundingClientRect();
+        return point.clientX >= box.left && point.clientX <= box.right && point.clientY >= box.top && point.clientY <= box.bottom;
+      });
+    }
+
+    /**
+     * Says that a visit let go elsewhere was not moved: FullCalendar puts it back without a word when
+     * the pointer is not over a time, or when the visit takes no change now (eventAllow).
+     */
+    function sayNotMoved(appointment, event) {
+      if (onItself(appointment, event)) {
+        return;
+      }
+      if (waitsForServer(appointment)) {
+        sayHeld(appointment);
+      } else {
+        notice('notMoved', {level: 'info', text: label('notMoved',
+          'The appointment was not moved. Let it go over a time on the schedule.')});
+      }
     }
 
     function move(info) {
+      lastDrag.moved = true;
       var event = info.event;
       var appointment = event.extendedProps.sw;
       var target = info.newResource ? info.newResource.id : appointment.resourceId;
@@ -1233,14 +1268,15 @@
         // Drawn where it is asked to go, not where it was let go, whatever the next read does.
         event.setDates(begins, ends);
       }
+      var place = placeName(target, begins, ends);
       if (config.confirmRiskyDrag) {
         if (appointment.billed
-            && !askAbout(appointment, begins, label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
+            && !askAbout(appointment, place, label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
           info.revert();
           return;
         }
         if (target !== appointment.resourceId
-            && !askAbout(appointment, begins, label('confirmMoveProvider', 'Move this appointment to another provider?'))) {
+            && !askAbout(appointment, place, label('confirmMoveProvider', 'Move this appointment to another provider?'))) {
           info.revert();
           return;
         }
@@ -1344,7 +1380,7 @@
           });
           // The pointer that let it go may have opened the tooltip before this answer, with the old time.
           hideTooltip();
-          notice('moved', {level: 'success'});
+          notice('moved', {level: 'success', text: label('moved', 'Appointment moved: $0').split('$0').join(place)});
           if (!leaveIfDue()) {
             load();
           }
@@ -1354,7 +1390,7 @@
           }) : [];
           if (asked.length) {
             whenStill(function () {
-              if (askAbout(appointment, begins, confirmText(asked))) {
+              if (askAbout(appointment, place, confirmText(asked))) {
                 send(acknowledged.concat(asked));
                 return;
               }
@@ -2957,7 +2993,34 @@
       return day !== null && !day.scheduled;
     }
 
+    /**
+     * Has a dragged visit go to the column or row under the pointer. FullCalendar takes the one under the
+     * middle of the visit's box instead: held by the name at its left, a visit went to the next provider or
+     * day before the pointer had left its own. That middle is taken within the place a component answers
+     * for the pointer (queryHit), so the place is given as narrow as the pointer, across the columns or the
+     * rows. Along the time it keeps its size: a drag still goes to the next slot half a slot away.
+     */
+    var pointerTarget = {
+      name: 'carlos-pointer-target',
+      componentInteractions: [function (settings) {
+        var queryHit = settings.component.queryHit;
+        settings.component.queryHit = function (isRtl, left, top) {
+          var hit = queryHit.apply(this, arguments);
+          if (hit && state.mode === 'timeline') {
+            hit.rect.top = top - 0.5;
+            hit.rect.bottom = top + 0.5;
+          } else if (hit) {
+            hit.rect.left = left - 0.5;
+            hit.rect.right = left + 0.5;
+          }
+          return hit;
+        };
+        this.destroy = function () {};
+      }]
+    };
+
     var calendar = new root.FullCalendar.Calendar(host, {
+      plugins: [pointerTarget],
       schedulerLicenseKey: config.licenseKey,
       initialView: VIEWS[state.mode],
       initialDate: state.date,
@@ -3252,11 +3315,19 @@
       // load that the Stop let through can answer (answers are handled later, never inside it).
       eventDragStart: function () {
         activeDrags++;
+        lastDrag = {};
         hideTooltip();
+        clearNotice('notMoved');
       },
-      eventDragStop: function () {
+      eventDragStop: function (info) {
         activeDrags = Math.max(0, activeDrags - 1);
         flushReload();
+        var drag = lastDrag;
+        held.unshift(function () {
+          if (!drag.moved) {
+            sayNotMoved(info.event.extendedProps.sw, info.jsEvent);
+          }
+        });
         release();
       },
       eventResizeStart: function () {

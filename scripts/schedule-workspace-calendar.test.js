@@ -2101,11 +2101,11 @@ test('a move\'s question names the visit and its new time, and waits for the dra
   page.calendar.options.eventDragStart();
   page.letGo();
   assert.deepEqual(page.questions, [], 'nor before FullCalendar has ended the drag');
-  page.calendar.options.eventDragStop();
+  page.calendar.options.eventDragStop(letGoAt(page, 0, 5));
   assert.deepEqual(page.questions, [], 'nor while it is ending it');
   page.soon();
   assert.equal(page.questions.length, 1);
-  assert.match(page.questions[0], /^FAKE-PATIENT, Whole Name - 40 years \u2014 2026-12-21 10:15\n\n/);
+  assert.match(page.questions[0], /^FAKE-PATIENT, Whole Name - 40 years \u2014 FAKE-DOCTOR, 2026-12-21 10:15\u201310:30\n\n/);
   assert.equal(page.posts.length, 2);
   assert.equal(page.posts[1].fields.acknowledged, 'overlap');
 });
@@ -2113,8 +2113,47 @@ test('a move\'s question names the visit and its new time, and waits for the dra
 test('a move is asked about by name before it is sent, too', async () => {
   const page = await shown({config: {confirmRiskyDrag: true, labels: {confirmMoveBilled: 'FAKE billed?'}}, confirm: [false]});
   assert.deepEqual(drop(page, appointment({billed: true}), '2026-12-21T10:15:00'), ['a-1']);
-  assert.deepEqual(page.questions, ['FAKE-PATIENT \u2014 2026-12-21 10:15\n\nFAKE billed?']);
+  assert.deepEqual(page.questions, ['FAKE-PATIENT \u2014 FAKE-DOCTOR, 2026-12-21 10:15\u201310:30\n\nFAKE billed?']);
   assert.equal(page.posts.length, 0);
+});
+
+/** What FullCalendar tells of the end of a drag: the visit, and where the pointer let it go. */
+function letGoAt(page, clientX, clientY, touch = false) {
+  const point = {clientX, clientY};
+  return {event: page.calendar.drawn[0].event, jsEvent: touch ? {changedTouches: [point]} : point};
+}
+
+test('a drag that ends in no move says so, unless the visit was let go where it is', async () => {
+  for (const touch of [false, true]) {
+    const page = await shown();
+    const {options} = page.calendar;
+    options.eventDragStart();
+    options.eventDragStop(letGoAt(page, 0, 5, touch));
+    page.soon();
+    assert.deepEqual(noticesShown(page), [], 'held, or put back');
+
+    options.eventDragStart();
+    options.eventDragStop(letGoAt(page, 300, 5, touch));
+    page.soon();
+    assert.deepEqual(noticesShown(page), ['notMoved']);
+    options.eventDragStart();
+    assert.deepEqual(noticesShown(page), [], 'the next drag starts afresh');
+    options.eventDragStop(letGoAt(page, 300, 50, touch));
+    drop(page, appointment());
+    page.soon();
+    assert.deepEqual(noticesShown(page), [], 'a move has a message of its own');
+  }
+});
+
+test('a visit that takes no change yet says why it was put back', async () => {
+  const page = await shown();
+  const dto = page.calendar.drawn[0].event.extendedProps.sw;
+  statusButton(page, dto).fire('click');
+  page.calendar.options.eventDragStart();
+  assert.equal(page.calendar.options.eventAllow({}, page.calendar.drawn[0].event), false);
+  page.calendar.options.eventDragStop(letGoAt(page, 300, 50));
+  page.soon();
+  assert.deepEqual(noticesShown(page), ['rangeLoading']);
 });
 
 test('a late answer changes neither the date nor the view, and says nothing, under a drag', async () => {
