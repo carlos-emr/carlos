@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
@@ -34,6 +35,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ca.uhn.fhir.context.FhirContext;
@@ -1187,18 +1189,14 @@ class OlisWebActionsUnitTest {
                         OlisIngestionResult.Status.INGESTED, 777, "FAKE-FP", 1001,
                         List.of("999998"), List.of(), false, 1,
                         LabAttachmentReference.stored("HL7", 777)));
-        String hl7 = "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|FAKE-CLINIC|20261220100000-0500||ORU^R01|FAKE-IMP-1|P|2.5.1\r"
-                + "PID|1||9999999901^ON^^JHN^ON||FAKE-IMP^FAKE-USER||19840514|F\r"
-                + "ORC|RE|FAKE-P1|FAKE-F1|FAKE-PGN-IMP||CM\r"
-                + "OBR|1|FAKE-P1|FAKE-F1|TR10001-1^Glucose^HL79901|||20261220080000-0500|||||||||||||||20261220090000-0500||CH|F\r"
-                + "OBX|1|NM|14749-6^Glucose^LN|1|5.4|mmol/L|3.6 - 6.0|N|||F\r";
+        when(demographicDao.getDemographicById(1001)).thenReturn(chart("FAKE-IMP", "9999999901"));
         request.setMethod("POST");
         request.setParameter("demographicNo", "1001");
-        request.setParameter("format", "HL7");
-        request.setParameter("payload", hl7);
+        request.setParameter("resultHandle",
+                storeSearchResult(reportOf("FAKE-PGN-IMP", "9999999901", "FAKE-IMP", "19840514", "F")));
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                new OlisHl7v251ResponseParser(), mock(OlisConsentOverrideCoordinator.class), demographicDao);
+                mock(OlisConsentOverrideCoordinator.class), demographicDao);
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("777");
@@ -1296,9 +1294,13 @@ class OlisWebActionsUnitTest {
         request.setParameter("demographicNo", "1001");
         request.setParameter("format", "HL7");
         request.setParameter("payload", forgedHl7);
+        // The import takes no posted report; the forged flag of the request itself is refused.
+        request.setParameter("resultHandle",
+                storeSearchResult(reportOf("FAKE-PGN-FRG", "9999999901", "FAKE-FORGE", "19840514", "F")));
+        request.setParameter("overrideApplied", "true");
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                new OlisHl7v251ResponseParser(), coordinator, demographicDao);
+                coordinator, demographicDao);
 
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
@@ -1310,7 +1312,7 @@ class OlisWebActionsUnitTest {
         // PrintOlisReport2Action must also reject forged override flags with 403
         response = new MockHttpServletResponse();
         ServletActionContext.setResponse(response);
-        request.setParameter("overrideApplied", "true");
+        request.removeParameter("resultHandle");
         PrintOlisReport2Action printAction = new PrintOlisReport2Action(
                 securityInfoManager, featureAvailability, configDao,
                 mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
@@ -1413,7 +1415,7 @@ class OlisWebActionsUnitTest {
 
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                new OlisHl7v251ResponseParser(), coordinator, demographicDao);
+                coordinator, demographicDao);
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(importResp.getStatus()).isEqualTo(200);
         assertThat(importResp.getContentAsString()).contains("\"labNumber\":909");
@@ -1445,7 +1447,8 @@ class OlisWebActionsUnitTest {
     @Test
     void shouldImportTheSearchResult_whenTheChartExists() throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
-        String handle = storeFhirSearchResult(1001);
+        when(demographicDao.getDemographicById(1001)).thenReturn(chart("FAKE-TREMBLAY", "9999999901"));
+        String handle = storeSearchResult(reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F"));
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
         when(ingestion.ingestNormalizedReport(any(), eq(1001), eq("999998"), eq("999998"))).thenReturn(ingestedInto(1001));
         request.setMethod("POST");
@@ -1463,11 +1466,9 @@ class OlisWebActionsUnitTest {
     @Test
     void shouldRecordTheReportsAlreadyStored_whenALaterReportFails() throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
-        String bundle = Files.readString(Path.of("src/test/resources/olis/conformance/fhir-chemistry-final.json"));
-        var report = new OlisFhirBundleParser().parseJson(bundle, false).reports().get(0);
-        String handle = OlisSearchSessionStore.storeResult(request.getSession(), "999998", 1001,
-                OlisTransactionLog.Transport.FHIR_R4, List.of(report, report), false, false,
-                Instant.now());
+        when(demographicDao.getDemographicById(1001)).thenReturn(chart("FAKE-TREMBLAY", "9999999901"));
+        var report = reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F");
+        String handle = storeSearchResult(report, report);
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
         when(ingestion.ingestNormalizedReport(any(), any(), any(), any()))
                 .thenReturn(ingestedInto(1001)).thenThrow(new IllegalStateException("FAKE database failure"));
@@ -1482,10 +1483,138 @@ class OlisWebActionsUnitTest {
                 loggedInInfo, LogConst.IMPORT, LogConst.CON_OLIS, "811", "1001", "INGESTED"));
     }
 
+    /** Only what names the chart's own patient is filed there, also when the same search found somebody else. */
+    @ParameterizedTest
+    @CsvSource({"9999999982, 19840514, F", "9999999901, 19840515, F", "9999999901, 1985, F", "9999999901, 19840514, M"})
+    void shouldLeaveOutAReport_whenItNamesAnotherPatient(String hin, String born, String sex) throws Exception {
+        OlisInboxIngestionService ingestion = importing("FAKE-TREMBLAY", "9999999901");
+        String handle = storeSearchResult(
+                reportOf("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F"),
+                reportOf("FAKE-OTHER", hin, "FAKE-TREMBLAY", born, sex));
+
+        JsonNode reply = importResults(ingestion, handle, null);
+
+        verify(ingestion).ingestNormalizedReport(
+                argThat(report -> "FAKE-OWN".equals(report.placerGroupNumber())), any(), any(), any());
+        verifyNoMoreInteractions(ingestion);
+        assertThat(reply.path("ok").asBoolean()).isTrue();
+        assertThat(reply.path("imported")).hasSize(1);
+        assertThat(reply.path("otherPatients").asInt()).isEqualTo(1);
+        audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, "1001",
+                "import: 1 of 2 reports name another patient"));
+    }
+
+    @Test
+    void shouldRefuseTheImport_whenEveryReportNamesAnotherPatient() throws Exception {
+        OlisInboxIngestionService ingestion = importing("FAKE-TREMBLAY", "9999999901");
+
+        JsonNode reply = importResults(
+                ingestion, storeSearchResult(reportOf("FAKE-OTHER", "9999999982", "FAKE-TREMBLAY", "19840514", "F")), "true");
+
+        verifyNoInteractions(ingestion);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(reply.path("errorCode").asText()).isEqualTo("OTHER_PATIENT");
+        assertThat(reply.path("message").asText()).isEqualTo(LocaleUtils.getMessage(request, "olis.search.import.otherPatient"));
+    }
+
+    /** A last name changes, and a chart without a health number cannot confirm the report's one. */
+    @ParameterizedTest
+    @CsvSource({
+            "FAKE-TREMBLAY, '', FAKE-TREMBLAY, 19840514, F, health number, HEALTH_NUMBER",
+            "FAKE-MARRIED, 9999999901, FAKE-TREMBLAY, 19840514, F, last name, LAST_NAME",
+            "FAKE-MARRIED, 9999999901, FAKE-TREMBLAY, 1984, U, 'sex, birth date, last name', 'SEX, BIRTH_DATE, LAST_NAME'"})
+    void shouldAskBeforeItImports_whenTheChartCannotConfirmThePatient(String chartName, String chartHin,
+            String reportedName, String born, String sex, String named, String recorded) throws Exception {
+        OlisInboxIngestionService ingestion = importing(chartName, chartHin);
+        String handle = storeSearchResult(reportOf("FAKE-OWN", "9999999901", reportedName, born, sex));
+
+        JsonNode question = importResults(ingestion, handle, null);
+
+        verifyNoInteractions(ingestion);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(question.path("errorCode").asText()).isEqualTo("PATIENT_NOT_CONFIRMED");
+        assertThat(question.path("message").asText()).contains("(" + named + ")");
+
+        JsonNode reply = importResults(ingestion, handle, "true");
+
+        assertThat(reply.path("ok").asBoolean()).isTrue();
+        assertThat(reply.path("imported")).hasSize(1);
+        audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.IMPORT, LogConst.CON_OLIS, "811", "1001",
+                "INGESTED, patient confirmed by the user: " + recorded));
+    }
+
+    /** What the browser sends can name any patient and any laboratory: only a kept search result is imported. */
+    @Test
+    void shouldNotImportAPostedReport_withoutASearchResult() throws Exception {
+        OlisInboxIngestionService ingestion = importing("FAKE-TREMBLAY", "9999999901");
+        request.setParameter("format", "HL7");
+        request.setParameter("payload", er7("FAKE-OWN", "9999999901", "FAKE-TREMBLAY", "19840514", "F"));
+
+        JsonNode reply = importResults(ingestion, null, null);
+
+        verifyNoInteractions(ingestion);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(reply.path("errorCode").asText()).isEqualTo("INVALID_RESULT_HANDLE");
+    }
+
+    private OlisInboxIngestionService importing(String chartName, String chartHin) {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
+        when(demographicDao.getDemographicById(1001)).thenReturn(chart(chartName, chartHin));
+        OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
+        when(ingestion.ingestNormalizedReport(any(), eq(1001), eq("999998"), eq("999998"))).thenReturn(ingestedInto(1001));
+        return ingestion;
+    }
+
+    private JsonNode importResults(OlisInboxIngestionService ingestion, String handle, String confirmed) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        if (handle != null) {
+            request.setParameter("resultHandle", handle);
+        }
+        if (confirmed != null) {
+            request.setParameter("patientConfirmed", confirmed);
+        }
+        response = new MockHttpServletResponse();
+        ServletActionContext.setResponse(response);
+        importAction(ingestion, mock(OlisConsentOverrideCoordinator.class)).execute();
+        return new ObjectMapper().readTree(response.getContentAsString());
+    }
+
+    private static Demographic chart(String lastName, String hin) {
+        Demographic chart = new Demographic();
+        chart.setDemographicNo(1001);
+        chart.setLastName(lastName);
+        chart.setHin(hin);
+        chart.setSex("F");
+        chart.setYearOfBirth("1984");
+        chart.setMonthOfBirth("05");
+        chart.setDateOfBirth("14");
+        return chart;
+    }
+
+    private static String er7(String placerGroup, String hin, String lastName, String born, String sex) {
+        return String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|FAKE-CLINIC|20261220100000-0500||ORU^R01|FAKE-IMP|P|2.5.1",
+                "PID|1||" + hin + "^^^^JHN^^^^ON||" + lastName + "^FAKE-FIRST||" + born + "|" + sex,
+                "ORC|RE|FAKE-P1|FAKE-F1|" + placerGroup,
+                "OBR|1|FAKE-P1|FAKE-F1|TR10001-1^Glucose^HL79901|||20261220080000-0500||||||||||||||||||F",
+                "OBX|1|NM|14749-6^Glucose^LN|1|5.4|mmol/L|3.6 - 6.0|N|||F");
+    }
+
+    private static OlisNormalizedReport reportOf(
+            String placerGroup, String hin, String lastName, String born, String sex) {
+        return new OlisHl7v251ResponseParser().parseSingleReport(er7(placerGroup, hin, lastName, born, sex));
+    }
+
+    private String storeSearchResult(OlisNormalizedReport... reports) {
+        return OlisSearchSessionStore.storeResult(request.getSession(), "999998", 1001,
+                OlisTransactionLog.Transport.FHIR_R4, List.of(reports), false, false, Instant.now());
+    }
+
     private ImportOlisResult2Action importAction(
             OlisInboxIngestionService ingestion, OlisConsentOverrideCoordinator coordinator) {
         return new ImportOlisResult2Action(securityInfoManager, featureAvailability, configDao, ingestion,
-                new OlisHl7v251ResponseParser(), coordinator, demographicDao);
+                coordinator, demographicDao);
     }
 
     private static OlisIngestionResult ingestedInto(int demographicNo) {

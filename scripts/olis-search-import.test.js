@@ -28,11 +28,11 @@ class FakeElement {
     fire(type) { (this.listeners[type] || []).forEach((listener) => listener({preventDefault() {}})); }
 }
 
-/** Presses the import button and returns the banner once the server has answered. */
-async function bannerAfterImport(answer) {
+/** Presses the import button and returns the page once the server has given all its answers. */
+async function pageAfterImport(answers, confirms = false) {
     const elements = {
         olisSearchApp: new FakeElement({'data-import-url': '/carlos/olis/import',
-            'data-already-stored': ALREADY_STORED}),
+            'data-already-stored': ALREADY_STORED, 'data-left-out': 'FAKE left out: {0}.'}),
         olisDemographicNo: new FakeElement({}, '1001'),
         olisImportBtn: new FakeElement(),
         olisStatusBanner: new FakeElement(),
@@ -40,12 +40,22 @@ async function bannerAfterImport(answer) {
     const document = {readyState: 'complete', getElementById: (id) => elements[id] || null,
         querySelector: () => null, createElement: () => new FakeElement()};
     const window = new FakeElement();
+    const posts = [];
+    const questions = [];
     Object.assign(window, {document, URL, location: {search: ''},
-        fetch: () => Promise.resolve({status: 200, json: () => Promise.resolve(answer)})});
+        confirm: (question) => { questions.push(question); return confirms; },
+        fetch: (url, request) => {
+            posts.push(Object.fromEntries(new URLSearchParams(request.body)));
+            return Promise.resolve({status: 200, json: () => Promise.resolve(answers[posts.length - 1])});
+        }});
     vm.runInNewContext(SOURCE, {window, document, URLSearchParams});
     elements.olisImportBtn.fire('click');
-    await new Promise((resolve) => setImmediate(resolve));
-    return elements.olisStatusBanner;
+    for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setImmediate(resolve));
+    return {banner: elements.olisStatusBanner, posts, questions};
+}
+
+async function bannerAfterImport(answer) {
+    return (await pageAfterImport([answer])).banner;
 }
 
 const imported = (labNumber) => ({status: 'INGESTED', labNumber});
@@ -69,13 +79,36 @@ test('tells new reports from stored ones when a search returned both', async () 
     assert.match(banner.className, /alert-success/);
 });
 
-test('has the text in every language of the page', () => {
-    const page = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/olis/search.jsp'), 'utf8');
-    const key = /data-already-stored="<fmt:message key="([\w.]+)"\/>"/.exec(page)?.[1];
-    assert.ok(key, 'the page gives the script the translated text');
-    for (const language of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
-        const texts = fs.readFileSync(path.join(__dirname, `../src/main/resources/oscarResources_${language}.properties`), 'latin1');
-        const text = texts.split('\n').find((line) => line.startsWith(`${key}=`));
-        assert.match(text ?? '', /\{0\}/, language);
-    }
+test('says how many results were left out because they name another patient', async () => {
+    const banner = await bannerAfterImport({ok: true, imported: [imported(1006)], otherPatients: 2});
+    assert.equal(banner.textContent, 'Imported OLIS result into chart and inbox (Lab #1006). FAKE left out: 2.');
+    assert.match(banner.className, /alert-warning/);
 });
+
+const NOT_CONFIRMED = {ok: false, errorCode: 'PATIENT_NOT_CONFIRMED', message: 'FAKE last name differs.'};
+
+test('imports after a question when the chart cannot confirm the patient', async () => {
+    const page = await pageAfterImport([NOT_CONFIRMED, {ok: true, imported: [imported(1007)]}], true);
+    assert.deepEqual(page.questions, ['FAKE last name differs.']);
+    assert.deepEqual(page.posts, [{demographicNo: '1001'}, {demographicNo: '1001', patientConfirmed: 'true'}]);
+    assert.equal(page.banner.textContent, 'Imported OLIS result into chart and inbox (Lab #1007).');
+});
+
+test('imports nothing when the user does not confirm the patient', async () => {
+    const page = await pageAfterImport([NOT_CONFIRMED], false);
+    assert.equal(page.posts.length, 1);
+    assert.equal(page.banner.textContent, 'FAKE last name differs.');
+});
+
+for (const name of ['already-stored', 'left-out']) {
+    test(`has the text ${name} in every language of the page`, () => {
+        const page = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/olis/search.jsp'), 'utf8');
+        const key = new RegExp(`data-${name}="<fmt:message key="([\\w.]+)"/>"`).exec(page)?.[1];
+        assert.ok(key, 'the page gives the script the translated text');
+        for (const language of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
+            const texts = fs.readFileSync(path.join(__dirname, `../src/main/resources/oscarResources_${language}.properties`), 'latin1');
+            const text = texts.split('\n').find((line) => line.startsWith(`${key}=`));
+            assert.match(text ?? '', /\{0\}/, language);
+        }
+    });
+}

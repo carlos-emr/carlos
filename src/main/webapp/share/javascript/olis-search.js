@@ -153,8 +153,8 @@
         bringIntoView(banner);
     }
 
-    /** Says which results are new in the chart and which CARLOS already had. */
-    function showImported(results) {
+    /** Says which results are new in the chart, which CARLOS already had and how many name somebody else. */
+    function showImported(results, otherPatients) {
         function labNumbers(alreadyStored) {
             return results.filter(function (result) {
                 return (result.status === 'DUPLICATE_SKIPPED') === alreadyStored;
@@ -171,7 +171,10 @@
         if (stored) {
             messages.push(pageText('already-stored').replace('{0}', stored));
         }
-        showStatus(added || !stored ? 'success' : 'info', messages.join(' '));
+        if (otherPatients) {
+            messages.push(pageText('left-out').replace('{0}', otherPatients));
+        }
+        showStatus(otherPatients ? 'warning' : added || !stored ? 'success' : 'info', messages.join(' '));
     }
 
     function hideStatus() {
@@ -1183,20 +1186,26 @@
         });
 
         if (importBtn) {
-            importBtn.addEventListener('click', function () {
+            var importResults = function (chart, resultHandle, patientConfirmed) {
                 postForm(root.getAttribute('data-import-url'), {
-                    demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
-                    resultHandle: state.lastResultHandle
+                    demographicNo: chart,
+                    resultHandle: resultHandle,
+                    patientConfirmed: patientConfirmed
                 }).then(function (resp) {
                     if (resp.ok) {
-                        showImported(resp.imported || []);
+                        showImported(resp.imported || [], resp.otherPatients);
                     } else if (resp.noAnswer) {
                         // Reports are stored one by one, so any number of them can be in the chart by now.
                         showStatus('danger', pageText('import-unknown'));
+                    } else if (resp.errorCode === 'PATIENT_NOT_CONFIRMED' && window.confirm(resp.message)) {
+                        importResults(chart, resultHandle, 'true');
                     } else {
                         showStatus('danger', resp.message || resp.errorCode || 'Import failed.');
                     }
                 });
+            };
+            importBtn.addEventListener('click', function () {
+                importResults(el('olisDemographicNo') ? el('olisDemographicNo').value : '', state.lastResultHandle, '');
             });
         }
 

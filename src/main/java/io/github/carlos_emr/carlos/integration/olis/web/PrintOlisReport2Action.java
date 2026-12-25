@@ -37,6 +37,8 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.integration.olis.pdf.OlisLabPdfComposer;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
@@ -337,7 +339,7 @@ public class PrintOlisReport2Action extends ActionSupport {
             if (asked.isEmpty()) {
                 return ResolvedReport.error(HttpServletResponse.SC_NOT_FOUND);
             }
-            if (!verifiedOverride && asked.stream().anyMatch(ImportOlisResult2Action::claimsOverride)) {
+            if (!verifiedOverride && asked.stream().anyMatch(PrintOlisReport2Action::claimsOverride)) {
                 verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
                         providerNo, callerDemographicNo, requiredTransport);
                 if (!verifiedOverride) {
@@ -374,5 +376,29 @@ public class PrintOlisReport2Action extends ActionSupport {
             }
         }
         return null;
+    }
+
+    private static boolean claimsOverride(OlisNormalizedReport report) {
+        if (report == null) {
+            return false;
+        }
+        if (report.overrideApplied()) {
+            return true;
+        }
+        for (TestRequestRecord req : report.testRequests()) {
+            if (hasObservationOverride(req.observations())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasObservationOverride(List<ObservationRecord> observations) {
+        for (ObservationRecord obs : observations) {
+            if (obs.sensitiveOverride() || hasObservationOverride(obs.childObservations())) {
+                return true;
+            }
+        }
+        return false;
     }
 }
