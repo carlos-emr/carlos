@@ -47,11 +47,17 @@ the GNU General Public License.
 
 ## Licence of Each File
 
-A file's `SPDX-License-Identifier` line names its licence. Files that CARLOS wrote
-for the Schedule Workspace are under AGPL-3.0-or-later. A file that came from OSCAR
-or OpenO, or that another contributor wrote part of under the GPL, stays under
-GPL-3.0-or-later with its original notice. Three Schedule Workspace files hold both:
-their headers name the part that comes from the older day sheet.
+A file's `SPDX-License-Identifier` line names its licence unless a matching
+`REUSE.toml` entry sets `precedence = "override"`. For this release, CARLOS chose
+GPL-3.0-or-later for files that allowed GPL version 2 or any later version.
+The [root](REUSE.toml), [database](database/mysql/REUSE.toml) and
+[source](src/REUSE.toml) annotations record that choice for CI files, published
+migrations and sealed eForm scripts whose original headers remain in place.
+
+Files that CARLOS wrote for the Schedule Workspace are under AGPL-3.0-or-later.
+Files inherited from OSCAR or OpenO and code contributed under the GPL keep
+their original copyright notices under GPL-3.0-or-later. Three Schedule Workspace
+files carry both licences. Their headers identify the parts from the older day sheet.
 
 ## Database Files
 
@@ -59,8 +65,7 @@ Most files under `database/mysql/` carry no notice of their own. Flyway
 migrations cannot be edited once published, and data files have no place for one.
 [`database/mysql/REUSE.toml`](database/mysql/REUSE.toml) records the SPDX licence
 and copyright holder for each of them, and marks data that came from other
-organizations. A file's own notice still applies where it has one. The licence
-texts are in [`LICENSES/`](LICENSES/).
+organizations. The licence texts are in [`LICENSES/`](LICENSES/).
 
 ## Scripts
 
