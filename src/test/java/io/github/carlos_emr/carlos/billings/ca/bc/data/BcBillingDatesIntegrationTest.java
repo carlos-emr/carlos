@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Runs {@link BcBillingDates#serviceDateCondition} against every form a service date can be stored in and
- * compares the rows with the days those texts name.
+ * compares the rows with the days those texts name. {@link BcBillingDates#reportDay} has to name the same days.
  */
 @DisplayName("BC service date condition")
 @Tag("integration")
@@ -71,6 +71,19 @@ class BcBillingDatesIntegrationTest {
                 }
             }
         }
+    }
+
+    @Test
+    void shouldNameTheDayOfTheCondition_forEveryStoredForm() {
+        Stream.of(DAYS.stream().flatMap(BcBillingDatesIntegrationTest::typed),
+                NO_DAYS.stream().map(text -> new Bill(text, null, null)), OTHER_INVOICE_DATE.stream())
+                .flatMap(group -> group).forEach(bill ->
+                        assertThat(BcBillingDates.reportDay(bill.stored(), bill.invoiceDate())).as("%s", bill)
+                                .isEqualTo(bill.day() == null ? bill.stored() : bill.day().replace("-", "")));
+        // An empty text is the beginning of every date, but no condition finds it.
+        assertThat(BcBillingDates.reportDay("", "2026-01-05")).isEmpty();
+        assertThat(BcBillingDates.reportDay("00000000", "2026-01-05")).isEqualTo("00000000");
+        assertThat(BcBillingDates.reportDay(null, "2026-01-05")).isNull();
     }
 
     /** The day in every form Adjust Bill once stored. The column kept eight characters, the invoice the whole date. */

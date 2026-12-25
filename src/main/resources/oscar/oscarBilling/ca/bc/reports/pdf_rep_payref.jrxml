@@ -296,7 +296,7 @@ order by billing.billingtype;]]>
 					<bottomPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
 					<rightPen lineWidth="0.0" lineStyle="Solid" lineColor="#FFFFFF" />
 				</box>
-				<expression><![CDATA[new SimpleDateFormat("yyyyMMdd").parse($F{serviceDate})]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates.dateOrNull($F{serviceDate})]]></expression>
 			</element>
 			<element kind="textField" mode="Transparent" x="340" y="0" width="45" height="10" forecolor="#000000" backcolor="#FFFFFF" key="textField" hTextAlign="Left" vTextAlign="Middle" fontSize="8.0" rotation="None" textAdjust="StretchHeight" blankWhenNull="true" pattern="" removeLineWhenBlank="true" printWhenDetailOverflows="true">
 				<paragraph lineSpacing="Single" />
@@ -336,7 +336,7 @@ order by billing.billingtype;]]>
 					<bottomPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
 					<rightPen lineWidth="0.0" lineStyle="Solid" lineColor="#FFFFFF" />
 				</box>
-				<expression><![CDATA[new SimpleDateFormat("yyyyMMdd").parse($F{paymentDate})]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates.dateOrNull($F{paymentDate})]]></expression>
 			</element>
 			<element kind="textField" mode="Transparent" x="119" y="0" width="33" height="10" forecolor="#000000" backcolor="#FFFFFF" key="textField-6" hTextAlign="Left" vTextAlign="Middle" fontSize="8.0" rotation="None" textAdjust="StretchHeight" blankWhenNull="true" pattern="" removeLineWhenBlank="true" printWhenDetailOverflows="true">
 				<paragraph lineSpacing="Single" />

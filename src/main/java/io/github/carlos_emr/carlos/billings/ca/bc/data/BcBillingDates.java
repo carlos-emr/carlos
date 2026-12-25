@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Date;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
@@ -62,6 +63,42 @@ public final class BcBillingDates {
      */
     public static String storedOrNull(String stored) {
         return stored == null || CUT_DAY.matcher(stored).matches() ? null : typedOrNull(stored);
+    }
+
+    /**
+     * The day a report prints for a stored service date: the one under which {@link #serviceDateCondition} finds
+     * the bill. Both have to read a text in the same way, so change them together.
+     *
+     * @param stored the text in the service date column
+     * @param invoiceDate the date of the invoice as yyyy-MM-dd, or null
+     * @return the yyyyMMdd date, or the stored text when it names no certain day
+     */
+    public static String reportDay(String stored, String invoiceDate) {
+        if (StringUtils.isBlank(stored)) {
+            return stored;
+        }
+        String text = stored.trim();
+        if (invoiceDate != null
+                && invoiceDate.replace('-', '/').replace("/0", "/").startsWith(text.replace("/0", "/"))) {
+            return invoiceDate.replace("-", "");
+        }
+        String day = typedOrNull(text);
+        if (day == null) {
+            // MariaDB reads a year of two digits as 1970 to 2069.
+            day = typedOrNull((text.compareTo("70") < 0 ? "20" : "19") + text);
+        }
+        return day == null ? stored : day;
+    }
+
+    /**
+     * The date for a report template, which formats it for its column.
+     *
+     * @param compact a yyyyMMdd date
+     * @return the date, or null for a blank cell when the text is no real day, such as 00000000 or 20260230
+     */
+    public static Date dateOrNull(String compact) {
+        LocalDate date = parseOrNull(compact);
+        return date == null ? null : java.sql.Date.valueOf(date);
     }
 
     /**
