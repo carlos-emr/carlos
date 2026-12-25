@@ -89,21 +89,17 @@ public class CarlosPropertiesCheck extends TagSupport {
             rev = true;
         }
 
-        try {
+        if (prop == null || prop.isBlank()) {
+            conditionMet = (defaultVal != null && defaultVal.equalsIgnoreCase("true")) || rev;
+        } else {
             String oscarVal = CarlosProperties.getInstance().getProperty(prop);
-            if (oscarVal.equals(val)) {
-                conditionMet = true;
-            }
-
-            if (rev) {
-                conditionMet = !conditionMet;
-            }
-        } catch (Exception invalidProp) {
-            if (defaultVal != null && defaultVal.equalsIgnoreCase("true")) {
-                conditionMet = true;
-            }
-            if (rev) {
-                conditionMet = true;
+            if (oscarVal == null) {
+                conditionMet = (defaultVal != null && defaultVal.equalsIgnoreCase("true")) || rev;
+            } else {
+                conditionMet = oscarVal.equals(val);
+                if (rev) {
+                    conditionMet = !conditionMet;
+                }
             }
         }
 

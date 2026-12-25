@@ -159,8 +159,18 @@ public final class UserActivityFilter implements Filter {
         // getSession(false): judging activity must never create a session for an anonymous request.
         HttpSession session = httpRequest.getSession(false);
         String providerNo = session == null ? null : authenticatedProviderNo(session);
+        if (providerNo == null) {
+            chain.doFilter(request, response);
+            return;
+        }
         String path = contextRelativePath(httpRequest);
-        if (providerNo == null || TIMEOUT_REDIRECT_EXEMPT_PATHS.contains(path) || isSignInFrameAsset(httpRequest)) {
+        if (TIMEOUT_REDIRECT_EXEMPT_PATHS.contains(path)) {
+            chain.doFilter(request, response);
+            return;
+        }
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
+        String containerUri = contextPath + ContainerRequestPath.of(httpRequest);
+        if (LoginFilter.isSignInFrameAsset(containerUri, contextPath)) {
             chain.doFilter(request, response);
             return;
         }
@@ -169,14 +179,13 @@ public final class UserActivityFilter implements Filter {
         Object lastActivity = session.getAttribute(LAST_USER_ACTIVITY);
         if (lastActivity instanceof Long last && isInactive(now, last, session.getMaxInactiveInterval())) {
             auditInactivityOnce(session, providerNo, httpRequest.getRemoteAddr());
-            String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
             httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, INACTIVITY_LOGOUT_PATH));
             return;
         }
 
         // The first authenticated request starts the timer whatever it is; after that only the
         // user's own requests move it.
-        if (!(lastActivity instanceof Long) || isUserRequest(httpRequest, path)) {
+        if (!(lastActivity instanceof Long) || isUserRequest(httpRequest, path, containerUri, contextPath)) {
             recordActivity(session, now);
         }
         chain.doFilter(request, response);
@@ -239,25 +248,15 @@ public final class UserActivityFilter implements Filter {
         }
     }
 
-    private boolean isUserRequest(HttpServletRequest httpRequest, String path) {
+    private static boolean isUserRequest(HttpServletRequest httpRequest, String path,
+                                         String containerUri, String contextPath) {
         // Ask LoginFilter about the path the container runs, as LoginFilter itself now does, so the
         // two inactivity timers agree on encoded aliases such as /library/%6aquery/... (#5305).
-        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
         if (NON_USER_ACTIVITY_PATHS.contains(path)
-                || LoginFilter.isExemptFromInactivityTimer(
-                        contextPath + ContainerRequestPath.of(httpRequest), contextPath)) {
+                || LoginFilter.isExemptFromInactivityTimer(containerUri, contextPath)) {
             return false;
         }
         return !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh"));
-    }
-
-    /**
-     * Whether the request is for one of the sign-in frame's public static files, judged by
-     * LoginFilter on the path the container runs, so the two timers exempt the same files.
-     */
-    private boolean isSignInFrameAsset(HttpServletRequest httpRequest) {
-        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
-        return LoginFilter.isSignInFrameAsset(contextPath + ContainerRequestPath.of(httpRequest), contextPath);
     }
 
     /**

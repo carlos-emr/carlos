@@ -28,6 +28,7 @@ package io.github.carlos_emr.carlos.prescript.util;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
@@ -61,6 +62,8 @@ public class RxDrugRef {
     public static int CAT_AI_GENERIC = 18;
 
     private static final Logger logger = MiscUtils.getLogger();
+    /** Short per-RPC timeout for lightweight DrugRef health probes so outages fail fast. */
+    private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(5);
     /** A complete interaction check cannot fit in one DrugRef request. */
     public static final class InteractionLimitException extends IllegalArgumentException {
         @java.io.Serial
@@ -427,13 +430,13 @@ public class RxDrugRef {
      */
     public Map<String, String> verify() throws Exception {
         Vector params = new Vector();
-        String lastUpdateTime = getLastUpdateTime();
-        Object identifyResult = callWebserviceLite("identify", params);
+        String lastUpdateTime = (String) callWebserviceLite("getLastUpdateTime", params, null, VERIFY_TIMEOUT);
+        Object identifyResult = callWebserviceLite("identify", params, null, VERIFY_TIMEOUT);
         if (identifyResult == null) {
             throw new Exception("DrugRef: 'identify' returned no result");
         }
         String drugDatabase = identifyResult.toString();
-        Object versionResult = callWebserviceLite("version", params);
+        Object versionResult = callWebserviceLite("version", params, null, VERIFY_TIMEOUT);
         if (versionResult == null) {
             throw new Exception("DrugRef: 'version' returned no result");
         }
@@ -821,9 +824,13 @@ public class RxDrugRef {
     }
 
     private Object callWebserviceLite(String procedureName, Vector params, Object noResult) throws Exception {
+        return callWebserviceLite(procedureName, params, noResult, null);
+    }
+
+    private Object callWebserviceLite(String procedureName, Vector params, Object noResult, Duration timeout) throws Exception {
         try {
             SimpleXmlRpcClient server = new SimpleXmlRpcClient(server_url);
-            return server.execute(procedureName, params);
+            return server.execute(procedureName, params, timeout);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new Exception("DrugRef: call interrupted for procedure '" + procedureName + "'");

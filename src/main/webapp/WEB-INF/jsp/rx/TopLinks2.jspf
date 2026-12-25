@@ -21,9 +21,7 @@
  * Ontario, Canada
  */%>
 
-<%@ page import="java.io.StringWriter" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %>
-<%@ page import="com.fasterxml.jackson.databind.ObjectMapper" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.*" %>
 
@@ -131,13 +129,8 @@ document.addEventListener("DOMContentLoaded", () => {
           <select id="Calcs" name="pharmacyId" onchange="populatePharmacy(this.value); showpic('Layer1');">
             <%
               if (pharmacyList != null) {
-                  ObjectMapper mapper = new ObjectMapper();
-                  // if you need dates or other features, you can configure here:
-                  // mapper.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false);
                   for (PharmacyInfo pi : pharmacyList) {
-                      StringWriter sw = new StringWriter();
-                      mapper.writeValue(sw, pi);
-                      String json = sw.toString();
+                      String json = RxUtil.toJson(pi);
             %>
               <option value="<carlos:encode value='<%= json %>' context="htmlAttribute"/>" title="<carlos:encode value='<%= pi.getAddress() %>' context="htmlAttribute"/>, <carlos:encode value='<%= pi.getCity() %>' context="htmlAttribute"/>, Fax: <carlos:encode value='<%= pi.getFax() %>' context="htmlAttribute"/>">
                 <carlos:encode value='<%= pi.getName() %>' context="html"/>

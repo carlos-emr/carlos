@@ -310,4 +310,63 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
 
         assertThat(saved).singleElement().isEqualTo("%PDF-1.4 FAKE".getBytes());
     }
+
+    @Test
+    @DisplayName("should isolate per-call webapp roots across concurrent renders without global serialization")
+    void shouldIsolateWebappRoots_acrossConcurrentRenders() throws Exception {
+        Path rootA = Files.createDirectory(directory.resolve("webapp-a"));
+        Path rootB = Files.createDirectory(directory.resolve("webapp-b"));
+        Files.createFile(rootA.resolve("logo-a.png"));
+        Files.createFile(rootB.resolve("logo-b.png"));
+        ConvertToEdoc.setWebappRoot(null);
+
+        java.util.concurrent.CountDownLatch bothInRender = new java.util.concurrent.CountDownLatch(2);
+        java.util.Map<Path, HtmlPdfRenderRequest> seenByBase = new java.util.concurrent.ConcurrentHashMap<>();
+        when(service.render(any())).thenAnswer(invocation -> {
+            HtmlPdfRenderRequest req = invocation.getArgument(0);
+            seenByBase.put(req.baseDirectory(), req);
+            bothInRender.countDown();
+            assertThat(bothInRender.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    .as("both renders should enter HtmlPdfRenderService concurrently without a global RENDER_LOCK")
+                    .isTrue();
+            return new HtmlPdfRenderResult("%PDF-1.4 FAKE".getBytes(), Set.of());
+        });
+
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Path> renderA = () -> {
+                try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(HtmlPdfRenderService.class))
+                            .thenReturn(service);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(NioFileManager.class))
+                            .thenReturn(files);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ServletContext.class))
+                            .thenReturn(servletContext);
+                    return ConvertToEdoc.saveAsTempPDF(
+                            form(page("<img src=\"logo-a.png\">"), rootA.toString(), "FAKE-a"));
+                }
+            };
+            java.util.concurrent.Callable<Path> renderB = () -> {
+                try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(HtmlPdfRenderService.class))
+                            .thenReturn(service);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(NioFileManager.class))
+                            .thenReturn(files);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ServletContext.class))
+                            .thenReturn(servletContext);
+                    return ConvertToEdoc.saveAsTempPDF(
+                            form(page("<img src=\"logo-b.png\">"), rootB.toString(), "FAKE-b"));
+                }
+            };
+            var f1 = pool.submit(renderA);
+            var f2 = pool.submit(renderB);
+            assertThat(f1.get(10, java.util.concurrent.TimeUnit.SECONDS)).isNotNull();
+            assertThat(f2.get(10, java.util.concurrent.TimeUnit.SECONDS)).isNotNull();
+        }
+
+        Path normA = rootA.toAbsolutePath().normalize();
+        Path normB = rootB.toAbsolutePath().normalize();
+        assertThat(seenByBase).containsOnlyKeys(normA, normB);
+        assertThat(seenByBase.get(normA).html()).contains(rootA.resolve("logo-a.png").toUri().toString());
+        assertThat(seenByBase.get(normB).html()).contains(rootB.resolve("logo-b.png").toUri().toString());
+    }
 }

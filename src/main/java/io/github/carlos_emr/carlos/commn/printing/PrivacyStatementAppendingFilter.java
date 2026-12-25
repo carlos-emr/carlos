@@ -106,7 +106,7 @@ public class PrivacyStatementAppendingFilter implements Filter {
     public static final String HTTP_HEADER_NAME_AJAX_REQUESTED_WITH = "X-Requested-With";
     public static final String ATTRIBUTE_NAME_CONFIDENTIALITY_NOTE_PRINTED = "CONFIDENTIALITY_NOTE_PRINTED";
 
-    private Set<String> exclusions = Collections.synchronizedSet(new HashSet<String>());
+    private volatile Set<String> exclusions = Set.of();
 
     private String getPrivacyStatement() {
         String statement = CarlosProperties.getConfidentialityStatement();
@@ -144,12 +144,15 @@ public class PrivacyStatementAppendingFilter implements Filter {
     public void init(FilterConfig filterConfig) throws ServletException {
         String exclusionsParam = filterConfig.getInitParameter("exclusions");
         if (exclusionsParam == null || exclusionsParam.trim().isEmpty()) {
+            exclusions = Set.of();
             return;
         }
 
+        Set<String> parsed = new HashSet<>();
         for (String ex : exclusionsParam.split(",")) {
-            exclusions.add(ex.toLowerCase().trim());
+            parsed.add(ex.toLowerCase(Locale.ROOT).trim());
         }
+        exclusions = Set.copyOf(parsed);
     }
 
     @Override
@@ -171,6 +174,10 @@ public class PrivacyStatementAppendingFilter implements Filter {
             boolean staticHtmlVariant = !isConfidentialityNotePrinted
                     && ("GET".equals(httpRequest.getMethod()) || "HEAD".equals(httpRequest.getMethod()))
                     && hasHtmlResourceType(httpRequest);
+            if (statement.isEmpty() && !staticHtmlVariant) {
+                chain.doFilter(httpRequest, httpResponse);
+                return;
+            }
             boolean ordinaryStaticHtml = staticHtmlVariant && !RequestNegotiation.isAjax(httpRequest);
             boolean decoratedStaticHtml = ordinaryStaticHtml && !statement.isEmpty();
             if (decoratedStaticHtml) {
@@ -434,6 +441,10 @@ public class PrivacyStatementAppendingFilter implements Filter {
     }
 
     private boolean isExcluded(HttpServletRequest request) {
+        Set<String> configuredExclusions = exclusions;
+        if (configuredExclusions.isEmpty()) {
+            return false;
+        }
         String servletPath = getContextRelativePath(request);
         if (servletPath == null) {
             return false;
@@ -441,7 +452,7 @@ public class PrivacyStatementAppendingFilter implements Filter {
 
         servletPath = normalizeServletPath(servletPath);
 
-        for (String ex : exclusions) {
+        for (String ex : configuredExclusions) {
             if (matchesExcludedPath(servletPath, ex)) {
                 return true;
             }
@@ -450,7 +461,7 @@ public class PrivacyStatementAppendingFilter implements Filter {
     }
 
     private String normalizeServletPath(String servletPath) {
-        return servletPath.toLowerCase().trim();
+        return servletPath.toLowerCase(Locale.ROOT).trim();
     }
 
     private String getContextRelativePath(HttpServletRequest request) {
@@ -473,7 +484,9 @@ public class PrivacyStatementAppendingFilter implements Filter {
         if (exclusion.endsWith("/")) {
             return servletPath.startsWith(exclusion);
         }
-        return servletPath.startsWith(exclusion + "/");
+        return servletPath.startsWith(exclusion)
+                && servletPath.length() > exclusion.length()
+                && servletPath.charAt(exclusion.length()) == '/';
     }
 
     // FindSecBugs XSS_SERVLET: writes fixed print-only privacy HTML from trusted system configuration.

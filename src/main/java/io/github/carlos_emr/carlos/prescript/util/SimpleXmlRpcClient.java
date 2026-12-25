@@ -65,9 +65,11 @@ public class SimpleXmlRpcClient {
     // XML-RPC parse error. Code zero is reserved for an explicit no-result fault from DrugRef.
     private static final int PARSE_ERROR = -32700;
 
+    private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
+
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .proxy(ProxySelector.getDefault())
-            .connectTimeout(Duration.ofSeconds(30))
+            .connectTimeout(DEFAULT_TIMEOUT)
             .build();
 
     /**
@@ -93,7 +95,7 @@ public class SimpleXmlRpcClient {
     }
 
     /**
-     * Executes an XML-RPC method call.
+     * Executes an XML-RPC method call using the default 30-second request timeout.
      *
      * @param methodName String the remote method name
      * @param params     Vector of parameters to pass (String, Integer, Boolean, Double, Date, byte[], Vector, Hashtable)
@@ -103,12 +105,30 @@ public class SimpleXmlRpcClient {
      * @since 2026-02-26
      */
     public Object execute(String methodName, Vector params) throws Exception {
+        return execute(methodName, params, DEFAULT_TIMEOUT);
+    }
+
+    /**
+     * Executes an XML-RPC method call with an explicit per-request timeout.
+     *
+     * @param methodName String the remote method name
+     * @param params     Vector of parameters to pass (String, Integer, Boolean, Double, Date, byte[], Vector, Hashtable)
+     * @param timeout    Duration per-request timeout; falls back to 30 seconds when null or non-positive
+     * @return Object the deserialized response value, or null if the server returns an empty params section
+     * @throws XmlRpcFaultException if the server returns an XML-RPC fault
+     * @throws Exception            if a network or parsing error occurs
+     * @since 2026-12-25
+     */
+    public Object execute(String methodName, Vector params, Duration timeout) throws Exception {
+        Duration effectiveTimeout = (timeout != null && !timeout.isNegative() && !timeout.isZero())
+                ? timeout
+                : DEFAULT_TIMEOUT;
         String requestXml = buildRequest(methodName, params);
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(serverUrl))
                 .header("Content-Type", "text/xml")
-                .timeout(Duration.ofSeconds(30))
+                .timeout(effectiveTimeout)
                 .POST(HttpRequest.BodyPublishers.ofString(requestXml))
                 .build();
 

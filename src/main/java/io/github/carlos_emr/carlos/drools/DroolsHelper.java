@@ -48,6 +48,7 @@ import org.kie.api.runtime.KieContainer;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.ContentDigests;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -321,7 +322,7 @@ public final class DroolsHelper {
     public static KieBase loadMeasurementRuleBase(String drlFilename, Class<?> classpathAnchor) {
         KieBase measurementRuleBase = null;
         try {
-            boolean fileFound = false;
+            String drl = null;
 
             // Priority 1: Try loading from the external MEASUREMENT_DS_DIRECTORY
             String measurementDirPath = CarlosProperties.getInstance().getProperty("MEASUREMENT_DS_DIRECTORY");
@@ -332,14 +333,13 @@ public final class DroolsHelper {
                 if (file.isFile() && file.canRead()) {
                     log.debug("Loading configured measurement rules");
                     try (FileInputStream fis = new FileInputStream(file)) {
-                        measurementRuleBase = loadFromInputStream(fis);
+                        drl = IOUtils.toString(fis, StandardCharsets.UTF_8);
                     }
-                    fileFound = true;
                 }
             }
 
             // Priority 2: Fall back to classpath-bundled DRL resource
-            if (!fileFound) {
+            if (drl == null) {
                 String resourcePath = "/oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/" + drlFilename;
                 URL url = classpathAnchor.getResource(resourcePath);
                 if (url == null) {
@@ -347,8 +347,16 @@ public final class DroolsHelper {
                     return null;
                 }
                 log.debug("Loading measurement DRL from classpath");
-                measurementRuleBase = loadFromUrl(url);
+                drl = readDrl(url);
             }
+
+            String cacheKey = "measurement-drl:" + ContentDigests.sha256Hex(drl);
+            KieBase cached = RuleBaseFactory.getRuleBase(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+            measurementRuleBase = createKieBaseFromDrl(drl);
+            RuleBaseFactory.putRuleBase(cacheKey, measurementRuleBase);
         } catch (SecurityException e) {
             log.error("Security violation loading measurement DRL: path traversal rejected: {}", LogSafe.exceptionTrace(e));
             throw e;

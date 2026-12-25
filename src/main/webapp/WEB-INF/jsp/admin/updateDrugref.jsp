@@ -109,6 +109,9 @@
                 const url = "${carlos:forJavaScript(ctx)}" + "/rx/updateDrugrefDB";
                 const formData = new URLSearchParams();
                 formData.append('method', method);
+                if (method === 'verify') {
+                    formData.append('fresh', '1');
+                }
                 formData.append('CSRF-TOKEN', getCsrfToken());
                 return fetch(url, {
                     method: 'POST',

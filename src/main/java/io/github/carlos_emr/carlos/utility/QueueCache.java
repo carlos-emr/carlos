@@ -33,12 +33,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 
 public final class QueueCache<K, V> implements AutoCloseable {
     private static Logger logger = MiscUtils.getLogger();
     private static Timer timer = null;
     private static boolean sharedTimerShutdown = false;
+    private final ReentrantReadWriteLock rwLock = new ReentrantReadWriteLock();
     private final HashMap<K, V>[] data;
     private TimerTask shiftTask;
     private boolean closed;
@@ -120,55 +122,98 @@ public final class QueueCache<K, V> implements AutoCloseable {
 
     }
 
-    public synchronized void put(K key, V value) {
-        if (closed) return;
-        V stored = cloner == null ? value : cloner.cloneBean(value);
-        remove(key);
-        if (data[0].size() >= maxPoolSize) shiftPools();
-        data[0].put(key, stored);
+    public void put(K key, V value) {
+        rwLock.writeLock().lock();
+        try {
+            if (closed) return;
+            V stored = cloner == null ? value : cloner.cloneBean(value);
+            removeLocked(key);
+            if (data[0].size() >= maxPoolSize) shiftPoolsLocked();
+            data[0].put(key, stored);
+        } finally {
+            rwLock.writeLock().unlock();
+        }
     }
 
-    private synchronized void shiftPools() {
+    private void shiftPools() {
+        rwLock.writeLock().lock();
+        try {
+            shiftPoolsLocked();
+        } finally {
+            rwLock.writeLock().unlock();
+        }
+    }
+
+    private void shiftPoolsLocked() {
         if (closed) return;
         System.arraycopy(data, 0, data, 1, data.length - 1);
         data[0] = new HashMap<>(maxPoolSize);
     }
 
-    public synchronized int[] getPoolSizes() {
-        int[] sizes = new int[data.length];
-        for (int i = 0; i < data.length; i++) sizes[i] = data[i].size();
-        return sizes;
+    public int[] getPoolSizes() {
+        rwLock.readLock().lock();
+        try {
+            int[] sizes = new int[data.length];
+            for (int i = 0; i < data.length; i++) sizes[i] = data[i].size();
+            return sizes;
+        } finally {
+            rwLock.readLock().unlock();
+        }
     }
 
-    public synchronized void remove(K key) {
+    public void remove(K key) {
+        rwLock.writeLock().lock();
+        try {
+            removeLocked(key);
+        } finally {
+            rwLock.writeLock().unlock();
+        }
+    }
+
+    private void removeLocked(K key) {
         for (Map<K, V> pool : data) pool.remove(key);
     }
 
-    public synchronized V get(K key) {
-        for (Map<K, V> pool : data) {
-            V result = pool.get(key);
-            if (result != null) return cloner == null ? result : cloner.cloneBean(result);
+    public V get(K key) {
+        rwLock.readLock().lock();
+        try {
+            for (Map<K, V> pool : data) {
+                V result = pool.get(key);
+                if (result != null) return cloner == null ? result : cloner.cloneBean(result);
+            }
+            return null;
+        } finally {
+            rwLock.readLock().unlock();
         }
-        return null;
     }
 
-    public synchronized int size() {
-        int count = 0;
-        for (Map<K, V> pool : data) count += pool.size();
-        return count;
+    public int size() {
+        rwLock.readLock().lock();
+        try {
+            int count = 0;
+            for (Map<K, V> pool : data) count += pool.size();
+            return count;
+        } finally {
+            rwLock.readLock().unlock();
+        }
     }
 
     /** Cancel just this cache's task. The shared timer remains available to other caches. */
     @Override
-    public synchronized void close() {
-        if (closed) return;
-        closed = true;
-        for (Map<K, V> pool : data) pool.clear();
-        if (shiftTask != null) {
-            shiftTask.cancel();
-            synchronized (QueueCache.class) {
-                if (timer != null) timer.purge();
+    public void close() {
+        rwLock.writeLock().lock();
+        try {
+            if (closed) return;
+            closed = true;
+            for (Map<K, V> pool : data) pool.clear();
+            if (shiftTask != null) {
+                shiftTask.cancel();
+                synchronized (QueueCache.class) {
+                    if (timer != null) timer.purge();
+                }
             }
+        } finally {
+            rwLock.writeLock().unlock();
         }
     }
 

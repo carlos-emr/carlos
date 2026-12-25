@@ -47,9 +47,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -61,6 +63,18 @@ public class RxUpdateDrugref2Action extends ActionSupport {
     /** RFC 8259 JSON content type. Replaces the legacy non-standard {@code text/x-json}. */
     private static final String JSON_CONTENT_TYPE = "application/json;charset=UTF-8";
 
+    /**
+     * Short TTL for successful {@code verify()} metadata probes fired by {@code TopLinks2.jspf}
+     * on every Rx page load. Short enough that outages or rebuilds surface within a minute while
+     * collapsing repeated clinic-wide 3-RPC health checks.
+     */
+    private static final long VERIFY_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(60);
+
+    private record VerifyCacheEntry(Map<String, String> payload, long expiresAtNanos) {
+    }
+
+    private static volatile VerifyCacheEntry verifyCache;
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -68,6 +82,23 @@ public class RxUpdateDrugref2Action extends ActionSupport {
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * Clears the cached {@code verify()} payload. Package-private for unit tests.
+     */
+    static void resetVerifyCacheForTesting() {
+        verifyCache = null;
+    }
+
+    /**
+     * Creates the {@link RxDrugRef} client used by action methods. Package-private so unit tests
+     * can stub DrugRef responses without opening network sockets.
+     *
+     * @return RxDrugRef a new DrugRef client
+     */
+    RxDrugRef createDrugRefClient() {
+        return new RxDrugRef();
+    }
 
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -173,10 +204,12 @@ public class RxUpdateDrugref2Action extends ActionSupport {
     }
 
     public String updateDB() throws IOException, ServletException {
+        verifyCache = null;
         Map<String, Object> d = new HashMap<>();
         // A null result means the call itself failed (DrugRef down, unreachable, or a fault):
         // the page shows that as an error rather than the silent nothing it used to render.
-        d.put("result", runOrFallback("updateDB", () -> new RxDrugRef().updateDB(), null));
+        d.put("result", runOrFallback("updateDB", () -> createDrugRefClient().updateDB(), null));
+        verifyCache = null;
         writeJson(d);
         return NONE;
     }
@@ -197,12 +230,23 @@ public class RxUpdateDrugref2Action extends ActionSupport {
      * least able to cope with a surprise.</p>
      */
     private String status() throws IOException, ServletException {
+        verifyCache = null;
         Map<String, String> fallback = RxDrugRef.unavailableStatus();
-        writeJson(runOrFallback("getUpdateStatus", () -> new RxDrugRef().getUpdateStatus(), fallback));
+        writeJson(runOrFallback("getUpdateStatus", () -> createDrugRefClient().getUpdateStatus(), fallback));
         return NONE;
     }
 
     private String verify() throws IOException, ServletException {
+        String freshParam = request.getParameter("fresh");
+        boolean bypassCache = "1".equals(freshParam) || "true".equals(freshParam) || "TRUE".equals(freshParam);
+        if (!bypassCache) {
+            VerifyCacheEntry cached = verifyCache;
+            if (cached != null && System.nanoTime() - cached.expiresAtNanos() < 0L) {
+                writeJson(cached.payload());
+                return NONE;
+            }
+        }
+
         // On failure, supply a payload with null fields — existing clients
         // (TopLinks2.jspf, updateDrugref.jsp) treat a null lastUpdate as
         // "DrugRef unavailable" and render a friendly banner instead of
@@ -211,13 +255,22 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         fallback.put("lastUpdate", null);
         fallback.put("drugDatabase", null);
         fallback.put("version", null);
-        writeJson(runOrFallback("verify", () -> new RxDrugRef().verify(), fallback));
+        Map<String, String> result = runOrFallback("verify", () -> createDrugRefClient().verify(), fallback);
+        if (result != fallback && result != null && !"updating".equals(result.get("lastUpdate"))) {
+            // Note: a healthy never-updated DrugRef returns lastUpdate == null with non-null
+            // drugDatabase/version; HashMap permits null values while Map.copyOf would reject them.
+            Map<String, String> snapshot = Collections.unmodifiableMap(new HashMap<>(result));
+            verifyCache = new VerifyCacheEntry(snapshot, System.nanoTime() + VERIFY_CACHE_TTL_NANOS);
+        } else {
+            verifyCache = null;
+        }
+        writeJson(result);
         return NONE;
     }
 
     private String getLastUpdate() throws IOException, ServletException {
         Map<String, String> d = new HashMap<>();
-        d.put("lastUpdate", runOrFallback("getLastUpdateTime", () -> new RxDrugRef().getLastUpdateTime(), null));
+        d.put("lastUpdate", runOrFallback("getLastUpdateTime", () -> createDrugRefClient().getLastUpdateTime(), null));
         writeJson(d);
         return NONE;
     }

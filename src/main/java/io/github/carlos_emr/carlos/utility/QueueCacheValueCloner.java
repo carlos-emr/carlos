@@ -27,6 +27,14 @@
 
 package io.github.carlos_emr.carlos.utility;
 
+/**
+ * Clones values stored in or retrieved from a {@link QueueCache}.
+ *
+ * <p>Implementations must be thread-safe because {@link QueueCache#get(Object)} may invoke
+ * {@link #cloneBean(Object)} concurrently under a shared read lock.</p>
+ *
+ * @param <V> the cached value type
+ */
 public interface QueueCacheValueCloner<V> {
     V cloneBean(V var1);
 }

@@ -120,8 +120,9 @@ public final class ConvertToEdoc {
     /** Marks an {@code <img>} whose source cannot be used; the HTML-to-PDF module prints the "[image unavailable]" box for it. */
     public static final String UNAVAILABLE_IMAGE_ATTRIBUTE = "data-carlos-image-unavailable";
     private static final String STYLE_ATTRIBUTE = "style";
-    private static final Object RENDER_LOCK = new Object();
-    private static String realPath;
+    private static final Object REAL_PATH_LOCK = new Object();
+    private static volatile String realPath;
+    private static final ThreadLocal<String> ACTIVE_WEBAPP_ROOT = new ThreadLocal<>();
 
     /**
      * Creates an EDoc from an EForm whose PDF has already been generated at the specified path.
@@ -132,26 +133,24 @@ public final class ConvertToEdoc {
      * @throws PDFGenerationException if the PDF file at the given path is not readable
      */
     public static EDoc from(EFormData eForm, Path eFormPDFPath) throws PDFGenerationException {
-        synchronized (RENDER_LOCK) {
-            String demographicNo = eForm.getDemographicId() + "";
-            String filename = buildFilename(eForm.getFormName(), demographicNo);
-            String eDocDescription = (eForm.getSubject() == null || eForm.getSubject().trim().isEmpty()) ? eForm.getFormName() : eForm.getSubject();
-            EDoc edoc = null;
+        String demographicNo = eForm.getDemographicId() + "";
+        String filename = buildFilename(eForm.getFormName(), demographicNo);
+        String eDocDescription = (eForm.getSubject() == null || eForm.getSubject().trim().isEmpty()) ? eForm.getFormName() : eForm.getSubject();
+        EDoc edoc = null;
 
-            if (Files.isReadable(eFormPDFPath)) {
-                edoc = buildEDoc(eFormPDFPath.getFileName().toString(),
-                        eDocDescription,
-                        null,
-                        eForm.getProviderNo(),
-                        demographicNo,
-                        DocumentType.eForm,
-                        eFormPDFPath.getParent().toString());
-            } else {
-                throw new PDFGenerationException("Could not read temporary PDF file " + filename);
-            }
-
-            return edoc;
+        if (Files.isReadable(eFormPDFPath)) {
+            edoc = buildEDoc(eFormPDFPath.getFileName().toString(),
+                    eDocDescription,
+                    null,
+                    eForm.getProviderNo(),
+                    demographicNo,
+                    DocumentType.eForm,
+                    eFormPDFPath.getParent().toString());
+        } else {
+            throw new PDFGenerationException("Could not read temporary PDF file " + filename);
         }
+
+        return edoc;
     }
 
     /**
@@ -162,11 +161,9 @@ public final class ConvertToEdoc {
      * @return Path the temporary file path to the produced PDF, or null if conversion fails
      */
     public static Path saveAsTempPDF(EFormData eform) {
-        synchronized (RENDER_LOCK) {
-            String eformString = eform.getFormData();
-            String filename = buildFilename(eform.getFormName(), eform.getDemographicId() + "");
-            return execute(eformString, filename, HtmlPdfRenderSource.HRM);
-        }
+        String eformString = eform.getFormData();
+        String filename = buildFilename(eform.getFormName(), eform.getDemographicId() + "");
+        return execute(eformString, filename, HtmlPdfRenderSource.HRM, null);
     }
 
     /**
@@ -177,12 +174,10 @@ public final class ConvertToEdoc {
      * @return Path the temporary file path to the produced PDF, or null if conversion fails
      */
     public static Path saveAsTempPDF(FormTransportContainer formTransportContainer) {
-        synchronized (RENDER_LOCK) {
-            String htmlString = formTransportContainer.getHTML();
-            setWebappRoot(formTransportContainer.getRealPath());
-            String filename = buildFilename(formTransportContainer.getFormName(), formTransportContainer.getDemographicNo());
-            return execute(htmlString, filename, HtmlPdfRenderSource.FORM);
-        }
+        String htmlString = formTransportContainer.getHTML();
+        String explicitRoot = formTransportContainer.getRealPath();
+        String filename = buildFilename(formTransportContainer.getFormName(), formTransportContainer.getDemographicNo());
+        return execute(htmlString, filename, HtmlPdfRenderSource.FORM, explicitRoot);
     }
 
     /**
@@ -193,11 +188,9 @@ public final class ConvertToEdoc {
      * @return Path the temporary file path to the produced PDF, or null if conversion fails
      */
     public static Path saveAsTempPDF(EmailData emailData) {
-        synchronized (RENDER_LOCK) {
-            String htmlString = emailData.getEncryptedMessage();
-            String filename = buildFilename("emailbody_", "");
-            return execute(htmlString, filename, HtmlPdfRenderSource.EMAIL);
-        }
+        String htmlString = emailData.getEncryptedMessage();
+        String filename = buildFilename("emailbody_", "");
+        return execute(htmlString, filename, HtmlPdfRenderSource.EMAIL, null);
     }
 
     /**
@@ -211,9 +204,11 @@ public final class ConvertToEdoc {
      * @param eformString String the raw HTML content to convert
      * @param filename String the base filename for the output PDF
      * @param source HtmlPdfRenderSource which kind of document this is, for the render log line
+     * @param explicitWebappRoot String optional per-call webapp root override; falls back to {@link #webappRoot()}
      * @return Path the path to the saved temporary PDF, or null if conversion fails
      */
-    private static Path execute(final String eformString, final String filename, final HtmlPdfRenderSource source) {
+    private static Path execute(final String eformString, final String filename, final HtmlPdfRenderSource source,
+                                final String explicitWebappRoot) {
         if (eformString == null) {
             // No source HTML to render. Return null per this method's documented failure contract
             // instead of NPE-ing deep in the Jsoup/Flying Saucer pipeline; callers treat null as a
@@ -222,11 +217,13 @@ public final class ConvertToEdoc {
             return null;
         }
         Path path = null;
+        // Settle the webapp root first, so translating the paths and rendering use the same one.
+        String resolvedRoot = resolveCallWebappRoot(explicitWebappRoot);
+        String previousRoot = ACTIVE_WEBAPP_ROOT.get();
+        ACTIVE_WEBAPP_ROOT.set(resolvedRoot);
         try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
-            // Settle the webapp root first, so translating the paths and rendering use the same one.
-            webappRoot();
-            String document = tidyDocument(eformString);
-            renderPDF(document, os, source);
+            String document = tidyDocumentWithActiveRoot(eformString);
+            renderPDF(document, os, source, resolvedRoot);
             // Resolve against the current context; do not retain a bean across context reloads.
             path = SpringUtils.getBean(NioFileManager.class).saveTempFile(filename, os);
             if (logger.isDebugEnabled()) {
@@ -235,6 +232,8 @@ public final class ConvertToEdoc {
             }
         } catch (PDFGenerationException | IOException | RuntimeException e) {
             logger.error("HTML could not be converted to PDF: {}", LogSafe.exceptionTrace(e));
+        } finally {
+            restoreActiveWebappRoot(previousRoot);
         }
 
         return path;
@@ -317,10 +316,11 @@ public final class ConvertToEdoc {
      * @throws PDFGenerationException if the service cannot produce a PDF
      * @throws IOException if an I/O error occurs during rendering
      */
-    private static void renderPDF(final String document, ByteArrayOutputStream os, HtmlPdfRenderSource source)
+    private static void renderPDF(final String document, ByteArrayOutputStream os, HtmlPdfRenderSource source,
+                                  final String resolvedWebappRoot)
             throws PDFGenerationException, IOException {
         HtmlPdfRenderService service = SpringUtils.getBean(HtmlPdfRenderService.class);
-        service.render(buildRenderRequest(document, source)).writeTo(os);
+        service.render(buildRenderRequest(document, source, resolvedWebappRoot)).writeTo(os);
     }
 
     /**
@@ -333,7 +333,11 @@ public final class ConvertToEdoc {
      * @return HtmlPdfRenderRequest the request; its base directory is {@code null} when the webapp root cannot be resolved
      */
     static HtmlPdfRenderRequest buildRenderRequest(String tidiedHtml, HtmlPdfRenderSource source) {
-        Path root = usablePath(webappRoot());
+        return buildRenderRequest(tidiedHtml, source, webappRoot());
+    }
+
+    static HtmlPdfRenderRequest buildRenderRequest(String tidiedHtml, HtmlPdfRenderSource source, String webappRootPath) {
+        Path root = usablePath(webappRootPath);
         Set<Path> allowed = new LinkedHashSet<>();
         if (root != null) {
             allowed.add(root);
@@ -372,8 +376,29 @@ public final class ConvertToEdoc {
     }
 
     static void setWebappRoot(String root) {
-        synchronized (RENDER_LOCK) {
-            realPath = root;
+        realPath = root;
+    }
+
+    private static String resolveCallWebappRoot(String explicitRoot) {
+        if (explicitRoot != null && !explicitRoot.isBlank()) {
+            return explicitRoot;
+        }
+        return webappRoot();
+    }
+
+    private static String activeWebappRoot() {
+        String scoped = ACTIVE_WEBAPP_ROOT.get();
+        if (scoped != null) {
+            return scoped;
+        }
+        return realPath;
+    }
+
+    private static void restoreActiveWebappRoot(String previousRoot) {
+        if (previousRoot == null) {
+            ACTIVE_WEBAPP_ROOT.remove();
+        } else {
+            ACTIVE_WEBAPP_ROOT.set(previousRoot);
         }
     }
 
@@ -384,19 +409,25 @@ public final class ConvertToEdoc {
      * resolves. A root found this way becomes {@link #realPath} too.
      */
     static String webappRoot() {
-        synchronized (RENDER_LOCK) {
-            if (realPath == null || realPath.isBlank()) {
+        String current = realPath;
+        if (current != null && !current.isBlank()) {
+            return current;
+        }
+        synchronized (REAL_PATH_LOCK) {
+            current = realPath;
+            if (current == null || current.isBlank()) {
                 try {
                     ServletContext context = SpringUtils.getBean(ServletContext.class);
                     String contextRoot = context == null ? null : context.getRealPath("/");
                     if (contextRoot != null && !contextRoot.isBlank()) {
                         realPath = contextRoot;
+                        current = contextRoot;
                     }
                 } catch (RuntimeException e) {
                     logger.warn("The webapp root could not be resolved from the servlet context ({})", e.getClass().getSimpleName());
                 }
             }
-            return realPath == null || realPath.isBlank() ? null : realPath;
+            return current == null || current.isBlank() ? null : current;
         }
     }
 
@@ -408,9 +439,13 @@ public final class ConvertToEdoc {
      * @return Document the parsed and cleaned Jsoup DOM
      */
     public static Document getDocument(final String documentString, String realPath) {
-        synchronized (RENDER_LOCK) {
-            setWebappRoot(realPath);
+        setWebappRoot(realPath);
+        String previousRoot = ACTIVE_WEBAPP_ROOT.get();
+        ACTIVE_WEBAPP_ROOT.set(realPath);
+        try {
             return getDocument(documentString);
+        } finally {
+            restoreActiveWebappRoot(previousRoot);
         }
     }
 
@@ -423,21 +458,19 @@ public final class ConvertToEdoc {
      * @return org.jsoup.nodes.Document JSoup DOM
      */
     public static Document getDocument(String documentString) {
-        synchronized (RENDER_LOCK) {
-            Document document = parseDocument(documentString);
+        Document document = parseDocument(documentString);
 
-            /*
-             * Process and validate resource paths
-             */
-            validateResourcePaths(document);
+        /*
+         * Process and validate resource paths
+         */
+        validateResourcePaths(document);
 
-            /*
-             * Returns a Document object.
-             * Document will contain a blank HTML page if the incoming HTML
-             * string is NULL, empty, or if an error occurs.
-             */
-            return document;
-        }
+        /*
+         * Returns a Document object.
+         * Document will contain a blank HTML page if the incoming HTML
+         * string is NULL, empty, or if an error occurs.
+         */
+        return document;
     }
 
     /**
@@ -923,9 +956,10 @@ public final class ConvertToEdoc {
         String contextRealPath = "";
 
         // Try to resolve relative paths
-        if (ConvertToEdoc.realPath != null) {
+        String currentRealPath = activeWebappRoot();
+        if (currentRealPath != null) {
             try {
-				Path basePath = PathValidationUtils.resolveConfiguredDirectory(ConvertToEdoc.realPath, "real path").toPath();
+				Path basePath = PathValidationUtils.resolveConfiguredDirectory(currentRealPath, "real path").toPath();
 				String fileNameToFind = PathValidationUtils.validatePathComponent(Paths.get(uri).getFileName().toString(), "resource file name");
 
 				try (Stream<Path> paths = Files.walk(basePath)) {
@@ -1071,29 +1105,35 @@ public final class ConvertToEdoc {
      * and fetch the HTML template resources.
      */
     static String tidyDocument(final String documentString) {
-        synchronized (RENDER_LOCK) {
-            Document document = getDocument(documentString);
+        return tidyDocumentWithActiveRoot(documentString);
+    }
 
-            /*
-             * Use the w3c Document output to interpret the external image
-             * and css links into absolute links that can be
-             * read by the HTML-to-PDF service.
-             */
-            translateResourcePaths(document);
-            addCss(document);
+    private static String tidyDocumentWithActiveRoot(final String documentString) {
+        Document document = getDocument(documentString);
 
-            /*
-             * Convert edited Document object back to String,
-             * which is the input the HTML-to-PDF service takes.
-             */
-            return documentToString(document);
-        }
+        /*
+         * Use the w3c Document output to interpret the external image
+         * and css links into absolute links that can be
+         * read by the HTML-to-PDF service.
+         */
+        translateResourcePaths(document);
+        addCss(document);
+
+        /*
+         * Convert edited Document object back to String,
+         * which is the input the HTML-to-PDF service takes.
+         */
+        return documentToString(document);
     }
 
     static String tidyDocument(final String documentString, String realPath) {
-        synchronized (RENDER_LOCK) {
-            setWebappRoot(realPath);
-            return tidyDocument(documentString);
+        setWebappRoot(realPath);
+        String previousRoot = ACTIVE_WEBAPP_ROOT.get();
+        ACTIVE_WEBAPP_ROOT.set(realPath);
+        try {
+            return tidyDocumentWithActiveRoot(documentString);
+        } finally {
+            restoreActiveWebappRoot(previousRoot);
         }
     }
 

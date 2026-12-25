@@ -307,6 +307,37 @@ class DroolsHelperUnitTest {
 
             assertThat(kieBase).isNull();
         }
+
+        @Test
+        @DisplayName("should reuse cached KieBase for identical DRL content and recompile when edited")
+        void shouldReuseCachedKieBaseAndRecompile_whenExternalDrlChanges(
+                @org.junit.jupiter.api.io.TempDir java.nio.file.Path rulesDir) throws Exception {
+            String uniquePkgA = "meas_cache_a_" + java.util.UUID.randomUUID().toString().replace('-', '_');
+            String uniquePkgB = "meas_cache_b_" + java.util.UUID.randomUUID().toString().replace('-', '_');
+            String drlA = "package " + uniquePkgA + ";\n"
+                    + "import java.util.concurrent.atomic.AtomicBoolean;\n"
+                    + "rule \"cache-a\"\nwhen\n    $b : AtomicBoolean()\nthen\n    $b.set(true);\nend\n";
+            String drlB = "package " + uniquePkgB + ";\n"
+                    + "import java.util.concurrent.atomic.AtomicBoolean;\n"
+                    + "rule \"cache-b\"\nwhen\n    $b : AtomicBoolean()\nthen\n    $b.set(true);\nend\n";
+            java.nio.file.Path drlFile = rulesDir.resolve("custom-cache.drl");
+            java.nio.file.Files.writeString(drlFile, drlA, StandardCharsets.UTF_8);
+
+            io.github.carlos_emr.CarlosProperties props = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+            org.mockito.Mockito.when(props.getProperty("MEASUREMENT_DS_DIRECTORY")).thenReturn(rulesDir.toString());
+            try (var propsMock = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+                propsMock.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(props);
+
+                KieBase first = DroolsHelper.loadMeasurementRuleBase("custom-cache.drl", DroolsHelper.class);
+                KieBase second = DroolsHelper.loadMeasurementRuleBase("custom-cache.drl", DroolsHelper.class);
+                assertThat(first).isNotNull();
+                assertThat(second).isSameAs(first);
+
+                java.nio.file.Files.writeString(drlFile, drlB, StandardCharsets.UTF_8);
+                KieBase updated = DroolsHelper.loadMeasurementRuleBase("custom-cache.drl", DroolsHelper.class);
+                assertThat(updated).isNotNull().isNotSameAs(first);
+            }
+        }
     }
 
     /**
