@@ -47,6 +47,8 @@ import java.util.Date;
 import java.util.StringJoiner;
 import java.util.StringTokenizer;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
@@ -67,6 +69,9 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
  * @author wrighd
  */
 public class DefaultGenericHandler implements MessageHandler {
+
+    /** A date with or without a time and whatever follows it, or a year or a month with an optional offset. */
+    private static final Pattern SENT_TIME = Pattern.compile("(?<time>\\d{8,14}).*|(?<partOfDate>\\d{4}|\\d{6})(?:[-+]\\d{4})?");
 
     Logger logger = MiscUtils.getLogger();
 
@@ -150,6 +155,25 @@ public class DefaultGenericHandler implements MessageHandler {
             lines[i] = String.join("|", fields);
         }
         return String.join("\r", lines);
+    }
+
+    /**
+     * Shows an HL7 time as precisely as it was sent, {@code YYYY[MM[DD[HH[MM[SS]]]]]}, on the clock of the
+     * laboratory that wrote it: an offset and a fraction of a second are left out.
+     *
+     * @return String formatted time, empty when nothing was sent or the text is not an HL7 time
+     */
+    static String safeFormatDateTime(String raw) {
+        Matcher sent = SENT_TIME.matcher(raw == null ? "" : raw.trim());
+        if (!sent.matches()) {
+            return "";
+        }
+        String digits = sent.group("time") != null ? sent.group("time") : sent.group("partOfDate");
+        // Every part after the year has two digits, and one separator in front of it when it is shown.
+        int known = digits.length() / 2 * 2;
+        Date parsed = UtilDateUtilities.StringToDate(digits.substring(0, known), "yyyyMMddHHmmss".substring(0, known));
+        return parsed == null ? "" : UtilDateUtilities.DateToString(parsed,
+                "yyyy-MM-dd HH:mm:ss".substring(0, known + known / 2 - 2));
     }
 
     public void init(String hl7Body) throws HL7Exception {

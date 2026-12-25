@@ -709,33 +709,4 @@ public class CDLHandler extends DefaultGenericHandler {
             return null;
         }
     }
-
-    private String safeFormatDateTime(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "";
-        }
-        // Hours and minutes with an offset are longer than whole seconds: the offset goes first.
-        String digits = raw.trim().replaceFirst("[-+]\\d{4}$", "");
-        if (digits.length() > 14) {
-            digits = digits.substring(0, 14);
-        }
-        String pattern;
-        String outputPattern;
-        if (digits.length() >= 14) {
-            pattern = "yyyyMMddHHmmss";
-            outputPattern = "yyyy-MM-dd HH:mm:ss";
-        } else if (digits.length() >= 12) {
-            digits = digits.substring(0, 12);
-            pattern = "yyyyMMddHHmm";
-            outputPattern = "yyyy-MM-dd HH:mm";
-        } else if (digits.length() >= 8) {
-            digits = digits.substring(0, 8);
-            pattern = "yyyyMMdd";
-            outputPattern = "yyyy-MM-dd";
-        } else {
-            return "";
-        }
-        Date parsed = UtilDateUtilities.StringToDate(digits, pattern);
-        return parsed == null ? "" : UtilDateUtilities.DateToString(parsed, outputPattern);
-    }
 }

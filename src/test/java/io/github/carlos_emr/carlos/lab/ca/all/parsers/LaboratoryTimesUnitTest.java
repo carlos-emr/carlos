@@ -19,6 +19,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -69,6 +70,24 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
                 "202603102130-0400", "202603102130+0000")) {
             assertThat(ObservationTime.parse(report(feed, sent, "19800102").getTimeStamp(0, 0))).as(sent)
                     .isEqualTo(ObservationTime.parse("2026-03-10 21:30:00"));
+        }
+    }
+
+    /** HL7 shows how precise a time is by the number of its digits. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ALPHA", "CDL"})
+    void shouldShowATimeAsPreciselyAsItWasSent_whenTheReaderPassesOverTheOffset(String feed) {
+        Map.of("2026", "2026", "202603", "2026-03", "20260310", "2026-03-10", "2026031021", "2026-03-10 21",
+                "202603102130", "2026-03-10 21:30", "20260310213045", "2026-03-10 21:30:45").forEach((sent, shown) -> {
+            for (String suffix : List.of("", "-0400", "+0530")) {
+                MessageHandler report = report(feed, sent + suffix, "19800102");
+                assertThat(List.of(report.getTimeStamp(0, 0), report.getRequestDate(0))).as(sent + suffix).containsOnly(shown);
+            }
+        });
+        // A part that was sent by half is left out, and text that is not a time is not shown as one.
+        assertThat(report(feed, "20260310213", "19800102").getTimeStamp(0, 0)).isEqualTo("2026-03-10 21");
+        for (String sent : List.of("", "202", "2026-03-10", "10/03/2026", "unknown")) {
+            assertThat(report(feed, sent, "19800102").getTimeStamp(0, 0)).as(sent).isEmpty();
         }
     }
 

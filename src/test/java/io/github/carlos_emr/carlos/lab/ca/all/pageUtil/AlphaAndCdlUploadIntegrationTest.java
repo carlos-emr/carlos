@@ -12,6 +12,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -73,5 +74,16 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
                     .isEqualTo("INVALID");
             assertNothingLeftBehind();
         }
+    }
+
+    @ParameterizedTest(name = "{0}, collected {1}")
+    @CsvSource({"ALPHA,2026,2026-01-01 00:00:00", "CDL,2026,2026-01-01 00:00:00",
+            "ALPHA,202602,2026-02-01 00:00:00", "CDL,202602,2026-02-01 00:00:00",
+            "ALPHA,2026020914-0500,2026-02-09 14:00:00", "CDL,2026020914-0500,2026-02-09 14:00:00"})
+    void shouldFileTheReportUnderItsOwnDate_whenThatIsShort(String type, String collected, String expected) throws Exception {
+        assertThat(upload(type, report("2.3", "OBR|1||FAKE1|CHEM^Synthetic panel^^CHEMISTRY|||" + collected,
+                "OBX|1|NM|K^Potassium||4.1|mmol/L|^3.5-5.0||||F"))).isEqualTo("COMPLETED");
+
+        assertThat(stored().getObrDate()).isEqualTo(expected);
     }
 }
