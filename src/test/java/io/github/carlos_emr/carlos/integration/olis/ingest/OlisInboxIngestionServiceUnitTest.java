@@ -694,6 +694,7 @@ class OlisInboxIngestionServiceUnitTest {
         OlisProviderPollState target = new OlisProviderPollState();
         target.setScopeType(OlisProviderPollState.SCOPE_PROVIDER_Z04);
         target.setProviderNo("999997");
+        when(labRoutingLookupDao.isActiveProvider("999997")).thenReturn(true);
 
         OlisPollIngestionCallback.IngestionPageSummary first = service.ingestResponsePage(polledRsp, target, "SYSTEM");
         assertThat(first.reportsReceived()).isEqualTo(1);
@@ -708,6 +709,27 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(second.reportsReceived()).isEqualTo(1);
         assertThat(second.reportsIngested()).isZero();
         assertThat(second.reportsDuplicate()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldGiveAPolledReportToThePatientsDoctor_whenTheProviderOfTheTargetIsNotActive() {
+        when(labRoutingLookupDao.findHl7Patients(anyString(), anyString(), anyString(), anyString(), anyString(), eq(true)))
+                .thenReturn(List.of(new LabRoutingLookupDao.Patient(420, "999998")));
+        String polledRsp = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220110000||RSP^K11|POLL-2|P|2.5.1",
+                "MSA|AA|QRY-POLL-2",
+                "QAK|QRY-POLL-2|OK",
+                "PID|1||9999999993^^^ON^JHN||FAKE-POLL^ONE||19900101|F",
+                "ORC|RE||FILL-POLL-2|PGN-POLL-2",
+                "OBR|1||FILL-POLL-2|TR10101-1^Panel^LN|||202612201000||||||||||||||||||F",
+                "OBX|1|NM|718-7^Hemoglobin^LN|1|130|g/L|120-160|N|||F");
+        OlisProviderPollState target = new OlisProviderPollState();
+        target.setScopeType(OlisProviderPollState.SCOPE_PROVIDER_Z04);
+        target.setProviderNo("999997");
+
+        assertThat(service.ingestResponsePage(polledRsp, target, "SYSTEM").reportsIngested()).isEqualTo(1);
+
+        assertThat(storedProviderRoutings).extracting(ProviderLabRoutingModel::getProviderNo).containsExactly("999998");
     }
 
     @Test

@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
@@ -140,6 +141,7 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
                     "OlisConfig", "ProviderLabRoutingModel", "PatientLabRouting", "Hl7TextInfo", "Hl7TextMessage")) {
                 em.createQuery("delete from " + entity).executeUpdate();
             }
+            em.createQuery("delete from Provider p where p.providerNo like 'FAKE%'").executeUpdate();
         });
     }
 
@@ -546,9 +548,10 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldAskOnceMoreForEveryPractitioner_whenAReportCouldNotBeStored() {
-        OlisProviderPollState first = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
-        OlisProviderPollState second = target(
-                OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-2", "999997", START.minusSeconds(3600));
+        OlisProviderPollState first = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-1",
+                provider("FAKE1", "1"), START.minusSeconds(3600));
+        OlisProviderPollState second = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-2",
+                provider("FAKE2", "1"), START.minusSeconds(3600));
         olis.release("FAKE-BROKEN", START.minusSeconds(120));
         olis.release("FAKE-2", START.minusSeconds(60));
         unstorable.add("FAKE-BROKEN");
@@ -559,7 +562,7 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         poll();
 
         assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-BROKEN", "FAKE-2");
-        assertThat(inboxesWith("FAKE-BROKEN")).containsExactlyInAnyOrder("999998", "999997");
+        assertThat(inboxesWith("FAKE-BROKEN")).containsExactlyInAnyOrder("FAKE1", "FAKE2");
         assertThat(storedAlerts()).extracting(OlisAlertEvent::getMessage).hasSize(2)
                 .anyMatch(message -> message.contains("MDL FAKE-1")).anyMatch(message -> message.contains("MDL FAKE-2"));
         assertThat(List.of(startOf(first), startOf(second))).containsOnly(START.minusSeconds(60));
@@ -779,6 +782,28 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
     }
 
+    /** Nobody opens the inbox of a provider who left the clinic or whose number was mistyped. */
+    @Test
+    void shouldPutTheReportIntoTheUnclaimedInbox_whenTheProviderOfTheTargetIsNotActive() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-1", provider("FAKE1", "0"), START.minusSeconds(3600));
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-2", "FAKE3", START.minusSeconds(3600));
+        olis.release("FAKE-REPORT", START.minusSeconds(60));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(inboxesWith("FAKE-REPORT")).containsExactly(ProviderLabRoutingDao.UNCLAIMED_PROVIDER);
+    }
+
+    @Test
+    void shouldPutTheReportIntoTheInboxOfTheTarget_whenItsProviderIsActive() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-1", provider("FAKE1", "1"), START.minusSeconds(3600));
+        olis.release("FAKE-REPORT", START.minusSeconds(60));
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(inboxesWith("FAKE-REPORT")).containsExactly("FAKE1");
+    }
+
     private OlisPollRun poll() {
         OlisQueryGateway gateway = mock(OlisQueryGateway.class);
         when(gateway.executeSystemPollQuery(any(), anyString())).thenAnswer(call -> olis.answer(call.getArgument(0)));
@@ -806,6 +831,15 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
             target.setLastUpdateDate(START);
             return states.saveOrUpdate(target);
         });
+    }
+
+    private String provider(String number, String status) {
+        tx.executeWithoutResult(transaction -> {
+            Provider provider = new Provider(number, "FAKE-LAST", "doctor", "F", "", "FAKE-FIRST");
+            provider.setStatus(status);
+            em.persist(provider);
+        });
+        return number;
     }
 
     private OlisProviderPollState stored(OlisProviderPollState target) {

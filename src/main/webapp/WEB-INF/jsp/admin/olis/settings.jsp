@@ -75,6 +75,15 @@
             <c:when test="${olisOutcome eq 'TARGET_LICENSE_TYPE'}">
                 <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetLicenseType"/></div>
             </c:when>
+            <c:when test="${olisOutcome eq 'TARGET_FACILITY_NUMBER'}">
+                <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetFacilityNumber"/></div>
+            </c:when>
+            <c:when test="${olisOutcome eq 'TARGET_PROVIDER_REQUIRED'}">
+                <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetProviderRequired"/></div>
+            </c:when>
+            <c:when test="${olisOutcome eq 'TARGET_PROVIDER_UNKNOWN'}">
+                <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetProviderUnknown"/></div>
+            </c:when>
             <c:when test="${olisOutcome eq 'POLLED'}">
                 <div class="alert alert-success" role="status"><fmt:message key="olis.settings.outcome.pollTriggered"/></div>
             </c:when>
@@ -328,12 +337,17 @@
                     </div>
                     <div class="col-md-2">
                         <label for="pollTargetProviderNo" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetProviderNo"/></label>
-                        <input id="pollTargetProviderNo" name="pollTargetProviderNo" type="text" class="form-control form-control-sm"/>
+                        <select id="pollTargetProviderNo" name="pollTargetProviderNo" class="form-select form-select-sm">
+                            <option value=""><fmt:message key="olis.settings.notChosen"/></option>
+                            <c:forEach items="${olisActiveProviders}" var="provider">
+                                <option value="${carlos:forHtmlAttribute(provider.providerNo)}"><carlos:encode value="${provider.formattedName}"/> (<carlos:encode value="${provider.providerNo}"/>)</option>
+                            </c:forEach>
+                        </select>
                     </div>
                     <div class="col-md-2">
                         <label for="pollTargetLicenseType" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetLicenseType"/></label>
                         <select id="pollTargetLicenseType" name="pollTargetLicenseType" class="form-select form-select-sm">
-                            <option value=""><fmt:message key="olis.settings.licenseType.none"/></option>
+                            <option value=""><fmt:message key="olis.settings.notChosen"/></option>
                             <option value="MDL"><fmt:message key="olis.settings.licenseType.MDL"/></option>
                             <option value="NPL"><fmt:message key="olis.settings.licenseType.NPL"/></option>
                             <option value="ML"><fmt:message key="olis.settings.licenseType.ML"/></option>
@@ -344,7 +358,7 @@
                     </div>
                     <div class="col-md-3">
                         <label for="pollTargetLicenseNumber" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetLicenseNumber"/></label>
-                        <input id="pollTargetLicenseNumber" name="pollTargetLicenseNumber" type="text" class="form-control form-control-sm"/>
+                        <input id="pollTargetLicenseNumber" name="pollTargetLicenseNumber" type="text" maxlength="64" class="form-control form-control-sm"/>
                     </div>
                     <div class="col-md-2 d-flex align-items-end">
                         <div class="form-check">

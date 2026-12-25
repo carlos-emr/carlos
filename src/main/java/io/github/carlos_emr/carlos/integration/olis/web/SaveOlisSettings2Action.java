@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
@@ -66,6 +67,7 @@ public class SaveOlisSettings2Action extends ActionSupport {
     private final transient OlisFeatureAvailability featureAvailability;
     private final transient OlisCredentialVaultService vaultService;
     private final transient OlisProviderPollStateDao pollStateDao;
+    private final transient ProviderDao providerDao;
     private final transient Clock clock;
 
     /**
@@ -75,6 +77,7 @@ public class SaveOlisSettings2Action extends ActionSupport {
      * @param featureAvailability OlisFeatureAvailability Ontario-region guard
      * @param vaultService        OlisCredentialVaultService encrypted credential vault service
      * @param pollStateDao        OlisProviderPollStateDao provider/clinic poll target DAO
+     * @param providerDao         ProviderDao the providers whom a polling target can name
      * @param clock               Clock UTC clock
      */
     public SaveOlisSettings2Action(
@@ -82,11 +85,13 @@ public class SaveOlisSettings2Action extends ActionSupport {
             OlisFeatureAvailability featureAvailability,
             OlisCredentialVaultService vaultService,
             OlisProviderPollStateDao pollStateDao,
+            ProviderDao providerDao,
             @Qualifier("olisClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.vaultService = Objects.requireNonNull(vaultService, "vaultService");
         this.pollStateDao = Objects.requireNonNull(pollStateDao, "pollStateDao");
+        this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -188,7 +193,7 @@ public class SaveOlisSettings2Action extends ActionSupport {
         }
     }
 
-    private static ValidatedPollTarget parseAndValidatePollTarget(HttpServletRequest request) {
+    private ValidatedPollTarget parseAndValidatePollTarget(HttpServletRequest request) {
         String scopeType = trimToNull(request.getParameter("pollTargetScopeType"));
         String licenseType = trimToNull(request.getParameter("pollTargetLicenseType"));
         String licenseNumber = trimToNull(request.getParameter("pollTargetLicenseNumber"));
@@ -210,13 +215,30 @@ public class SaveOlisSettings2Action extends ActionSupport {
         if (licenseType.isEmpty()) {
             throw new RefusedPollTargetException("TARGET_LICENSE_TYPE");
         }
-        if (licenseNumber.length() > 32
-                || (providerNo != null && providerNo.length() > 16)) {
+        if (licenseNumber.length() > 64) {
             throw new OlisValidationException("Polling target identifier exceeds maximum column length");
         }
+        if (facility && !OlisHl7RequestingHic.isOrganizationIdentifier(licenseNumber)) {
+            throw new RefusedPollTargetException("TARGET_FACILITY_NUMBER");
+        }
+        requireProvider(providerNo, facility ? null : licenseNumber);
         return new ValidatedPollTarget(
                 scopeType, licenseType, licenseNumber, providerNo,
                 parseCheckbox(request.getParameter("pollTargetEnabled")));
+    }
+
+    /**
+     * Every query names a person. An automatic one has nobody at the keyboard, so it takes the provider of the target,
+     * or the one provider who has the licence number; without either, the query is never sent.
+     */
+    private void requireProvider(String providerNo, String licenseNumber) {
+        if (providerNo != null) {
+            if (providerDao.getActiveProviders().stream().noneMatch(active -> providerNo.equals(active.getProviderNo()))) {
+                throw new RefusedPollTargetException("TARGET_PROVIDER_UNKNOWN");
+            }
+        } else if (licenseNumber == null || providerDao.getProviderByPractitionerNo(licenseNumber) == null) {
+            throw new RefusedPollTargetException("TARGET_PROVIDER_REQUIRED");
+        }
     }
 
     private void persistPollTarget(ValidatedPollTarget target, String actor) {

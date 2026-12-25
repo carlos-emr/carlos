@@ -13,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisConfigUpdateRequest;
@@ -82,6 +83,7 @@ class OlisPollingSettingsIntegrationTest {
     private final OlisCredentialVaultService vault = mock(OlisCredentialVaultService.class);
     private final OlisAlertEventDao alerts = mock(OlisAlertEventDao.class);
     private final OlisPollRunDao runs = mock(OlisPollRunDao.class);
+    private final ProviderDao providers = mock(ProviderDao.class);
     private final StoredTargets targets = new StoredTargets();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final LoggedInInfo administrator = new LoggedInInfo();
@@ -107,9 +109,10 @@ class OlisPollingSettingsIntegrationTest {
                 true, true, true, "OLIS", "/DiagnosticReport", "https://hial.example.invalid/olis",
                 "2.16.840.1.1:FAKE", "FAKE-PRODUCT", "2.16.840.1.1:FAKE-HIC", "FAKE HIC NAME", 30, 10, 60, 10_485_760, 3,
                 0, "pcoi", "fhir", true, "CN=FAKE-MTLS", null, true, "CN=FAKE-WSS", null, true, true, null, null, null));
-        Provider self = new Provider();
-        self.setProviderNo("999998");
-        administrator.setLoggedInProvider(self);
+        when(providers.getActiveProviders()).thenReturn(List.of(
+                new Provider("102", "FAKE-<Brown>", "nurse", "F", "", "Bea"),
+                new Provider("101", "FAKE-Smith", "doctor", "M", "", "Al")));
+        administrator.setLoggedInProvider(new Provider("999998"));
         ActionContext.of().bind();
     }
 
@@ -211,6 +214,69 @@ class OlisPollingSettingsIntegrationTest {
                 .containsExactly("FACILITY_Z06", "FAC");
     }
 
+    @ParameterizedTest
+    @CsvSource({"en-CA, Not chosen", "fr-CA, Non choisi", "es, Sin elegir", "pl, Nie wybrano", "pt-BR, Não escolhido"})
+    void shouldOfferTheActiveProviders_byName(String tag, String none) throws Exception {
+        Elements choices = open(tag, Map.of()).select("select#pollTargetProviderNo option");
+
+        assertThat(choices.eachAttr("value")).containsExactly("", "102", "101");
+        assertThat(choices.eachText()).containsExactly(none, "FAKE-<Brown>, Bea (102)", "FAKE-Smith, Al (101)");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PROVIDER_Z04, 900001", "FACILITY_Z06, 2.16.840.1.113883.3.59.3:9999"})
+    void shouldRefuseATarget_withANumberOfNoActiveProvider(String scope, String number) throws Exception {
+        String outcome = saveWith(target(scope, "MDL", number, "103"));
+
+        assertThat(outcome).isEqualTo("TARGET_PROVIDER_UNKNOWN");
+        assertThat(targets.rows).isEmpty();
+        verify(vault, never()).saveConfig(any(), any());
+        assertSaysInEveryLanguage(outcome, "olis.settings.outcome.targetProviderUnknown");
+    }
+
+    /** OLIS has to be told who asks, and an automatic query has only the target to take that from. */
+    @ParameterizedTest
+    @CsvSource({"PROVIDER_Z04, 900001", "FACILITY_Z06, 2.16.840.1.113883.3.59.3:9999"})
+    void shouldRefuseATarget_whenNobodyIsNamedForTheQuery(String scope, String number) throws Exception {
+        String outcome = saveWith(target(scope, "MDL", number, ""));
+
+        assertThat(outcome).isEqualTo("TARGET_PROVIDER_REQUIRED");
+        assertThat(targets.rows).isEmpty();
+        verify(vault, never()).saveConfig(any(), any());
+        assertSaysInEveryLanguage(outcome, "olis.settings.outcome.targetProviderRequired");
+    }
+
+    @Test
+    void shouldSaveATargetWithoutAProvider_whenAProviderRecordHasTheLicence() throws Exception {
+        when(providers.getProviderByPractitionerNo("900001")).thenReturn(new Provider("101"));
+
+        assertThat(saveWith(target("PROVIDER_Z04", "MDL", "900001", ""))).isEqualTo("SAVED");
+
+        assertThat(targets.rows).singleElement().extracting(OlisProviderPollState::getProviderNo).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9999", "FAKE-CLINIC", "2.16.840.1.113883.3.59.3"})
+    void shouldRefuseAFacility_withoutTheIdentifierThatOlisUses(String number) throws Exception {
+        String outcome = saveWith(target("FACILITY_Z06", "", number, "101"));
+
+        assertThat(outcome).isEqualTo("TARGET_FACILITY_NUMBER");
+        assertThat(targets.rows).isEmpty();
+        verify(vault, never()).saveConfig(any(), any());
+        assertSaysInEveryLanguage(outcome, "olis.settings.outcome.targetFacilityNumber");
+    }
+
+    @Test
+    void shouldTakeALongFacilityIdentifier_asFarAsTheTableHoldsIt() throws Exception {
+        String identifier = "2.16.840.1.113883.3.239.9999.123456:FAKE-CLINIC-1234567890123456";
+        assertThat(identifier).hasSize(64);
+        assertThat(open().getElementById("pollTargetLicenseNumber").attr("maxlength")).isEqualTo("64");
+
+        assertThat(saveWith(target("FACILITY_Z06", "", identifier, "101"))).isEqualTo("SAVED");
+
+        assertThat(targets.rows).singleElement().extracting(OlisProviderPollState::getLicenseNumber).isEqualTo(identifier);
+    }
+
     private static Map<String, String> target(String scope, String type, String number, String provider) {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("pollTargetScopeType", scope);
@@ -235,7 +301,7 @@ class OlisPollingSettingsIntegrationTest {
     private Document open(String tag, Map<String, String> parameters) throws Exception {
         MockHttpServletRequest request = request("GET", parameters);
         assertThat(new ViewOlisSettings2Action(rights, offered, vault, targets, runs, alerts,
-                mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class)).execute())
+                mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class), providers).execute())
                 .isEqualTo(ActionSupport.SUCCESS);
         Document page = server.request(SETTINGS).header("Accept-Language", tag).render(shown ->
                 Collections.list(request.getAttributeNames())
@@ -264,7 +330,7 @@ class OlisPollingSettingsIntegrationTest {
         request("POST", form);
         MockHttpServletResponse response = new MockHttpServletResponse();
         ServletActionContext.setResponse(response);
-        assertThat(new SaveOlisSettings2Action(rights, offered, vault, targets, clock).execute())
+        assertThat(new SaveOlisSettings2Action(rights, offered, vault, targets, providers, clock).execute())
                 .isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         return response.getHeader("Location").substring("/carlos/admin/olis/settings?outcome=".length());

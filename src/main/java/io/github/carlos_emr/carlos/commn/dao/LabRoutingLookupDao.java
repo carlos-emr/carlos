@@ -75,6 +75,17 @@ public class LabRoutingLookupDao extends AbstractDaoImpl<Demographic> {
         return rows.stream().map(row -> StringUtils.trimToEmpty((String) row)).toList();
     }
 
+    /**
+     * Whether somebody works with this provider number, so that a report in this inbox is read.
+     * @param providerNo String provider number
+     * @return boolean {@code false} for a number without a provider record and for an inactive provider
+     */
+    public boolean isActiveProvider(String providerNo) {
+        return !entityManager.createNativeQuery(
+                "SELECT provider_no FROM provider WHERE provider_no = ?1 AND status = '1'")
+                .setParameter(1, providerNo).getResultList().isEmpty();
+    }
+
     /** @return List&lt;ProviderIdentifier&gt; provider/OHIP pairs with nonempty OHIP identifiers */
     public List<ProviderIdentifier> findCmlProviderIdentifiers() {
         List<?> rows = entityManager.createNativeQuery(

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
@@ -61,7 +62,8 @@ public class ViewOlisSettings2Action extends ActionSupport {
     private static final int MAX_ACTIVE_ALERTS = 25;
     private static final Set<String> VALID_OUTCOMES = Set.of(
             "SAVED", "POLLED", "POLL_NOT_OFFERED", "NOMENCLATURE_UPLOADED", "NOMENCLATURE_ERROR", "INVALID", "ERROR",
-            "TARGET_INCOMPLETE", "TARGET_LICENSE_TYPE");
+            "TARGET_INCOMPLETE", "TARGET_LICENSE_TYPE", "TARGET_FACILITY_NUMBER", "TARGET_PROVIDER_REQUIRED",
+            "TARGET_PROVIDER_UNKNOWN");
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
@@ -71,6 +73,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
     private final transient OlisAlertEventDao alertEventDao;
     private final transient OlisRequestNomenclatureDao requestNomenclatureDao;
     private final transient OlisResultNomenclatureDao resultNomenclatureDao;
+    private final transient ProviderDao providerDao;
 
     /**
      * Constructs the OLIS admin settings view action.
@@ -83,6 +86,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
      * @param alertEventDao          OlisAlertEventDao alert event DAO
      * @param requestNomenclatureDao OlisRequestNomenclatureDao request nomenclature DAO
      * @param resultNomenclatureDao  OlisResultNomenclatureDao result nomenclature DAO
+     * @param providerDao            ProviderDao the providers whom a polling target can name
      */
     public ViewOlisSettings2Action(
             SecurityInfoManager securityInfoManager,
@@ -92,7 +96,8 @@ public class ViewOlisSettings2Action extends ActionSupport {
             OlisPollRunDao pollRunDao,
             OlisAlertEventDao alertEventDao,
             OlisRequestNomenclatureDao requestNomenclatureDao,
-            OlisResultNomenclatureDao resultNomenclatureDao) {
+            OlisResultNomenclatureDao resultNomenclatureDao,
+            ProviderDao providerDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.vaultService = Objects.requireNonNull(vaultService, "vaultService");
@@ -101,6 +106,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
         this.alertEventDao = Objects.requireNonNull(alertEventDao, "alertEventDao");
         this.requestNomenclatureDao = Objects.requireNonNull(requestNomenclatureDao, "requestNomenclatureDao");
         this.resultNomenclatureDao = Objects.requireNonNull(resultNomenclatureDao, "resultNomenclatureDao");
+        this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
     }
 
     /**
@@ -143,6 +149,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
         request.setAttribute("olisHl7Offered", hl7Offered);
         if (hl7Offered) {
             request.setAttribute("olisPollTargets", pollStateDao.findAllTargets());
+            request.setAttribute("olisActiveProviders", providerDao.getActiveProviders());
             request.setAttribute("olisRecentRuns", pollRunDao.findRecent(MAX_RECENT_RUNS));
             request.setAttribute("olisActiveAlerts", alertEventDao.findUnacknowledged(MAX_ACTIVE_ALERTS));
         }

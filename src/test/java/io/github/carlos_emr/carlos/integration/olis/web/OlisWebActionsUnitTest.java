@@ -39,6 +39,7 @@ import static org.mockito.Mockito.when;
 import ca.uhn.fhir.context.FhirContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -649,7 +650,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("pollTargetEnabled", "true");
 
         SaveOlisSettings2Action action = new SaveOlisSettings2Action(
-                securityInfoManager, asReleased(), vaultService, pollStateDao, FIXED_CLOCK);
+                securityInfoManager, asReleased(), vaultService, pollStateDao, mock(ProviderDao.class), FIXED_CLOCK);
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=SAVED");
@@ -690,7 +691,7 @@ class OlisWebActionsUnitTest {
         ViewOlisSettings2Action action = new ViewOlisSettings2Action(
                 securityInfoManager, asReleased(), mock(OlisCredentialVaultService.class), pollStateDao,
                 pollRunDao, alertEventDao, mock(OlisRequestNomenclatureDao.class),
-                mock(OlisResultNomenclatureDao.class));
+                mock(OlisResultNomenclatureDao.class), mock(ProviderDao.class));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("olisHl7Offered")).isEqualTo(false);
@@ -1088,7 +1089,7 @@ class OlisWebActionsUnitTest {
 
         ViewOlisSettings2Action action = new ViewOlisSettings2Action(
                 securityInfoManager, featureAvailability, vaultService, pollStateDao,
-                pollRunDao, alertEventDao, reqDao, resDao);
+                pollRunDao, alertEventDao, reqDao, resDao, mock(ProviderDao.class));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("olisStatus")).isSameAs(status);
@@ -1685,7 +1686,8 @@ class OlisWebActionsUnitTest {
         new ViewOlisSettings2Action(securityInfoManager, featureAvailability,
                 mock(OlisCredentialVaultService.class), mock(OlisProviderPollStateDao.class),
                 mock(OlisPollRunDao.class), mock(OlisAlertEventDao.class),
-                mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class)).execute();
+                mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class),
+                mock(ProviderDao.class)).execute();
 
         // INVALID is the outcome of the settings form: the page would say that the settings were not saved.
         assertThat(settings.getAttribute("olisOutcome")).isEqualTo("NOMENCLATURE_ERROR");

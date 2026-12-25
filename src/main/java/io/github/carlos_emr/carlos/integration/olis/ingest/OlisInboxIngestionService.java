@@ -196,9 +196,12 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         OlisPolledPageParser.PolledPage page = polledPageParser.parse(hl7ResponsePayload);
         OlisHl7v251ResponseParser.OlisHl7ParseResult parsed = page.readable();
         requireAcceptedQuery(parsed.acknowledgementCode(), parsed.queryResponseStatus());
+        // Nobody opens the inbox of a provider who left. Such a target gives its reports to the patient's doctor,
+        // or to the unclaimed inbox, like a target without a provider.
         String targetProviderNo = (target != null
                 && OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(target.getScopeType())
-                && target.getProviderNo() != null && !target.getProviderNo().isBlank())
+                && target.getProviderNo() != null && !target.getProviderNo().isBlank()
+                && labRoutingLookupDao.isActiveProvider(target.getProviderNo().trim()))
                 ? target.getProviderNo().trim() : null;
 
         int ingested = 0;
