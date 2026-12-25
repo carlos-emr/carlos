@@ -118,7 +118,13 @@
     <bean id="smartDirectOneIdVerifier"
           class="io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier"
           lazy-init="true">
-        <constructor-arg ref="oneIdGrantEnforcementService"/>
+        <!-- Looked up when a grant is checked: web.xml creates the SMART filters at start-up in
+             every province, and a wrong ONE ID setting must not stop them. -->
+        <constructor-arg>
+            <bean class="org.springframework.beans.factory.config.ObjectFactoryCreatingFactoryBean">
+                <property name="targetBeanName" value="oneIdGrantEnforcementService"/>
+            </bean>
+        </constructor-arg>
     </bean>
 
     <bean id="smartGrantRevocationCollaborator"

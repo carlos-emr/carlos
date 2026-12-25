@@ -41,7 +41,9 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.ObjectFactoryCreatingFactoryBean;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.stereotype.Component;
@@ -277,6 +279,13 @@ class ApplicationContextEReferralWiringUnitTest {
                     }
                 }
                 args.add(List.class);
+            } else if (!directChildren(argEl, "bean").isEmpty()) {
+                // The one kind of inner bean in use: it looks a bean up by name when it is needed.
+                Element lookup = directChildren(argEl, "bean").getFirst();
+                assertThat(lookup.getAttribute("class")).isEqualTo(ObjectFactoryCreatingFactoryBean.class.getName());
+                String target = directChildren(lookup, "property").getFirst().getAttribute("value");
+                assertThat(beanTypes).as("Bean %s looks up '%s'", beanId, target).containsKey(target);
+                args.add(ObjectFactory.class);
             } else {
                 args.add(String.class);
             }

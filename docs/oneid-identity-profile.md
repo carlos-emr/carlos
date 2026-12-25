@@ -38,7 +38,11 @@ placed in a directory by hand need no write access.
 
 Non-production Ontario Health environments (`PPE :3443`, `QA :2443`, `DEV :1443`) are blocked by default and require explicit server-file opt-in in `oneid.trust.allowedOrigins` (and `oneid.gateway.allowedOrigins` when issued by Ontario Health onboarding).
 
-`oneid.viewlet.allowedOrigins` fails closed. Each entry must be a plain `https` origin (scheme, host and optional port; no path, query or wildcard). If any entry is not, CARLOS allows no viewlet origin at all and writes one error to the application log that names the property and never its value. The application still starts, because the other trust roots are read by parts that have nothing to do with viewlets; the features that need a viewlet report that they are not set up.
+**When a setting is wrong.** Each entry of the three `allowedOrigins` lists must be a plain `https` origin (scheme, host and optional port; no path, query or wildcard), and `oneid.keyring.file` must be a readable key file inside `oneid.keyring.dir`. CARLOS starts in any case:
+
+- A wrong entry in `oneid.trust.allowedOrigins` or `oneid.gateway.allowedOrigins`, or a key file that cannot be used, makes ONE ID and the services that use it (the provincial gateway, eReferral, OLIS) unavailable. The default origins or the derived key are never used instead. The application log names the property and the kind of mistake, never the value: `ONE ID and the services that use it are unavailable until this is corrected and CARLOS is restarted: oneid.trust.allowedOrigins: URL must use https scheme`. Sign-in with a CARLOS password, password and MFA changes and login administration go on working, and still end the ONE ID connections of the login they change. Tokens that are due for revocation are revoked at ONE ID after the correction.
+- A wrong entry in `oneid.viewlet.allowedOrigins` allows no viewlet origin at all and is logged the same way. ONE ID itself keeps working; the features that need a viewlet report that they are not set up.
+- Outside Ontario none of these settings is read.
 
 ### Dedicated Origin Trust Boundary (RFC 6265 §8.5)
 

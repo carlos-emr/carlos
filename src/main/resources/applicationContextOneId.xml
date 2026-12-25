@@ -31,9 +31,11 @@
       Ontario ONE ID Identity & Shared ONE Access Provider Gateway context.
 
       Explicitly imported by applicationContext.xml because OscarSpringContextLoader does not
-      resolve classpath:applicationContext*.xml wildcards. Every bean here is lazy-init so
-      non-Ontario (BC) deployments and pre-Flyway Ontario installs boot cleanly without touching
-      any oneid_* database table or external keystore.
+      resolve classpath:applicationContext*.xml wildcards. Every bean here but oneIdCleanupBootstrap
+      is lazy-init so non-Ontario (BC) deployments and pre-Flyway Ontario installs boot cleanly
+      without touching any oneid_* database table or external keystore. A wrong address list or key
+      file therefore costs a clinic ONE ID, not CARLOS: nothing that CARLOS needs to start, to sign
+      a user in or to change an account may depend on oneIdDeploymentTrustRoots or oneIdKeyring.
     -->
 
     <bean id="oneIdClock"
@@ -322,7 +324,21 @@
           class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService"
           lazy-init="true">
         <constructor-arg ref="oneIdFeatureAvailability"/>
-        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <!-- Password, login and MFA changes call this service. It ends links and grants in the
+             database and only needs to know the deployment, so those changes keep working, and
+             keep ending ONE ID access, while a wrong setting makes ONE ID unavailable. -->
+        <constructor-arg>
+            <bean class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader">
+                <constructor-arg ref="oneIdProfileConfigDaoImpl"/>
+                <constructor-arg>
+                    <bean class="io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots"
+                          factory-method="deploymentIdOnlyFromCarlosProperties"/>
+                </constructor-arg>
+                <constructor-arg ref="oneIdFeatureAvailability"/>
+                <constructor-arg><null/></constructor-arg>
+                <constructor-arg ref="cdsImportMaintenanceService"/>
+            </bean>
+        </constructor-arg>
         <constructor-arg ref="oneIdProfileConfigDaoImpl"/>
         <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
         <constructor-arg ref="oneIdAccountLinkHistoryDaoImpl"/>
@@ -352,9 +368,16 @@
         <property name="discoveryClient" ref="oneIdDiscoveryClient"/>
     </bean>
 
+    <!-- The only eager bean of this file: starts oneIdCleanupScheduler in Ontario. -->
+    <bean id="oneIdCleanupBootstrap"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdCleanupBootstrap"
+          lazy-init="false">
+        <constructor-arg ref="oneIdFeatureAvailability"/>
+    </bean>
+
     <bean id="oneIdCleanupScheduler"
           class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdCleanupScheduler"
-          lazy-init="false"
+          lazy-init="true"
           init-method="start"
           destroy-method="stop">
         <constructor-arg ref="oneIdFeatureAvailability"/>
