@@ -142,6 +142,37 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should keep the patient's copy when a newer copy was saved after the template became patient independent")
+    void shouldNameThePatientsOwnCopy_whenANewerOneIsPatientIndependent() {
+        int demoNo = 910202;
+        EFormData patientCopy = showLatestOnlyCopy(demoNo, new Date(1_700_000_000_000L), false);
+        EFormData independentCopy = showLatestOnlyCopy(demoNo, new Date(1_710_000_000_000L), true);
+        eFormDataDao.flush();
+
+        assertThat(eFormDataDao.findByDemographicIdCurrent(demoNo, true)).extracting(EFormData::getId)
+                .as("the copies the chart lists").containsExactly(patientCopy.getId()).doesNotContain(independentCopy.getId());
+        assertThat(eFormDataDao.findLatestShowLatestFormOnlyIds(demoNo)).containsExactly(patientCopy.getId());
+        assertThat(eFormDataDao.isLatestShowLatestFormOnlyPatientForm(patientCopy.getId())).isTrue();
+    }
+
+    private EFormData showLatestOnlyCopy(int demoNo, Date saved, boolean patientIndependent) {
+        EFormData copy = new EFormData();
+        copy.setFormId(79);
+        copy.setDemographicId(demoNo);
+        copy.setFormName("FAKE Form");
+        copy.setSubject("FAKE copy");
+        copy.setFormDate(saved);
+        copy.setFormTime(saved);
+        copy.setCurrent(true);
+        copy.setShowLatestFormOnly(true);
+        copy.setPatientIndependent(patientIndependent);
+        copy.setFormData("<html>FAKE</html>");
+        copy.setProviderNo("999998");
+        eFormDataDao.persist(copy);
+        return copy;
+    }
+
+    @Test
     @DisplayName("should return single newest measurement per type using chart ordering")
     void shouldReturnNewestMeasurementPerType_forDemographicId() {
         int demoNo = 910301;

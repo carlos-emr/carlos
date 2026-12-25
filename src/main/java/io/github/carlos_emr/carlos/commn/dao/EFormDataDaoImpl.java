@@ -470,7 +470,8 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
         @SuppressWarnings("unchecked")
         List<Object[]> rows = entityManager.createQuery(
                         "select e.id, e.formId, e.formDate, e.formTime, e.showLatestFormOnly"
-                                + " from EFormData e where e.demographicId = :demoId and e.current = true")
+                                + " from EFormData e where e.demographicId = :demoId and e.patientIndependent = false"
+                                + " and e.current = true")
                 .setParameter("demoId", demographicId)
                 .getResultList();
         java.util.Map<Integer, EFormData> latestByFormId = new java.util.HashMap<>();
