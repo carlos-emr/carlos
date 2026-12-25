@@ -1,7 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.demographic.data;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.util.Hashtable;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,5 +71,25 @@ class DemographicNameAgeStringUnitTest {
             assertThat(DemographicNameAgeString.getInstance().getNameAgeSexHashtable(caller, "42")).isEmpty();
             verify(readers.constructed().getFirst()).getNameAgeSexArray(caller, 42);
         }
+    }
+
+    @Test
+    void shouldLeaveOutRestrictedPatients_withoutChangingTheRows() {
+        var caller = mock(LoggedInInfo.class);
+        var security = mock(SecurityInfoManager.class);
+        when(security.getReadableDemographicIds(caller, Set.of(42, 43))).thenReturn(Set.of(43));
+        // The second row names no patient, so there is nobody to protect.
+        List<Hashtable> rows = List.of(row("42"), row("0"), row("43"), row("42"));
+        try (var beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+
+            assertThat(DemographicNameAgeString.getInstance().readableRows(caller, rows, "patient"))
+                    .containsExactly(row("0"), row("43"));
+        }
+        assertThat(rows).hasSize(4);
+    }
+
+    private static Hashtable<String, Object> row(String patient) {
+        return new Hashtable<>(Map.of("patient", patient));
     }
 }
