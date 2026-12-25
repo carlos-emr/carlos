@@ -143,7 +143,10 @@ remain persistence interfaces and require a precision reader at any new clinical
 
 The edit/save web flow must recognize `prevention_date_info` and use a blank editable
 value for `UNKNOWN`, preserving the unknown date on save. It must not submit literal
-`Unknown` as a date. Existing partial lexemes remain `YYYY` / `YYYY-MM`. Complete browser,
+`Unknown` as a date. Existing partial lexemes remain `YYYY` / `YYYY-MM`. The edit form's date
+box takes full dates only. For a `YYYY` or `YYYY-MM` record it shows the recorded date beside
+the box and starts the comments with a note that the exact day is unknown, so the typed day is
+not read as exact; the user can remove the note when the day is known. Complete browser,
 print, form and integration execution evidence, native projection queries on ON/BC, and
 the coordinated deployment barrier remain release gates.
 

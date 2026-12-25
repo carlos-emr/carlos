@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -66,6 +67,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
 import org.springframework.beans.BeanUtils;
@@ -600,6 +602,70 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             assertThat(edit.select("input[name=name]").eachAttr("value")).containsExactly("FAKE \"Spikevax\" <XBB>");
         } finally {
             reset(extensions);
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Tdap, YYYY, 2019, Recorded date was year-only: 2019; the exact day is unknown.",
+            "Tdap, YYYY-MM, 2019-05, Recorded date was year and month only: 2019-05; the exact day is unknown.",
+            "H1N1, YYYY, 2019, Recorded date was year-only: 2019; the exact day is unknown.",
+            "PAP, YYYY-MM, 2019-05, Recorded date was year and month only: 2019-05; the exact day is unknown.",
+            "Smoking, YYYY, 2019, Recorded date was year-only: 2019; the exact day is unknown."})
+    void shouldShowRecordedDateAndNoteItInComments_whenOnlyYearOrMonthIsKnown(
+            String type, String format, String recorded, String note) throws Exception {
+        for (String comment : new String[] {null, " ", "FAKE <b>comment</b>"}) {
+            Document edit = openRecordedOn("2019-05-01", format, type, comment);
+
+            assertThat(edit.select("textarea[name=comments]")).hasSize(1);
+            assertThat(edit.selectFirst("textarea[name=comments]").wholeText())
+                    .isEqualTo(comment == null || comment.isBlank() ? note : comment + "\n" + note);
+            // The date box stays required: the exact day is the user's to type.
+            Element date = edit.selectFirst("input[name=prevDate]");
+            assertThat(date.attr("type")).isEqualTo("date");
+            assertThat(date.hasAttr("required")).isTrue();
+            assertThat(date.attr("aria-describedby")).isEqualTo("recordedDate");
+            assertThat(edit.select("#recordedDate").text()).contains("Recorded date: " + recorded + ".");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Tdap", "H1N1", "PAP", "Smoking"})
+    void shouldLeaveCommentsAsStored_whenExactDayIsRecorded(String type) throws Exception {
+        Document edit = openRecordedOn("2019-01-01", null, type, "FAKE comment");
+
+        Element date = edit.selectFirst("input[name=prevDate]");
+        assertThat(date.val()).isEqualTo("2019-01-01");
+        assertThat(date.hasAttr("aria-describedby")).isFalse();
+        assertThat(edit.selectFirst("textarea[name=comments]").wholeText()).isEqualTo("FAKE comment");
+        assertThat(edit.text()).doesNotContain("Recorded date");
+    }
+
+    /** The edit form of a saved prevention whose date is known to the precision {@code format} names. */
+    private static Document openRecordedOn(String day, String format, String type, String comment) throws Exception {
+        Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
+        PreventionExtDao extensions = SpringUtils.getBean(PreventionExtDao.class);
+        PartialDateDao dates = SpringUtils.getBean(PartialDateDao.class);
+        PreventionDao dao = mock(PreventionDao.class);
+        Prevention saved = new Prevention();
+        ReflectionTestUtils.setField(saved, "id", 19);
+        saved.setDemographicId(CHART_PATIENT);
+        saved.setPreventionType(type);
+        saved.setProviderNo("999998");
+        saved.setCreatorProviderNo("999998");
+        saved.setPreventionDate(java.sql.Timestamp.valueOf(day + " 00:00:00"));
+        when(dao.find((Object) Integer.valueOf(19))).thenReturn(saved);
+        when(dates.getFormat(PartialDate.PREVENTION, 19, PartialDate.PREVENTION_PREVENTIONDATE)).thenReturn(format);
+        if (comment != null) {
+            when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("comments", comment)));
+        }
+        try {
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
+            return openForm("id", "19", "");
+        } finally {
+            reset(extensions);
+            when(dates.getFormat(PartialDate.PREVENTION, 19, PartialDate.PREVENTION_PREVENTIONDATE)).thenReturn(null);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
         }
     }

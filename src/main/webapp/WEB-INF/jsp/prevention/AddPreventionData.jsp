@@ -822,6 +822,26 @@
                         </fieldset>
                     </div>
                     <% } %>
+                    <%
+                        // A date box cannot hold a date known only to its year or month, and the form needs a
+                        // full date. Show the recorded date beside the box, and start the comments with a note
+                        // that says so, where the user sees it and can take it out when the day is known. A day
+                        // typed only to satisfy the box would otherwise read as the exact date.
+                        String comments = extraData.get("comments");
+                        boolean partialDate = existingPrevention != null && prevDate != null
+                                && prevDate.matches("\\d{4}(-\\d{2})?");
+                        if (partialDate) {
+                            pageContext.setAttribute("recordedDate", prevDate);
+                            pageContext.setAttribute("recordedDateNoteKey", "oscarprevention.addpreventiondata."
+                                    + (prevDate.length() == 4 ? "recordedYearNote" : "recordedMonthNote"));
+                    %>
+                    <fmt:message key="${recordedDateNoteKey}" var="recordedDateNote"><fmt:param value="${recordedDate}"/></fmt:message>
+                    <fmt:message key="oscarprevention.addpreventiondata.recordedDate" var="recordedDateHint"><fmt:param value="${recordedDate}"/></fmt:message>
+                    <%
+                            String note = (String) pageContext.getAttribute("recordedDateNote");
+                            comments = StringUtils.isBlank(comments) ? note : comments + "\n" + note;
+                        }
+                    %>
                     <%if (layoutType.equals("injection")) {%>
                     <div class="prevention">
                     <div class="row g-2">
@@ -846,7 +866,8 @@
                                     <div class="col-sm-8"><input type="date" class="form-control form-control-sm" name="prevDate"
                                                                                           id="prevDate"
                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
-                                                                                          required></div>
+                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
+                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1175,7 +1196,7 @@
                     <div class="col-12">
                         <fieldset>
                             <legend><fmt:message key="oscarprevention.addpreventiondata.comments"/></legend>
-                            <textarea class="form-control form-control-sm" name="comments"><%=str((extraData.get("comments")), "")%></textarea>
+                            <textarea class="form-control form-control-sm" name="comments"><%=str(comments, "")%></textarea>
                         </fieldset>
                     </div><!-- end col-12 -->
                     </div><!-- end row g-2 mt-1 -->
@@ -1210,7 +1231,8 @@
                                     <div class="col-sm-8"><input type="date" class="form-control form-control-sm" name="prevDate"
                                                                                           id="prevDate"
                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
-                                                                                          required></div>
+                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
+                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1431,7 +1453,7 @@
                     <div class="col-12">
                         <fieldset>
                             <legend><fmt:message key="oscarprevention.addpreventiondata.comments"/></legend>
-                            <textarea class="form-control form-control-sm" name="comments"><%=str((extraData.get("comments")), "")%></textarea>
+                            <textarea class="form-control form-control-sm" name="comments"><%=str(comments, "")%></textarea>
                         </fieldset>
                     </div><!-- end col-12 -->
                     </div><!-- end row g-2 mt-1 -->
@@ -1463,7 +1485,8 @@
                                     <div class="col-sm-8"><input type="date" class="form-control form-control-sm" name="prevDate"
                                                                                                           id="prevDate"
                                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
-                                                                                                          required></div>
+                                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
+                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1517,7 +1540,7 @@
                     <div class="col-12">
                         <fieldset>
                             <legend><fmt:message key="oscarprevention.addpreventiondata.comments"/></legend>
-                            <textarea class="form-control form-control-sm" name="comments"><%=str((extraData.get("comments")), "")%></textarea>
+                            <textarea class="form-control form-control-sm" name="comments"><%=str(comments, "")%></textarea>
                         </fieldset>
                     </div><!-- end col-12 -->
                     </div><!-- end row g-2 mt-1 -->
@@ -1546,7 +1569,8 @@
                                     <div class="col-sm-8"><input type="date" class="form-control form-control-sm" name="prevDate"
                                                                                           id="prevDate"
                                                                                           value="<carlos:encode value='<%= prevDate != null && prevDate.length() >= 10 ? prevDate.substring(0, 10) : (prevDate != null ? prevDate : "") %>' context="htmlAttribute"/>"
-                                                                                          required></div>
+                                                                                          required<% if (partialDate) { %> aria-describedby="recordedDate"<% } %>>
+                                    <% if (partialDate) { %><div id="recordedDate" class="form-text">${carlos:forHtmlContent(recordedDateHint)}</div><% } %></div>
                                 </div>
                                 <div class="row g-2 align-items-center mb-1">
                                     <div class="col-sm-4"><label for="provider" class="col-form-label col-form-label-sm fields"><fmt:message key="oscarprevention.addpreventiondata.provider"/></label></div>
@@ -1571,7 +1595,7 @@
                     <div class="col-md-7">
                         <fieldset>
                             <legend><fmt:message key="oscarprevention.addpreventiondata.comments"/></legend>
-                            <textarea class="form-control form-control-sm" name="comments"><%=str((extraData.get("comments")), "")%></textarea>
+                            <textarea class="form-control form-control-sm" name="comments"><%=str(comments, "")%></textarea>
                         </fieldset>
                     </div><!-- end col-md-7 -->
                     </div><!-- end row g-2 -->
