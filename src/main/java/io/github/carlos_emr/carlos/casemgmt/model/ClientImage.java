@@ -45,7 +45,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @jakarta.persistence.Access(jakarta.persistence.AccessType.PROPERTY)
 public class ClientImage extends BaseObject {
     public static final String imageMissingPlaceholderUrl = "/images/defaultR_img.jpg";
-    public static final String imagePresentPlaceholderUrl = "/images/default_img.jpg";
 
     private Long id;
     private int demographic_no;

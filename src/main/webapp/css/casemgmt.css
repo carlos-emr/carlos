@@ -80,8 +80,6 @@ TH {
 
 #for tabs
 .tabs th {
-    background-image: url('http://localhost:8080/casemgmt/images/nw_maj_rond.gif');
-    background-repeat: no-repeat;
     border-right: 1px solid #333;
     background-color: #ddd;
     color: #fff;
