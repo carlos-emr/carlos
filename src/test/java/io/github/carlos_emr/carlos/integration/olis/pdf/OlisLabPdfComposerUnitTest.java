@@ -42,8 +42,11 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -239,6 +242,93 @@ class OlisLabPdfComposerUnitTest {
                         .doesNotContain("appended");
             }
         }
+    }
+
+    @Test
+    void shouldPrintEachReportOnItsOwnPages_withItsAttachmentBehindIt() throws Exception {
+        OlisNormalizedReport plain = buildRichSyntheticReport(true);
+        OlisNormalizedReport withDocument = attachmentReport(false, composer.compose(plain, Instant.now()));
+
+        byte[] printed = composer.compose(List.of(plain, withDocument, plain, plain, withDocument), Instant.now());
+
+        try (PdfReader reader = new PdfReader(printed)) {
+            List<String> pages = new ArrayList<>();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                String text = new PdfTextExtractor(reader).getTextFromPage(page);
+                pages.add(text.contains("FAKE-PGN-ED") ? "with document"
+                        : text.contains("FAKE-PGN-PDF-001") ? "plain" : "unknown");
+            }
+            // The attached document of the example is a print of the plain report.
+            assertThat(pages).containsExactly(
+                    "plain", "with document", "plain", "plain", "plain", "with document", "plain");
+        }
+    }
+
+    @Test
+    void shouldSayWhoseReportItIs_onEveryPage() throws Exception {
+        PatientSnapshot anna = new PatientSnapshot(
+                "9999999905", "AB", "FAKE-MRN-5", "FAKE-HOSP",
+                "FAKE-ÉLAN", "FAKE-Anna", "", "1986-04-12", "F", false, List.of());
+        PatientSnapshot mei = new PatientSnapshot(
+                "9999999906", "", "FAKE-MRN-6", "FAKE-HOSP",
+                "FAKE-Li", "FAKE-美", "", "1991-10-03", "F", false, List.of());
+
+        byte[] printed = composer.compose(
+                List.of(longReport("FAKE-PGN-ANNA", anna), longReport("FAKE-PGN-MEI", mei)), Instant.now());
+
+        try (PdfReader reader = new PdfReader(printed)) {
+            List<String> pages = new ArrayList<>();
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                pages.add(new PdfTextExtractor(reader).getTextFromPage(page).replaceAll("\\s+", " "));
+            }
+            assertThat(pages).hasSize(6);
+            assertThat(pages.subList(0, 3)).allSatisfy(text -> assertThat(text)
+                    .contains("FAKE-Anna FAKE-ÉLAN", "1986-04-12", "9999999905 AB", "FAKE-PGN-ANNA", "2026-12-18 08:00:00")
+                    .doesNotContain("FAKE-PGN-MEI", "9999999906"));
+            assertThat(pages.subList(3, 6)).allSatisfy(text -> assertThat(text)
+                    .contains("美 FAKE-Li", "1991-10-03", "9999999906", "FAKE-PGN-MEI", "2026-12-18 08:00:00")
+                    .doesNotContain("FAKE-PGN-ANNA", "9999999905"));
+            // Each report counts its own pages; its first page has the whole block about the patient instead.
+            assertThat(pages).extracting(text -> text.replaceAll(".*(Page \\d+ of this report).*", "$1"))
+                    .satisfies(lines -> assertThat(List.of(lines.get(1), lines.get(2), lines.get(4), lines.get(5)))
+                            .containsExactly("Page 2 of this report", "Page 3 of this report",
+                                    "Page 2 of this report", "Page 3 of this report"));
+            assertThat(List.of(pages.get(0), pages.get(3)))
+                    .allSatisfy(text -> assertThat(text).doesNotContain("of this report"));
+        }
+    }
+
+    @Test
+    void shouldNotCopyTheFonts_forEveryReport() {
+        OlisNormalizedReport report = buildRichSyntheticReport(true);
+
+        int one = composer.compose(report, Instant.now()).length;
+        int twenty = composer.compose(Collections.nCopies(20, report), Instant.now()).length;
+
+        // One search can return 2000 reports, so the size of a print must follow the text and not the fonts.
+        assertThat(twenty).isLessThan(2 * one);
+    }
+
+    @Test
+    void shouldRefuseAPrint_withoutAnyReport() {
+        assertThatThrownBy(() -> composer.compose(List.of(), Instant.now()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** A report with more results than two pages hold. */
+    private static OlisNormalizedReport longReport(String number, PatientSnapshot patient) {
+        List<ObservationRecord> results = IntStream.rangeClosed(1, 75).mapToObj(line -> new ObservationRecord(
+                "FAKE-" + line, "FAKE Count", "LN", "1", "NM", "4.5", "g/L", "3.5 - 5.5", "", "F",
+                "2026-12-18 08:00:00", "FAKE-LAB", false, false, List.of(), List.of())).toList();
+        TestRequestRecord request = new TestRequestRecord(
+                "TR10004-1", "FAKE Blood count", "HL79901", "FAKE-F-LONG", "FAKE-P-LONG",
+                "2026-12-18 07:00:00", "2026-12-18 07:30:00", "Blood", "", "F", "R",
+                false, "FAKE-LAB", "FAKE-LAB", results, List.of());
+        return new OlisNormalizedReport(
+                number, "FAKE-F-LONG", number, ReportStatus.FINAL,
+                "2026-12-18 08:00:00", "2026-12-18 08:00:00", SourceTransport.FHIR_R4, "HEM",
+                patient, null, null, null, List.of(), null, null, null, null, null,
+                List.of(request), List.of(), false, false, null);
     }
 
     private static OlisNormalizedReport attachmentReport(boolean blocked, byte[] content) {

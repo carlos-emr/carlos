@@ -115,6 +115,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
@@ -139,6 +141,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -1424,6 +1428,60 @@ class OlisWebActionsUnitTest {
         return OlisSearchSessionStore.storeResult(request.getSession(), "999998", demographicNo,
                 OlisTransactionLog.Transport.FHIR_R4, new OlisFhirBundleParser().parseJson(bundle, false).reports(),
                 false, Instant.now());
+    }
+
+    /** The page says that print always takes every result, and one report can still be asked for. */
+    @ParameterizedTest
+    @CsvSource(value = {"NULL, 0 1 2", "0, 0", "2, 2"}, nullValues = "NULL")
+    void shouldPrintEveryReportOfTheSearch_unlessOneIsAskedFor(String reportIndex, String printed) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        List<OlisNormalizedReport> found = new ArrayList<>();
+        for (String name : List.of("fhir-chemistry-final", "fhir-microbiology-tree", "fhir-version-chain-cancelled")) {
+            found.addAll(new OlisFhirBundleParser().parseJson(Files.readString(
+                    Path.of("src/test/resources/olis/conformance/" + name + ".json")), false).reports());
+        }
+        List<String> numbers = found.stream().map(OlisNormalizedReport::placerGroupNumber).toList();
+        assertThat(numbers).hasSize(3).doesNotHaveDuplicates().allMatch(number -> number.startsWith("FAKE-"));
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("resultHandle", OlisSearchSessionStore.storeResult(request.getSession(), "999998", 1001,
+                OlisTransactionLog.Transport.FHIR_R4, found, false, FIXED_CLOCK.instant()));
+        if (reportIndex != null) {
+            request.setParameter("reportIndex", reportIndex);
+        }
+
+        assertThat(printAction().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        List<String> printedNumbers = Arrays.stream(printed.split(" ")).map(Integer::valueOf).map(numbers::get).toList();
+        try (PdfReader reader = new PdfReader(response.getContentAsByteArray())) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(printedNumbers.size());
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                assertThat(new PdfTextExtractor(reader).getTextFromPage(page)).contains(printedNumbers.get(page - 1));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 404", "-1, 400", "FAKE, 400"})
+    void shouldRefuseThePrint_whenTheAskedReportDoesNotExist(String reportIndex, int status) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("resultHandle", storeFhirSearchResult(1001));
+        request.setParameter("reportIndex", reportIndex);
+
+        printAction().execute();
+
+        assertThat(response.getStatus()).isEqualTo(status);
+    }
+
+    private PrintOlisReport2Action printAction() {
+        return new PrintOlisReport2Action(
+                securityInfoManager, featureAvailability, configDao,
+                mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
     }
 
     @Test

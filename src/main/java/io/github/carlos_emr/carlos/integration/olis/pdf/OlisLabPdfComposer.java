@@ -42,6 +42,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import org.openpdf.text.Document;
@@ -53,8 +54,10 @@ import org.openpdf.text.Paragraph;
 import org.openpdf.text.Phrase;
 import org.openpdf.text.Rectangle;
 import org.openpdf.text.pdf.BaseFont;
+import org.openpdf.text.pdf.ColumnText;
 import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
+import org.openpdf.text.pdf.PdfPageEventHelper;
 import org.openpdf.text.pdf.PdfWriter;
 
 /**
@@ -77,6 +80,8 @@ public class OlisLabPdfComposer {
     private static final DateTimeFormatter PRINT_TIME_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'").withZone(ZoneOffset.UTC);
 
+    private static final float MARGIN = 32f;
+    private static final float CONTINUED_TOP_MARGIN = 54f;
     private static final Color HEADER_BG = new Color(24, 58, 92);
     private static final Color SECTION_BG = new Color(235, 241, 248);
     private static final Color BORDER_GRAY = new Color(196, 205, 213);
@@ -112,9 +117,70 @@ public class OlisLabPdfComposer {
      * @return byte[] PDF bytes starting with {@code %PDF-}
      */
     public byte[] compose(OlisNormalizedReport report, Instant printedAt) {
-        Objects.requireNonNull(report, "report");
-        Instant timestamp = printedAt == null ? Instant.now() : printedAt;
+        return compose(List.of(Objects.requireNonNull(report, "report")), printedAt);
+    }
 
+    /**
+     * Composes one PDF document from the reports of a search. Every report starts on a page of its own and is
+     * followed by the documents attached to it.
+     *
+     * @param reports   List&lt;OlisNormalizedReport&gt; canonical OLIS reports, at least one
+     * @param printedAt Instant print timestamp (defaults to {@link Instant#now()} when {@code null})
+     * @return byte[] PDF bytes starting with {@code %PDF-}
+     */
+    public byte[] compose(List<OlisNormalizedReport> reports, Instant printedAt) {
+        if (reports.isEmpty()) {
+            throw new IllegalArgumentException("There is no OLIS report to print");
+        }
+        Instant timestamp = printedAt == null ? Instant.now() : printedAt;
+        Iterator<OlisNormalizedReport> remaining = reports.iterator();
+        List<Object> parts = new ArrayList<>();
+        byte[] pages;
+        do {
+            List<Object> attachedPdfs = new ArrayList<>();
+            pages = composeUpToAttachment(remaining, timestamp, attachedPdfs);
+            parts.add(new ByteArrayInputStream(pages));
+            parts.addAll(attachedPdfs);
+        } while (remaining.hasNext());
+        if (parts.size() == 1) {
+            return pages;
+        }
+        ByteArrayOutputStream joined = new ByteArrayOutputStream(pages.length);
+        ConcatPDF.concatRequired(parts, joined);
+        return joined.toByteArray();
+    }
+
+    /**
+     * Prints reports into one file until one of them has an attached document. Reports that share a file share its
+     * embedded fonts, which are many times larger than the text of a report.
+     */
+    private static byte[] composeUpToAttachment(
+            Iterator<OlisNormalizedReport> remaining, Instant timestamp, List<Object> attachedPdfs) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
+        Document doc = new Document(PageSize.LETTER, MARGIN, MARGIN, MARGIN, MARGIN);
+        try {
+            ContinuedPages continuedPages = new ContinuedPages();
+            PdfWriter.getInstance(doc, out).setPageEvent(continuedPages);
+            doc.open();
+            do {
+                OlisNormalizedReport report = remaining.next();
+                continuedPages.startOf(report, doc);
+                addReport(doc, report, timestamp, attachedPdfs);
+            } while (remaining.hasNext() && attachedPdfs.isEmpty());
+            doc.close();
+            return out.toByteArray();
+        } catch (DocumentException e) {
+            throw new IllegalStateException("Could not compose OLIS laboratory PDF report", e);
+        } finally {
+            if (doc.isOpen()) {
+                doc.close();
+            }
+        }
+    }
+
+    private static void addReport(
+            Document doc, OlisNormalizedReport report, Instant timestamp, List<Object> attachedPdfs)
+            throws DocumentException {
         Font titleFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 13f, Font.BOLD, Color.WHITE);
         Font subtitleFont = PdfFonts.getFont(BaseFont.HELVETICA, 8.5f, Font.NORMAL, Color.WHITE);
         Font sectionFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 10f, Font.BOLD, HEADER_BG);
@@ -125,65 +191,42 @@ public class OlisLabPdfComposer {
         Font criticalFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8.5f, Font.BOLD, CRITICAL_FG);
         Font overrideFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9f, Font.BOLD, OVERRIDE_FG);
 
-        List<Object> attachedPdfs = new ArrayList<>();
-        ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
-        Document doc = new Document(PageSize.LETTER, 32f, 32f, 32f, 32f);
-        try {
-            PdfWriter.getInstance(doc, out);
-            doc.open();
+        addHeaderBanner(doc, report, timestamp, titleFont, subtitleFont);
 
-            addHeaderBanner(doc, report, timestamp, titleFont, subtitleFont);
-
-            if (report.overrideApplied()) {
-                addNoticeBox(doc,
-                        "SENSITIVE CONSENT OVERRIDE — This OLIS report includes results accessed via "
-                                + "an audited temporary patient consent block override (PHIPA).",
-                        OVERRIDE_BG, overrideFont);
-            }
-
-            for (ConsentWarning warning : report.consentWarnings()) {
-                String msg = warning.code().isEmpty()
-                        ? warning.canonicalNotice()
-                        : "[OLIS " + warning.code() + "] " + warning.canonicalNotice();
-                addNoticeBox(doc, msg, OVERRIDE_BG, overrideFont);
-            }
-
-            addDemographicsAndOrderBlock(doc, report, sectionFont, labelFont, bodyFont);
-            addCliniciansAndLabsBlock(doc, report, sectionFont, labelFont, bodyFont);
-
-            if (!report.patient().patientNotes().isEmpty()
-                    && (!report.patient().patientLevelBlocked() || report.overrideApplied())) {
-                addNotesSection(doc, "Patient Notes", report.patient().patientNotes(), sectionFont, bodyFont);
-            }
-
-            for (TestRequestRecord req : report.testRequests()) {
-                addTestRequestSection(doc, report, req, attachedPdfs, sectionFont, labelFont, bodyFont,
-                        mutedFont, abnormalFont, criticalFont);
-            }
-
-            Paragraph footer = PdfFonts.paragraph(
-                    "Ontario Laboratories Information System (OLIS) — Generated by CARLOS EMR ("
-                            + PRINT_TIME_FORMAT.format(timestamp) + ")",
-                    mutedFont);
-            footer.setSpacingBefore(10f);
-            footer.setAlignment(Element.ALIGN_RIGHT);
-            doc.add(footer);
-
-            doc.close();
-            if (attachedPdfs.isEmpty()) {
-                return out.toByteArray();
-            }
-            attachedPdfs.add(0, new ByteArrayInputStream(out.toByteArray()));
-            ByteArrayOutputStream withAttachments = new ByteArrayOutputStream(out.size());
-            ConcatPDF.concatRequired(attachedPdfs, withAttachments);
-            return withAttachments.toByteArray();
-        } catch (DocumentException e) {
-            throw new IllegalStateException("Could not compose OLIS laboratory PDF report", e);
-        } finally {
-            if (doc.isOpen()) {
-                doc.close();
-            }
+        if (report.overrideApplied()) {
+            addNoticeBox(doc,
+                    "SENSITIVE CONSENT OVERRIDE — This OLIS report includes results accessed via "
+                            + "an audited temporary patient consent block override (PHIPA).",
+                    OVERRIDE_BG, overrideFont);
         }
+
+        for (ConsentWarning warning : report.consentWarnings()) {
+            String msg = warning.code().isEmpty()
+                    ? warning.canonicalNotice()
+                    : "[OLIS " + warning.code() + "] " + warning.canonicalNotice();
+            addNoticeBox(doc, msg, OVERRIDE_BG, overrideFont);
+        }
+
+        addDemographicsAndOrderBlock(doc, report, sectionFont, labelFont, bodyFont);
+        addCliniciansAndLabsBlock(doc, report, sectionFont, labelFont, bodyFont);
+
+        if (!report.patient().patientNotes().isEmpty()
+                && (!report.patient().patientLevelBlocked() || report.overrideApplied())) {
+            addNotesSection(doc, "Patient Notes", report.patient().patientNotes(), sectionFont, bodyFont);
+        }
+
+        for (TestRequestRecord req : report.testRequests()) {
+            addTestRequestSection(doc, report, req, attachedPdfs, sectionFont, labelFont, bodyFont,
+                    mutedFont, abnormalFont, criticalFont);
+        }
+
+        Paragraph footer = PdfFonts.paragraph(
+                "Ontario Laboratories Information System (OLIS) — Generated by CARLOS EMR ("
+                        + PRINT_TIME_FORMAT.format(timestamp) + ")",
+                mutedFont);
+        footer.setSpacingBefore(10f);
+        footer.setAlignment(Element.ALIGN_RIGHT);
+        doc.add(footer);
     }
 
     private static void addHeaderBanner(
@@ -246,10 +289,9 @@ public class OlisLabPdfComposer {
         header.setPadding(5f);
         table.addCell(header);
 
-        String hinDisplay = p.hin().isEmpty() ? "" : (p.hinVersion().isEmpty() ? p.hin() : p.hin() + " " + p.hinVersion());
         addKeyValuePair(table, "Patient Name:", p.formattedFullName(), labelFont, bodyFont);
         addKeyValuePair(table, "Placer Group #:", report.placerGroupNumber(), labelFont, bodyFont);
-        addKeyValuePair(table, "Health Card (HIN):", hinDisplay, labelFont, bodyFont);
+        addKeyValuePair(table, "Health Card (HIN):", healthCard(p), labelFont, bodyFont);
         addKeyValuePair(table, "Filler Order #:", report.fillerOrderNumber(), labelFont, bodyFont);
         addKeyValuePair(table, "DOB / Sex:", p.dob() + (p.sex().isEmpty() ? "" : " (" + p.sex() + ")"),
                 labelFont, bodyFont);
@@ -258,6 +300,10 @@ public class OlisLabPdfComposer {
         addKeyValuePair(table, "Issued:", OlisObservationTime.storedText(report.issuedTimestamp()), labelFont, bodyFont);
 
         doc.add(table);
+    }
+
+    private static String healthCard(PatientSnapshot p) {
+        return p.hin().isEmpty() || p.hinVersion().isEmpty() ? p.hin() : p.hin() + " " + p.hinVersion();
     }
 
     private static void addCliniciansAndLabsBlock(
@@ -520,5 +566,46 @@ public class OlisLabPdfComposer {
             return "";
         }
         return text.replaceAll("(?i)<br\\s*/?>", "\n");
+    }
+
+    /**
+     * Says above each page after the first one of a report whose report it is. One print can hold the reports of
+     * several patients, and its pages can be separated.
+     */
+    private static final class ContinuedPages extends PdfPageEventHelper {
+
+        private final Font font = PdfFonts.getFont(BaseFont.HELVETICA, 8f, Font.NORMAL, Color.BLACK);
+        private OlisNormalizedReport report;
+        private int page;
+
+        /** Starts a report on a page of its own. The pages that follow it leave room for the lines about it. */
+        private void startOf(OlisNormalizedReport next, Document doc) {
+            doc.setMargins(MARGIN, MARGIN, MARGIN, MARGIN);
+            doc.newPage();
+            doc.setMargins(MARGIN, MARGIN, CONTINUED_TOP_MARGIN, MARGIN);
+            report = next;
+            page = 1;
+        }
+
+        @Override
+        public void onEndPage(PdfWriter writer, Document doc) {
+            if (page > 1) {
+                PatientSnapshot p = report.patient();
+                String lines = p.formattedFullName() + "  |  DOB: " + p.dob() + "  |  HIN: " + healthCard(p)
+                        + "\nPlacer Group #: " + report.placerGroupNumber()
+                        + "  |  Issued: " + OlisObservationTime.storedText(report.issuedTimestamp())
+                        + "  |  Page " + page + " of this report";
+                ColumnText above = new ColumnText(writer.getDirectContent());
+                // Room for three lines: a long name takes two.
+                above.setSimpleColumn(PdfFonts.phrase(lines, font), doc.left(), doc.top() + 4f, doc.right(),
+                        doc.top() + 32f, 9f, Element.ALIGN_LEFT);
+                try {
+                    above.go();
+                } catch (DocumentException e) {
+                    throw new IllegalStateException("Could not name the patient on a page of an OLIS report", e);
+                }
+            }
+            page++;
+        }
     }
 }

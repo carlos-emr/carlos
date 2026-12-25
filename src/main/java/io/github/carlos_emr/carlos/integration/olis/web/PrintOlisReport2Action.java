@@ -161,12 +161,12 @@ public class PrintOlisReport2Action extends ActionSupport {
             OlisWebReplies.sendError(response, resolved.httpErrorStatus());
             return NONE;
         }
-        if (resolved.report() == null) {
+        if (resolved.reports().isEmpty()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 
-        byte[] pdfBytes = pdfComposer.compose(resolved.report(), clock.instant());
+        byte[] pdfBytes = pdfComposer.compose(resolved.reports(), clock.instant());
         audit(loggedInInfo, LogConst.READ, labNo, resolved.demographicNo());
         OlisWebReplies.applySensitiveHeaders(response);
         response.setStatus(HttpServletResponse.SC_OK);
@@ -185,18 +185,19 @@ public class PrintOlisReport2Action extends ActionSupport {
                 Objects.toString(demographicNo, null), "print");
     }
 
-    /** The report to print or the status to answer, and the chart the report belongs to (null for an unmatched lab). */
-    private record ResolvedReport(OlisNormalizedReport report, Integer demographicNo, Integer httpErrorStatus) {
-        static ResolvedReport ok(OlisNormalizedReport report, Integer demographicNo) {
-            return new ResolvedReport(report, demographicNo, null);
+    /** The reports to print or the status to answer, and the chart they belong to (null for an unmatched lab). */
+    private record ResolvedReport(
+            List<OlisNormalizedReport> reports, Integer demographicNo, Integer httpErrorStatus) {
+        static ResolvedReport ok(List<OlisNormalizedReport> reports, Integer demographicNo) {
+            return new ResolvedReport(reports, demographicNo, null);
         }
 
         static ResolvedReport refused(Integer demographicNo) {
-            return new ResolvedReport(null, demographicNo, HttpServletResponse.SC_FORBIDDEN);
+            return new ResolvedReport(List.of(), demographicNo, HttpServletResponse.SC_FORBIDDEN);
         }
 
         static ResolvedReport error(int status) {
-            return new ResolvedReport(null, null, status);
+            return new ResolvedReport(List.of(), null, status);
         }
     }
 
@@ -234,7 +235,8 @@ public class PrintOlisReport2Action extends ActionSupport {
                     Base64.getMimeDecoder().decode(stored.getBase64EncodedeMessage()), StandardCharsets.UTF_8);
             OlisHl7DisplayHandler handler = new OlisHl7DisplayHandler();
             handler.init(er7);
-            return ResolvedReport.ok(handler.getNormalizedReport(), ownerDemoNo);
+            OlisNormalizedReport report = handler.getNormalizedReport();
+            return ResolvedReport.ok(report == null ? List.of() : List.of(report), ownerDemoNo);
         } catch (IllegalArgumentException | HL7Exception e) {
             return ResolvedReport.error(HttpServletResponse.SC_NOT_FOUND);
         }
@@ -244,8 +246,8 @@ public class PrintOlisReport2Action extends ActionSupport {
             HttpServletRequest request, LoggedInInfo loggedInInfo, Integer callerDemographicNo) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         boolean clientRequestedOverride = Boolean.parseBoolean(request.getParameter("overrideApplied"));
-        int reportIndex = parseNonNegativeIndex(request.getParameter("reportIndex"));
-        if (reportIndex < 0) {
+        Integer reportIndex = parseNonNegativeIndex(request.getParameter("reportIndex"));
+        if (reportIndex != null && reportIndex < 0) {
             return ResolvedReport.error(HttpServletResponse.SC_BAD_REQUEST);
         }
         String resultHandle = request.getParameter("resultHandle");
@@ -262,15 +264,18 @@ public class PrintOlisReport2Action extends ActionSupport {
             String providerNo,
             Integer callerDemographicNo,
             String resultHandle,
-            int reportIndex,
+            Integer reportIndex,
             boolean clientRequestedOverride) {
         Optional<OlisSearchSessionStore.StoredSearchResult> storedOpt = OlisSearchSessionStore.lookupResult(
                 request.getSession(false), resultHandle, providerNo, callerDemographicNo, clock.instant());
-        if (storedOpt.isEmpty() || storedOpt.get().reports().isEmpty()
-                || reportIndex >= storedOpt.get().reports().size()) {
+        if (storedOpt.isEmpty()) {
             return ResolvedReport.error(HttpServletResponse.SC_NOT_FOUND);
         }
         OlisSearchSessionStore.StoredSearchResult stored = storedOpt.get();
+        List<OlisNormalizedReport> asked = askedReports(stored.reports(), reportIndex);
+        if (asked.isEmpty()) {
+            return ResolvedReport.error(HttpServletResponse.SC_NOT_FOUND);
+        }
         boolean needsOverride = clientRequestedOverride || stored.overrideVerified();
         boolean verifiedOverride = false;
         if (needsOverride) {
@@ -280,15 +285,27 @@ public class PrintOlisReport2Action extends ActionSupport {
                 return ResolvedReport.refused(callerDemographicNo);
             }
         }
-        return ResolvedReport.ok(
-                stored.reports().get(reportIndex).withOverrideApplied(verifiedOverride), callerDemographicNo);
+        return ResolvedReport.ok(withOverrideApplied(asked, verifiedOverride), callerDemographicNo);
+    }
+
+    /** The page asks for no report in particular and gets every one, as the import takes every one. */
+    private static List<OlisNormalizedReport> askedReports(List<OlisNormalizedReport> found, Integer reportIndex) {
+        if (reportIndex == null) {
+            return found;
+        }
+        return reportIndex < found.size() ? List.of(found.get(reportIndex)) : List.of();
+    }
+
+    private static List<OlisNormalizedReport> withOverrideApplied(
+            List<OlisNormalizedReport> reports, boolean verifiedOverride) {
+        return reports.stream().map(report -> report.withOverrideApplied(verifiedOverride)).toList();
     }
 
     private ResolvedReport resolveRawPayloadReport(
             HttpServletRequest request,
             String providerNo,
             Integer callerDemographicNo,
-            int reportIndex,
+            Integer reportIndex,
             boolean clientRequestedOverride) {
         String payload = request.getParameter("payload");
         String format = request.getParameter("format");
@@ -312,26 +329,27 @@ public class PrintOlisReport2Action extends ActionSupport {
             List<OlisNormalizedReport> list = isHl7
                     ? hl7Parser.parse(payload).reports()
                     : fhirBundleParser.parse(payload, verifiedOverride).reports();
-            OlisNormalizedReport parsed = (list == null || reportIndex >= list.size()) ? null : list.get(reportIndex);
-            if (parsed == null) {
+            List<OlisNormalizedReport> asked = askedReports(list, reportIndex);
+            if (asked.isEmpty()) {
                 return ResolvedReport.error(HttpServletResponse.SC_NOT_FOUND);
             }
-            if (!verifiedOverride && ImportOlisResult2Action.claimsOverride(parsed)) {
+            if (!verifiedOverride && asked.stream().anyMatch(ImportOlisResult2Action::claimsOverride)) {
                 verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
                         providerNo, callerDemographicNo, requiredTransport);
                 if (!verifiedOverride) {
                     return ResolvedReport.refused(callerDemographicNo);
                 }
             }
-            return ResolvedReport.ok(parsed.withOverrideApplied(verifiedOverride), callerDemographicNo);
+            return ResolvedReport.ok(withOverrideApplied(asked, verifiedOverride), callerDemographicNo);
         } catch (OlisParseException e) {
             return ResolvedReport.error(HttpServletResponse.SC_BAD_REQUEST);
         }
     }
 
-    private static int parseNonNegativeIndex(String raw) {
+    /** The index asked for, null when none is, and -1 when it cannot be one. */
+    private static Integer parseNonNegativeIndex(String raw) {
         if (raw == null || raw.isBlank()) {
-            return 0;
+            return null;
         }
         try {
             int parsed = Integer.parseInt(raw.trim());
