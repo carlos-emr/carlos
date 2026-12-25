@@ -766,7 +766,7 @@
             // A Save refused while Discard waited: what is restored is the other window's layout.
             draftConflicted = false;
             say(conflicted ? t.changedElsewhere : t.discarded);
-            showHere(savedLayout);
+            showHere(savedLayout, conflicted ? 'changedElsewhere' : undefined);
           }
         }
         // Discard cancels the preview, but cannot undo a provider write already sent. It waits for
@@ -967,7 +967,7 @@
         if (answer && typeof answer.clinicVersion === 'string') {
           clinicConfirmed = { version: answer.clinicVersion, reset: !!reset };
         }
-        if (reset && answer && answer.source === 'CLINIC') {
+        if (reset && answer && (answer.source === 'CLINIC' || answer.source === 'BUILT_IN')) {
           if (forChart) {
             setSaved(answer);
           }

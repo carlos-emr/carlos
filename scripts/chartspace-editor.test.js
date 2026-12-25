@@ -1598,3 +1598,57 @@ test('after a conflict a later save in another window cannot be mistaken for the
   assert.equal(page.requests.length, 4, 'the old lost save cannot authorise a retry');
   assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
 });
+
+test('a refused clinic reset shows the built-in default when another administrator already reset the clinic layout', async () => {
+  const page = chartEditor({ versions: { provider: '', clinic: 'c1' }, recordVersions: true });
+  const builtIn = { version: 2, left: ['allergies'], sizes: { topRows: 6 } };
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: builtIn, version: '', clinicVersion: '', source: 'BUILT_IN', customised: false, status: 409 }));
+  await settle();
+  assert.deepEqual(page.layout(), builtIn, 'shows the built-in clinic default now in place');
+  assert.deepEqual(page.told.at(-1), { layout: builtIn, saved: true, versions: { provider: '', clinic: '' } });
+  assert.equal(page.$('cs-layout-status').textContent, 'Clinic reset refused');
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).basedOn, '', 'retry uses the empty built-in clinic version');
+});
+
+test('a refused clinic reset to built-in keeps an unsaved chart draft and updates Discard to the built-in default', async () => {
+  const page = chartEditor({ temporary: true, versions: { provider: '', clinic: 'c1' } });
+  const draft = page.layout();
+  const builtIn = { version: 2, left: ['allergies'], sizes: { topRows: 6 } };
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: builtIn, version: '', clinicVersion: '', source: 'BUILT_IN', customised: false, status: 409 }));
+  await settle();
+  assert.deepEqual(page.layout(), draft, 'unsaved draft stays on screen');
+  assert.deepEqual(page.told, [], 'chart keeps its unsaved preview');
+  page.$('cs-layout-discard').dispatch('click');
+  await settle();
+  assert.deepEqual(page.layout(), builtIn, 'Discard goes back to the built-in default now in place');
+});
+
+test('from a chart, Discard while a refused Save brings different widgets keeps the conflict notice across the reload', async () => {
+  const stored = new Map();
+  const storage = {
+    getItem: (k) => (stored.has(k) ? stored.get(k) : null),
+    setItem: (k, v) => stored.set(k, String(v)),
+    removeItem: (k) => stored.delete(k)
+  };
+  const opener = { closed: false, ChartSpace: {} };
+  const page = attach({ template: { sample: 'some', from: 'echart' }, opener, versions: { provider: 'v1', clinic: 'c1' },
+    buttons: ['cs-layout-keep', 'cs-layout-discard'], storage });
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  page.$('cs-layout-discard').dispatch('click');
+  const withWidget = { version: 2, right: ['w1'], widgets: { w1: { type: 'photos', title: 'FAKE', settings: {} } } };
+  page.requests[0].resolve(CONFLICT(withWidget, 'v9'));
+  await settle();
+  assert.equal(page.reloaded.length, 1, 'reloads when the stored layout has different widgets');
+  assert.equal(stored.get('chartspace.editing.notice'), 'changedElsewhere', 'conflict notice is carried across the reload');
+
+  const after = attach({ template: { sample: 'some', from: 'echart' }, opener, versions: { provider: 'v9', clinic: 'c1' }, storage });
+  assert.equal(after.$('cs-layout-status').textContent, 'Changed elsewhere', 'shown once the page is back');
+  assert.equal(stored.size, 0);
+});
