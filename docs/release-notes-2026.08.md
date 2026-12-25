@@ -1418,14 +1418,13 @@ After the upgrade, every clinic:
 - **Periodic Health Visit flowsheet.** Adacel, Boostrix and shingles vaccines that were entered from this sheet are
   stored as the children's vaccine (DTaP) or as chickenpox vaccine (Var, VZ). The sheet no longer lists them and says
   that Preventions has no entry. Look in Preventions before you give a dose. To correct a record, enter the dose again
-  under Tdap, RZV (Shingrix) or LZV (Zostavax) with its original date and lot, then delete the wrong record. A copy of
-  this flowsheet that the clinic made itself keeps the earlier lines: make the copy again.
-- **Periodic Health Visit flowsheet.** Adacel, Boostrix and shingles vaccines that were entered from this sheet are
-  stored as the children's vaccine (DTaP) or as chickenpox vaccine (Var, VZ). The sheet no longer lists them and says
-  that Preventions has no entry. Look in Preventions before you give a dose. To correct a record, enter the dose again
   under Tdap, RZV (Shingrix) or LZV (Zostavax) with its original date and lot, then delete the wrong record. Some adults
   did have chickenpox vaccine, so look at each record. A clinic's own copy of this flowsheet keeps the earlier lines and
   goes on storing doses under the wrong type until the copy is made again.
+- **ICBC claims (BC).** ICBC claims that were corrected or resubmitted in an earlier version were set aside and never
+  sent. In Billing, Bill Status, choose Not Submitted, all practitioners and no dates, and leave every bill type ticked:
+  these claims are marked UNSENT. CARLOS does not send them by itself, because one can have been paid meanwhile. Check
+  each one. For a claim over 90 days old choose a submission code in Adjust Bill, then resubmit it.
 - **Health numbers.** When two charts hold the same health number, correct one of them. Until then the Master Record is
   not saved.
 - **Episodes.** Roles without chart rights, such as receptionist, no longer see or save episodes.
