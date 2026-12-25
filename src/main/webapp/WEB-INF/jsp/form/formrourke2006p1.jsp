@@ -523,8 +523,9 @@
                                           name="p1_pConcern1w" style="width: 100%" cols="10"
                                           rows="5"><%= SafeEncode.forHtmlContent(props.getProperty("p1_pConcern1w", "")) %></textarea>
                 </td>
-                <td colspan="3"><textarea id="p1_pConcern2w" aria-label="<fmt:message key='encounter.formRourke1.formParentalConcerns'/> 2w"
-                                          name="p1_pConcern2w" style="width: 100%" cols="10"
+                <td colspan="3"><textarea id="p1_pConcern2w" name="p1_pConcern2w"
+                                          aria-label="<fmt:message key='encounter.formRourke1.formParentalConcerns'/> 2w"
+                                          style="width: 100%" cols="10"
                                           rows="5"><carlos:encode value='<%= props.getProperty("p1_pConcern2w", "") %>' context="html"/></textarea>
                 </td>
                 <td colspan="3"><textarea id="p1_pConcern1m"

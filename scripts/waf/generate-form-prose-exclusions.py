@@ -84,14 +84,14 @@ NOT_PROSE_INPUT_NAME = re.compile(
     r"date|time|dob|phone|fax|postal|hin\b|_no$|no$|id$|num$|code|weight|height|\bbp\b|"
     r"dose|units?$|qty|quantity|score|total|count", re.IGNORECASE)
 
-# A tag's attribute list may embed a JSP scriptlet (<%= formClass %>) or an empty JSP tag
-# (<carlos:encode .../> or <fmt:message .../>, itself possibly wrapping a scriptlet), both of which contain '>',
+# A tag's attribute list may embed a JSP scriptlet (<%= formClass %>) or an encoder tag
+# (<carlos:encode .../>, itself possibly wrapping a scriptlet), both of which contain '>',
 # so the '>' that ends the tag is the first one OUTSIDE them. find_tags() below walks the
 # text by hand instead of using one regex for the whole tag: the alternation such a regex
 # needs backtracks super-linearly (CodeQL and Sonar both flag it), and a scan is linear by
 # construction. FormProseWafExclusionRegressionTest mirrors it step for step.
 TAG_START_RE = re.compile(r"<(textarea|input|form)\b", re.IGNORECASE)
-JSP_TAG_RE = re.compile(r"<[A-Za-z]+:[A-Za-z]+")
+EMBEDDED_TAGS = ("<carlos:encode", "<fmt:message")
 # An attribute name starts only after a non-name character (the tag's attribute text begins
 # with whitespace), so each name character is scanned once even when no "=" follows.
 ATTR_RE = re.compile(r"""(?:^|[^a-zA-Z_:-])([a-zA-Z_:-]++)\s*=\s*("([^"]*)"|'([^']*)')""", re.DOTALL)
@@ -130,14 +130,13 @@ def attrs(raw):
     return out
 
 
-def skip_empty_jsp_tag(text, start):
-    """Index just past the '/>' of the empty JSP tag (<prefix:name .../>) opening at start, or -1
-    when no such tag opens there or it does not close that way: its body may hold a scriptlet, but
-    no other '<' and no '>' before the closing '/>'."""
-    m = JSP_TAG_RE.match(text, start)
-    if not m:
+def skip_embedded_tag(text, start, tag):
+    """Index just past the '/>' of an embedded self-closing JSP tag (<carlos:encode .../> or
+    <fmt:message .../>) opening at start, or -1 when the tag does not close that way: its body
+    may hold a scriptlet, but no other '<' and no '>' before the closing '/>'."""
+    j = start + len(tag)
+    if j < len(text) and (text[j].isalnum() or text[j] == "_"):
         return -1
-    j = m.end()
     n = len(text)
     while j < n:
         if text.startswith("<%", j):
@@ -157,9 +156,10 @@ def skip_empty_jsp_tag(text, start):
 def find_tags(text):
     """(kind, attribute text) for every textarea/input/form start tag, in document order.
 
-    A scriptlet or an empty JSP tag inside the attribute list is stepped over whole; any
-    other '<' is an ordinary character. A tag with no closing '>' is skipped and the scan
-    resumes after its name, so tags inside it are still found."""
+    A scriptlet or an embedded self-closing JSP tag (<carlos:encode .../>, <fmt:message .../>)
+    inside the attribute list is stepped over whole; any other '<' is an ordinary character. A
+    tag with no closing '>' is skipped and the scan resumes after its name, so tags inside it
+    are still found."""
     found = []
     i = 0
     n = len(text)
@@ -179,8 +179,12 @@ def find_tags(text):
                     break
                 j = k + 2
             else:
-                after_tag = skip_empty_jsp_tag(text, j) if text[j] == "<" else -1
-                j = after_tag if after_tag > 0 else j + 1
+                after_embedded = -1
+                for tag in EMBEDDED_TAGS:
+                    if text[j:j + len(tag)].lower() == tag:
+                        after_embedded = skip_embedded_tag(text, j, tag)
+                        break
+                j = after_embedded if after_embedded > 0 else j + 1
         if end < 0:
             i = m.end()
             continue

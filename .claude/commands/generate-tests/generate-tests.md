@@ -374,8 +374,8 @@ If the model uses `@Entity` AND any HibernateDaoSupport DAO needs it, add to the
 ### 5d. Add HBM mappings (if .hbm.xml)
 
 `test-context-full.xml` currently registers no `.hbm.xml` mappings, so an HBM-mapped entity
-must be added to its `sessionFactory` bean before it can be tested there. Use the shape from
-`src/test/resources/test-context-complete.xml`:
+must be added to its `sessionFactory` bean before it can be tested there. Add a
+`mappingDirectoryLocations` entry like:
 
 ```xml
 <property name="mappingDirectoryLocations">
