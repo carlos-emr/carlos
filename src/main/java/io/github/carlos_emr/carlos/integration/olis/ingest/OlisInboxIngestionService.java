@@ -64,6 +64,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -398,8 +399,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 report.reportingLab() != null ? report.reportingLab().displayLabel() : ""), 50));
         info.setFillerOrderNum(fillerOrderNum);
 
-        List<Hl7TextInfo> labelHistory = hl7TextInfoDao.findLabelHistory(
-                accessionNum, LabType.OLIS_HL7.name(), info.getSendingFacility(), info.getHealthNumber());
+        // Labels of the versions of this report only: a report number is unique within its laboratory, so
+        // another patient's report can carry the same one.
+        List<Hl7TextInfo> labelHistory = existingVersions.stream()
+                .sorted(Comparator.comparingInt(Hl7TextInfo::getLabNumber).reversed()).toList();
         String mergedLabel = truncate(mergeLabLabels(labelHistory, ""), 255);
         info.setLabel(mergedLabel);
         hl7TextInfoDao.persist(info);

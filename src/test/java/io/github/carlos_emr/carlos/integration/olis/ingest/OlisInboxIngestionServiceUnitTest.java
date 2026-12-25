@@ -376,6 +376,25 @@ class OlisInboxIngestionServiceUnitTest {
 
     @ParameterizedTest
     @CsvSource({
+            "OLIS_HL7, 502, 9999999995, ''", "GDML, 501, 9999999996, ''",
+            "OLIS_HL7, 501, 9999999996, FAKE annual check"})
+    void shouldTakeTheLabelOnlyFromTheSameReport_whenAnotherOneHasItsNumber(
+            String feed, int chart, String healthNumber, String label) {
+        OlisNormalizedReport report = namedReport("", "");
+        service.ingestNormalizedReport(new OlisHl7v251ResponseParser().parseSingleReport(
+                report.rawHl7Message().replace("9999999996", healthNumber).replace("|5.2|", "|4.9|")),
+                chart, "999997", "999997");
+        storedMessages.getFirst().setType(feed);
+        storedInfos.getFirst().setLabel("FAKE annual check");
+
+        service.ingestNormalizedReport(report, 501, "999998", "999998");
+
+        assertThat(storedInfos).hasSize(2);
+        assertThat(storedInfos.getLast().getLabel()).isEqualTo(label);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "2026-12-17T21:15:00-05:00, 20261217211500-0500, 2026-12-17 21:15:00",
             "2026-12-18T02:15:00Z, 20261217211500-0500, 2026-12-17 21:15:00",
             "2026-12-18T02:15:00.250Z, 20261217211500-0500, 2026-12-17 21:15:00",
