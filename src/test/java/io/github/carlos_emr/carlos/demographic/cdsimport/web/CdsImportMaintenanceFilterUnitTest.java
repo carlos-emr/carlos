@@ -146,7 +146,7 @@ class CdsImportMaintenanceFilterUnitTest {
                 new String[] {
                     "/share/css/reporting.css",
                     "/share/javascript/labFiling.js",
-                    "/share/letterheader.htm",
+                    "/share/example.htm",
                     "/share/javascript/Oscar.js.do",
                     "/share/javascript/Oscar.js.action",
                     "/share/javascript/Oscar.js/extra",
