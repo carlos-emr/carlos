@@ -113,8 +113,11 @@ final class EFormPdfAssetUrlRewriter {
     }
 
     static boolean isResourceOrEventAttribute(String lowerKey) {
-        return RESOURCE_ATTRIBUTES.contains(lowerKey)
-                || (lowerKey.length() > 2 && lowerKey.startsWith("on"));
+        return RESOURCE_ATTRIBUTES.contains(lowerKey) || isEventHandler(lowerKey);
+    }
+
+    static boolean isEventHandler(String lowerKey) {
+        return lowerKey.length() > 2 && lowerKey.startsWith("on");
     }
 
     private static void rewriteResourceAttributes(
@@ -122,8 +125,7 @@ final class EFormPdfAssetUrlRewriter {
         for (Attribute attr : element.attributes()) {
             String key = attr.getKey();
             String lowerKey = key.toLowerCase(Locale.ROOT);
-            boolean isEventHandler = lowerKey.length() > 2 && lowerKey.startsWith("on");
-            if (!RESOURCE_ATTRIBUTES.contains(lowerKey) && !isEventHandler) {
+            if (!isResourceOrEventAttribute(lowerKey)) {
                 continue;
             }
             String original = attr.getValue();
@@ -131,7 +133,7 @@ final class EFormPdfAssetUrlRewriter {
                 continue;
             }
             String rewritten;
-            if (isEventHandler) {
+            if (isEventHandler(lowerKey)) {
                 rewritten = EFormAssetReferences.foldLiteralMarkerLeadingSlash(original);
                 rewritten = replaceRelativePaths(rewritten, imageServletBase, shareBase);
                 rewritten = LITERAL_MARKER_PATTERN.matcher(rewritten)

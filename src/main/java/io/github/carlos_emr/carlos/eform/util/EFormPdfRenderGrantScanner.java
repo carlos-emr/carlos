@@ -36,10 +36,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
@@ -62,6 +65,11 @@ final class EFormPdfRenderGrantScanner {
     private static final String PROVIDER_STAMP_MISSING_MARKER =
             "<div id=\"carlos-provider-stamp-missing\" style=\"display:none\"></div>";
     private static final String APCACHE_SCRIPT_NAME = "apcache.js";
+
+    /** A string literal of program text that can be a bare file name. */
+    private static final Pattern QUOTED_FILE_NAME =
+            Pattern.compile("(?<=([\"'`]))[^\"'`\\\\$<>/?:\\r\\n]{1,200}(?=\\1)");
+    private static final int MAX_NAMES_IN_SCRIPTS = 256;
 
     private static final int MAX_AP_KEY_LENGTH = 128;
     private static final int MAX_AP_KEYS = 256;
@@ -94,6 +102,7 @@ final class EFormPdfRenderGrantScanner {
         Set<String> clinicScriptFiles = new LinkedHashSet<>();
 
         extractReferencedAssets(document, assets, clinicScriptFiles);
+        collectNamesAddedAtRunTime(document, assets);
 
         boolean stampMissing = resolveConditionalProviderStamp(html, eForm, values, assets);
         String resultHtml = html;
@@ -155,6 +164,58 @@ final class EFormPdfRenderGrantScanner {
                 }
             }
         }
+    }
+
+    /**
+     * Adds the pictures whose names a script puts behind the image address when it runs. The address
+     * alone then names no file, so the names are taken from the page's own program text: a string
+     * literal that is the name of a picture in the eForm folder. Field values and data blocks are not
+     * read, because they may hold what a user typed. A provider's signature stamp is never taken from
+     * here; {@link #resolveConditionalProviderStamp} decides about it.
+     */
+    private static void collectNamesAddedAtRunTime(Document document, Set<String> assets) {
+        List<String> programTexts = new ArrayList<>();
+        for (Element element : document.getAllElements()) {
+            if ("script".equals(element.normalName()) && EFormAssetReferences.isExecutableScript(element)) {
+                element.dataNodes().forEach(node -> programTexts.add(node.getWholeData()));
+            }
+            for (Attribute attr : element.attributes()) {
+                if (EFormPdfAssetUrlRewriter.isEventHandler(attr.getKey().toLowerCase(Locale.ROOT))) {
+                    programTexts.add(attr.getValue());
+                }
+            }
+        }
+        if (programTexts.stream().noneMatch(EFormPdfRenderGrantScanner::leavesFileNameOpen)) {
+            return;
+        }
+        Set<String> names = new LinkedHashSet<>();
+        for (String text : programTexts) {
+            Matcher literal = QUOTED_FILE_NAME.matcher(text);
+            while (literal.find() && names.size() < MAX_NAMES_IN_SCRIPTS) {
+                String name = decodeQueryComponent(literal.group());
+                if (name != null && !name.startsWith(CONSULT_SIG_PREFIX)
+                        && EFormAssetContentType.forFilename(name).filter(type -> type.startsWith("image/")).isPresent()) {
+                    names.add(name);
+                }
+            }
+        }
+        names.stream().filter(EFormAssetReferences::isServableAsset).forEach(assets::add);
+    }
+
+    private static boolean leavesFileNameOpen(String programText) {
+        int searchFrom = 0;
+        int idx;
+        while ((idx = EFormPdfAssetUrlRewriter.indexOfIgnoreCase(
+                programText, IMAGE_SERVLET_MARKER, searchFrom)) >= 0) {
+            int queryStart = idx + IMAGE_SERVLET_MARKER.length();
+            int queryEnd = findReferenceQueryEnd(programText, queryStart);
+            String fileName = extractImageFileValue(programText.substring(queryStart, queryEnd));
+            if (fileName != null && EFormAssetContentType.forFilename(fileName).isEmpty()) {
+                return true;
+            }
+            searchFrom = queryEnd;
+        }
+        return false;
     }
 
     private static void collectAssetsFromText(

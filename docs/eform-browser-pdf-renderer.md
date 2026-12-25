@@ -270,7 +270,10 @@ every derivation. The base URL derived this way is logged once, origin only.
   Secure on HTTPS. It is not a CARLOS `HttpSession` and carries no user identity or CSRF authority.
   The render lease invalidates both handles on every completion path; TTL is only the backstop.
 - **Exact resource grants.** Before serving the composed document, the renderer records exact local
-  script, stylesheet, font, image, signature, and literal APCache references. LoginFilter permits
+  script, stylesheet, font, image, signature, and literal APCache references. When a script of the
+  page adds the file name to the image address as it runs (`'…imagefile=' + name`), the pictures of
+  the eForm folder that the page's own scripts name in a string literal are recorded too, never a
+  name from a field value or data block, and never a provider's signature stamp. LoginFilter permits
   only loopback GET/HEAD requests for those exact passive static paths. Dedicated image/signature
   servlets and the read-only APCache bridge independently require the live cookie and their exact
   asset/id/key grant. APCache derives patient/provider identity from the saved fdid, rejects

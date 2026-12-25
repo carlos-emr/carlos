@@ -570,6 +570,41 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
+            "\"<img src='@\" + n + \"' alt='x'>\"",
+            "'<img src=\"@'+names[1]+'\" alt=\"x\">'",
+            "`<img src=\"@${n}\" alt=\"x\">`",
+            "'<img src=\\\"@' + n + '\\\">'",
+            "'@' + n"})
+    void shouldAllowPicture_whenScriptAddsItsNameAtRunTime(String picture, @TempDir Path images) throws IOException {
+        for (String file : List.of("bg.png", "scan (1).png", "Lab Req.png", "other.png", "consult_sig_123.png")) {
+            Files.write(images.resolve(file), new byte[] {1});
+        }
+        String names = "var n = 'bg.png', names = [\"scan (1).png\", `Lab+Req.png`, 'absent.png', "
+                + "'consult_sig_123.png', 'about other.png here'];";
+
+        Composed form = compose("<!DOCTYPE html><html><body><script>" + names + "</script>"
+                + "<script>show(" + picture.replace("@", "${oscar_image_path}") + ");</script></body></html>", images);
+
+        assertThat(form.allowedOf("bg.png", "scan (1).png", "Lab Req.png", "other.png", "absent.png",
+                "consult_sig_123.png")).containsExactly("bg.png", "scan (1).png", "Lab Req.png");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<script>var n = 'bg.png'; img.src = '${oscar_image_path}other.png';</script>",
+            "<script type=\"application/json\">{\"n\": \"bg.png\"}</script><script>img.src = '${oscar_image_path}' + n;</script>",
+            "<input name=\"n\" value=\"bg.png\"><script>img.src = '${oscar_image_path}' + n;</script>",
+            "<textarea name=\"n\">'bg.png'</textarea><script>img.src = '${oscar_image_path}' + n;</script>"})
+    void shouldNotAllowPicture_whenNoScriptAddsThatName(String markup, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("bg.png"), new byte[] {1});
+
+        Composed form = compose("<!DOCTYPE html><html><body>" + markup + "</body></html>", images);
+
+        assertThat(form.grant().allowsAsset("bg.png")).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
             "\"@\"", "'@'", "`@`",
             "\"<img src='@' alt='x'>\"",
             "\"<img src=\\\"@\\\" alt=\\\"\\\">\"",
@@ -793,6 +828,11 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
         private static final Pattern PICTURE_ADDRESS =
                 Pattern.compile("/carlos/EFormImageViewForPdfGenerationServlet\\?imagefile=([^\"'`\\\\)<>&#\\s]*)");
+
+        /** Those of the given files that the render browser may load. */
+        List<String> allowedOf(String... files) {
+            return Arrays.stream(files).filter(grant::allowsAsset).toList();
+        }
 
         /** The file names the image servlet reads from the picture addresses of the page, in page order. */
         List<String> requestedFiles() {

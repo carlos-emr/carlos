@@ -315,7 +315,7 @@ public final class EFormAssetReferences {
     }
 
     /** Whether a script element is executed as classic JavaScript (no type, or a JavaScript MIME type). */
-    private static boolean isExecutableScript(Element script) {
+    static boolean isExecutableScript(Element script) {
         String type = script.attr("type").trim();
         return type.isEmpty() || type.matches(EXECUTABLE_SCRIPT_TYPE);
     }
