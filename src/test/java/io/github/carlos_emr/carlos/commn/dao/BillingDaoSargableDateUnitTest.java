@@ -67,7 +67,8 @@ class BillingDaoSargableDateUnitTest {
         verify(em).createNativeQuery(sqlCaptor.capture());
         assertThat(sqlCaptor.getValue())
                 .contains("and ((bm.service_date >= ?1 and bm.service_date <= ?2) or ")
-                .contains("and to_days(bm.service_date) >= to_days(?7) and to_days(bm.service_date) <= to_days(?8) ");
+                .contains(" else bm.service_date end) >= to_days(?7) and ")
+                .contains(" else bm.service_date end) <= to_days(?8) ");
         verify(query).setParameter(1, "20260301");
         verify(query).setParameter(2, "20260331");
         verify(query).setParameter(7, "20260301");
@@ -89,8 +90,8 @@ class BillingDaoSargableDateUnitTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(em).createNativeQuery(sqlCaptor.capture());
         assertThat(sqlCaptor.getValue())
-                .contains("to_days(bm.service_date) >= to_days(?9)")
-                .contains("to_days(bm.service_date) <= to_days(?10)")
+                .contains(" else bm.service_date end) >= to_days(?9) and ")
+                .contains(" else bm.service_date end) <= to_days(?10) ")
                 .contains("and b.demographic_no = ?11");
         verify(query).setParameter(9, "2026/03/01");
         verify(query).setParameter(10, "0000-01-01");

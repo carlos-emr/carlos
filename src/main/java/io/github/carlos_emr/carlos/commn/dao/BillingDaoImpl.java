@@ -335,7 +335,7 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
 
         List<String> serviceDates = new ArrayList<>();
         int firstDate = paramCounter;
-        queryBuilder.append(BcBillingDates.serviceDateCondition("bm.service_date", startDate, endDate, true, value -> {
+        queryBuilder.append(BcBillingDates.serviceDateCondition("bm.service_date", "b.billing_date", startDate, endDate, true, value -> {
             serviceDates.add(value);
             return "?" + (firstDate + serviceDates.size() - 1);
         }));

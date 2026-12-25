@@ -33,7 +33,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.regex.Pattern;
@@ -49,6 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -101,6 +104,9 @@ public class BillingReProcessBill2Action extends ActionSupport {
 
     /** Bill Status mass edit: one value per checked bill. */
     private static final String BILL_CHECK_PARAM = "billCheck";
+
+    /** Bill Status mass edit: invoice number to message key of each checked bill that was not saved. */
+    static final String NOT_SAVED = "billsNotSaved";
 
     // The adjust bill page's buttons post these fixed values; only their text is translated.
     static final String SUBMIT_REPROCESS = "Reprocess Bill";
@@ -171,10 +177,20 @@ public class BillingReProcessBill2Action extends ActionSupport {
             billingReProcessBillFormList.add(submittedForm());
         }
 
+        Map<String, String> notSaved = new LinkedHashMap<>();
+        request.setAttribute(NOT_SAVED, notSaved);
         for (BillingReProcessBill2Form frm : billingReProcessBillFormList) {
             Refusal refusal = saveLine(frm);
-            if (refusal != null) {
+            if (refusal != null && refusal.messageKey == null) {
                 response.sendError(refusal.status, refusal.message);
+                return NONE;
+            }
+            if (refusal != null && massEdit) {
+                notSaved.put(frm.getBillNumber(), refusal.messageKey);
+                continue;
+            }
+            if (refusal != null) {
+                RefusalNotice.send(request, response, refusal.status, refusal.messageKey, refusal.message);
                 return NONE;
             }
             request.setAttribute("billingmaster_no", frm.getBillingmasterNo());
@@ -185,17 +201,20 @@ public class BillingReProcessBill2Action extends ActionSupport {
         return massEdit ? "save" : "success";
     }
 
-    /** Why a line was not saved. */
+    /** Why a line was not saved. The message key names the text for the user, where there is one. */
     private enum Refusal {
-        NO_SUCH_BILL(HttpServletResponse.SC_NOT_FOUND, null),
-        SERVICE_DATE(HttpServletResponse.SC_BAD_REQUEST, "Enter the billing date as year, month and day."),
-        PHYSICIAN(HttpServletResponse.SC_BAD_REQUEST, "Select a physician with billing and practitioner numbers.");
+        NO_SUCH_BILL(HttpServletResponse.SC_NOT_FOUND, null, null),
+        SERVICE_DATE(HttpServletResponse.SC_BAD_REQUEST, "billing.billingCorrection.alert.validServiceDate",
+                "Enter the billing date as year, month and day."),
+        PHYSICIAN(HttpServletResponse.SC_BAD_REQUEST, null, "Select a physician with billing and practitioner numbers.");
 
         private final int status;
+        private final String messageKey;
         private final String message;
 
-        Refusal(int status, String message) {
+        Refusal(int status, String messageKey, String message) {
             this.status = status;
+            this.messageKey = messageKey;
             this.message = message;
         }
     }
@@ -215,8 +234,10 @@ public class BillingReProcessBill2Action extends ActionSupport {
             Billing invoice = stored.bill();
             LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
             Demographic patient = new DemographicData().getDemographic(user, stored.demographicNo());
+            LineStatus change = requestedStatus(form, invoice.getBillingtype());
+            boolean sent = isSentNext(change, claim);
             String serviceDate = serviceDate(form.getServiceDate(), claim.getServiceDate());
-            if (serviceDate == null) {
+            if (serviceDate == null || (sent && BcBillingDates.compactOrNull(serviceDate) == null)) {
                 return Refusal.SERVICE_DATE;
             }
             form.setServiceDate(serviceDate);
@@ -224,7 +245,6 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 return Refusal.PHYSICIAN;
             }
 
-            LineStatus change = requestedStatus(form, invoice.getBillingtype());
             applyPatient(patient, form.getInsurerCode(), claim);
             applyService(form, claim);
             applyFee(form, change.claim(), claim);
@@ -248,7 +268,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
     /**
      * The service date to store. Teleplan and the date filters of the bill list and the reports need yyyyMMdd.
      * An old bill can hold a text that names no certain day. While nobody changes it, the other corrections of
-     * that bill still save, and the text stays as it is.
+     * that bill still save, and the text stays as it is. Only a claim that is sent needs the day.
      *
      * @return the date, or {@code null} when the typed text has to be corrected first
      */
@@ -278,6 +298,12 @@ public class BillingReProcessBill2Action extends ActionSupport {
 
     /** A null invoice status leaves the header unchanged. */
     private record LineStatus(String claim, String invoice) { }
+
+    /** Whether the next Teleplan file takes the claim: BillingmasterDAO#lockTeleplanClaims reads these statuses. */
+    private static boolean isSentNext(LineStatus change, Billingmaster claim) {
+        String status = StringUtils.isNullOrEmpty(change.claim()) ? claim.getBillingstatus().trim() : change.claim();
+        return MSPReconcile.NOTSUBMITTED.equals(status) || MSPReconcile.WCB.equals(status);
+    }
 
     private static LineStatus requestedStatus(BillingReProcessBill2Form form, String type) {
         String status = form.getStatus();

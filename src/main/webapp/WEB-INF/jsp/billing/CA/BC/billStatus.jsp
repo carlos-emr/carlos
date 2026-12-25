@@ -259,6 +259,17 @@
 <div class="container">
     <h3><fmt:message key="admin.admin.editInvoices"/></h3>
 
+    <%-- The checked bills that need a correction first. The mass edit saved the others. --%>
+    <c:if test="${not empty billsNotSaved}">
+        <div class="alert alert-warning" role="alert">
+            <c:forEach items="${billsNotSaved}" var="bill">
+                <fmt:message key="billing.billingCorrection.alert.notSaved" var="notSaved"><fmt:param value="${bill.key}"/></fmt:message>
+                <fmt:message key="${bill.value}" var="reason"/>
+                <div><carlos:encode value="${notSaved} ${reason}"/></div>
+            </c:forEach>
+        </div>
+    </c:if>
+
     <div class="row card card-body bg-body-tertiary d-print-none">
 
         <div style="text-align: right;"><a href="javascript: function myFunction() {return false; }"

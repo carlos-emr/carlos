@@ -389,6 +389,27 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.getBillingMasterByVariousFields("R", "916407", "2026-01-05", "2026-01-31")).isEmpty();
     }
 
+    /** The column kept 2026/01/ of a typed 2026/01/15 and 2026/1/1 of 2026/1/15. The invoice has the whole date. */
+    @Test
+    @Tag("read")
+    @DisplayName("should take the day from the invoice when the column cut the typed date")
+    void shouldTakeTheDayFromTheInvoice_whenTheColumnCutTheTypedDate() {
+        Billing billing = new Billing();
+        billing.setProviderNo("916408");
+        billing.setBillingDate(java.sql.Date.valueOf("2026-01-15"));
+        committed(billing);
+        committed(java.util.stream.Stream.of("2026/01/", "2026/1/1").map(date -> {
+            Billingmaster master = new Billingmaster();
+            master.setBillingNo(billing.getId());
+            master.setBillingstatus("R");
+            master.setServiceDate(date);
+            return master;
+        }).toArray(Billingmaster[]::new));
+
+        assertThat(dao.getBillingMasterByVariousFields("R", "916408", "2026-01-14", "2026-01-16")).hasSize(2);
+        assertThat(dao.getBillingMasterByVariousFields("R", "916408", "2025-12-31", "2026-01-15")).isEmpty();
+    }
+
     @Test
     @Tag("read")
     @DisplayName("should return empty list for WCB report when no matching data")

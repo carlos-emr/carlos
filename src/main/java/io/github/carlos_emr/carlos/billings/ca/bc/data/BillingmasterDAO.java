@@ -463,7 +463,7 @@ public class BillingmasterDAO {
         }
 
         List<String> serviceDates = new ArrayList<>();
-        sb.append(BcBillingDates.serviceDateCondition("bm.service_date", startDate, endDate, false, value -> {
+        sb.append(BcBillingDates.serviceDateCondition("bm.service_date", "b.billing_date", startDate, endDate, false, value -> {
             serviceDates.add(value);
             return ":serviceDate" + serviceDates.size();
         }));
@@ -791,7 +791,7 @@ public class BillingmasterDAO {
         boolean hasStartDate = startDate != null && !startDate.trim().isEmpty();
         boolean hasEndDate = endDate != null && !endDate.trim().isEmpty();
         if ("service_date".equals(dateField)) {
-            criteriaQry += BcBillingDates.serviceDateCondition(dateField, startDate, endDate, true, value -> {
+            criteriaQry += BcBillingDates.serviceDateCondition(dateField, "b.billing_date", startDate, endDate, true, value -> {
                 criteriaParams.add(value);
                 return "?";
             });

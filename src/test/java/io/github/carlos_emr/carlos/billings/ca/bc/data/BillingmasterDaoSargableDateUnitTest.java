@@ -111,14 +111,16 @@ class BillingmasterDaoSargableDateUnitTest {
     @Test
     void shouldSearchTheIndexByRanges_beforeReadingTheDates() {
         List<String> values = new ArrayList<>();
-        String sql = BcBillingDates.serviceDateCondition("bm.service_date", "2026-03-04", "20260331", true, value -> {
+        String sql = BcBillingDates.serviceDateCondition("bm.service_date", "b.billing_date", "2026-03-04", "20260331", true, value -> {
             values.add(value);
             return "?";
         });
-        assertThat(sql).isEqualTo(" and ((bm.service_date >= ? and bm.service_date <= ?)"
+        assertThat(sql).startsWith(" and ((bm.service_date >= ? and bm.service_date <= ?)"
                 + " or (bm.service_date >= ? and bm.service_date < ?)"
                 + " or (bm.service_date >= ? and bm.service_date < ?))"
-                + " and to_days(bm.service_date) >= to_days(?) and to_days(bm.service_date) <= to_days(?) ");
+                + " and to_days(")
+                .contains(" else bm.service_date end) >= to_days(?) and ")
+                .endsWith(" else bm.service_date end) <= to_days(?) ");
         assertThat(values).containsExactly("20260304", "20260331", "2026", "20260", "26", "2613", "20260304", "20260331");
     }
 
@@ -129,17 +131,18 @@ class BillingmasterDaoSargableDateUnitTest {
             values.add(value);
             return ":d" + values.size();
         };
-        assertThat(BcBillingDates.serviceDateCondition("service_date", null, "  ", true, bind)).isEmpty();
+        assertThat(BcBillingDates.serviceDateCondition("service_date", "b.billing_date", null, "  ", true, bind)).isEmpty();
         assertThat(values).isEmpty();
 
-        assertThat(BcBillingDates.serviceDateCondition("service_date", "2026-03-04", "", false, bind))
+        assertThat(BcBillingDates.serviceDateCondition("service_date", "b.billing_date", "2026-03-04", "", false, bind))
                 .startsWith(" and ((service_date >= :d1 and service_date <= :d2)")
-                .endsWith(") and to_days(service_date) > to_days(:d7) ");
+                .endsWith(" else service_date end) > to_days(:d7) ");
         assertThat(values).startsWith("20260304", "99991231").endsWith("20260304").hasSize(7);
 
         values.clear();
-        assertThat(BcBillingDates.serviceDateCondition("service_date", " 2026/03/04 ", " 0000-01-01 ", false, bind))
-                .endsWith(" and to_days(service_date) > to_days(:d9) and to_days(service_date) < to_days(:d10) ");
+        assertThat(BcBillingDates.serviceDateCondition("service_date", "b.billing_date", " 2026/03/04 ", " 0000-01-01 ", false, bind))
+                .contains(" else service_date end) > to_days(:d9) and ")
+                .endsWith(" else service_date end) < to_days(:d10) ");
         assertThat(values).startsWith("00010101", "99991231").endsWith("2026/03/04", "0000-01-01");
     }
 
@@ -153,7 +156,8 @@ class BillingmasterDaoSargableDateUnitTest {
                 false, false, false, false, "", "", serviceParams);
         assertThat(serviceSql)
                 .startsWith(" and ((service_date >= ? and service_date <= ?) or ")
-                .endsWith(" and to_days(service_date) >= to_days(?) and to_days(service_date) <= to_days(?) ");
+                .contains(" else service_date end) >= to_days(?) and ")
+                .endsWith(" else service_date end) <= to_days(?) ");
         assertThat(serviceSql.chars().filter(c -> c == '?').count()).isEqualTo(serviceParams.size());
         assertThat(serviceParams).startsWith("20260301", "99991231").endsWith("20260301", "99991231");
 
@@ -189,8 +193,8 @@ class BillingmasterDaoSargableDateUnitTest {
                 "all", "all", "all", "2026/03/01", "0000-01-01",
                 false, false, false, false, "", "", fallbackParams);
         assertThat(fallbackSql)
-                .contains("to_days(service_date) >= to_days(?)")
-                .contains("to_days(service_date) <= to_days(?)");
+                .contains(" else service_date end) >= to_days(?)")
+                .contains(" else service_date end) <= to_days(?)");
         assertThat(fallbackParams).endsWith("2026/03/01", "0000-01-01");
 
         List<Object> maxDateParams = new ArrayList<>();

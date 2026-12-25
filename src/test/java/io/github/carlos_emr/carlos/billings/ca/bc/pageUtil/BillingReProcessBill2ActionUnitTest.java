@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -55,6 +56,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -572,6 +574,8 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         }
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getErrorMessage()).contains("billing date");
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("billing.billingCorrection.alert.validServiceDate");
         assertThat(claim.getServiceDate()).isEqualTo("20251231");
         assertThat(claim.getBillingstatus()).isEqualTo("R");
         assertThat(claim.getBillingCode()).isNotEqualTo("12345");
@@ -597,6 +601,70 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getServiceDate()).isEqualTo(stored);
         assertThat(invoice.getBillingDate()).isEqualTo(billed);
         assertThat(claim.getBillingstatus()).isEqualTo("S");
+    }
+
+    /** Teleplan takes P30 as it is stored, so a claim that goes out again needs a certain day. */
+    @ParameterizedTest(name = "[{0}], claim status [{1}], button [{2}], change type [{3}]")
+    @CsvSource({"20260230,R,Resubmit Bill,R", "2026/1/1,E,Reprocess and Resubmit Bill,E", "2026/01/,R,'',O",
+            "260105,O,Reprocess Bill,''", "'',R,Resubmit Bill,W", "00000000,S,Resubmit Bill,S"})
+    void shouldRefuseTheClaim_whenItIsSentWithAnUnchangedUncertainDate(
+            String stored, String status, String button, String changeType) throws Exception {
+        var action = edit(changeType);
+        claim.setBillingstatus(status);
+        claim.setServiceDate(stored);
+        action.setServiceDate(stored);
+        action.setSubmit(button);
+        try (var history = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(history.constructed()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
+                .isEqualTo("billing.billingCorrection.alert.validServiceDate");
+        assertThat(claim.getServiceDate()).isEqualTo(stored);
+        assertThat(claim.getBillingstatus()).isEqualTo(status);
+        assertThat(claim.getBillingCode()).isNotEqualTo("12345");
+    }
+
+    /** Bill Status posts many bills at once. One that needs a correction must not hold up the others. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"Reprocess and Resubmit Bill,R,O", "Settle Bill,S,S"})
+    void shouldNameTheRefusedBillAndSaveTheOthers_whenReprocessingSeveralBills(
+            String operation, String unclear, String clear) throws Exception {
+        edit("");
+        request.removeParameter("billingmasterNo");
+        request.setParameter("submitOperation", operation);
+        request.addParameter("billCheck", "7_41", "8_42");
+        claim.setServiceDate("20260230");
+        var other = new Billingmaster();
+        other.setBillingmasterNo(42);
+        other.setBillingNo(8);
+        other.setBillingstatus("R");
+        other.setServiceDate("20261015");
+        var otherInvoice = new Billing();
+        otherInvoice.setDemographicNo(1);
+        otherInvoice.setBillingtype("MSP");
+        when(mockBillingDao.findForUpdate(8)).thenReturn(otherInvoice);
+        when(mockBillingmasterDao.lockForRemittance(42)).thenReturn(other);
+        when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("42")).thenReturn(other);
+        when(mockBillingmasterDao.getBilling(7)).thenReturn(invoice);
+        when(mockBillingmasterDao.getBilling(8)).thenReturn(otherInvoice);
+        for (Billingmaster line : List.of(claim, other)) {
+            line.setClarificationCode("00");
+            line.setBillAmount("12.50");
+            when(mockBillingmasterDao.getBillingmaster(String.valueOf(line.getBillingmasterNo()))).thenReturn(line);
+        }
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var _ = Mockito.mockConstruction(MSPBillingNote.class);
+             var _ = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(new BillingReProcessBill2Action().execute()).isEqualTo("save");
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(claim.getBillingstatus()).isEqualTo(unclear);
+        assertThat(claim.getServiceDate()).isEqualTo("20260230");
+        assertThat(other.getBillingstatus()).isEqualTo(clear);
+        assertThat(request.getAttribute(BillingReProcessBill2Action.NOT_SAVED)).isEqualTo("S".equals(unclear) ? Map.of()
+                : Map.of("7", "billing.billingCorrection.alert.validServiceDate"));
     }
 
     @ParameterizedTest(name = "[{0}]")

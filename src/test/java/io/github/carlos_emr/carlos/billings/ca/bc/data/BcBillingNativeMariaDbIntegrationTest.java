@@ -182,6 +182,29 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                 MSPReconcile.REP_INVOICE)).hasSize(2);
     }
 
+    /** The column kept 2026/01/ of a typed 2026/01/15 and 2026/1/1 of 2026/1/15. The invoice has the whole date. */
+    @Test
+    void shouldTakeTheDayFromTheInvoice_whenTheColumnCutTheTypedDate() {
+        jdbc.update("update billing set billing_date='2026-01-15' where billing_no=?", BILL);
+        master(MASTER + 1, "O", "2026/01/15", "10.00");
+        master(MASTER + 2, "O", "2026/1/15", "10.00");
+        assertThat(jdbc.queryForList("select service_date from billingmaster where billing_no=? order by billingmaster_no",
+                String.class, BILL)).containsExactly("20261015", "2026/01/", "2026/1/1");
+        String[] cut = {String.valueOf(MASTER + 1), String.valueOf(MASTER + 2)};
+
+        for (String[] period : new String[][]{{"2026-01-15", "2026-01-15"}, {"20260101", "20260131"}, {"", "20260115"}}) {
+            assertThat(billingDao.findByManyThings("O", "BC54", period[0], period[1], null, false, false, false, false))
+                    .extracting(row -> String.valueOf(row[19])).containsExactlyInAnyOrder(cut);
+            for (String report : java.util.List.of(MSPReconcile.REP_INVOICE, MSPReconcile.REP_ACCOUNT_REC)) {
+                assertThat(dao.findBcBills("BC54", "81234", "BC54", period[0], period[1],
+                        false, false, false, false, report))
+                        .extracting(BcBillingRows.BillRow::billingmasterNo).containsExactlyInAnyOrder(cut);
+            }
+        }
+        assertThat(billingDao.findByManyThings("O", "BC54", "20260101", "20260114", null, false, false, false, false)).isEmpty();
+        assertThat(billingDao.findByManyThings("O", "BC54", "20260116", "20260930", null, false, false, false, false)).isEmpty();
+    }
+
     @Test
     void shouldPreservePrivatePaymentSignsAndDateBounds_withoutInternalAdjustments() {
         jdbc.update("update billing set billingtype='Pri' where billing_no=?", BILL);

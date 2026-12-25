@@ -1,0 +1,73 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Renders BC Bill Status after its mass edit. */
+@Tag("integration")
+@Tag("billing")
+class BillStatusJspIntegrationTest {
+    private static final String PAGE = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp";
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "r")
+                .bean(BillingmasterDAO.class, mock(BillingmasterDAO.class))
+                .bean(BillingDao.class, mock(BillingDao.class))
+                .bean(BillRecipientsDao.class, mock(BillRecipientsDao.class))
+                .bean(BillingHistoryDao.class, mock(BillingHistoryDao.class))
+                .bean(ReportProviderDao.class, mock(ReportProviderDao.class))
+                .bean(TeleplanC12Dao.class, mock(TeleplanC12Dao.class))
+                .bean(TeleplanS00Dao.class, mock(TeleplanS00Dao.class))
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @Test
+    void shouldNameTheBillsThatWereNotSaved_withTheReason() throws Exception {
+        assertThat(alerts(Map.of("9554601", "billing.billingCorrection.alert.validServiceDate"))).containsExactly(
+                "Not saved: invoice 9554601. Enter the billing date as year, month and day, for example 20260131.");
+    }
+
+    @Test
+    void shouldShowNoNotice_whenEveryBillWasSaved() throws Exception {
+        assertThat(alerts(Map.of())).isEmpty();
+        assertThat(alerts(null)).isEmpty();
+    }
+
+    private static List<String> alerts(Map<String, String> notSaved) throws Exception {
+        return server.request(PAGE).render(request -> {
+            request.getSession().setAttribute("userrole", "doctor");
+            request.getSession().setAttribute("user", "999998");
+            request.setAttribute(BillingReProcessBill2Action.NOT_SAVED, notSaved);
+        }).assertOk().document().select("[role=alert]").eachText();
+    }
+}

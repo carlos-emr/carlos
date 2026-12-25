@@ -2,7 +2,7 @@
 'use strict';
 
 // Adjust Bill (BC) takes the billing date as free text. The server stores it as yyyyMMdd and refuses a text that
-// names no certain day, and its error page does not say which field is meant. The page therefore asks for the
+// names no certain day, but its error page takes the user away from the form. The page therefore asks for the
 // date before it sends the form. This runs the page's own check with the texts the server's test uses.
 
 const assert = require('node:assert/strict');

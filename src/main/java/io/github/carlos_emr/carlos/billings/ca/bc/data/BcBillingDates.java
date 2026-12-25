@@ -68,17 +68,19 @@ public final class BcBillingDates {
      * The service date condition of a bill query. The column holds text: compact dates sort by day, so a plain
      * range finds them through the index. Bills corrected in earlier versions can hold the date as it was typed,
      * such as 2026/1/5 or 260105, which sorts elsewhere. Small extra ranges fetch those, and TO_DAYS decides on
-     * the fetched rows only. It also drops impossible dates such as 20260230.
+     * the fetched rows only. It also drops impossible dates such as 20260230. The column cut 2026/01/05 to
+     * 2026/01/, but the same save gave the invoice the whole date.
      *
      * @param column the service date column, never request text
+     * @param invoiceDate the date column of the invoice, never request text
      * @param start the first bound, or blank for none
      * @param end the last bound, or blank for none
      * @param inclusive whether the bounds belong to the period
      * @param bind stores a value and returns its placeholder, called in the order of the placeholders
      * @return the condition with a leading "and", or an empty string without bounds
      */
-    public static String serviceDateCondition(String column, String start, String end, boolean inclusive,
-                                              UnaryOperator<String> bind) {
+    public static String serviceDateCondition(String column, String invoiceDate, String start, String end,
+                                              boolean inclusive, UnaryOperator<String> bind) {
         if (StringUtils.isAllBlank(start, end)) {
             return "";
         }
@@ -94,15 +96,16 @@ public final class BcBillingDates {
                 .append(shortYears(column, Math.max(from.getYear(), 1970), Math.min(to.getYear(), 1999), bind))
                 .append(shortYears(column, Math.max(from.getYear(), 2000), Math.min(to.getYear(), 2069), bind))
                 .append(")");
+        String day = "to_days(" + wholeDate(column, invoiceDate) + ")";
         String equal = inclusive ? "=" : "";
         if (StringUtils.isNotBlank(start)) {
             String bound = Objects.toString(compactOrNull(start), start.trim());
-            sql.append(" and to_days(").append(column).append(") >").append(equal)
+            sql.append(" and ").append(day).append(" >").append(equal)
                     .append(" to_days(").append(bind.apply(bound)).append(")");
         }
         if (StringUtils.isNotBlank(end)) {
             String bound = Objects.toString(compactOrNull(end), end.trim());
-            sql.append(" and to_days(").append(column).append(") <").append(equal)
+            sql.append(" and ").append(day).append(" <").append(equal)
                     .append(" to_days(").append(bind.apply(bound)).append(")");
         }
         return sql.append(" ").toString();
@@ -115,6 +118,12 @@ public final class BcBillingDates {
     private static String shortYears(String column, int first, int last, UnaryOperator<String> bind) {
         return first > last ? "" : textRange(column, String.valueOf(first).substring(2),
                 String.valueOf(last).substring(2) + "13", bind);
+    }
+
+    /** The date of the invoice where the stored text is its beginning, with or without zeros. The text otherwise. */
+    private static String wholeDate(String column, String invoiceDate) {
+        return "case when replace(replace(" + invoiceDate + ", '-', '/'), '/0', '/') like concat(replace("
+                + column + ", '/0', '/'), '%') then replace(" + invoiceDate + ", '-', '') else " + column + " end";
     }
 
     private static String textRange(String column, String from, String before, UnaryOperator<String> bind) {
