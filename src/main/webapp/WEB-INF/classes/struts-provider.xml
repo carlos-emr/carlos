@@ -61,8 +61,8 @@
             <result name="preview">/WEB-INF/jsp/fax/CoverPage.jsp</result>
             <result name="error">/WEB-INF/jsp/error/errorpage.jsp</result>
             <result name="CONSULTATION">/encounter/ViewRequest</result>
-            <result name="EFORM">/eform/efmshowform_data</result>
-            <result name="eFormError">/eform/efmshowform_data?error=true</result>
+            <!-- Not the eForm view: a fax is prepared by POST, which that view refuses. -->
+            <result name="eFormError">/WEB-INF/jsp/fax/EFormFaxError.jsp</result>
             <result name="eFormMissingContent">/WEB-INF/jsp/fax/EFormMissingContent.jsp</result>
         </action>
         <action name="fax/SearchFaxRecipient" class="io.github.carlos_emr.carlos.fax.action.FaxRecipientSearch2Action">
