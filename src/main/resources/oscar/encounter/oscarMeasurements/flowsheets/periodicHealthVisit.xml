@@ -78,7 +78,7 @@
 	
 	<header display_name="Immunizations">
 
-		<item prevention_type="DTaP" display_name="Adacel (tdaP)" guideline="&lt;strong&gt;Tetanus (A):&lt;/strong&gt; &lt;ul&gt; &lt;li&gt;Routine booster doses every 10 years if had primary series&lt;/li&gt; &lt;li&gt;Adults without a primary series need three doses.&lt;/li&gt; &lt;li&gt;Primary adult series are given at time 0, 1-2 months, and 6-12 months Pertussis&lt;/li&gt; &lt;li&gt;Single dose of acellular pertussis vaccine to all adults who have not received a dose in the past.&lt;/li&gt; &lt;/ul&gt;" graphable="no">
+		<item prevention_type="Tdap" display_name="Adacel (tdaP)" guideline="&lt;strong&gt;Tetanus (A):&lt;/strong&gt; &lt;ul&gt; &lt;li&gt;Routine booster doses every 10 years if had primary series&lt;/li&gt; &lt;li&gt;Adults without a primary series need three doses.&lt;/li&gt; &lt;li&gt;Primary adult series are given at time 0, 1-2 months, and 6-12 months Pertussis&lt;/li&gt; &lt;li&gt;Single dose of acellular pertussis vaccine to all adults who have not received a dose in the past.&lt;/li&gt; &lt;/ul&gt;" graphable="no">
 			<rules>
 				<recommendation strength="warning" >
 					<condition type="monthrange" value="&gt;120" />

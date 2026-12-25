@@ -301,25 +301,42 @@ class TemplateFlowSheetPrintJspIntegrationTest {
 
     @Test
     void shouldListShinglesVaccines_onThePeriodicHealthVisitSheet() throws Exception {
-        int id = 30;
-        for (var given : Map.of("Var", "2001-01-01", "VZ", "2002-02-02", "Zostavax", "2011-01-11", "LZV", "2012-02-12",
-                "RZV", "2023-03-23").entrySet()) {
-            when(preventions.findByTypeAndDemoNo(given.getKey(), PATIENT)).thenReturn(List.of(
-                    dose(++id, given.getKey(), given.getValue())));
-        }
+        Document page = periodicHealthVisit(Map.of("Var", "2001-01-01", "VZ", "2002-02-02", "Zostavax", "2011-01-11",
+                "LZV", "2012-02-12", "RZV", "2023-03-23"));
 
-        Document page = open(server.request(PRINT).parameter("demographic_no", String.valueOf(PATIENT))
-                .parameter("template", "phv"));
-
-        Map<String, List<String>> zoster = new TreeMap<>();
-        for (var line : page.select("div.preventionSection:has(div.headPrevention:contains(Zoster))")) {
-            zoster.put(line.select("div.headPrevention").text(), line.select("div.preventionProcedure").eachText().stream()
-                    .map(text -> text.replaceFirst(".*Date: ([0-9-]+).*", "$1")).toList());
-        }
-        assertThat(zoster).containsExactly(
+        assertThat(vaccineLines(page, "Zoster")).containsExactly(
                 Map.entry("Zoster vaccine (Shingrix)", List.of("2023-03-23")),
                 Map.entry("Zoster vaccine (Zostavax)", List.of("2012-02-12", "2011-01-11")));
         assertThat(doses(page)).as("chickenpox vaccine").doesNotContain("2001-01-01", "2002-02-02");
+    }
+
+    @Test
+    void shouldListTheAdultVaccine_onTheAdacelLineOfThePeriodicHealthVisitSheet() throws Exception {
+        Document page = periodicHealthVisit(Map.of("DTaP", "1961-01-11", "dTap", "2012-02-12", "Tdap", "2023-03-23"));
+
+        assertThat(vaccineLines(page, "Adacel")).containsExactly(
+                Map.entry("Adacel (tdaP)", List.of("2023-03-23", "2012-02-12")));
+        assertThat(doses(page)).as("the children's vaccine").doesNotContain("1961-01-11");
+    }
+
+    /** The print of the Periodic Health Visit sheet for a patient with one dose of each of these types. */
+    private Document periodicHealthVisit(Map<String, String> given) throws Exception {
+        int id = 30;
+        for (var one : given.entrySet()) {
+            when(preventions.findByTypeAndDemoNo(one.getKey(), PATIENT)).thenReturn(List.of(
+                    dose(++id, one.getKey(), one.getValue())));
+        }
+        return open(server.request(PRINT).parameter("demographic_no", String.valueOf(PATIENT)).parameter("template", "phv"));
+    }
+
+    /** The vaccine lines whose heading holds the name, each with the dates of the doses it lists. */
+    private static Map<String, List<String>> vaccineLines(Document page, String name) {
+        Map<String, List<String>> lines = new TreeMap<>();
+        for (var line : page.select("div.preventionSection:has(div.headPrevention:contains(" + name + "))")) {
+            lines.put(line.select("div.headPrevention").text(), line.select("div.preventionProcedure").eachText().stream()
+                    .map(text -> text.replaceFirst(".*Date: ([0-9-]+).*", "$1")).toList());
+        }
+        return lines;
     }
 
     /** The page on which the items are chosen, in one of its views. */

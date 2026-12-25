@@ -2159,23 +2159,23 @@ rule "DD1"
     then
         m.setIndicationColor("HIGH");
 end
-## periodicHealthVisit.xml DTaP rec 1
+## periodicHealthVisit.xml Tdap rec 1
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
-rule "DTaP1"
+rule "Tdap1"
     when
         m : MeasurementInfo()
-        eval( m.getLastDateRecordedInMonths("DTaP") > 120.0 )
+        eval( m.getLastDateRecordedInMonths("Tdap") > 120.0 )
     then
-        m.addWarning("DTaP", "DTaP  "+m.getLastDateRecordedInMonthsMsg("DTaP")+" ");
+        m.addWarning("Tdap", "Tdap  "+m.getLastDateRecordedInMonthsMsg("Tdap")+" ");
 end
-## periodicHealthVisit.xml DTaP rec 2
+## periodicHealthVisit.xml Tdap rec 2
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
-rule "DTaP2"
+rule "Tdap2"
     when
         m : MeasurementInfo()
-        eval( m.getLastDateRecordedInMonths("DTaP") == -1.0 )
+        eval( m.getLastDateRecordedInMonths("Tdap") == -1.0 )
     then
-        m.addWarning("DTaP", "DTaP  "+m.getLastDateRecordedInMonthsMsg("DTaP")+" ");
+        m.addWarning("Tdap", "Tdap  "+m.getLastDateRecordedInMonthsMsg("Tdap")+" ");
 end
 ## periodicHealthVisit.xml Flu rec 1
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
