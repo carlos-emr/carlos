@@ -74,7 +74,7 @@ class OlisConsentOverrideRecordIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"FHIR_R4,OVERRIDE_REPORTED", "HL7_SOAP,HL7_INLINE_OVERRIDE"})
+    @CsvSource({"FHIR_R4,OVERRIDE_REPORTED", "HL7_SOAP,HL7_ACCEPTED"})
     @DisplayName("should end the override when the clinician refuses it afterwards")
     void shouldForgetTheOverride_whenTheClinicianRefusesAfterwards(
             OlisTransactionLog.Transport transport, String completed) {
@@ -108,6 +108,55 @@ class OlisConsentOverrideRecordIntegrationTest extends CarlosTestBase {
         flushAndClear();
 
         assertThat(isActive(OlisTransactionLog.Transport.FHIR_R4)).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"HL7_UNKNOWN", "HL7_REJECTED", "HL7_FAULT", "HL7_NOT_SENT", "HL7_INLINE_OVERRIDE"})
+    @DisplayName("should count an HL7 override only when OLIS accepted it")
+    void shouldNotCountTheOverride_thatOlisDidNotAccept(String result) {
+        record(PROVIDER, PATIENT, "CONTINUE", result).setTransport("HL7_SOAP");
+        flushAndClear();
+
+        assertThat(isActive(OlisTransactionLog.Transport.HL7_SOAP)).isFalse();
+        assertThat(isActive(null)).isFalse();
+    }
+
+    /** OLIS Interface Specification R01.33, 7.1.4: 8 hours with consent, 4 hours in an emergency. */
+    @ParameterizedTest(name = "{0} {1} after {2} minutes: {3}")
+    @CsvSource({
+            "HL7_SOAP, PATIENT_EXPRESS, 479, true",
+            "HL7_SOAP, PATIENT_EXPRESS, 481, false",
+            "HL7_SOAP, SDM_EXPRESS,     479, true",
+            "HL7_SOAP, EMERGENCY,       239, true",
+            "HL7_SOAP, EMERGENCY,       241, false",
+            "FHIR_R4,  PATIENT_EXPRESS, 59,  true",
+            "FHIR_R4,  PATIENT_EXPRESS, 61,  false"})
+    @DisplayName("should let an HL7 override end when it ends in OLIS")
+    void shouldCountTheOverride_whileItLasts(
+            OlisTransactionLog.Transport transport, String basis, int minutes, boolean active) {
+        OlisConsentOverrideLog override = record(PROVIDER, PATIENT, "CONTINUE",
+                transport == OlisTransactionLog.Transport.HL7_SOAP ? "HL7_ACCEPTED" : "OVERRIDE_REPORTED");
+        override.setTransport(transport.name());
+        override.setConsentBasis(basis);
+        override.setCreatedAt(NOW.minus(Duration.ofMinutes(minutes)));
+        flushAndClear();
+
+        assertThat(isActive(transport)).isEqualTo(active);
+        assertThat(isActive(null)).isEqualTo(active);
+    }
+
+    @Test
+    @DisplayName("should keep an override with consent when a later emergency has ended")
+    void shouldKeepTheLongerOverride_afterAnEmergency() {
+        for (String[] each : new String[][] {{"PATIENT_EXPRESS", "300"}, {"EMERGENCY", "250"}}) {
+            OlisConsentOverrideLog override = record(PROVIDER, PATIENT, "CONTINUE", "HL7_ACCEPTED");
+            override.setTransport("HL7_SOAP");
+            override.setConsentBasis(each[0]);
+            override.setCreatedAt(NOW.minus(Duration.ofMinutes(Integer.parseInt(each[1]))));
+        }
+        flushAndClear();
+
+        assertThat(isActive(OlisTransactionLog.Transport.HL7_SOAP)).isTrue();
     }
 
     private boolean isActive(OlisTransactionLog.Transport transport) {

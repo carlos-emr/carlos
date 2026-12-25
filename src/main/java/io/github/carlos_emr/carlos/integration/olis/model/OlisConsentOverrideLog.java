@@ -44,6 +44,18 @@ public class OlisConsentOverrideLog extends AbstractModel<Long> {
 
     private static final long serialVersionUID = 1L;
 
+    /** What became of a consent override in an HL7 query; its name is stored in {@code pcoi_outcome_code}. */
+    public enum Hl7Result {
+        /** Recorded before the query is sent; stays when no answer tells whether OLIS applied it. */
+        HL7_UNKNOWN,
+        HL7_ACCEPTED,
+        /** OLIS refused the query, or answered it without applying the override. */
+        HL7_REJECTED,
+        /** OLIS answered, but not with a usable answer. */
+        HL7_FAULT,
+        HL7_NOT_SENT
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

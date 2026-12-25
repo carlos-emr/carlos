@@ -337,21 +337,20 @@ public class OlisConsentOverrideCoordinator {
 
     /**
      * Records an HL7 ({@code Z01}/{@code Z02}) inline consent override in
-     * {@code olis_consent_override_log}.
+     * {@code olis_consent_override_log}. It is called before the query is sent, so that the override is on record
+     * whatever happens to the query (OLIS03.06); {@link #recordHl7Result} adds what became of it.
      *
      * @param providerNo       String overriding clinician provider number
      * @param demographicNo    int chart demographic ID
      * @param consentBasis     PcoiConsentCodes.ConsentBasis PHIPA legal basis
      * @param reasonText       String validated clinician justification (1..500 chars)
-     * @param transactionLogId Long associated OLIS transaction log ID (nullable)
      * @return OlisConsentOverrideLog persisted audit row
      */
     public OlisConsentOverrideLog recordHl7InlineOverride(
             String providerNo,
             int demographicNo,
             PcoiConsentCodes.ConsentBasis consentBasis,
-            String reasonText,
-            Long transactionLogId) {
+            String reasonText) {
         Objects.requireNonNull(consentBasis, "consentBasis");
         String validatedReason = validateReason(PcoiConsentCodes.Decision.CONTINUE, reasonText);
         return persistOverrideAudit(
@@ -362,9 +361,22 @@ public class OlisConsentOverrideCoordinator {
                 PcoiConsentCodes.Decision.CONTINUE,
                 consentBasis,
                 validatedReason,
-                "HL7_INLINE_OVERRIDE",
+                OlisConsentOverrideLog.Hl7Result.HL7_UNKNOWN.name(),
                 null,
-                transactionLogId);
+                null);
+    }
+
+    /**
+     * Adds to a recorded HL7 override what became of it.
+     *
+     * @param override         OlisConsentOverrideLog row of {@link #recordHl7InlineOverride}
+     * @param result           OlisConsentOverrideLog.Hl7Result what became of it
+     * @param transactionLogId Long associated OLIS transaction log ID, or {@code null} when nothing was sent
+     */
+    public void recordHl7Result(
+            OlisConsentOverrideLog override, OlisConsentOverrideLog.Hl7Result result, Long transactionLogId) {
+        override.setTransactionLogId(transactionLogId);
+        recordProgress(override, result.name());
     }
 
     /**
@@ -418,7 +430,7 @@ public class OlisConsentOverrideCoordinator {
     /**
      * Verifies server-side that the acting clinician has a fresh, persisted {@code CONTINUE}
      * override entry in {@code olis_consent_override_log} for the given patient and transport
-     * (requiring {@code pcoiOutcomeCode = OVERRIDE_REPORTED} for FHIR R4).
+     * (requiring {@code pcoiOutcomeCode = OVERRIDE_REPORTED} for FHIR R4, and the acceptance of OLIS for HL7).
      *
      * @param providerNo    String acting clinician provider number
      * @param demographicNo Integer chart demographic ID

@@ -41,6 +41,8 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog.Hl7Result;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
@@ -290,7 +292,12 @@ public class OlisQueryGateway {
             throw new OlisValidationException(
                     "demographicNo is required when executing an OLIS HL7 query with inline consent override");
         }
+        OlisConsentOverrideLog override = request.isConsentOverrideActive()
+                ? consentOverrideCoordinator.recordHl7InlineOverride(actor, request.getDemographicNo(),
+                        request.getConsentBasis(), request.getConsentOverrideReason())
+                : null;
         String clientTxId = UUID.randomUUID().toString();
+        boolean sending = false;
         try (OlisDecryptedSoapCredentials creds = credentialVaultService.loadDecryptedSoapCredentials()) {
             String er7 = hl7QueryBuilder.buildQuery(
                     request,
@@ -301,6 +308,7 @@ public class OlisQueryGateway {
                     initiatingPerson(request, operator));
             OlisSoapRequest soapRequest = new OlisSoapRequest(clientTxId, er7);
 
+            sending = true;
             OlisSoapResponse response = soapTransport.send(soapRequest, creds);
             Reading reading = read(response);
             OlisHl7Answer answer = reading.answer();
@@ -325,7 +333,7 @@ public class OlisQueryGateway {
                     answer.diagnosticCode());
 
             Long txId = txRow != null ? txRow.getId() : null;
-            recordOverride(request, actor, txId);
+            recordResult(override, answer.overrideResult(), txId);
             return response.withTransactionLogId(txId);
         } catch (OlisTransportException ex) {
             OlisTransactionLog.Outcome outcome = "TIMEOUT".equals(ex.getErrorCategory())
@@ -349,8 +357,14 @@ public class OlisQueryGateway {
                     0L,
                     ex.getErrorCategory(),
                     ex.getDiagnosticCode());
-            if (OlisFailureCause.mayHaveReachedOlis(ex)) {
-                recordOverride(request, actor, txRow != null ? txRow.getId() : null);
+            recordResult(override,
+                    OlisFailureCause.mayHaveReachedOlis(ex) ? Hl7Result.HL7_UNKNOWN : Hl7Result.HL7_NOT_SENT,
+                    txRow != null ? txRow.getId() : null);
+            throw ex;
+        } catch (RuntimeException ex) {
+            // The transport refuses an unusable address with a validation error, before it sends anything.
+            if (!sending || ex instanceof OlisValidationException) {
+                recordResult(override, Hl7Result.HL7_NOT_SENT, null);
             }
             throw ex;
         }
@@ -380,14 +394,9 @@ public class OlisQueryGateway {
         }
     }
 
-    private void recordOverride(OlisHl7QueryRequest request, String actor, Long transactionLogId) {
-        if (request.isConsentOverrideActive() && request.getDemographicNo() != null) {
-            consentOverrideCoordinator.recordHl7InlineOverride(
-                    actor,
-                    request.getDemographicNo(),
-                    request.getConsentBasis(),
-                    request.getConsentOverrideReason(),
-                    transactionLogId);
+    private void recordResult(OlisConsentOverrideLog override, Hl7Result result, Long transactionLogId) {
+        if (override != null) {
+            consentOverrideCoordinator.recordHl7Result(override, result, transactionLogId);
         }
     }
 

@@ -12,8 +12,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,6 +33,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
@@ -164,7 +163,8 @@ class OlisConnectionFailureAuditUnitTest {
         OlisCredentialVaultService vault = mock(OlisCredentialVaultService.class);
         when(vault.loadDecryptedSoapCredentials()).thenReturn(settings);
         return new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
-                new OlisHl7QueryBuilder(), transport, audit, overrides, rights, providers, new OlisHl7v251ResponseParser());
+                new OlisHl7QueryBuilder(), transport, audit, overrides, rights, providers,
+                new OlisHl7v251ResponseParser());
     }
 
     private static Provider doctor() {
@@ -177,18 +177,21 @@ class OlisConnectionFailureAuditUnitTest {
         return doctor;
     }
 
-    /** An override counts from the moment the query may have reached OLIS; before that nothing was unlocked. */
+    /** The override is on record in every case; its result tells whether the query may have reached OLIS. */
     @ParameterizedTest
     @CsvSource({
-            "CERTIFICATE_REFUSED, SERVER_CERTIFICATE_REFUSED, 0, TRANSPORT_ERROR",
-            "TIMEOUT,             CONNECT_TIMED_OUT,          0, TIMEOUT",
-            "TIMEOUT,             NO_ANSWER_IN_TIME,          1, TIMEOUT"})
-    void shouldRecordTheOverride_onlyWhenTheQueryMayHaveReachedOlis(
-            String category, String code, int records, OlisTransactionLog.Outcome outcome) {
+            "CERTIFICATE_REFUSED, SERVER_CERTIFICATE_REFUSED, HL7_NOT_SENT, TRANSPORT_ERROR",
+            "TIMEOUT,             CONNECT_TIMED_OUT,          HL7_NOT_SENT, TIMEOUT",
+            "TIMEOUT,             NO_ANSWER_IN_TIME,          HL7_UNKNOWN,  TIMEOUT"})
+    void shouldRecordTheOverride_whetherOrNotTheQueryReachedOlis(String category, String code,
+            OlisConsentOverrideLog.Hl7Result result, OlisTransactionLog.Outcome outcome) {
         OlisSoapTransport transport = mock(OlisSoapTransport.class);
         when(transport.send(any(), any())).thenThrow(new OlisTransportException(category, code, "FAKE"));
         OlisAuditLogService audit = mock(OlisAuditLogService.class);
         OlisConsentOverrideCoordinator overrides = mock(OlisConsentOverrideCoordinator.class);
+        OlisConsentOverrideLog record = new OlisConsentOverrideLog();
+        when(overrides.recordHl7InlineOverride(
+                "101", 7, PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS, "FAKE reason")).thenReturn(record);
         OlisQueryGateway gateway = gateway("2.16.840.1.113883.3.239.14:AZ123", transport, mock(ProviderDao.class),
                 audit, overrides);
         LoggedInInfo login = mock(LoggedInInfo.class);
@@ -206,7 +209,6 @@ class OlisConnectionFailureAuditUnitTest {
 
         verify(audit).recordTransaction(eq("101"), eq("101"), eq(7), any(), eq("Z01"), eq(outcome), any(), anyString(),
                 any(), any(), any(), any(), eq(true), anyInt(), anyLong(), eq(category), eq(code));
-        verify(overrides, records == 0 ? never() : times(records))
-                .recordHl7InlineOverride(eq("101"), eq(7), any(), any(), any());
+        verify(overrides).recordHl7Result(record, result, null);
     }
 }

@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
@@ -329,64 +330,21 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             Integer demographicNo) throws IOException {
         OlisHl7QueryProfile profile = parseProfile(request.getParameter("profile"));
         Demographic patient = demographicNo != null ? demographicDao.getDemographicById(demographicNo) : null;
-        String hin = resolveVerifiedHin(request, patient);
-
-        OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile);
-        if (demographicNo != null) {
-            builder.demographicNo(demographicNo);
-        }
-        if (hin != null && !hin.isBlank()) {
-            builder.patientHin(hin);
-        }
-        if (patient != null) {
-            builder.patientName(patient.getLastName(), patient.getFirstName())
-                    .patientSex(patient.getSex());
-            LocalDate dob = parseDate(formatDemoDob(patient));
-            if (dob != null) {
-                builder.patientDob(dob);
-            }
-        }
-        String placerGroup = request.getParameter("placerGroupNumber");
-        if (placerGroup != null && !placerGroup.isBlank()) {
-            builder.placerGroupNumber(placerGroup.trim())
-                    .placerGroupAuthority(request.getParameter("placerGroupAuthority"));
-        }
-        Instant start = parseInstantStart(request.getParameter("startDate"));
-        Instant end = parseInstantEnd(request.getParameter("endDate"));
-        if (start != null) {
-            builder.startTimestamp(start);
-        }
-        if (end != null) {
-            builder.endTimestamp(end);
-        }
-        List<String> reqCodes = splitCodes(request.getParameter("requestCodes"));
-        if (!reqCodes.isEmpty()) {
-            builder.requestCodes(reqCodes);
-        }
-        List<String> resCodes = splitCodes(request.getParameter("resultCodes"));
-        if (!resCodes.isEmpty()) {
-            builder.resultCodes(resCodes);
-        }
         boolean inlineOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
-        if (inlineOverride) {
-            if (demographicNo == null) {
-                throw new OlisValidationException(
-                        "demographicNo is required when executing an OLIS HL7 query with consent override");
+        OlisHl7QueryRequest query;
+        try {
+            query = hl7QueryOf(request, loggedInInfo, demographicNo, patient, profile, inlineOverride);
+        } catch (OlisValidationException incomplete) {
+            if (inlineOverride && demographicNo != null) {
+                consentCoordinator.recordHl7Result(
+                        consentCoordinator.recordHl7InlineOverride(loggedInInfo.getLoggedInProviderNo(), demographicNo,
+                                consentBasisOf(request), request.getParameter("consentReason")),
+                        OlisConsentOverrideLog.Hl7Result.HL7_NOT_SENT, null);
             }
-            PcoiConsentCodes.ConsentBasis basis = PcoiConsentCodes.ConsentBasis
-                    .fromCode(request.getParameter("consentBasis"))
-                    .orElse(PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS);
-            String serverLicense = resolveServerPractitionerLicense(loggedInInfo);
-            String serverLicenseType = resolveServerPractitionerLicenseType(loggedInInfo);
-            builder.inlineConsentOverride(
-                    serverLicense,
-                    serverLicenseType,
-                    firstNonBlank(request.getParameter("blockIndicator"), "B"),
-                    basis,
-                    request.getParameter("consentReason"));
+            throw incomplete;
         }
 
-        OlisSoapResponse soapResp = queryGateway.executeHl7ClinicianQuery(loggedInInfo, builder.build());
+        OlisSoapResponse soapResp = queryGateway.executeHl7ClinicianQuery(loggedInInfo, query);
         List<OlisNormalizedReport> reports = List.of();
         List<ConsentWarning> warnings = List.of();
         if (soapResp.success() && soapResp.hl7ResponsePayload() != null && !soapResp.hl7ResponsePayload().isBlank()) {
@@ -449,6 +407,73 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         body.put("reports", toReportDtos(reports, patient));
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
+    }
+
+    private OlisHl7QueryRequest hl7QueryOf(
+            HttpServletRequest request,
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo,
+            Demographic patient,
+            OlisHl7QueryProfile profile,
+            boolean inlineOverride) {
+        String hin = resolveVerifiedHin(request, patient);
+
+        OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile);
+        if (demographicNo != null) {
+            builder.demographicNo(demographicNo);
+        }
+        if (hin != null && !hin.isBlank()) {
+            builder.patientHin(hin);
+        }
+        if (patient != null) {
+            builder.patientName(patient.getLastName(), patient.getFirstName())
+                    .patientSex(patient.getSex());
+            LocalDate dob = parseDate(formatDemoDob(patient));
+            if (dob != null) {
+                builder.patientDob(dob);
+            }
+        }
+        String placerGroup = request.getParameter("placerGroupNumber");
+        if (placerGroup != null && !placerGroup.isBlank()) {
+            builder.placerGroupNumber(placerGroup.trim())
+                    .placerGroupAuthority(request.getParameter("placerGroupAuthority"));
+        }
+        Instant start = parseInstantStart(request.getParameter("startDate"));
+        Instant end = parseInstantEnd(request.getParameter("endDate"));
+        if (start != null) {
+            builder.startTimestamp(start);
+        }
+        if (end != null) {
+            builder.endTimestamp(end);
+        }
+        List<String> reqCodes = splitCodes(request.getParameter("requestCodes"));
+        if (!reqCodes.isEmpty()) {
+            builder.requestCodes(reqCodes);
+        }
+        List<String> resCodes = splitCodes(request.getParameter("resultCodes"));
+        if (!resCodes.isEmpty()) {
+            builder.resultCodes(resCodes);
+        }
+        if (inlineOverride) {
+            if (demographicNo == null) {
+                throw new OlisValidationException(
+                        "demographicNo is required when executing an OLIS HL7 query with consent override");
+            }
+            String serverLicense = resolveServerPractitionerLicense(loggedInInfo);
+            String serverLicenseType = resolveServerPractitionerLicenseType(loggedInInfo);
+            builder.inlineConsentOverride(
+                    serverLicense,
+                    serverLicenseType,
+                    firstNonBlank(request.getParameter("blockIndicator"), "B"),
+                    consentBasisOf(request),
+                    request.getParameter("consentReason"));
+        }
+        return builder.build();
+    }
+
+    private static PcoiConsentCodes.ConsentBasis consentBasisOf(HttpServletRequest request) {
+        return PcoiConsentCodes.ConsentBasis.fromCode(request.getParameter("consentBasis"))
+                .orElse(PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS);
     }
 
     private static String resolveServerPractitionerLicense(LoggedInInfo loggedInInfo) {

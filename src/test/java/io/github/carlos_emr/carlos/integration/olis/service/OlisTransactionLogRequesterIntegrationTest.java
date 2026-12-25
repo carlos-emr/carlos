@@ -167,7 +167,7 @@ class OlisTransactionLogRequesterIntegrationTest extends CarlosTestBase {
 
     private static OlisSoapResponse answer(String serverTransactionId) {
         return new OlisSoapResponse(true, 200, serverTransactionId,
-                OlisHl7TransactionOutcomeUnitTest.reply("AA", "NF", null, 0), null, null, 15L);
+                OlisHl7GatewayHarness.reply("AA", "NF", null, 0), null, null, 15L);
     }
 
     private static OlisProviderPollState target(String scope, String providerNo, String licenceType, String licence) {

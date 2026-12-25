@@ -120,6 +120,7 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
      * @param transport           String optional transport filter ({@code FHIR_R4} or {@code HL7_SOAP}, nullable)
      * @param requiredOutcomeCode String optional outcome code filter (e.g. {@code OVERRIDE_REPORTED}, nullable)
      * @param since               Instant earliest allowed {@code createdAt} timestamp
+     * @param emergencySince      Instant the same for an override in an emergency, which may end sooner
      * @return Optional&lt;OlisConsentOverrideLog&gt; matching active override audit row
      */
     public Optional<OlisConsentOverrideLog> findLatestActiveOverride(
@@ -127,9 +128,10 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
             Integer demographicNo,
             String transport,
             String requiredOutcomeCode,
-            Instant since) {
+            Instant since,
+            Instant emergencySince) {
         if (providerNo == null || providerNo.isBlank() || demographicNo == null || demographicNo <= 0
-                || since == null) {
+                || since == null || emergencySince == null) {
             return Optional.empty();
         }
         StringBuilder jpql = new StringBuilder(
@@ -138,6 +140,7 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
                         + "AND c.demographicNo = :demographicNo "
                         + "AND c.decision = 'CONTINUE' "
                         + "AND c.createdAt >= :since "
+                        + "AND (c.consentBasis <> 'EMERGENCY' OR c.createdAt >= :emergencySince) "
                         + "AND NOT EXISTS (SELECT r.id FROM OlisConsentOverrideLog r "
                         + "WHERE r.providerNo = c.providerNo AND r.demographicNo = c.demographicNo "
                         + "AND r.decision = 'REFUSE' AND r.id > c.id) ");
@@ -154,6 +157,7 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
         query.setParameter("providerNo", providerNo.trim());
         query.setParameter("demographicNo", demographicNo);
         query.setParameter("since", since);
+        query.setParameter("emergencySince", emergencySince);
         if (transport != null && !transport.isBlank()) {
             query.setParameter("transport", transport.trim());
         }
