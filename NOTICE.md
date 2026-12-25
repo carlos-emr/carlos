@@ -76,9 +76,10 @@ cannot hold a notice of their own.
 
 ## Images
 
-[`src/REUSE.toml`](src/REUSE.toml) records the images made for CARLOS in 2026,
-such as the logo and the prescription symbol, as GPL-3.0-or-later. Images it does
-not list are older or come from other projects, and keep their original terms.
+[`src/REUSE.toml`](src/REUSE.toml) records the CARLOS logo and prescription
+symbol under GPL-3.0-or-later. The numbered appointment icons and their
+[generator](scripts/generate-appointment-icons.js) are AGPL-3.0-or-later,
+copyright 2026 CARLOS Contributors. Other images keep their original terms.
 
 ## Files That Cannot Hold a Notice
 
