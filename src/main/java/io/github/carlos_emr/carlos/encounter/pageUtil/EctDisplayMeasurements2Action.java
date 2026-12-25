@@ -143,15 +143,24 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 Dao.addItem(item);
             }
 
+            // Batch-load all flowsheet definitions once instead of N per-flowsheet findByName() queries.
+            java.util.Map<String, Flowsheet> flowsheetsByName = new java.util.HashMap<>();
+            List<Flowsheet> allFlowsheets = flowsheetDao.findAll();
+            if (allFlowsheets != null) {
+                for (Flowsheet fs : allFlowsheets) {
+                    if (fs != null && fs.getName() != null) {
+                        flowsheetsByName.put(fs.getName(), fs);
+                    }
+                }
+            }
+
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
                 if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = null;
-                    if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
-                        if (!fs.isEnabled()) {
-                            continue;
-                        }
+                    Flowsheet fs = flowsheetsByName.get(flowsheetName);
+                    if (fs != null && !fs.isEnabled()) {
+                        continue;
                     }
                     String dispname = MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheetName);
 
@@ -177,11 +186,9 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
                 if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = null;
-                    if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
-                        if (!fs.isEnabled()) {
-                            continue;
-                        }
+                    Flowsheet fs = flowsheetsByName.get(flowsheetName);
+                    if (fs != null && !fs.isEnabled()) {
+                        continue;
                     }
                     String dispname = MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheetName);
 
@@ -233,11 +240,9 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
                 if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
-                    Flowsheet fs = null;
-                    if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
-                        if (!fs.isEnabled()) {
-                            continue;
-                        }
+                    Flowsheet fs = flowsheetsByName.get(flowsheetName);
+                    if (fs != null && !fs.isEnabled()) {
+                        continue;
                     }
                     String dispname = MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheetName);
 
@@ -276,6 +281,10 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             EctMeasurementsDataBeanHandler hd = new EctMeasurementsDataBeanHandler(demo);
             EctMeasurementsDataBean data;
             Vector measureTypes = (Vector) hd.getMeasurementsDataVector();
+            io.github.carlos_emr.carlos.commn.dao.MeasurementDao measurementDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
+            java.util.Map<String, io.github.carlos_emr.carlos.commn.model.Measurement> latestByType =
+                    measureTypes.isEmpty() ? java.util.Collections.emptyMap() : measurementDao.findLatestByDemographicId(demo);
 
             for (int idx = 0; idx < measureTypes.size(); ++idx) {
                 data = (EctMeasurementsDataBean) measureTypes.get(idx);
@@ -285,27 +294,23 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 winName = type + bean.demographicNo;
                 hash = Math.abs(winName.hashCode());
 
-                hd = new EctMeasurementsDataBeanHandler(demo, data.getType(), 0, true);
-                Vector measures = (Vector) hd.getMeasurementsDataVector();
-
-                if (measures.size() > 0) {
+                io.github.carlos_emr.carlos.commn.model.Measurement latest = latestByType.get(type);
+                if (latest != null) {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                    data = (EctMeasurementsDataBean) measures.get(0);
-                    Date date = data.getDateObservedAsDate();
+                    Date date = latest.getDateObserved();
                     if (date == null) {
-                        date = data.getDateEnteredAsDate();
+                        date = latest.getCreateDate();
                     }
+                    String dataField = latest.getDataField();
 
                     String formattedDate = DateUtils.formatDate(date, request.getLocale());
-                    item.setLinkTitle(title + " " + data.getDataField() + " " + formattedDate);
-                    String preview = preview(data.getDataField());
+                    item.setLinkTitle(title + " " + dataField + " " + formattedDate);
+                    String preview = preview(dataField);
                     // Sized against the preview shown, not the stored value: a long text value
                     // (an OCR'd ECG report) must not crop the type's name away.
                     title = padd(title, preview);
                     String tmp = "<span class=\"measureCol1\">" + SafeEncode.forHtmlContent(title) + "</span>";
-                    //tmp += "<span class=\"measureCol2\">" + data.getDataField() + "&nbsp;</span>";
                     item.setValue(preview);
-                    //tmp += "<span class=\"measureCol3\">" + formattedDate + "</span><br style=\"clear:both\">";
                     item.setTitle(tmp);
                     item.setDate(date);
                     item.setURL("popupPage(300,800,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/SetupDisplayHistory?type=" + type + "&demographicNo=" + bean.demographicNo + "'); return false;");

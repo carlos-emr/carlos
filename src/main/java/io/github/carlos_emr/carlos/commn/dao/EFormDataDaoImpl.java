@@ -462,6 +462,47 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
     }
 
     @Override
+    public java.util.Set<Integer> findLatestShowLatestFormOnlyIds(Integer demographicId) {
+        if (demographicId == null) {
+            return java.util.Collections.emptySet();
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createQuery(
+                        "select e.id, e.formId, e.formDate, e.formTime, e.showLatestFormOnly"
+                                + " from EFormData e where e.demographicId = :demoId and e.current = true")
+                .setParameter("demoId", demographicId)
+                .getResultList();
+        java.util.Map<Integer, EFormData> latestByFormId = new java.util.HashMap<>();
+        for (Object[] row : rows) {
+            Integer id = (Integer) row[0];
+            Integer formId = (Integer) row[1];
+            Date formDate = (Date) row[2];
+            Date formTime = (Date) row[3];
+            boolean showLatestOnly = Boolean.TRUE.equals(row[4]);
+            if (id == null || formId == null) {
+                continue;
+            }
+            EFormData stub = new EFormData();
+            stub.setId(id);
+            stub.setFormId(formId);
+            stub.setFormDate(formDate);
+            stub.setFormTime(formTime);
+            stub.setShowLatestFormOnly(showLatestOnly);
+            EFormData currentLatest = latestByFormId.get(formId);
+            if (currentLatest == null || CHART_ORDER.compare(stub, currentLatest) > 0) {
+                latestByFormId.put(formId, stub);
+            }
+        }
+        java.util.Set<Integer> winningIds = new java.util.HashSet<>(latestByFormId.size() * 2);
+        for (EFormData winner : latestByFormId.values()) {
+            if (winner.isShowLatestFormOnly()) {
+                winningIds.add(winner.getId());
+            }
+        }
+        return winningIds;
+    }
+
+    @Override
     public List<EFormData> getFormsSameFidSamePatient(Integer fdid) {
         EFormData eformData = this.find(fdid);
         if (eformData == null)

@@ -118,6 +118,18 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
 
     public boolean isLatestShowLatestFormOnlyPatientForm(Integer fdid);
 
+    /**
+     * Returns the set of latest current {@code fdid} values (one per template {@code fid},
+     * ordered by {@link #CHART_ORDER}) for all {@code showLatestFormOnly} eForms of the given
+     * patient, using a metadata-only projection that avoids loading {@code formData} HTML CLOBs.
+     *
+     * @param demographicId Integer patient demographic number
+     * @return Set of latest winning {@code fdid} values
+     */
+    default java.util.Set<Integer> findLatestShowLatestFormOnlyIds(Integer demographicId) {
+        return java.util.Collections.emptySet();
+    }
+
     public List<EFormData> getFormsSameFidSamePatient(Integer fdid);
 
     public List<Integer> findemographicIdSinceLastDate(Date lastDate);

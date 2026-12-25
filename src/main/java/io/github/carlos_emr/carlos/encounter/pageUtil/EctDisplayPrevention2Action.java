@@ -140,13 +140,38 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
             String result;
 
             try {
+                // Read all patient preventions once instead of ~77 per-type queries (mirrors ChartSpace PreventionBlockLoader).
+                List<Map<String, Object>> allPreventions = PreventionData.getPreventionData(loggedInInfo, null, demographicNumber);
+                Map<String, List<Map<String, Object>>> recordsByStoredType = new HashMap<>();
+                if (allPreventions != null) {
+                    for (Map<String, Object> record : allPreventions) {
+                        Object storedType = record.get("type");
+                        if (storedType instanceof String typeName) {
+                            recordsByStoredType.computeIfAbsent(typeName, ignored -> new ArrayList<>()).add(record);
+                        }
+                    }
+                }
+
+                // Read patient demographic and hidden-prevention configuration once for the whole panel.
+                io.github.carlos_emr.carlos.managers.DemographicManager demoManager =
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+                io.github.carlos_emr.carlos.commn.model.Demographic patientDemo =
+                        demoManager != null ? demoManager.getDemographic(loggedInInfo, bean.demographicNo) : null;
+                io.github.carlos_emr.carlos.managers.PreventionManager preventionManager =
+                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class);
+                java.util.Set<String> hiddenNames = parseHiddenPreventionNames(
+                        preventionManager != null ? preventionManager.getCustomPreventionItems() : null);
+                java.util.function.Predicate<String> hiddenPredicate = hiddenNames::contains;
+
                 for (int i = 0; i < prevList.size(); i++) {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                     HashMap<String, String> h = prevList.get(i);
                     String prevName = h.get("name");
-                    ArrayList<Map<String, Object>> alist = PreventionData.getPreventionData(loggedInInfo, prevName, demographicNumber);
+                    List<Map<String, Object>> alist = recordsForType(prevName, recordsByStoredType);
 
-                    boolean show = pdc.display(loggedInInfo, h, bean.demographicNo, alist.size());
+                    boolean show = patientDemo != null
+                            ? pdc.display(h, patientDemo, alist.size(), hiddenPredicate)
+                            : pdc.display(loggedInInfo, h, bean.demographicNo, alist.size());
                     if (show) {
                         String prefix;
                         String colour;
@@ -348,6 +373,60 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
 
     public String getCmd() {
         return cmd;
+    }
+
+    private static List<Map<String, Object>> recordsForType(String prevName,
+                                                            Map<String, List<Map<String, Object>>> recordsByStoredType) {
+        if (prevName == null || recordsByStoredType.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        List<String> storedNames = io.github.carlos_emr.carlos.prevention.PreventionTypeAliases.storedNames(prevName);
+        if (storedNames.size() == 1) {
+            return recordsByStoredType.getOrDefault(storedNames.get(0), java.util.Collections.emptyList());
+        }
+        List<Map<String, Object>> combined = null;
+        for (String storedName : storedNames) {
+            List<Map<String, Object>> matches = recordsByStoredType.get(storedName);
+            if (matches != null && !matches.isEmpty()) {
+                if (combined == null) {
+                    combined = new ArrayList<>(matches);
+                } else {
+                    combined.addAll(matches);
+                }
+            }
+        }
+        return combined == null ? java.util.Collections.emptyList() : combined;
+    }
+
+    private static java.util.Set<String> parseHiddenPreventionNames(String stored) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        if (stored == null || stored.isEmpty()) {
+            return names;
+        }
+        String[] parts = stored.split(",", -1);
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            int start = 0;
+            int end = part.length();
+            if (i > 0) {
+                while (start < end && isPatternSpace(part.charAt(start))) {
+                    start++;
+                }
+            }
+            if (i < parts.length - 1) {
+                while (end > start && isPatternSpace(part.charAt(end - 1))) {
+                    end--;
+                }
+            }
+            if (end > start) {
+                names.add(part.substring(start, end));
+            }
+        }
+        return names;
+    }
+
+    private static boolean isPatternSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
     }
 
 }

@@ -360,6 +360,18 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
     }
 
     /**
+     * Returns the single newest {@link Measurement} per measurement {@code type} for a patient,
+     * using the same chart ordering as {@link #findHistoryPage}
+     * ({@code dateObserved DESC, createDate DESC, id DESC}).
+     *
+     * @param demographicId Integer the patient's demographic ID
+     * @return Map keyed by measurement type code to its newest {@link Measurement}
+     */
+    default java.util.Map<String, Measurement> findLatestByDemographicId(Integer demographicId) {
+        return java.util.Collections.emptyMap();
+    }
+
+    /**
      * Finds measurements of a specific type for a patient after a given date.
      * Combines patient, type, and temporal filtering.
      * 

@@ -118,8 +118,7 @@
 <jsp:useBean id="as" class="io.github.carlos_emr.carlos.appt.ApptStatusData"/>
 <jsp:useBean id="dateTimeCodeBean" class="java.util.HashMap"/>
 
-<c:set var="rand"><%= java.lang.Math.round(java.lang.Math.random() * 2345) %>
-</c:set>
+<c:set var="rand"><%= io.github.carlos_emr.CarlosProperties.getInstance().getProperty("OSCAR_START_TIME", "1") %></c:set>
 
 <%!
     SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
