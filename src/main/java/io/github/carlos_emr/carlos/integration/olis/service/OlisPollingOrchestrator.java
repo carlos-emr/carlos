@@ -65,6 +65,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       renews the lease before EVERY target via {@link OlisPollLockDao#renewLease} (halting
  *       remaining targets immediately as {@code PARTIAL} if lease ownership is lost mid-batch),
  *       and releases the lease in {@code finally}.</li>
+ *   <li>Every run ends in {@code olis_poll_run}: one that an error stops becomes {@code FAILED} at once,
+ *       one that a stopped server leaves behind when the next poll starts, and both are counted.</li>
  *   <li>Follows HL7 {@code DSC} continuation pointers bounded by {@code maxPagesPerTarget}.</li>
  *   <li>Advances {@code olis_provider_poll_state.last_poll_timestamp} strictly AFTER the
  *       transaction committing the ingested reports succeeds.</li>
@@ -229,7 +231,7 @@ public class OlisPollingOrchestrator {
         if (config == null || !config.isEnabled() || !config.isHl7SoapEnabled()) {
             if (triggerType == OlisPollRun.TriggerType.MANUAL) {
                 return recordTerminalRun(triggerType, safeActor, startedAt, OlisPollRun.RunStatus.DISABLED,
-                        0, 0, 0, 0, 0, null, "OLIS HL7 SOAP polling is disabled");
+                        null, "OLIS HL7 SOAP polling is disabled");
             }
             return null;
         }
@@ -240,62 +242,120 @@ public class OlisPollingOrchestrator {
                         OlisPollLock.DEFAULT_LOCK_NAME, leaseOwner, clock.instant(), DEFAULT_LEASE_DURATION, safeActor)));
         if (!acquired) {
             return recordTerminalRun(triggerType, safeActor, startedAt, OlisPollRun.RunStatus.SKIPPED_LOCKED,
-                    0, 0, 0, 0, 0, "LEASE_HELD", "Another node holds the OLIS_HL7_POLL lease");
+                    "LEASE_HELD", "Another node holds the OLIS_HL7_POLL lease");
         }
 
         OlisPollRun run = null;
-        int targetsPolled = 0;
-        int reportsReceived = 0;
-        int reportsIngested = 0;
-        int reportsDuplicate = 0;
-        int targetsFailed = 0;
-        boolean leaseLost = false;
-        String lastErrorCategory = null;
-
+        RunTotals totals = new RunTotals();
         try {
+            closeInterruptedRuns(safeActor);
             run = createRunningRecord(triggerType, safeActor, startedAt);
-            List<OlisProviderPollState> targets = requiresNewTx.execute(status -> pollStateDao.findEnabledTargets());
-            if (targets != null) {
-                for (OlisProviderPollState target : targets) {
-                    if (!renewPollLease(leaseOwner, safeActor)) {
-                        leaseLost = true;
-                        lastErrorCategory = "LEASE_LOST";
-                        LOGGER.warn("OLIS polling lost lease ownership mid-batch; halting remaining targets");
-                        break;
-                    }
+            pollTargets(totals, leaseOwner, safeActor);
 
-                    targetsPolled++;
-                    try {
-                        TargetPollOutcome targetOutcome = pollSingleTarget(target, leaseOwner, safeActor);
-                        reportsReceived += targetOutcome.received();
-                        reportsIngested += targetOutcome.ingested();
-                        reportsDuplicate += targetOutcome.duplicate();
-                        if (targetOutcome.leaseLost()) {
-                            leaseLost = true;
-                            lastErrorCategory = "LEASE_LOST";
-                            LOGGER.warn("OLIS polling lost lease ownership mid-continuation; halting remaining targets");
-                            break;
-                        }
-                    } catch (RuntimeException ex) {
-                        targetsFailed++;
-                        lastErrorCategory = resolveErrorCategory(ex);
-                        markTargetFailed(target.getId(), lastErrorCategory, safeActor);
-                        LOGGER.warn("OLIS polling target failed [category={}]: {}",
-                                lastErrorCategory, ex.getClass().getSimpleName());
-                    }
-                }
+            OlisPollRun.RunStatus finalStatus =
+                    determineFinalStatus(totals.leaseLost, totals.targetsPolled, totals.targetsFailed);
+            String summary = buildRunSummary(finalStatus, totals.leaseLost, totals.lastErrorCategory);
+            OlisPollRun completed = finalizeRun(run, finalStatus, totals, summary, safeActor);
+            updateHealthAndEmitAlerts(finalStatus, totals.lastErrorCategory, safeActor);
+            return completed;
+        } catch (RuntimeException failure) {
+            LOGGER.warn("OLIS polling run failed: {}", failure.getClass().getSimpleName());
+            return closeFailedRun(run, totals, triggerType, startedAt, safeActor, failure);
+        } finally {
+            releasePollLease(leaseOwner, safeActor);
+        }
+    }
+
+    private void pollTargets(RunTotals totals, String leaseOwner, String actor) {
+        List<OlisProviderPollState> targets = requiresNewTx.execute(status -> pollStateDao.findEnabledTargets());
+        if (targets == null) {
+            return;
+        }
+        for (OlisProviderPollState target : targets) {
+            if (!renewPollLease(leaseOwner, actor)) {
+                totals.leaseLost = true;
+                totals.lastErrorCategory = "LEASE_LOST";
+                LOGGER.warn("OLIS polling lost lease ownership mid-batch; halting remaining targets");
+                return;
             }
 
-            OlisPollRun.RunStatus finalStatus = determineFinalStatus(leaseLost, targetsPolled, targetsFailed);
-            String summary = buildRunSummary(finalStatus, leaseLost, lastErrorCategory);
-            OlisPollRun completed = finalizeRun(
-                    run, finalStatus, targetsPolled, reportsReceived, reportsIngested,
-                    reportsDuplicate, targetsFailed, lastErrorCategory, summary, safeActor);
-            updateHealthAndEmitAlerts(finalStatus, lastErrorCategory, safeActor);
-            return completed;
-        } finally {
+            totals.targetsPolled++;
+            try {
+                TargetPollOutcome targetOutcome = pollSingleTarget(target, leaseOwner, actor);
+                totals.reportsReceived += targetOutcome.received();
+                totals.reportsIngested += targetOutcome.ingested();
+                totals.reportsDuplicate += targetOutcome.duplicate();
+                if (targetOutcome.leaseLost()) {
+                    totals.leaseLost = true;
+                    totals.lastErrorCategory = "LEASE_LOST";
+                    LOGGER.warn("OLIS polling lost lease ownership mid-continuation; halting remaining targets");
+                    return;
+                }
+            } catch (RuntimeException ex) {
+                totals.targetsFailed++;
+                totals.lastErrorCategory = resolveErrorCategory(ex);
+                markTargetFailed(target.getId(), totals.lastErrorCategory, actor);
+                LOGGER.warn("OLIS polling target failed [category={}]: {}",
+                        totals.lastErrorCategory, ex.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /**
+     * Ends the runs that a stopped server or a lost database connection left as {@code RUNNING}. The caller holds
+     * the lease, so none of them is still at work. However many there are, they count as one failure.
+     */
+    private void closeInterruptedRuns(String actor) {
+        Integer closed = requiresNewTx.execute(status -> {
+            List<OlisPollRun> interrupted = pollRunDao.findRunning();
+            Instant now = clock.instant();
+            for (OlisPollRun run : interrupted) {
+                run.setStatus(OlisPollRun.RunStatus.FAILED.name());
+                run.setCompletedAt(now);
+                run.setErrorCategory("RUN_INTERRUPTED");
+                run.setErrorSummary("The run was interrupted before it could finish");
+                run.setLastUpdateUser(actor);
+                run.setLastUpdateDate(now);
+                pollRunDao.saveOrUpdate(run);
+            }
+            return interrupted.size();
+        });
+        if (closed != null && closed > 0) {
+            updateHealthAndEmitAlerts(OlisPollRun.RunStatus.FAILED, "RUN_INTERRUPTED", actor);
+        }
+    }
+
+    /** Ends a run that an error outside a single target stopped, and counts it. */
+    private OlisPollRun closeFailedRun(
+            OlisPollRun run,
+            RunTotals totals,
+            OlisPollRun.TriggerType triggerType,
+            Instant startedAt,
+            String actor,
+            RuntimeException failure) {
+        String summary = "The run stopped because of an error in CARLOS or its database";
+        try {
+            totals.lastErrorCategory = "POLL_RUN_FAILURE";
+            OlisPollRun closed = run == null
+                    ? recordTerminalRun(triggerType, actor, startedAt, OlisPollRun.RunStatus.FAILED,
+                            totals.lastErrorCategory, summary)
+                    : finalizeRun(run, OlisPollRun.RunStatus.FAILED, totals, summary, actor);
+            updateHealthAndEmitAlerts(OlisPollRun.RunStatus.FAILED, totals.lastErrorCategory, actor);
+            return closed;
+        } catch (RuntimeException databaseStillFails) {
+            // The next poll closes the row; the caller has to see what went wrong first.
+            failure.addSuppressed(databaseStillFails);
+            throw failure;
+        }
+    }
+
+    private void releasePollLease(String leaseOwner, String actor) {
+        try {
             requiresNewTx.execute(status -> pollLockDao.releaseLease(
-                    OlisPollLock.DEFAULT_LOCK_NAME, leaseOwner, clock.instant(), safeActor));
+                    OlisPollLock.DEFAULT_LOCK_NAME, leaseOwner, clock.instant(), actor));
+        } catch (RuntimeException ex) {
+            // It runs out by itself, and this must not hide the error that stopped the run.
+            LOGGER.warn("OLIS polling lease could not be released: {}", ex.getClass().getSimpleName());
         }
     }
 
@@ -523,25 +583,20 @@ public class OlisPollingOrchestrator {
     private OlisPollRun finalizeRun(
             OlisPollRun run,
             OlisPollRun.RunStatus status,
-            int targetsPolled,
-            int reportsReceived,
-            int reportsIngested,
-            int reportsDuplicate,
-            int targetsFailed,
-            String errorCategory,
+            RunTotals totals,
             String errorSummary,
             String actor) {
         Instant completedAt = clock.instant();
-        String safeCategory = sanitizeErrorCategory(errorCategory);
+        String safeCategory = sanitizeErrorCategory(totals.lastErrorCategory);
         String safeSummary = sanitizeErrorSummary(errorSummary);
         return requiresNewTx.execute(txStatus -> {
             run.setCompletedAt(completedAt);
             run.setStatus(status.name());
-            run.setTargetsPolled(targetsPolled);
-            run.setReportsReceived(reportsReceived);
-            run.setReportsIngested(reportsIngested);
-            run.setReportsDuplicate(reportsDuplicate);
-            run.setTargetsFailed(targetsFailed);
+            run.setTargetsPolled(totals.targetsPolled);
+            run.setReportsReceived(totals.reportsReceived);
+            run.setReportsIngested(totals.reportsIngested);
+            run.setReportsDuplicate(totals.reportsDuplicate);
+            run.setTargetsFailed(totals.targetsFailed);
             run.setErrorCategory(safeCategory);
             run.setErrorSummary(safeSummary);
             run.setLastUpdateUser(actor);
@@ -555,11 +610,6 @@ public class OlisPollingOrchestrator {
             String actor,
             Instant startedAt,
             OlisPollRun.RunStatus status,
-            int targetsPolled,
-            int reportsReceived,
-            int reportsIngested,
-            int reportsDuplicate,
-            int targetsFailed,
             String errorCategory,
             String errorSummary) {
         Instant now = clock.instant();
@@ -572,11 +622,6 @@ public class OlisPollingOrchestrator {
             run.setStartedAt(startedAt);
             run.setCompletedAt(now);
             run.setStatus(status.name());
-            run.setTargetsPolled(targetsPolled);
-            run.setReportsReceived(reportsReceived);
-            run.setReportsIngested(reportsIngested);
-            run.setReportsDuplicate(reportsDuplicate);
-            run.setTargetsFailed(targetsFailed);
             run.setErrorCategory(safeCategory);
             run.setErrorSummary(safeSummary);
             run.setLastUpdateUser(actor);
@@ -661,6 +706,17 @@ public class OlisPollingOrchestrator {
             return OlisAlertEvent.AlertType.AUTH_FAILURE;
         }
         return OlisAlertEvent.AlertType.POLL_OUTAGE;
+    }
+
+    /** What one run has done so far. */
+    private static final class RunTotals {
+        private int targetsPolled;
+        private int targetsFailed;
+        private int reportsReceived;
+        private int reportsIngested;
+        private int reportsDuplicate;
+        private boolean leaseLost;
+        private String lastErrorCategory;
     }
 
     private record TargetPollOutcome(int received, int ingested, int duplicate, boolean leaseLost) {

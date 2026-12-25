@@ -1,0 +1,281 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.olis.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisConsentOverrideLogDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollLockDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisTransactionLogDao;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisAlertEvent;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Automatic OLIS polling against the real poll tables and the real inbox import, with {@link OlisStandIn} in the
+ * place of OLIS: which periods are asked for, what is stored, and what the poll tables say afterwards.
+ */
+@Tag("integration")
+@Tag("olis")
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@DisplayName("OLIS polling runs")
+class OlisPollingIntegrationTest extends CarlosTestBase {
+
+    private static final Instant START = Instant.parse("2026-11-20T15:00:00Z");
+
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired PatientLabRoutingDao patients;
+    @Autowired ProviderLabRoutingDao providers;
+    @Autowired LabRoutingLookupDao lookups;
+    @Autowired MeasurementMapDao measurementMap;
+    @Autowired Hl7TextMessageDao messages;
+    @Autowired Hl7TextInfoDao infos;
+    @Autowired LabMeasurementFilingService filing;
+    @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
+
+    private final ManualClock clock = new ManualClock(START);
+    private final OlisStandIn olis = new OlisStandIn(clock);
+    private final OlisConfigDao configs = new OlisConfigDao();
+    private final BreakableStateDao states = new BreakableStateDao();
+    private final BreakableLockDao locks = new BreakableLockDao();
+    private final BreakableRunDao runs = new BreakableRunDao();
+    private final OlisAlertEventDao alerts = new OlisAlertEventDao();
+    private TransactionTemplate tx;
+    private OlisInboxIngestionService ingestion;
+
+    @BeforeEach
+    void connectThePollTables() {
+        tx = new TransactionTemplate(transactions);
+        for (Object dao : List.of(configs, states, locks, runs, alerts)) {
+            applicationContext.getAutowireCapableBeanFactory().autowireBean(dao);
+        }
+        ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
+                new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
+                measurementMap, filing, clock);
+        removeEverything();
+        tx.executeWithoutResult(status -> {
+            em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
+                    .executeUpdate();
+            OlisConfig config = new OlisConfig();
+            config.setId(OlisConfig.SINGLETON_ID);
+            config.setEnabled(true);
+            config.setHl7SoapEnabled(true);
+            config.setOutageAlertThreshold(3);
+            config.setLastUpdateDate(START);
+            configs.saveOrUpdate(config);
+        });
+    }
+
+    @AfterEach
+    void removeEverything() {
+        tx.executeWithoutResult(status -> {
+            for (String entity : List.of("OlisPollRun", "OlisPollLock", "OlisProviderPollState", "OlisAlertEvent",
+                    "OlisConfig", "ProviderLabRoutingModel", "PatientLabRouting", "Hl7TextInfo", "Hl7TextMessage")) {
+                em.createQuery("delete from " + entity).executeUpdate();
+            }
+        });
+    }
+
+    @Test
+    void shouldEndAndCountTheRun_whenTheDatabaseFailsDuringIt() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START);
+        states.broken = true;
+
+        poll();
+
+        assertThat(storedRuns()).singleElement().satisfies(run -> {
+            assertThat(run.getStatus()).isEqualTo("FAILED");
+            assertThat(run.getCompletedAt()).isEqualTo(START);
+            assertThat(run.getErrorCategory()).isEqualTo("POLL_RUN_FAILURE");
+        });
+        assertThat(failureCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheFirstError_whenTheLeaseCannotBeReleasedEither() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START);
+        states.broken = true;
+        locks.broken = true;
+
+        assertThat(poll().getErrorCategory()).isEqualTo("POLL_RUN_FAILURE");
+
+        // The lease that was never released runs out; now the run cannot be closed either.
+        clock.forward(Duration.ofMinutes(11));
+        runs.broken = true;
+        assertThatThrownBy(this::poll).hasMessage("FAKE targets unavailable");
+    }
+
+    @Test
+    void shouldCloseTheInterruptedRun_whenTheNextPollStarts() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START);
+        tx.executeWithoutResult(status -> {
+            for (String state : List.of("RUNNING", "SUCCESS")) {
+                OlisPollRun earlier = new OlisPollRun();
+                earlier.setTriggerType("SCHEDULED");
+                earlier.setStartedAt(START.minusSeconds(60));
+                earlier.setStatus(state);
+                earlier.setLastUpdateDate(START);
+                runs.saveOrUpdate(earlier);
+            }
+        });
+        olis.onceWhen(query -> true, OlisStandIn::timeout);
+
+        poll();
+
+        assertThat(storedRuns()).extracting(OlisPollRun::getStatus, OlisPollRun::getErrorCategory)
+                .containsExactly(tuple("FAILED", "RUN_INTERRUPTED"), tuple("SUCCESS", null), tuple("FAILED", "TIMEOUT"));
+        assertThat(storedRuns().getFirst().getCompletedAt()).isEqualTo(START);
+        assertThat(failureCount()).as("the interrupted run and this one").isEqualTo(2);
+    }
+
+    private OlisPollRun poll() {
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeSystemPollQuery(any(), anyString())).thenAnswer(call -> olis.answer(call.getArgument(0)));
+        OlisPollingOrchestrator orchestrator = new OlisPollingOrchestrator(
+                new OlisFeatureAvailability(() -> "ON"), configs, states, locks, runs, gateway,
+                new OlisAuditLogService(mock(OlisTransactionLogDao.class), mock(OlisConsentOverrideLogDao.class),
+                        new CommittingAlertDao(), clock),
+                mock(SecurityInfoManager.class), transactions, clock);
+        orchestrator.setIngestionCallback(ingestion);
+        return orchestrator.runScheduledPoll();
+    }
+
+    private OlisProviderPollState target(String scope, Instant start) {
+        return tx.execute(status -> {
+            OlisProviderPollState target = new OlisProviderPollState();
+            target.setScopeType(scope);
+            target.setProviderNo("999998");
+            target.setLicenseType(OlisProviderPollState.SCOPE_FACILITY_Z06.equals(scope) ? "FAC" : "MDL");
+            target.setLicenseNumber("FAKE-1");
+            target.setLastPollTimestamp(start);
+            target.setLastUpdateDate(START);
+            return states.saveOrUpdate(target);
+        });
+    }
+
+    private List<OlisPollRun> storedRuns() {
+        return tx.execute(status ->
+                em.createQuery("select r from OlisPollRun r order by r.id", OlisPollRun.class).getResultList());
+    }
+
+    private int failureCount() {
+        return tx.execute(status -> configs.findSingleton().orElseThrow().getConsecutiveFailureCount());
+    }
+
+    /** The service is a transactional bean in the application; here only its DAO needs the transaction. */
+    private final class CommittingAlertDao extends OlisAlertEventDao {
+        @Override
+        public OlisAlertEvent save(OlisAlertEvent alert) {
+            return tx.execute(status -> alerts.save(alert));
+        }
+    }
+
+    private static final class BreakableStateDao extends OlisProviderPollStateDao {
+        private boolean broken;
+
+        @Override
+        public List<OlisProviderPollState> findEnabledTargets() {
+            if (broken) {
+                throw new DataAccessResourceFailureException("FAKE targets unavailable");
+            }
+            return super.findEnabledTargets();
+        }
+    }
+
+    private static final class BreakableLockDao extends OlisPollLockDao {
+        private boolean broken;
+
+        @Override
+        public boolean releaseLease(String lockName, String ownerNode, Instant now, String auditUser) {
+            if (broken) {
+                throw new DataAccessResourceFailureException("FAKE release failed");
+            }
+            return super.releaseLease(lockName, ownerNode, now, auditUser);
+        }
+    }
+
+    private static final class BreakableRunDao extends OlisPollRunDao {
+        private boolean broken;
+
+        @Override
+        public OlisPollRun saveOrUpdate(OlisPollRun run) {
+            if (broken && run.getId() != null) {
+                throw new DataAccessResourceFailureException("FAKE runs unavailable");
+            }
+            return super.saveOrUpdate(run);
+        }
+    }
+
+    private static final class ManualClock extends Clock {
+        private Instant now;
+
+        ManualClock(Instant now) {
+            this.now = now;
+        }
+
+        void forward(Duration time) {
+            now = now.plus(time);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+}

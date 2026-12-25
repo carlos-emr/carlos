@@ -38,8 +38,8 @@ import org.apache.logging.log4j.Logger;
 /**
  * Single-daemon background scheduler invoking {@link OlisPollingOrchestrator#runScheduledPoll()}
  * on Ontario ({@code billregion=ON}) deployments. Dynamically honors
- * {@code olis_config.poll_interval_minutes} after each tick and remains completely inactive
- * outside Ontario, and everywhere while {@link OlisFeatureAvailability#isHl7TransportOffered()}
+ * {@code olis_config.poll_interval_minutes} for every tick, the first one after the default interval at
+ * the latest, and remains completely inactive outside Ontario, and everywhere while {@link OlisFeatureAvailability#isHl7TransportOffered()}
  * says that polling is not offered.
  *
  * @since 2026-12-20
@@ -131,13 +131,19 @@ public class OlisPollingScheduler {
         if (!running.compareAndSet(false, true)) {
             return;
         }
-        ScheduledExecutorService exec = Executors.newSingleThreadScheduledExecutor(r -> {
+        ScheduledExecutorService exec = newExecutor();
+        this.executorRef.set(exec);
+        // A long interval must not put off the first poll: a server that restarts every night would never get to it.
+        scheduleNext(exec, Math.min(resolvePollIntervalMillis(), Math.max(60_000L, pollInterval.toMillis())));
+    }
+
+    /** One daemon thread; a test puts its own in the place. */
+    ScheduledExecutorService newExecutor() {
+        return Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "olis-hl7-polling-scheduler");
             t.setDaemon(true);
             return t;
         });
-        this.executorRef.set(exec);
-        scheduleNext(exec, Math.max(60_000L, pollInterval.toMillis()));
     }
 
     /**

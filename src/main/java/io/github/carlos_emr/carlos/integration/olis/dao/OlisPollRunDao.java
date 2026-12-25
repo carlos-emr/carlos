@@ -70,4 +70,17 @@ public class OlisPollRunDao extends AbstractDaoImpl<OlisPollRun> {
         query.setMaxResults(limit);
         return query.getResultList();
     }
+
+    /**
+     * Returns the runs that never ended, oldest first: a server that stops during a poll leaves them behind.
+     *
+     * @return List&lt;OlisPollRun&gt; runs still listed as {@code RUNNING}
+     */
+    public List<OlisPollRun> findRunning() {
+        TypedQuery<OlisPollRun> query = entityManager.createQuery(
+                "SELECT r FROM OlisPollRun r WHERE r.status = :running ORDER BY r.id",
+                OlisPollRun.class);
+        query.setParameter("running", OlisPollRun.RunStatus.RUNNING.name());
+        return query.getResultList();
+    }
 }
