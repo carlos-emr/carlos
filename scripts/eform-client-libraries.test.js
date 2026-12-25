@@ -348,6 +348,81 @@ test('APCache showLookupFailureNotice renders failure keys strictly via textCont
   assert.equal(dom.document.getElementById('carlos-apcache-lookup-failure'), null);
 });
 
+test('APCache lookup-failure notice leaves every part of the form where it was', async (t) => {
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  // A scanned page in the normal flow, with its fields placed relative to the page.
+  await page.setContent(`<!DOCTYPE html><html><body>
+    <img id="scan" alt="FAKE form" width="700" height="900">
+    <form><input id="field" style="position:absolute;left:100px;top:200px"></form>
+    <button id="below" type="button">Below</button></body></html>`);
+  await page.addScriptTag({ path: path.join(ROOT, 'src/main/webapp/library/jquery/jquery-3.7.1.min.js') });
+  await page.addScriptTag({ content: APCACHE_SOURCE });
+  const tops = () => page.evaluate(() => ['scan', 'field', 'below']
+    .map((id) => document.getElementById(id).getBoundingClientRect().top + window.scrollY));
+  const before = await tops();
+
+  await page.evaluate(() => {
+    window.jQuery.ajax = (options) => options.success(
+      '<input name="oscarAPCacheLookupType" value="patient_name">'
+      + '<input name="oscarAPCacheLookupFailures" value="patient_name,doctor">',
+    );
+    createCache({}).lookup('patient_name');
+  });
+
+  const notice = page.locator('#carlos-apcache-lookup-failure');
+  assert.equal(await notice.isVisible(), true);
+  assert.deepEqual(await tops(), before);
+  const text = await notice.innerText();
+  assert.match(text, /patient_name,doctor/);
+  assert.match(text, /blank/i, 'the notice says that the fields are blank');
+  assert.match(text, /check .* before/i, 'the notice asks to check the fields before saving');
+
+  await page.evaluate(() => window.scrollTo(0, 400));
+  const box = await notice.boundingBox();
+  assert.equal(box.y, 0, 'the notice stays in view');
+  assert.ok(box.width <= await page.evaluate(() => document.documentElement.clientWidth));
+  await notice.getByRole('button', { name: 'Dismiss' }).click();
+  assert.equal(await notice.count(), 0);
+
+  // A fixed notice does not scroll, so its button must stay inside the window under a long list too.
+  await page.setViewportSize({ width: 480, height: 600 });
+  await page.evaluate(() => window.showLookupFailureNotice(
+    Array.from({ length: 12 }, (_, n) => `FAKE_lookup_key_${n}`).join(',')));
+  const button = await notice.getByRole('button', { name: 'Dismiss' }).boundingBox();
+  assert.ok(button.x + button.width <= 480, `Dismiss ends at ${button.x + button.width} of 480`);
+});
+
+test('APCache lookup-failure notice stays off the printed form', async (t) => {
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  // The rule that the eForm generator writes into a form; a fixed box would be printed on every page.
+  await page.setContent(`<!DOCTYPE html><html><head><style>
+    @media print { .DoNotPrint { display: none; } }</style></head>
+    <body><p>FAKE Clinic</p></body></html>`);
+  await page.addScriptTag({ content: APCACHE_SOURCE });
+  const notice = page.locator('#carlos-apcache-lookup-failure');
+
+  // A notice that was dismissed and one that was shown anew behave the same.
+  for (const keys of ['patient_name', 'doctor']) {
+    await page.evaluate((failed) => {
+      window.showLookupFailureNotice(failed);
+      window.showLookupFailureNotice(`${failed},age`);
+    }, keys);
+    assert.match(await notice.innerText(), new RegExp(`${keys},age`));
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await notice.isVisible(), false, 'the notice is not printed');
+    await page.emulateMedia({ media: 'screen' });
+    assert.equal(await notice.isVisible(), true, 'the notice is back on the screen after printing');
+    await notice.getByRole('button', { name: 'Dismiss' }).click();
+    assert.equal(await notice.count(), 0);
+  }
+});
+
 function createPrintControlEnv({ hasLetter = false, hasSaveRtl = false, throwOnSubmit = false } = {}) {
   const elementsById = new Map();
   const elementsByName = new Map();
