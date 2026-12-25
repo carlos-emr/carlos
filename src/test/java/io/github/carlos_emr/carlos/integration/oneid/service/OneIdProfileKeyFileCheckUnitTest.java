@@ -205,17 +205,13 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should say that the saved passphrases cannot be read, and change nothing, when the encryption key was replaced")
+    @DisplayName("should say that the saved passphrases cannot be read, and change nothing, until they are typed again")
     void shouldNameTheSavedPassphrases_whenTheEncryptionKeyWasReplaced() {
         OneIdRegistrationProfile draft = draft();
         store(draft, secrets(STORE_PASSWORD, STORE_PASSWORD));
         assertThat(service.validateDraft(true, 1, "127.0.0.1").errors()).isEmpty();
         assertThat(service.activateDraft(false, 1, "900901", "127.0.0.1").errors()).isEmpty();
-        byte[] earlierKey = new byte[32];
-        java.util.Arrays.fill(earlierKey, (byte) 9);
-        String unreadable = new OneIdProfileRuntimeLoader(configDao, trustRoots, mock(OneIdFeatureAvailability.class),
-                new OneIdEnvelopeCipher(new OneIdKeyring(1, Map.of(1, earlierKey))), null)
-                .encryptSecrets(DEPLOY_ID, secrets(STORE_PASSWORD, STORE_PASSWORD));
+        String unreadable = sealedWithAnotherKey();
         stored.setEncryptedSecretsJson(unreadable);
         long version = stored.getConfigVersion();
 
@@ -223,13 +219,54 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
         assertThat(service.activateDraft(false, 1, "900901", "127.0.0.1").errors()).containsExactly(SAVED_SECRETS);
         assertThat(service.updateModeSwitches(true, true, true, 1, "900901", "127.0.0.1").errors())
                 .containsExactly(SAVED_SECRETS);
-        assertThat(service.saveDraft(version, draft, secrets("FAKE-new", null), 1, "900901", "127.0.0.1").errors())
-                .containsExactly(SAVED_SECRETS);
+        String mask = OneIdProfileConfigService.MASKED_SECRET_SENTINEL;
+        for (ProfileSecrets nothingTyped : List.of(ProfileSecrets.EMPTY,
+                new ProfileSecrets("", " ", null, null, null, mask, mask))) {
+            assertThat(service.saveDraft(version, draft, nothingTyped, 1, "900901", "127.0.0.1").errors())
+                    .containsExactly(SAVED_SECRETS);
+        }
         assertThat(stored.getEncryptedSecretsJson()).as("kept for when the key is back").isEqualTo(unreadable);
         assertThat(stored.getConfigVersion()).isEqualTo(version);
         assertThat(stored.isDirectLoginEnabled()).isFalse();
         // Switching ONE ID off needs none of them.
         assertThat(service.updateModeSwitches(false, false, false, 1, "900901", "127.0.0.1").errors()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should replace the unreadable passphrases with those typed again and name the ones left blank")
+    void shouldReplaceTheUnreadablePassphrases_whenTheyAreTypedAgain() {
+        OneIdRegistrationProfile draft = draft();
+        store(draft, secrets(STORE_PASSWORD, STORE_PASSWORD));
+        assertThat(service.validateDraft(true, 1, "127.0.0.1").errors()).isEmpty();
+        assertThat(service.activateDraft(false, 1, "900901", "127.0.0.1").errors()).isEmpty();
+        stored.setEncryptedSecretsJson(sealedWithAnotherKey());
+        ProfileSecrets typed = new ProfileSecrets(STORE_PASSWORD, null, null, null, null, STORE_PASSWORD, null);
+
+        ConfigActionOutcome saved = service.saveDraft(
+                stored.getConfigVersion(), draft, typed, 1, "900901", "127.0.0.1");
+
+        assertThat(saved.success()).isTrue();
+        assertThat(saved.errors()).containsExactly(ERROR + "savedSecretsReplaced", ERROR + "savedSecretsMissing",
+                "oneid.admin.settings.gatewayClientCredential");
+        assertThat(loader.decryptDraftSecrets(stored)).isEqualTo(typed);
+        assertThat(loader.decryptSecrets(stored)).as("only an activation changes what sign-ins use")
+                .isEqualTo(ProfileSecrets.EMPTY);
+        assertThat(service.validateDraft(false, 1, "127.0.0.1").errors()).isEmpty();
+        assertThat(service.activateDraft(false, 1, "900901", "127.0.0.1").errors()).isEmpty();
+        assertThat(loader.decryptSecrets(stored)).isEqualTo(typed);
+
+        // With readable passphrases a save says nothing of the kind.
+        assertThat(service.saveDraft(stored.getConfigVersion(), draft, ProfileSecrets.EMPTY, 1, "900901", "127.0.0.1")
+                .errors()).isEmpty();
+        assertThat(loader.decryptDraftSecrets(stored)).isEqualTo(typed);
+    }
+
+    private String sealedWithAnotherKey() {
+        byte[] earlierKey = new byte[32];
+        java.util.Arrays.fill(earlierKey, (byte) 9);
+        return new OneIdProfileRuntimeLoader(configDao, trustRoots, mock(OneIdFeatureAvailability.class),
+                new OneIdEnvelopeCipher(new OneIdKeyring(1, Map.of(1, earlierKey))), null)
+                .encryptSecrets(DEPLOY_ID, secrets(STORE_PASSWORD, STORE_PASSWORD));
     }
 
     private void store(OneIdRegistrationProfile draft, ProfileSecrets secrets) {

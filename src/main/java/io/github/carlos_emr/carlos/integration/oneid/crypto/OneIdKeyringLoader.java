@@ -42,6 +42,9 @@ import java.util.TreeMap;
  * the web root (validated through {@link PathValidationUtils}) or via HKDF-SHA256 derivation from
  * {@code encryption.util.secret.key} when no external keyring file is configured.
  *
+ * <p>With a key file, the derived key is kept for reading: a clinic can set the file after ONE ID is
+ * already in use, and what was saved until then is sealed with the derived key.</p>
+ *
  * <h2>External Keyring File Format</h2>
  * <pre>
  * currentKeyId=2
@@ -61,7 +64,7 @@ public final class OneIdKeyringLoader {
 
     /**
      * Resolves the {@link OneIdKeyring} of this deployment. A key file that is set but cannot be used
-     * is an error, never a reason to use the derived key instead.
+     * is an error, never a reason to seal with the derived key instead.
      *
      * @param trustRoots OneIdDeploymentTrustRoots server-owned settings that name the key file
      * @return OneIdKeyring validated immutable keyring
@@ -91,7 +94,8 @@ public final class OneIdKeyringLoader {
      *
      * @param keyringFilePath      String optional path to an external keyring properties file
      * @param allowedKeyringDir    Path required server-owned base directory when {@code keyringFilePath} is set
-     * @param applicationSecretKey String optional {@code encryption.util.secret.key} fallback
+     * @param applicationSecretKey String {@code encryption.util.secret.key}: the only key source
+     *                             without a key file; with one it is optional and only reads
      * @return OneIdKeyring validated immutable keyring
      * @throws OneIdEnvelopeException if the keyring file cannot be validated/parsed or no key source exists
      */
@@ -105,7 +109,9 @@ public final class OneIdKeyringLoader {
                         OneIdEnvelopeException.Reason.KEY_UNAVAILABLE,
                         "Allowed keyring base directory must be configured when external keyring file is set");
             }
-            return loadFromFile(Path.of(keyringFilePath.trim()), allowedKeyringDir);
+            OneIdKeyring fromFile = loadFromFile(Path.of(keyringFilePath.trim()), allowedKeyringDir);
+            return applicationSecretKey == null || applicationSecretKey.isBlank()
+                    ? fromFile : fromFile.withDerivedKeyForReading(applicationSecretKey);
         }
         return OneIdKeyring.fromDerivedMasterKey(applicationSecretKey);
     }

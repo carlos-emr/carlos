@@ -89,7 +89,10 @@ public class OneIdProfileConfigService {
     /** Sentinel displayed in masked secret form inputs; submitting it preserves the existing secret. */
     public static final String MASKED_SECRET_SENTINEL = "********";
 
-    /** Result of a configuration save, validation, activation, or mode-switch update. */
+    /**
+     * Result of a configuration save, validation, activation, or mode-switch update. After a
+     * successful save, {@code errors} holds what the administrator still has to do, if anything.
+     */
     public record ConfigActionOutcome(boolean success, List<String> errors, OneIdProfileConfig config, String supportRef) {
     }
 
@@ -120,6 +123,12 @@ public class OneIdProfileConfigService {
     /** Message key: the saved passphrases and gateway credential cannot be decrypted. */
     static final String ERROR_SAVED_SECRETS = "oneid.admin.settings.error.savedSecrets";
 
+    /** Message key: the secrets entered now replaced those that could not be read. */
+    static final String NOTICE_SAVED_SECRETS_REPLACED = "oneid.admin.settings.error.savedSecretsReplaced";
+
+    /** Message key: some of the unreadable secrets were not entered again; their labels follow it. */
+    static final String NOTICE_SAVED_SECRETS_MISSING = "oneid.admin.settings.error.savedSecretsMissing";
+
     /** The secrets of a profile, by the name of their field on the settings page. */
     private static final Map<String, Function<OneIdProfileRuntimeLoader.ProfileSecrets, String>> SECRET_FIELDS = Map.of(
             "signingKeystorePassword", OneIdProfileRuntimeLoader.ProfileSecrets::signingKeystorePassword,
@@ -129,6 +138,15 @@ public class OneIdProfileConfigService {
             "oidcMtlsKeystorePassword", OneIdProfileRuntimeLoader.ProfileSecrets::oidcMtlsKeystorePassword,
             "gatewayMtlsKeystorePassword", OneIdProfileRuntimeLoader.ProfileSecrets::gatewayMtlsKeystorePassword,
             "gatewayClientSecret", OneIdProfileRuntimeLoader.ProfileSecrets::gatewayClientSecret);
+
+    /** The label of every secret the settings page has a field for, in the order of the page. */
+    private static final Map<String, String> SECRET_LABELS = new LinkedHashMap<>();
+
+    static {
+        SECRET_LABELS.put("signingKeystorePassword", "oneid.admin.settings.signingStoreUnlockLabel");
+        SECRET_LABELS.put("gatewayClientSecret", "oneid.admin.settings.gatewayClientCredential");
+        SECRET_LABELS.put("gatewayMtlsKeystorePassword", "oneid.admin.settings.gatewayMtlsStoreUnlockLabel");
+    }
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -249,7 +267,9 @@ public class OneIdProfileConfigService {
      *
      * @param expectedVersion long expected {@code config_version} from the admin form
      * @param draftProfile    OneIdRegistrationProfile submitted draft fields
-     * @param secretUpdates   OneIdProfileRuntimeLoader.ProfileSecrets submitted secret fields (blank/masked preserves existing)
+     * @param secretUpdates   OneIdProfileRuntimeLoader.ProfileSecrets submitted secret fields (blank/masked preserves
+     *                        existing). When the saved ones cannot be read, those submitted replace them all, and the
+     *                        outcome names the ones that are not stored any more; submitting none changes nothing
      * @param actorSecurityNo Integer admin security_no
      * @param actorProviderNo String admin provider_no
      * @param remoteIp        String admin client IP
@@ -292,11 +312,16 @@ public class OneIdProfileConfigService {
         OneIdProfileRuntimeLoader.ProfileSecrets currentDraftSecrets = isNew
                 ? OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY
                 : readSecrets(runtimeLoader::decryptDraftSecrets, cfg);
-        if (currentDraftSecrets == null) {
-            // Saving would replace what the server can read again once it has its key back.
-            return new ConfigActionOutcome(false, List.of(ERROR_SAVED_SECRETS), cfg, null);
+        boolean unreadable = currentDraftSecrets == null;
+        if (unreadable) {
+            currentDraftSecrets = OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY;
         }
         OneIdProfileRuntimeLoader.ProfileSecrets mergedDraftSecrets = mergeMaskedSecrets(currentDraftSecrets, secretUpdates);
+        if (unreadable && OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY.equals(mergedDraftSecrets)) {
+            // Saving would replace what the server can read again once it has its key back. Only an
+            // administrator who types the secrets again has decided that the key is gone.
+            return new ConfigActionOutcome(false, List.of(ERROR_SAVED_SECRETS), cfg, null);
+        }
 
         // Without a saved draft the page starts from the defaults.
         String previousDraftJson = cfg.getDraftProfileJson() != null && !cfg.getDraftProfileJson().isBlank()
@@ -306,7 +331,9 @@ public class OneIdProfileConfigService {
         draftProfile.setDeploymentId(deploymentId);
         cfg.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draftProfile));
         if (OneIdProfileStatus.ACTIVE.name().equals(cfg.getProfileStatus())) {
-            OneIdProfileRuntimeLoader.ProfileSecrets activeSecrets = runtimeLoader.decryptSecrets(cfg);
+            // Sign-ins have not been able to read theirs either. The new ones reach them by an activation.
+            OneIdProfileRuntimeLoader.ProfileSecrets activeSecrets = unreadable
+                    ? OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY : runtimeLoader.decryptSecrets(cfg);
             cfg.setEncryptedSecretsJson(
                     runtimeLoader.encryptSecretsWithDraft(deploymentId, activeSecrets, mergedDraftSecrets));
         } else {
@@ -324,8 +351,12 @@ public class OneIdProfileConfigService {
             configDao.merge(cfg);
         }
 
-        draftChanges(previousDraftJson, cfg.getDraftProfileJson(), currentDraftSecrets, mergedDraftSecrets).forEach(
-                (field, change) -> strictAuditWriter.writeStrict(
+        Map<String, String> changes = draftChanges(
+                previousDraftJson, cfg.getDraftProfileJson(), currentDraftSecrets, mergedDraftSecrets);
+        if (unreadable) {
+            changes.put("encryptedSecrets", "could not be read, replaced by the secrets entered now");
+        }
+        changes.forEach((field, change) -> strictAuditWriter.writeStrict(
                         actorProviderNo != null ? actorProviderNo : "",
                         "ONEID_CONFIG_DRAFT_CHANGED",
                         "oneid_profile_config",
@@ -335,7 +366,27 @@ public class OneIdProfileConfigService {
         String ref = auditService.recordInTransaction(
                 deploymentId, "ONEID_CONFIG_DRAFT_SAVED", "SUCCESS", "DRAFT_SAVED",
                 actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
-        return new ConfigActionOutcome(true, List.of(), cfg, ref);
+        List<String> notices = new ArrayList<>();
+        if (unreadable) {
+            notices.add(NOTICE_SAVED_SECRETS_REPLACED);
+            List<String> missing = labelsOfMissingSecrets(mergedDraftSecrets);
+            if (!missing.isEmpty()) {
+                notices.add(NOTICE_SAVED_SECRETS_MISSING);
+                notices.addAll(missing);
+            }
+        }
+        return new ConfigActionOutcome(true, notices, cfg, ref);
+    }
+
+    /** The label keys of the secrets on the settings page that are not stored. */
+    private static List<String> labelsOfMissingSecrets(OneIdProfileRuntimeLoader.ProfileSecrets stored) {
+        List<String> labels = new ArrayList<>();
+        SECRET_LABELS.forEach((field, label) -> {
+            if (SECRET_FIELDS.get(field).apply(stored) == null) {
+                labels.add(label);
+            }
+        });
+        return labels;
     }
 
     /**

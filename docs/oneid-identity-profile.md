@@ -15,7 +15,7 @@ Security-critical trust boundaries are read **exclusively** from server-owned co
 | `oneid.gateway.allowedOrigins` | Comma-separated HTTPS allowlist for ONE Access Provider Gateway endpoints | `PROD` (`https://provider.ehealthontario.ca`) and `PST` (`https://provider.pst.ehealthontario.ca`) only |
 | `oneid.viewlet.allowedOrigins` | Comma-separated HTTPS allowlist of the origins a provincial viewlet (for example the consent override viewlet DHDR uses) may be loaded from in the user's browser | unset: no viewlet can be opened |
 | `oneid.keystore.dir` | Server-owned directory outside the web root containing private signing, JWE decryption, and mTLS keystores (enforced via `PathValidationUtils`) | unset |
-| `oneid.keyring.file` / `oneid.keyring.dir` | Optional external numbered AES-256 keyring properties file for `{ONEID1}` envelopes (when omitted, key `1` is derived via HKDF-SHA256 from `encryption.util.secret.key`) | unset (HKDF fallback) |
+| `oneid.keyring.file` / `oneid.keyring.dir` | Optional external numbered AES-256 keyring properties file for `{ONEID1}` envelopes (when omitted, key `1` is derived via HKDF-SHA256 from `encryption.util.secret.key`). It can be set later; see [Moving to a key file](#moving-to-a-key-file) | unset (HKDF fallback) |
 | `oneid.public.baseUrl` | Canonical public HTTPS base URL of this CARLOS EMR deployment | unset |
 | `oneid.public.dedicatedOriginConfirmed` | Operator attestation confirming CARLOS EMR runs on a dedicated HTTPS origin | `false` (mandatory `true` for `PROD`) |
 
@@ -43,6 +43,18 @@ Non-production Ontario Health environments (`PPE :3443`, `QA :2443`, `DEV :1443`
 - A wrong entry in `oneid.trust.allowedOrigins` or `oneid.gateway.allowedOrigins`, or a key file that cannot be used, makes ONE ID and the services that use it (the provincial gateway, eReferral, OLIS) unavailable. The default origins or the derived key are never used instead. The application log names the property and the kind of mistake, never the value: `ONE ID and the services that use it are unavailable until this is corrected and CARLOS is restarted: oneid.trust.allowedOrigins: URL must use https scheme`. Sign-in with a CARLOS password, password and MFA changes and login administration go on working, and still end the ONE ID connections of the login they change. Tokens that are due for revocation are revoked at ONE ID after the correction.
 - A wrong entry in `oneid.viewlet.allowedOrigins` allows no viewlet origin at all and is logged the same way. ONE ID itself keeps working; the features that need a viewlet report that they are not set up.
 - Outside Ontario none of these settings is read.
+
+### Moving to a key file
+
+Without `oneid.keyring.file`, the saved keystore passphrases, the gateway credential and the tokens CARLOS holds are encrypted with key `1`, which is derived from `encryption.util.secret.key`. A clinic can move to a key file at any time:
+
+1. Create the file in a directory only the CARLOS service account can read, with `currentKeyId=2` and one line `key.2=` followed by 32 random bytes in Base64 (`openssl rand -base64 32`). Start at number 2: number 1 is the derived key's.
+2. Set `oneid.keyring.file` and, unless the file lies in `oneid.keystore.dir`, `oneid.keyring.dir`. Keep `encryption.util.secret.key` as it is, and restart CARLOS.
+3. Open the ONE ID settings page and choose **Save Draft** once, without changing anything. That encrypts the saved passphrases with the new key; the active profile goes on working.
+
+CARLOS goes on reading what the derived key encrypted for as long as `encryption.util.secret.key` stays the same, also when the file has a `key.1` of its own. The derived key encrypts nothing once a key file is set. To change the key later, add `key.3`, set `currentKeyId=3` and keep the earlier lines: a line that is removed makes everything encrypted with it unreadable. Back up the key file separately from the database.
+
+Replacing `encryption.util.secret.key` makes what the derived key encrypted unreadable, whether a key file is set or not. Do steps 1 to 3 first. After a replacement that has already happened, see the paragraph on saved passphrases in section 3.2.
 
 ### Dedicated Origin Trust Boundary (RFC 6265 §8.5)
 
@@ -77,7 +89,7 @@ A draft profile cannot transition to `VALIDATED` or `ACTIVE` while any required 
 - PKCE (`S256`), single-use `state`, `nonce`, and ModSecurity-safe hex correlation cookies
 - `private_key_jwt` (RS256, RSA ≥ 2048, `kid`, Appendix F `aud`, `exp = iat + 60s`, 32-byte `jti`)
 - JWE (`RSA-OAEP`/`RSA-OAEP-256` + `A256GCM`/`A128CBC-HS256`) and JWS signature/claim validation, JWKS caching/rotation, `at_hash`/`c_hash`, and `DC_GR_10` atomic `jti` replay rejection
-- `{ONEID1}` AES-256-GCM contextual authenticated encryption, keyring rotation, and startup key-loss census
+- `{ONEID1}` AES-256-GCM contextual authenticated encryption and keyring rotation
 - `OneAccessGatewayClient` mTLS transport, Gateway Spec v1.0 headers (`X-Gtwy-Client-Id`, `X-Gtwy-Client-Secret`, `X-Request-Id`, `X-Correlation-Id`, `X-GtwyTxId`, `X-LobTxId`), FHIR `OperationOutcome` issue parsing, and query-stripped transaction audit logging
 
 ### 3.2 Clinic-Specific Ontario Health Onboarding Confirmations (Identity Activation)
@@ -95,7 +107,7 @@ Must be confirmed against the clinic's Ontario Health onboarding packet and clea
 
 **Validate Draft** and activation open every keystore the profile uses, as a sign-in does, and name the one that cannot be used: a wrong path, alias or passphrase, or an expired certificate. The Gateway mTLS keystore is opened when the Gateway fields are validated, at activation while the Gateway is on, and when it is switched on.
 
-If the saved passphrases can no longer be decrypted, because the ONE ID keyring or `encryption.util.secret.key` was replaced, saving, validating, activating and switching the Gateway on say so and change nothing; put the earlier key back. A sign-in that ends for one of these causes leaves `KEY_FILE_UNUSABLE` (with the keystore concerned) or `KEY_PASSPHRASES_UNREADABLE` in the ONE ID audit and one line in the server log.
+If the saved passphrases can no longer be decrypted, because the ONE ID keyring or `encryption.util.secret.key` was replaced, saving, validating, activating and switching the Gateway on say so and change nothing. Put the earlier key back if you can. If it is lost, type every passphrase and the gateway credential on the settings page again and save the draft: what you type replaces all the saved ones, and the page names each field that was left blank and is no longer stored. Then validate and activate. ONE ID connections that were open when the key was replaced have to be made again. A sign-in that ends for one of these causes leaves `KEY_FILE_UNUSABLE` (with the keystore concerned) or `KEY_PASSPHRASES_UNREADABLE` in the ONE ID audit and one line in the server log.
 
 **What the log keeps.** Saving a draft writes one entry to the CARLOS log (table `log`, action `ONEID_CONFIG_DRAFT_CHANGED`) for each changed field, with the name of the field and its old and new value, in the same transaction as the save. Of a passphrase or the gateway credential it says only that it was entered or replaced.
 

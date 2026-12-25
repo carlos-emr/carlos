@@ -50,11 +50,12 @@
         </div>
     </c:if>
     <c:if test="${not empty oneIdErrors}">
-        <div class="alert alert-danger" role="alert">
+        <%-- After a successful save this list says what is still to be done. --%>
+        <div class="alert ${oneIdActionSuccess eq true ? 'alert-warning' : 'alert-danger'}" role="alert">
             <ul class="mb-0">
                 <c:forEach var="err" items="${oneIdErrors}">
                     <li><c:choose>
-                        <c:when test="${fn:startsWith(err, 'oneid.admin.settings.error.')}"><fmt:message key="${err}"/></c:when>
+                        <c:when test="${fn:startsWith(err, 'oneid.admin.settings.')}"><fmt:message key="${err}"/></c:when>
                         <c:otherwise><carlos:encode value="${err}" context="html"/></c:otherwise>
                     </c:choose></li>
                 </c:forEach>
