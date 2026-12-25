@@ -296,7 +296,7 @@ test('Refer queues the chosen attachments first and opens Ocean once they are qu
   assert.equal(page.opened, 0, 'Ocean must not open before the attachments are queued');
   await page.settle();
   assert.deepEqual(page.requests, [{ url: '/carlos/encounter/eRefer', method: 'POST', token: 'FAKE-token',
-    body: { method: 'attachOceanEReferralConsult', demographicNo: '41', documents: 'D10|L20|E30|H40|', waitingBatches: 'ask' } }],
+    body: { method: 'attachOceanEReferralConsult', demographicNo: '41', documents: 'D10|LHL7:20|E30|H40|', waitingBatches: 'ask' } }],
   'a second click while they are being queued sends nothing');
   assert.equal(page.opened, 1);
   page.refer.click();
@@ -383,7 +383,7 @@ test('Refer keeps Ocean closed and says so when the attachments cannot be queued
 });
 
 test('Refer keeps Ocean closed and says so when an attachment is of a kind Ocean cannot take', async () => {
-  // The queue holds bare lab numbers and reads them as HL7 labs, so another kind must never be sent.
+  // Ocean takes HL7 labs only, and the queue keeps no source, so another kind must never be sent.
   // It passes over a form without an error, so the referral would leave without it.
   for (const refused of [['labNo', 'MDS:20'], ['formNo', '50']]) {
     const page = consultationPage([['docNo', '10'], refused]);
@@ -396,7 +396,7 @@ test('Refer keeps Ocean closed and says so when an attachment is of a kind Ocean
 });
 
 test('changed attachments of an existing Ocean referral are saved, an emptied list included', async () => {
-  for (const [attachments, documents] of [[[['docNo', '10'], ['labNo', 'HL7:20']], 'D10|L20|'], [[], '|']]) {
+  for (const [attachments, documents] of [[[['docNo', '10'], ['labNo', 'HL7:20']], 'D10|LHL7:20|'], [[], '|']]) {
     const page = consultationPage(attachments);
     page.win.attachOceanAttachments();
     await page.settle();

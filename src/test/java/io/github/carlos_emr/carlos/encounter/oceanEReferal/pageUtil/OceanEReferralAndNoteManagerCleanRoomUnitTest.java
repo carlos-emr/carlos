@@ -189,6 +189,54 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             verify(dao, times(saved)).saveEntity(any(EReferAttachment.class));
         }
 
+        /** The consultation form names the source of a lab, because labs of several sources can share a number. */
+        @ParameterizedTest
+        @CsvSource({
+            "D10|LHL7:20|, 200, 1",
+            "LHL7:20|L20|LHL7:20|, 200, 1",
+            "D10|LMDS:20|, 403, 0",
+            "LHL7:20|LCML:20|, 403, 0",
+            "LUNRESOLVED:20|, 403, 0"})
+        void shouldQueueOnlyHl7Labs_whenTheirSourceIsNamed(String documents, int status, int saved) throws Exception {
+            SecurityInfoManager sec = mock(SecurityInfoManager.class);
+            EReferAttachmentDao dao = mock(EReferAttachmentDao.class);
+            AttachmentOwnershipService ownership = mock(AttachmentOwnershipService.class);
+            LoggedInInfo actor = mock(LoggedInInfo.class);
+            when(sec.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
+            when(sec.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), eq(1001))).thenReturn(true);
+            when(sec.isAllowedAccessToPatientRecord(eq(actor), eq(1001))).thenReturn(true);
+            when(ownership.allBelongToDemographic(anyMap(), eq(1001))).thenReturn(true);
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/encounter/eRefer");
+            req.addPreferredLocale(java.util.Locale.FRENCH);
+            req.setParameter("method", "attachOceanEReferralConsult");
+            req.setParameter("demographicNo", "1001");
+            req.setParameter("documents", documents);
+            req.setParameter("waitingBatches", "remove");
+            LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
+                struts.when(ServletActionContext::getRequest).thenReturn(req);
+                struts.when(ServletActionContext::getResponse).thenReturn(resp);
+                new OceanEReferralAttachment2Action(sec, mock(DocumentAttachmentManager.class), dao, ownership,
+                        mock(PlatformTransactionManager.class)).execute();
+            }
+
+            assertThat(resp.getStatus()).isEqualTo(status);
+            ArgumentCaptor<EReferAttachment> batch = ArgumentCaptor.forClass(EReferAttachment.class);
+            verify(dao, times(saved)).saveEntity(batch.capture());
+            if (saved == 1) {
+                assertThat(batch.getValue().getAttachments())
+                        .filteredOn(item -> "L".equals(item.getLabType()))
+                        .extracting(io.github.carlos_emr.carlos.commn.model.EReferAttachmentData::getLabId)
+                        .containsExactly(20);
+            } else {
+                verifyNoInteractions(dao);
+                assertThat(resp.getContentType()).isEqualTo("text/plain; charset=UTF-8");
+                assertThat(resp.getContentAsString()).contains("sans la mention HL7");
+            }
+        }
+
         @ParameterizedTest
         @CsvSource({"false", "true"})
         void shouldRecordTheBatches_inTheTransactionThatQueuesThem(boolean auditFails) throws Exception {
@@ -302,7 +350,8 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo actor = mock(LoggedInInfo.class);
             when(sec.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
 
-            for (String badDocs : List.of("X12", "D-1", "F9999999999", "D12|badtoken")) {
+            for (String badDocs : List.of("X12", "D-1", "F9999999999", "D12|badtoken",
+                    "DHL7:12", "LHL7:", "L:12", "LHL7:12:13", "LHL7:9999999999")) {
                 MockHttpServletRequest req = new MockHttpServletRequest("POST", "/encounter/eRefer");
                 req.setParameter("method", "attachOceanEReferralConsult");
                 req.setParameter("demographicNo", "1001");
@@ -380,7 +429,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             req.setParameter("method", "editOceanEReferralConsult");
             req.setParameter("demographicNo", "1001");
             req.setParameter("requestId", "77");
-            req.setParameter("documents", "D11|L22|H33|F44");
+            req.setParameter("documents", "D11|L22|LHL7:23|H33|F44");
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
@@ -400,12 +449,12 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             assertThat(verified.keySet())
                     .containsExactlyInAnyOrder(DocumentType.DOC, DocumentType.LAB, DocumentType.EFORM, DocumentType.HRM);
             assertThat(verified.get(DocumentType.DOC)).containsExactly("11");
-            assertThat(verified.get(DocumentType.LAB)).containsExactly("22");
+            assertThat(verified.get(DocumentType.LAB)).containsExactly("22", "HL7:23");
             assertThat(verified.get(DocumentType.EFORM)).isEmpty();
             assertThat(verified.get(DocumentType.HRM)).containsExactly("33");
 
             verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.DOC), eq(new String[] {"11"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
-            verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.LAB), eq(new String[] {"22"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
+            verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.LAB), eq(new String[] {"22", "HL7:23"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
             verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.EFORM), eq(new String[0]), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
             verify(docMgr).attachToConsult(eq(actor), eq(DocumentType.HRM), eq(new String[] {"33"}), eq("999998"), eq(77), eq(1001), eq(Boolean.TRUE));
         }

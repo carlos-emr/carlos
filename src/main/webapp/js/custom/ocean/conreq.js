@@ -27,7 +27,7 @@
   // The element Ocean's toolbar draws itself into.
   const TOOLBAR_ID = 'ocean_div';
   const CONSULTATION_FORM_ID = 'EctConsultationFormRequest2Form';
-  // The letter /encounter/eRefer expects before the number of each kind of attachment on the form.
+  // The letter /encounter/eRefer expects before the value of each kind of attachment on the form.
   const ATTACHMENT_LETTERS = { docNo: 'D', labNo: 'L', eFormNo: 'E', hrmNo: 'H', formNo: 'F' };
 
   const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
@@ -105,15 +105,13 @@
     const doc = root.document;
     let documents = '';
     attachmentInputs().forEach(function (input) {
-      // A lab goes out as a bare number, which Ocean's queue reads as an HL7 lab: sending another
-      // kind that way could attach a different lab.
-      const number = /^(?:HL7:)?(\d+)$/.exec(input.value);
-      // The server passes over a form without an error: a new referral would leave without it, while a
-      // form stored on an existing referral simply stays there.
-      if (!number || (input.name === 'formNo' && !requestId)) {
+      // A lab goes out with its source, because labs of several sources can share a number. Ocean takes
+      // HL7 labs only. The server passes over a form without an error: a new referral would leave without
+      // it, while a form stored on an existing referral simply stays there.
+      if (!/^(?:HL7:)?\d+$/.test(input.value) || (input.name === 'formNo' && !requestId)) {
         throw new Error('Ocean cannot take this attachment');
       }
-      documents += ATTACHMENT_LETTERS[input.name] + number[1] + '|';
+      documents += ATTACHMENT_LETTERS[input.name] + input.value + '|';
     });
     const token = doc.getElementById(CONSULTATION_FORM_ID).querySelector('input[name="CSRF-TOKEN"]');
     // A lone separator is an empty list; an empty value would leave the stored attachments as they are.
