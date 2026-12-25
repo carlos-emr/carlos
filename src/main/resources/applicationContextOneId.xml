@@ -280,6 +280,13 @@
         <constructor-arg ref="oneIdSecurityAuditService"/>
     </bean>
 
+    <bean id="oneIdAccountNameResolver"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountNameResolver"
+          lazy-init="true">
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="providerDao"/>
+    </bean>
+
     <bean id="oneIdFederatedDenyLatch"
           class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch"
           lazy-init="true"/>

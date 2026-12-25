@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdGatewayTransactionLog;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityAudit;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import jakarta.servlet.http.HttpServletRequest;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -156,6 +157,95 @@ class OneIdAdminPagesJspIntegrationTest {
         assertThat(cell(row, headings, "Timestamp (UTC)")).isEqualTo("2026-12-05T15:05:00Z");
         assertThat(cell(row, headings, "Event Type")).isEqualTo("ONEID_LINK");
         assertThat(cell(row, headings, "Support Reference")).isEqualTo("FAKE-REF-1");
+    }
+
+    @Test
+    @DisplayName("should say whose account it was, who did it and the details")
+    void shouldNameTheAccountAndTheActor_forEachEvent() throws Exception {
+        OneIdSecurityAudit unlinked = event("ONEID_UNLINK");
+        unlinked.setSecurityNo(4201);
+        unlinked.setActorSecurityNo(4202);
+        unlinked.setDetailSummary("reasonCode=STAFF_DEPARTURE");
+        OneIdSecurityAudit withoutAccount = event("ONEID_CLEANUP");
+
+        Document html = server.render(AUDIT, request -> {
+            request.setAttribute("oneIdAuditRows", List.of(unlinked, withoutAccount));
+            request.setAttribute("oneIdAccountNames", Map.of(4201, "FAKE-<b>Clinician</b>, FAKE (fakeclinician)",
+                    4202, "FAKE-Operator, FAKE (fakeoperator)"));
+        }).assertOk().document();
+
+        List<String> headings = html.select("thead th").eachText();
+        List<Element> rows = html.select("tbody tr");
+        assertThat(rows).hasSize(2).allSatisfy(row -> assertThat(row.select("td")).hasSameSizeAs(headings));
+        assertThat(cell(rows.get(0), headings, "Affected Account"))
+                .isEqualTo("FAKE-<b>Clinician</b>, FAKE (fakeclinician)");
+        assertThat(cell(rows.get(0), headings, "Carried Out By")).isEqualTo("FAKE-Operator, FAKE (fakeoperator)");
+        assertThat(cell(rows.get(0), headings, "Details")).isEqualTo("reasonCode=STAFF_DEPARTURE");
+        assertThat(cell(rows.get(1), headings, "Affected Account")).isEmpty();
+        assertThat(cell(rows.get(1), headings, "Carried Out By")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should show the total and lead to the other pages with the filters kept")
+    void shouldLeadToTheOtherPages_withTheFiltersKept() throws Exception {
+        for (String language : LANGUAGES) {
+            Document html = server.request(AUDIT).header("Accept-Language", language)
+                    .parameter("securityNo", "fake&clinician").parameter("eventType", "ONEID_LINK")
+                    .parameter("supportRef", "FAKE-REF-1")
+                    .render(request -> auditPage(request, 2)).assertOk().document();
+
+            String filters = "&securityNo=fake%26clinician&eventType=ONEID_LINK&supportRef=FAKE-REF-1";
+            assertThat(html.select("nav a").eachAttr("href")).as(language).containsExactly(
+                    "/carlos/admin/oneId/audit?page=1" + filters, "/carlos/admin/oneId/audit?page=3" + filters);
+            assertThat(html.selectFirst("nav").text()).as(language).contains("101").contains("(2 / 3)");
+            assertThat(html.selectFirst("form input[name=securityNo]").val()).isEqualTo("fake&clinician");
+            assertThat(html.select("form label")).as(language).hasSize(3).allSatisfy(label ->
+                    assertThat(html.getElementById(label.attr("for"))).isNotNull());
+            assertThat(html.text()).as(language).doesNotContain("???");
+        }
+        assertThat(server.render(AUDIT, request -> auditPage(request, 1)).assertOk().document()
+                .select("nav a").eachText()).containsExactly("Next");
+        assertThat(server.render(AUDIT, request -> auditPage(request, 3)).assertOk().document()
+                .select("nav a").eachText()).containsExactly("Previous");
+    }
+
+    @Test
+    @DisplayName("should say that no login has the typed name, and not that no event matches")
+    void shouldMarkTheAccount_whenThereIsNoSuchLogin() throws Exception {
+        for (String language : LANGUAGES) {
+            Document html = server.request(AUDIT).header("Accept-Language", language)
+                    .parameter("securityNo", "fakenobody")
+                    .render(request -> {
+                        auditPage(request, 1);
+                        request.setAttribute("oneIdAuditAccountUnknown", true);
+                    }).assertOk().document();
+
+            Element input = html.selectFirst("input[name=securityNo]");
+            assertThat(input.hasClass("is-invalid")).as(language).isTrue();
+            assertThat(html.getElementById(input.attr("aria-describedby")).text()).as(language).isNotBlank();
+            assertThat(input.val()).isEqualTo("fakenobody");
+            assertThat(html.select("table, nav")).as(language).isEmpty();
+            assertThat(html.text()).as(language).doesNotContain("???");
+        }
+    }
+
+    @Test
+    @DisplayName("should say that no event matches when the list is empty")
+    void shouldSayThatNothingMatches_whenTheListIsEmpty() throws Exception {
+        for (String language : LANGUAGES) {
+            Document html = server.request(AUDIT).header("Accept-Language", language)
+                    .render(request -> request.setAttribute("oneIdAuditRows", List.of())).assertOk().document();
+
+            assertThat(html.select("tbody td")).as(language).singleElement()
+                    .satisfies(cell -> assertThat(cell.text()).isNotBlank().doesNotContain("???"));
+        }
+    }
+
+    private static void auditPage(HttpServletRequest request, int page) {
+        request.setAttribute("oneIdAuditRows", List.of(event("ONEID_LINK")));
+        request.setAttribute("oneIdAuditTotal", 101L);
+        request.setAttribute("oneIdAuditPage", page);
+        request.setAttribute("oneIdAuditTotalPages", 3);
     }
 
     private static OneIdSecurityAudit event(String type) {
