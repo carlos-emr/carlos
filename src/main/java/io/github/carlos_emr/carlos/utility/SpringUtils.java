@@ -27,6 +27,9 @@
 package io.github.carlos_emr.carlos.utility;
 
 
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.text.WordUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ListableBeanFactory;
@@ -43,6 +46,24 @@ public class SpringUtils {
      */
     private static BeanFactory beanFactory;
 
+    private static final ClassValue<String> UNCAPITALIZED_SIMPLE_NAMES = new ClassValue<>() {
+        @Override
+        protected String computeValue(Class<?> type) {
+            return WordUtils.uncapitalize(type.getSimpleName());
+        }
+    };
+
+    private static final class BeanNameCache {
+        final BeanFactory factory;
+        final ConcurrentHashMap<Class<?>, String> typeMatchNames = new ConcurrentHashMap<>();
+
+        BeanNameCache(BeanFactory factory) {
+            this.factory = factory;
+        }
+    }
+
+    private static final AtomicReference<BeanNameCache> beanNameCache = new AtomicReference<>();
+
     public static Object getBean(String beanName) {
         return (beanFactory.getBean(beanName));
     }
@@ -50,6 +71,7 @@ public class SpringUtils {
     public static void setBeanFactory(BeanFactory beanFactory) {
         if (SpringUtils.beanFactory == null) {
             SpringUtils.beanFactory = beanFactory;
+            beanNameCache.set(beanFactory == null ? null : new BeanNameCache(beanFactory));
         }
     }
 
@@ -72,19 +94,39 @@ public class SpringUtils {
      */
     @SuppressWarnings("unchecked")
     public static <T> T getBean(Class<T> clazz) {
+        BeanFactory currentFactory = Objects.requireNonNull(
+                SpringUtils.beanFactory, "SpringUtils.beanFactory has not been initialized");
 
-        // legacy code - I wonder if it's necessary since we are looking up a bean based directly on the class name anyways
-        // but to keep legacy logic working properly attempt to locate component based on the Spring conventions
-        String className = WordUtils.uncapitalize(clazz.getSimpleName());
-        if (beanFactory.containsBean(className)) {
-            return (T) beanFactory.getBean(className);
+        // Preserve legacy precedence: an exact bean registered under the uncapitalized simple
+        // name (including test overrides via DefaultListableBeanFactory.registerSingleton) always
+        // wins over a cached getBeanNamesForType match. containsBean() is an O(1) lookup.
+        String className = UNCAPITALIZED_SIMPLE_NAMES.get(clazz);
+        if (currentFactory.containsBean(className)) {
+            return (T) currentFactory.getBean(className);
         }
 
-        if (ListableBeanFactory.class.isAssignableFrom(beanFactory.getClass())) {
-            ListableBeanFactory listableBeanFactory = (ListableBeanFactory) beanFactory;
+        BeanNameCache cache = beanNameCache.get();
+        if (cache == null || cache.factory != currentFactory) {
+            cache = new BeanNameCache(currentFactory);
+            beanNameCache.set(cache);
+        }
+
+        String cachedName = cache.typeMatchNames.get(clazz);
+        if (cachedName != null) {
+            try {
+                return (T) currentFactory.getBean(cachedName);
+            } catch (NoSuchBeanDefinitionException stale) {
+                cache.typeMatchNames.remove(clazz, cachedName);
+            }
+        }
+
+        if (ListableBeanFactory.class.isAssignableFrom(currentFactory.getClass())) {
+            ListableBeanFactory listableBeanFactory = (ListableBeanFactory) currentFactory;
             String[] beanNames = listableBeanFactory.getBeanNamesForType(clazz);
-            if (beanNames.length > 0)
+            if (beanNames.length > 0) {
+                cache.typeMatchNames.putIfAbsent(clazz, beanNames[0]);
                 return (T) listableBeanFactory.getBean(beanNames[0]);
+            }
         }
 
         throw new NoSuchBeanDefinitionException(clazz);

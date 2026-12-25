@@ -145,13 +145,14 @@ innodb_log_buffer_size = 32M
 innodb_flush_method = O_DIRECT
 innodb_io_capacity = 1000
 innodb_flush_neighbors = 0
-innodb_open_files = 400
+innodb_open_files = 2000
 
 max_connections = 100
 connect_timeout = 5
 wait_timeout = 600
 thread_cache_size = 64
-table_open_cache = 400
+table_open_cache = 2000
+table_definition_cache = 1024
 sort_buffer_size = 4M
 read_buffer_size = 2M
 read_rnd_buffer_size = 1M

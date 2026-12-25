@@ -126,6 +126,21 @@ class CarlosMonitoringFilterUnitTest {
         assertThat(CarlosMonitoringFilter.applyJspTimingWrapper(inaccessible, request, response)).isSameAs(request);
     }
 
+    @Test
+    @DisplayName("should recognize only static asset extensions for monitoring bypass")
+    void shouldRecognizeStaticAssets_forMonitoringBypass() {
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/css/encounterStyles.css")).isTrue();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/js/select.JS;jsessionid=ABC")).isTrue();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/images/logo.png")).isTrue();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/fonts/icon.woff2")).isTrue();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/monitoring")).isFalse();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/provider/providercontrol")).isFalse();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/oneId/login")).isFalse();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("/carlos/casemgmt/ViewNewEncounterLayoutJs")).isFalse();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest(null)).isFalse();
+        assertThat(CarlosMonitoringFilter.isStaticAssetRequest("")).isFalse();
+    }
+
     static final class NoFactory {
     }
 
