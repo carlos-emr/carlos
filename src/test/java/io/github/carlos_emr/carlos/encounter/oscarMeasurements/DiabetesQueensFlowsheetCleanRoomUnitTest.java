@@ -100,6 +100,22 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
                 .doesNotContainPattern("(?i)review|assess|discuss");
     }
 
+    /** The value label is the only text beside a value on the screen, on the printed sheet and in the entry form. */
+    @ParameterizedTest(name = "{0} reads {1}")
+    @CsvSource({"WT, Weight (kg)", "HT, Height (cm)", "WAIS, Waist (cm)"})
+    @DisplayName("should name the unit beside a body measurement")
+    void shouldNameTheUnit_forBodyMeasurements(String type, String valueLabel) throws Exception {
+        XmlElement root;
+        try (InputStream in = getClass().getResourceAsStream(RESOURCE_PATH)) {
+            root = XmlUtils.createSecureXmlTreeParser().parse(in).getRootElement();
+        }
+
+        assertThat(root.getDescendants("item", XmlNamespace.NONE).stream()
+                .filter(item -> type.equals(item.getAttributeValue("measurement_type")))
+                .map(item -> item.getAttributeValue("value_name")))
+                .containsExactly(valueLabel);
+    }
+
     @Test
     void shouldDefineAllOntarioCdmGroupsDrcoDrugCoverageAndExactRulesetOrder() throws Exception {
         XmlElement root;

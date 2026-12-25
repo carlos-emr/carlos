@@ -53,8 +53,8 @@
 
     <header display_name="Cardiovascular">
         <item measurement_type="BP" display_name="BP" guideline="Target &lt; 130/80 mmHg" graphable="yes" value_name="BP" ds_rules="diab-BP.drl" />
-        <item measurement_type="WT" display_name="Weight" guideline="Track weight trends in kilograms" graphable="yes" value_name="Weight" />
-        <item measurement_type="HT" display_name="Height" guideline="Record standing height in centimetres" graphable="yes" value_name="Height" />
+        <item measurement_type="WT" display_name="Weight" guideline="Track weight trends in kilograms" graphable="yes" value_name="Weight (kg)" />
+        <item measurement_type="HT" display_name="Height" guideline="Record standing height in centimetres" graphable="yes" value_name="Height (cm)" />
         <item measurement_type="BMI" display_name="BMI" guideline="Target 18.5 to 24.9 kg/m&lt;sup&gt;2&lt;/sup&gt;" graphable="yes" value_name="BMI">
             <ruleset>
                 <rule indicationColor="LOW">
@@ -65,7 +65,7 @@
                 </rule>
             </ruleset>
         </item>
-        <item measurement_type="WAIS" display_name="Waist Circumference" guideline="Target &lt; 102 cm male, &lt; 88 cm female" graphable="yes" value_name="Waist" />
+        <item measurement_type="WAIS" display_name="Waist Circumference" guideline="Target &lt; 102 cm male, &lt; 88 cm female" graphable="yes" value_name="Waist (cm)" />
         <item measurement_type="LDL" display_name="LDL" guideline="Target &lt;= 2.0 mmol/L" graphable="yes" value_name="LDL">
             <ruleset>
                 <rule indicationColor="HIGH">
