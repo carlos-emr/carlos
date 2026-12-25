@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -112,6 +113,49 @@ class LabViewerAndPreviewJspIntegrationTest {
                 assertThat(remarks).last().isEqualTo("SENSITIVE RESULT: Accessed via audited patient consent override");
             }
         }
+    }
+
+    /** GDML and CML mark one result in OBX-13; MDS marks the whole report in ZPD-3. */
+    @ParameterizedTest
+    @ValueSource(strings = {"GDML", "CML", "MDS"})
+    void shouldMarkTheBlockedResult_inViewerAndPreview(String type) throws Exception {
+        String chemistry = "MDS".equals(type) ? "FAKE-1-24323-8" : "CHEM^Chemistry";
+        String hl7 = "MSH|^~\\&|" + type + "|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE3|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-3|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-3|CHEM^Chemistry^L^CHEM|R|20261001100000|20261001100000|||||||20261001100000"
+                + "||99999^FAKE-ORDERING^DOC||||||20261001110000||CHEM|F\r"
+                + "OBX|1|NM|24323-8^Viral load^Viral load|" + chemistry + "|5120|cp/mL|0-20|H|||F||"
+                + ("MDS".equals(type) ? "" : "BLOCKED") + "|20261001110000\r"
+                + ("MDS".equals(type) ? "ZRG|1.1|4000|||FAKE CHEMISTRY|1|\rZMN||FAKE||FAKE|cp/mL||0-20|8||4000\rZPD|1||Y\r"
+                        : "OBX|2|NM|K^Potassium^Potassium|" + chemistry + "|4.1|mmol/L|3.5-5.0|N|||F|||20261001110000\r");
+        // MDS files end their lines with a line feed.
+        int lab = pages.store(type, "MDS".equals(type) ? hl7.replace('\r', '\n') : hl7);
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(cell(page, "Viral load", 2)).isEqualTo("5120 (BLOCKED)");
+            assertThat(page.select("a[title='Do Not Disclose Without Explicit Patient Consent']")).hasSize(1);
+            if (!"MDS".equals(type)) {
+                assertThat(cell(page, "Potassium", 2)).isEqualTo("4.1");
+            }
+        }
+    }
+
+    /** OLIS releases a result that the patient blocked to its named recipient, with a mark. */
+    @Test
+    void shouldMarkTheReleasedResult_whenThePatientBlockedItInOlis() throws Exception {
+        int lab = pages.store("OLIS_HL7",
+                Files.readString(Path.of("src/test/resources/olis/conformance/hl7-published-request-mark.hl7")));
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(cell(page, "FERRITIN:MCNC:PT:SER/PLAS:QN", 2)).isEqualTo("88 (BLOCKED)");
+            assertThat(cell(page, "HEMOGLOBIN:MCNC:PT:BLD:QN", 2)).isEqualTo("135");
+        }
+    }
+
+    /** The text of one cell, counted from 1, in the row of the named test. */
+    private static String cell(Document page, String test, int column) {
+        return page.select("tr:has(> td:eq(0) > a:matchesOwn(^" + Pattern.quote(test) + "$)) > td:eq(" + (column - 1) + ")")
+                .text();
     }
 
     /** The lines of the "Remarks" field in the head of the report. */

@@ -1150,6 +1150,7 @@
                         <% } else { %>
                         <carlos:encode value='<%= embeddedDocument != null && embeddedDocument.status() == EmbeddedLabDocumentLoader.Status.TEXT ? handler.getOBXEmbeddedDocumentText(j, k) : handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
                         <% } %>
+                        <%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
 
                     <td align="center">
@@ -1175,6 +1176,7 @@
                         <% } else { %>
                         <pre style="margin:0px 0px 0px 100px;"><carlos:encode value='<%= embeddedDocument != null && embeddedDocument.status() == EmbeddedLabDocumentLoader.Status.TEXT ? handler.getOBXEmbeddedDocumentText(j, k) : handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/></pre>
                         <% } %>
+                        <%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
                 </tr>
                 <%@ include file="/WEB-INF/jspf/lab-embedded-pdf-preview.jspf" %>
@@ -1188,7 +1190,7 @@
                     <td valign="top" align="left"><%= obrFlag ? "&nbsp; &nbsp; &nbsp;" : "&nbsp;" %><a
                             href="${pageContext.request.contextPath}/lab/CA/ON/ViewLabValues?testName=<%=URLEncoder.encode(obxName, StandardCharsets.UTF_8)%>&amp;demo=<carlos:encode value='<%= demographicID %>' context="uriComponent"/>&amp;labType=HL7&amp;identifier=<%=URLEncoder.encode(handler.getOBXIdentifier(j, k), StandardCharsets.UTF_8)%>" onclick="popupStart('660','900',this.href); return false;"><carlos:encode value='<%= obxName %>' context="html"/>
                     </a></td>
-                    <td align="right"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
+                    <td align="right"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
 
                     <td align="center">
@@ -1207,7 +1209,7 @@
                 <%} else { %>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>" class="NormalRes">
                     <td valign="top" align="left" colspan="8">
-                        <pre style="margin:0px 0px 0px 100px;"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/></pre>
+                        <pre style="margin:0px 0px 0px 100px;"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %></pre>
                     </td>
                 </tr>
                 <%
@@ -1258,11 +1260,11 @@
 											    	// Reversing this order would encode the <br> tags themselves.
 											    	String rtfText = SafeEncode.forHtml(doc.getText(0, doc.getLength())).replaceAll("\n", "<br>");
 											    	String disclaimer = "<br>IMPORTANT DISCLAIMER: You are viewing a PREVIEW of the original report. The rich text formatting contained in the original report may convey critical information that must be considered for clinical decision making. Please refer to the ORIGINAL report, by clicking 'Print', prior to making any decision on diagnosis or treatment.";%>
-                    <td align="left"><%= rtfText + disclaimer %>
+                    <td align="left"><%= rtfText + disclaimer %><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
                     <%} %><%
                         else{%>
-                    <td align="left"><carlos:encode value='<%= embeddedDocument != null && embeddedDocument.status() == EmbeddedLabDocumentLoader.Status.TEXT ? handler.getOBXEmbeddedDocumentText(j, k) : handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
+                    <td align="left"><carlos:encode value='<%= embeddedDocument != null && embeddedDocument.status() == EmbeddedLabDocumentLoader.Status.TEXT ? handler.getOBXEmbeddedDocumentText(j, k) : handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
                     <%} %>
                     <%
@@ -1293,7 +1295,7 @@
                         // Not for an ED row: a PATHL7 ED's getOBXResult is the encoded document, which the
                         // shared cell below turns into the Download PDF link or the text value.
                         if (embeddedDocument == null && (handler.getOBXResult(j, k) != null && handler.getOBXResult(j, k).length() > 100) && isSGorCDC) {%>
-                    <td align="left"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>
+                    <td align="left"><carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                     </td>
                     <%
                     } else {%>
@@ -1301,7 +1303,7 @@
                         if (isEmbeddedDocumentResult) {
                     %>
                     <td align="right"><a
-                            href="<%= SafeEncode.forHtmlAttribute(embeddedDocumentHref) %>" class="lab-embedded-pdf-download"><fmt:message key="lab.embeddedPdf.download"/></a></td>
+                            href="<%= SafeEncode.forHtmlAttribute(embeddedDocumentHref) %>" class="lab-embedded-pdf-download"><fmt:message key="lab.embeddedPdf.download"/></a><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %></td>
                     <%
                     } else {
                     %>
@@ -1322,6 +1324,7 @@
                                                     <% } else { %>
                                                     <carlos:encode value='<%= handler.getOBXResult( j, k) %>' context="htmlWithBreakMarkers"/>
                                                     <% } %>
+                                                    <%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %>
                                                 </td><%}%>
                     <% } %>
                     <td align="center">
@@ -1391,7 +1394,7 @@
                     if (handler.getOBXName(j, k).equals("")) {
                         String result = handler.getOBXResult(j, k);%>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>">
-                    <td colspan="7" valign="top" align="left"><carlos:encode value='<%= result %>' context="htmlWithBreakMarkers"/>
+                    <td colspan="7" valign="top" align="left"><carlos:encode value='<%= result %>' context="htmlWithBreakMarkers"/><% if (result != null && !result.isEmpty()) { %><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %><% } %>
                     </td>
                 </tr>
                 <%
