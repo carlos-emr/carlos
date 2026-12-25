@@ -81,7 +81,12 @@ final class CarlosTrackedJdbc {
     }
 
     static ResultSet wrapResultSet(ResultSet delegate, Statement ownerStatement, CarlosLeaseActivity activity) {
-        return delegate == null ? null : new TrackedResultSet(delegate, ownerStatement, activity);
+        return wrapResultSet(delegate, ownerStatement, null, activity);
+    }
+
+    static ResultSet wrapResultSet(
+            ResultSet delegate, Statement ownerStatement, Connection ownerConnection, CarlosLeaseActivity activity) {
+        return delegate == null ? null : new TrackedResultSet(delegate, ownerStatement, ownerConnection, activity);
     }
 
     static DatabaseMetaData wrapDatabaseMetaData(
@@ -124,12 +129,12 @@ final class CarlosTrackedJdbc {
                 Class<?> requested = (Class<?>) args[0];
                 return requested.isInstance(proxy) ? proxy : activity.run(() -> delegate.unwrap(requested));
             }
-            if (!activity.enter()) {
-                throw CarlosLeaseActivity.retiredException();
-            }
+            activity.enterOrThrow();
             try {
                 Object result = method.invoke(delegate, args);
-                return result instanceof ResultSet rows ? wrapResultSet(rows, null, activity) : result;
+                return result instanceof ResultSet rows
+                        ? wrapResultSet(rows, null, ownerConnection, activity)
+                        : result;
             } catch (InvocationTargetException wrapped) {
                 throw wrapped.getCause();
             } finally {
@@ -156,19 +161,36 @@ final class CarlosTrackedJdbc {
 
         @Override
         public ResultSet executeQuery(String sql) throws SQLException {
-            // nosemgrep: hibernate-sqli -- JDBC lease wrapper delegates caller SQL verbatim to underlying Statement
-            return wrapResultSet(activity.run(() -> delegate.executeQuery(sql)), this, activity);
+            activity.enterOrThrow();
+            try {
+                // nosemgrep: hibernate-sqli -- JDBC lease wrapper delegates caller SQL verbatim to underlying Statement
+                return wrapResultSet(delegate.executeQuery(sql), this, ownerConnection, activity);
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
         public int executeUpdate(String sql) throws SQLException {
-            // nosemgrep: hibernate-sqli -- JDBC lease wrapper delegates caller SQL verbatim to underlying Statement
-            return activity.run(() -> delegate.executeUpdate(sql));
+            activity.enterOrThrow();
+            try {
+                // nosemgrep: hibernate-sqli -- JDBC lease wrapper delegates caller SQL verbatim to underlying Statement
+                return delegate.executeUpdate(sql);
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
         public void close() throws SQLException {
-            activity.runClose(delegate::close);
+            if (!activity.enter()) {
+                return;
+            }
+            try {
+                delegate.close();
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
@@ -228,13 +250,23 @@ final class CarlosTrackedJdbc {
 
         @Override
         public boolean execute(String sql) throws SQLException {
-            // nosemgrep: hibernate-sqli -- JDBC lease wrapper delegates caller SQL verbatim to underlying Statement
-            return activity.run(() -> delegate.execute(sql));
+            activity.enterOrThrow();
+            try {
+                // nosemgrep: hibernate-sqli -- JDBC lease wrapper delegates caller SQL verbatim to underlying Statement
+                return delegate.execute(sql);
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
         public ResultSet getResultSet() throws SQLException {
-            return wrapResultSet(activity.run(delegate::getResultSet), this, activity);
+            activity.enterOrThrow();
+            try {
+                return wrapResultSet(delegate.getResultSet(), this, ownerConnection, activity);
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
@@ -290,7 +322,12 @@ final class CarlosTrackedJdbc {
 
         @Override
         public int[] executeBatch() throws SQLException {
-            return activity.run(delegate::executeBatch);
+            activity.enterOrThrow();
+            try {
+                return delegate.executeBatch();
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
@@ -308,7 +345,12 @@ final class CarlosTrackedJdbc {
 
         @Override
         public ResultSet getGeneratedKeys() throws SQLException {
-            return wrapResultSet(activity.run(delegate::getGeneratedKeys), this, activity);
+            activity.enterOrThrow();
+            try {
+                return wrapResultSet(delegate.getGeneratedKeys(), this, ownerConnection, activity);
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
@@ -447,22 +489,42 @@ final class CarlosTrackedJdbc {
 
         @Override
         public ResultSet executeQuery() throws SQLException {
-            return wrapResultSet(activity.run(prepared::executeQuery), this, activity);
+            activity.enterOrThrow();
+            try {
+                return wrapResultSet(prepared.executeQuery(), this, ownerConnection, activity);
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
         public int executeUpdate() throws SQLException {
-            return activity.run(prepared::executeUpdate);
+            activity.enterOrThrow();
+            try {
+                return prepared.executeUpdate();
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
         public boolean execute() throws SQLException {
-            return activity.run(prepared::execute);
+            activity.enterOrThrow();
+            try {
+                return prepared.execute();
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
         public long executeLargeUpdate() throws SQLException {
-            return activity.run(prepared::executeLargeUpdate);
+            activity.enterOrThrow();
+            try {
+                return prepared.executeLargeUpdate();
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
@@ -1364,22 +1426,37 @@ final class CarlosTrackedJdbc {
 
         private final ResultSet delegate;
         private final Statement ownerStatement;
+        private final Connection ownerConnection;
         private final CarlosLeaseActivity activity;
 
-        TrackedResultSet(ResultSet delegate, Statement ownerStatement, CarlosLeaseActivity activity) {
+        TrackedResultSet(
+                ResultSet delegate, Statement ownerStatement, Connection ownerConnection, CarlosLeaseActivity activity) {
             this.delegate = delegate;
             this.ownerStatement = ownerStatement;
+            this.ownerConnection = ownerConnection;
             this.activity = activity;
         }
 
         @Override
         public boolean next() throws SQLException {
-            return activity.run(delegate::next);
+            activity.enterOrThrow();
+            try {
+                return delegate.next();
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
         public void close() throws SQLException {
-            activity.runClose(delegate::close);
+            if (!activity.enter()) {
+                return;
+            }
+            try {
+                delegate.close();
+            } finally {
+                activity.leave();
+            }
         }
 
         @Override
@@ -1622,6 +1699,7 @@ final class CarlosTrackedJdbc {
         }
 
         @Override
+        @SuppressWarnings("java:S2232") // Required JDBC ResultSet interface delegation.
         public boolean isLast() throws SQLException {
             return delegate.isLast();
         }
@@ -1938,7 +2016,10 @@ final class CarlosTrackedJdbc {
 
         @Override
         public Statement getStatement() throws SQLException {
-            return ownerStatement != null ? ownerStatement : delegate.getStatement();
+            if (ownerStatement != null) {
+                return ownerStatement;
+            }
+            return wrapStatement(delegate.getStatement(), ownerConnection, activity);
         }
 
         @Override

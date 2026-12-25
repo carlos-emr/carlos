@@ -405,6 +405,33 @@ class CdsJdbcConnectionTimeoutsUnitTest {
         assertThat(bounded).isEqualTo("${cds.import.maintenanceGuardEnabled:false}");
     }
 
+    @Test
+    void shouldRejectNonDriverFactoryMalformedTimeoutAndPropertyDnsSrv_whenBounded() throws Exception {
+        assertThatThrownBy(() -> CdsJdbcConnectionTimeouts.bounded(() -> null))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("CDS_JDBC_TIMEOUT_CONFIGURATION_INVALID");
+
+        Properties dnsSrvProps = new Properties();
+        dnsSrvProps.setProperty("dnsSrv", "true");
+        var dnsSrvFactory = new CarlosDriverConnectionFactory(new Driver(), URL, dnsSrvProps);
+        assertThatThrownBy(() -> CdsJdbcConnectionTimeouts.bounded(dnsSrvFactory))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("CDS_JDBC_SINGLE_HOST_REQUIRED");
+
+        var nonNumericFactory = new CarlosDriverConnectionFactory(
+                new Driver(), URL + "?connectTimeout=abc", new Properties());
+        assertThatThrownBy(() -> CdsJdbcConnectionTimeouts.bounded(nonNumericFactory))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("CDS_JDBC_TIMEOUT_CONFIGURATION_INVALID");
+
+        var queryBeforeSlash = (CarlosDriverConnectionFactory) CdsJdbcConnectionTimeouts.bounded(
+                new CarlosDriverConnectionFactory(
+                        new Driver(), "jdbc:mysql://db.invalid?connectTimeout=1500", new Properties()));
+        assertThat(effective(queryBeforeSlash))
+                .containsEntry("connectTimeout", "1500")
+                .containsEntry("socketTimeout", "60000");
+    }
+
     private static Inspectable source(String url) {
         var source = new Inspectable();
         source.setDriverClassName("com.mysql.cj.jdbc.Driver");

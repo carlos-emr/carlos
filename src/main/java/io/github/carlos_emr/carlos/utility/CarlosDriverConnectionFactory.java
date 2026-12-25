@@ -54,7 +54,7 @@ public record CarlosDriverConnectionFactory(
 
     @Override
     public Connection createConnection() throws SQLException {
-        Connection connection = driver.connect(connectionString, properties);
+        Connection connection = driver.connect(connectionString, copyProperties(properties));
         if (connection == null) {
             throw new SQLException("JDBC driver returned null connection", "08001");
         }

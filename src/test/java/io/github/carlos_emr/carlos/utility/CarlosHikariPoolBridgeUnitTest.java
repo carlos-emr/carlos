@@ -8,10 +8,13 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -21,6 +24,12 @@ import org.junit.jupiter.api.parallel.Isolated;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Unit tests verifying that {@link CarlosDataSource} delegates connection pooling to
@@ -168,9 +177,12 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExecuteMultipleConnectionInitSqlsViaBatch_withoutAllowMultiQueries() throws Exception {
+    void shouldExecuteMixedSetAndSelectConnectionInitSqls_whenOpeningPhysicalConnections() throws Exception {
         try (CarlosDataSource pool = newH2Pool()) {
-            pool.setConnectionInitSqls(List.of("SET @carlos_init_a = 10", "SET @carlos_init_b = 32"));
+            pool.setConnectionInitSqls(List.of(
+                    "SET @carlos_init_a = 10",
+                    "SELECT 1",
+                    "SET @carlos_init_b = 32"));
             try (Connection conn = pool.getConnection();
                  Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT @carlos_init_a + @carlos_init_b")) {
@@ -181,12 +193,67 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldProtectFactoryProperties_whenDriverMutatesPropertiesOnConnect() throws Exception {
+        Properties initial = new Properties();
+        initial.setProperty("user", "FAKE-user");
+        initial.setProperty("customOpt", "kept");
+        List<String> observedValues = new ArrayList<>();
+        Driver mutatingDriver = mock(Driver.class);
+        when(mutatingDriver.connect(eq("jdbc:h2:mem:mutating"), any(Properties.class))).thenAnswer(call -> {
+            Properties passed = call.getArgument(1);
+            observedValues.add(passed.getProperty("customOpt"));
+            passed.clear();
+            return mock(Connection.class);
+        });
+
+        CarlosDriverConnectionFactory factory =
+                new CarlosDriverConnectionFactory(mutatingDriver, "jdbc:h2:mem:mutating", initial);
+        initial.clear();
+
+        assertThat(factory.createConnection()).isNotNull();
+        assertThat(factory.createConnection()).isNotNull();
+        assertThat(observedValues).containsExactly("kept", "kept");
+        assertThat(factory.properties().getProperty("customOpt")).isEqualTo("kept");
+    }
+
+    @Test
+    void shouldClosePhysicalConnection_whenInitSqlFails() throws Exception {
+        Connection physical = mock(Connection.class);
+        Statement initStmt = mock(Statement.class);
+        SQLException initFailure = new SQLException("synthetic init SQL failure");
+        SQLException closeFailure = new SQLException("synthetic close failure");
+        when(physical.createStatement()).thenReturn(initStmt);
+        when(initStmt.execute("SET @carlos_bad = 1")).thenThrow(initFailure);
+        doThrow(closeFailure).when(physical).close();
+
+        try (CarlosDataSource pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() {
+                return () -> physical;
+            }
+        }) {
+            pool.setConnectionInitSqls(List.of("SET @carlos_bad = 1"));
+            pool.setMaxTotal(1);
+            pool.setMaxWaitMillis(1_000L);
+
+            assertThatThrownBy(pool::createDataSource)
+                    .isSameAs(initFailure);
+            verify(physical).close();
+            assertThat(initFailure.getSuppressed()).containsExactly(closeFailure);
+        }
+    }
+
+    @Test
     void shouldRejectNonProxyOrClosedPoolConnections_whenEvictingDirectlyThroughBridge() throws Exception {
-        Connection nonProxy = org.mockito.Mockito.mock(Connection.class);
+        Connection nonProxy = mock(Connection.class);
         assertThat(CarlosHikariPoolBridge.tryEvict(null, nonProxy)).isFalse();
         assertThat(CarlosDataSource.tryEvictFromPool(null, nonProxy)).isFalse();
         assertThatThrownBy(() -> CarlosHikariPoolBridge.validateEvictable(null, nonProxy))
                 .isInstanceOf(IllegalStateException.class);
+
+        assertThat(CarlosHikariPoolBridge.threadsAwaitingConnection(null)).isZero();
+        assertThat(CarlosHikariPoolBridge.normalizeConnectionTimeout(0L))
+                .isEqualTo(CarlosHikariPoolBridge.DEFAULT_CONNECTION_TIMEOUT_MS);
 
         try (CarlosDataSource pool = newH2Pool()) {
             HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
@@ -201,6 +268,7 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
             }
 
             pool.close();
+            assertThat(CarlosHikariPoolBridge.threadsAwaitingConnection(hikari)).isZero();
             assertThat(CarlosHikariPoolBridge.tryEvict(hikari, nonProxy)).isFalse();
             assertThatThrownBy(() -> CarlosHikariPoolBridge.evict(hikari, nonProxy))
                     .isInstanceOf(IllegalStateException.class);

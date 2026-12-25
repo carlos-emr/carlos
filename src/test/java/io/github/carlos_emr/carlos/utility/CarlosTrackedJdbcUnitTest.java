@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -74,10 +75,11 @@ class CarlosTrackedJdbcUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> activity.runVoid(() -> { }))
                 .isInstanceOf(SQLException.class);
 
-        // runClose on an already retired activity is an idempotent no-op.
-        boolean[] closeRan = {false};
-        activity.runClose(() -> closeRan[0] = true);
-        assertThat(closeRan[0]).isFalse();
+        // enterOrThrow on an already retired activity fails with SQLState 08003.
+        assertThatThrownBy(activity::enterOrThrow)
+                .isInstanceOf(SQLException.class)
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08003");
 
         // Explicit retire() is idempotent.
         activity.retire();
@@ -187,12 +189,16 @@ class CarlosTrackedJdbcUnitTest extends CarlosUnitTestBase {
                 .as("ResultSet.get*/wasNull/findColumn must not touch CarlosLeaseActivity")
                 .isEqualTo(stateAfterNext);
 
-        // Once retired, isClosed reports true and boundary methods reject further use.
+        // Once retired, isClosed reports true, boundary methods reject further use, and close() is a no-op.
         activity.retire();
         assertThat(trackedPs.isClosed()).isTrue();
         assertThat(trackedRs.isClosed()).isTrue();
         assertThatThrownBy(trackedPs::executeQuery).isInstanceOf(SQLException.class);
         assertThatThrownBy(trackedRs::next).isInstanceOf(SQLException.class);
+        trackedRs.close();
+        trackedPs.close();
+        verify(rawRs, never()).close();
+        verify(rawPs, never()).close();
     }
 
     @Test
@@ -200,8 +206,10 @@ class CarlosTrackedJdbcUnitTest extends CarlosUnitTestBase {
         Connection owner = mock(Connection.class);
         DatabaseMetaData rawMeta = mock(DatabaseMetaData.class);
         ResultSet rawTables = mock(ResultSet.class);
+        Statement rawMetaStmt = mock(Statement.class);
         when(rawMeta.getDatabaseProductName()).thenReturn("MariaDB");
         when(rawMeta.getTables(null, null, "%", null)).thenReturn(rawTables);
+        when(rawTables.getStatement()).thenReturn(rawMetaStmt);
         when(rawMeta.getSchemas()).thenThrow(new SQLException("synthetic metadata failure"));
         when(rawMeta.isWrapperFor(String.class)).thenReturn(false);
 
@@ -209,8 +217,7 @@ class CarlosTrackedJdbcUnitTest extends CarlosUnitTestBase {
         DatabaseMetaData trackedMeta = CarlosTrackedJdbc.wrapDatabaseMetaData(rawMeta, owner, activity);
 
         assertThat(trackedMeta.getConnection()).isSameAs(owner);
-        assertThat(trackedMeta.equals(trackedMeta)).isTrue();
-        assertThat(trackedMeta.equals(rawMeta)).isFalse();
+        assertThat(trackedMeta).isEqualTo(trackedMeta).isNotEqualTo(rawMeta);
         assertThat(trackedMeta.hashCode()).isEqualTo(System.identityHashCode(trackedMeta));
         assertThat(trackedMeta.toString()).startsWith("TrackedDatabaseMetaData[");
         assertThat(trackedMeta.isWrapperFor(DatabaseMetaData.class)).isTrue();
@@ -223,6 +230,9 @@ class CarlosTrackedJdbcUnitTest extends CarlosUnitTestBase {
 
         ResultSet tables = trackedMeta.getTables(null, null, "%", null);
         assertThat(tables).isInstanceOf(CarlosTrackedJdbc.TrackedResultSet.class);
+        Statement wrappedMetaStmt = tables.getStatement();
+        assertThat(wrappedMetaStmt).isInstanceOf(CarlosTrackedJdbc.TrackedStatement.class);
+        assertThat(wrappedMetaStmt.getConnection()).isSameAs(owner);
 
         assertThatThrownBy(trackedMeta::getSchemas)
                 .isInstanceOf(SQLException.class)
@@ -233,6 +243,36 @@ class CarlosTrackedJdbcUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SQLException.class)
                 .extracting(e -> ((SQLException) e).getSQLState())
                 .isEqualTo("08003");
+    }
+
+    @Test
+    void shouldPreventIdleRetirement_whenLeaseActivityIsDetached() throws Exception {
+        CarlosLeaseActivity activity = new CarlosLeaseActivity();
+        assertThat(activity.isDetached()).isFalse();
+        assertThat(activity.isIdle(0L)).isTrue();
+
+        activity.detach();
+        assertThat(activity.isDetached()).isTrue();
+        assertThat(activity.isIdle(0L)).isFalse();
+        assertThat(activity.claimIfIdle(0L)).isFalse();
+        assertThat(activity.isRetired()).isFalse();
+
+        // Detached leases stay usable for their asynchronous owner until explicitly retired.
+        assertThat(activity.run(() -> "async-ok")).isEqualTo("async-ok");
+        assertThat(activity.isDetached()).isTrue();
+        assertThat(activity.claimIfIdle(0L)).isFalse();
+
+        activity.retire();
+        assertThat(activity.isRetired()).isTrue();
+
+        // Saturating the 14-bit in-flight counter refuses further concurrent operations.
+        CarlosLeaseActivity saturated = new CarlosLeaseActivity();
+        Field stateField = CarlosLeaseActivity.class.getDeclaredField("state");
+        stateField.setAccessible(true);
+        ((AtomicLong) stateField.get(saturated)).set(0x3FFF_0000_0000_0000L);
+        assertThatThrownBy(saturated::enter)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Too many concurrent JDBC operations");
     }
 
     private static long readState(CarlosLeaseActivity activity) throws Exception {

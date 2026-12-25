@@ -382,6 +382,7 @@ public final class CarlosHikariPoolBridge {
         }
 
         @Override
+        @SuppressWarnings("java:S6912") // JDBC executeBatch() rejects result-producing init SQLs (e.g. SELECT 1); physical connection init runs at most once per maxLifetime.
         @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
                 value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE", "SQL_INJECTION_JDBC"},
                 justification = "Only the fixed session setup list captured at pool startup is executed here.")
@@ -389,13 +390,8 @@ public final class CarlosHikariPoolBridge {
             Connection connection = factory.createConnection();
             if (!initSqls.isEmpty()) {
                 try (Statement statement = connection.createStatement()) {
-                    if (initSqls.size() == 1) {
-                        statement.execute(initSqls.getFirst()); // nosemgrep: hibernate-sqli -- static operator/CLI connectionInitSqls configured at pool creation
-                    } else {
-                        for (String sql : initSqls) {
-                            statement.addBatch(sql); // nosemgrep: hibernate-sqli -- static operator/CLI connectionInitSqls configured at pool creation
-                        }
-                        statement.executeBatch();
+                    for (String sql : initSqls) {
+                        statement.execute(sql); // nosemgrep: hibernate-sqli -- static operator/CLI connectionInitSqls configured at pool creation
                     }
                 } catch (SQLException | RuntimeException failure) {
                     try {

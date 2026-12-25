@@ -32,8 +32,11 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -82,7 +85,7 @@ class RaImportPaymentDateLocksUnitTest {
                 .acquire(Set.of("20261115"))).isInstanceOfSatisfying(RaImportLockException.class,
                 refused -> org.assertj.core.api.Assertions.assertThat(refused.isBusy()).isTrue());
 
-        org.mockito.Mockito.verify(statement).setInt(2, 0);
+        verify(statement).setInt(2, 0);
     }
 
     @Test
@@ -109,8 +112,8 @@ class RaImportPaymentDateLocksUnitTest {
         locks.acquire(Set.of("20261115"));
         locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
 
-        org.mockito.Mockito.verify(rawHikari, org.mockito.Mockito.never()).evictConnection(org.mockito.Mockito.any());
-        org.mockito.Mockito.verify(connection).abort(org.mockito.Mockito.any());
+        verify(rawHikari, never()).evictConnection(any());
+        verify(connection).abort(any());
     }
 
     @Test
@@ -121,7 +124,7 @@ class RaImportPaymentDateLocksUnitTest {
 
         locks.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN);
 
-        org.mockito.Mockito.verify(pool).invalidateConnection(connection);
-        org.mockito.Mockito.verify(connection, org.mockito.Mockito.never()).abort(org.mockito.Mockito.any());
+        verify(pool).invalidateConnection(connection);
+        verify(connection, never()).abort(any());
     }
 }
