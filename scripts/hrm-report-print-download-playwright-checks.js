@@ -221,8 +221,13 @@ async function workflow(s) {
     h.assert(contents.includes(textReport.text) && contents.includes(`${marker} HRM attachment`),
       'The printed packet omitted a report');
     const incomplete = await print(richText.id);
-    h.assert(incomplete.status() === 500 && !(incomplete.headers()['content-type'] || '').includes('application/pdf'),
+    h.assert(incomplete.status() === 422 && !(incomplete.headers()['content-type'] || '').includes('application/pdf'),
       'Print offered an incomplete clinical packet');
+    h.assert((await incomplete.text()).includes('cannot print this attachment'),
+      'The refused print does not say that the attachment has to be downloaded');
+    const richTextPage = await (await s.context.request.get(`${base}Display?id=${richText.id}`)).text();
+    h.assert(richTextPage.includes('cannot print this attachment') && !richTextPage.includes('PrintHRMReport"'),
+      'The page of an attachment that cannot be printed still offers Print');
     const original = await s.context.request.get(`${base}HRMDownloadFile?hash=${richText.hash}`);
     h.assert(original.ok() && (await original.body()).equals(richText.pdf), 'The original attachment could not be downloaded');
   });

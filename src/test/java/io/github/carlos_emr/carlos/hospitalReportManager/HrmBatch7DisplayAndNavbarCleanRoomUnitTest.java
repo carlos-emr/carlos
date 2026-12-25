@@ -56,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Clean-room render tests for {@code /WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp}
@@ -201,6 +202,33 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         assertThat(vm.assignedProviders().get(0).providerName()).isEqualTo("FAKE-Jane FAKE-Clinician");
     }
 
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource({".rtf, {\\rtf1 FAKE}, false", ".xyz, FAKE, false", ".xyz, %PDF-1.4 FAKE, true",
+            ".pdf, %PDF-1.4 FAKE, true", "tiff, FAKE, true", ".html, FAKE, true"})
+    void shouldTellThePageWhatCanBePrinted_fromTheAttachment(String extension, String content, boolean printable) {
+        var versions = org.mockito.Mockito.mock(HrmVersionService.class);
+        org.mockito.Mockito.when(versions.history(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new HrmVersionService.History(List.of(), false));
+        var assembler = new HrmReportDisplayViewModelAssembler(org.mockito.Mockito.mock(HRMDocumentDao.class),
+                org.mockito.Mockito.mock(HRMDocumentToDemographicDao.class),
+                org.mockito.Mockito.mock(HRMDocumentToProviderDao.class), null, null, null, null, null, null,
+                versions, org.mockito.Mockito.mock(SecurityInfoManager.class));
+        var row = new HRMDocument();
+        row.setId(88);
+        var report = org.mockito.Mockito.mock(HRMReport.class);
+        org.mockito.Mockito.when(report.isBinary()).thenReturn(true);
+        org.mockito.Mockito.when(report.getFileExtension()).thenReturn(extension);
+        org.mockito.Mockito.when(report.getBinaryContent())
+                .thenReturn(content.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+
+        HrmReportDisplayViewModel vm = assembler.assemble(org.mockito.Mockito.mock(LoggedInInfo.class),
+                new HrmReportDisplayRequest(88, null, null, false, true, "999998", "N"),
+                row, report, List.of(), java.util.Locale.ENGLISH);
+
+        assertThat(vm.printable()).isEqualTo(printable);
+    }
+
     /**
      * Report 81 corrects 80 and gives an earlier event date. Report 83 was sent before 82, about the same
      * event, but arrived after it. The file of 84 cannot be read.
@@ -301,6 +329,28 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "in the inbox: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldNotOfferPrint_whenAttachmentTypeCannotBePrinted(boolean inline, @TempDir Path tempDir) throws Exception {
+        HrmReportDisplayViewModel vm = sampleViewModel(inline, true, BinaryPreviewKind.DOWNLOAD_ONLY, false, 1);
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            Document html = server.render(DISPLAY_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+            }).assertOk().document();
+
+            assertThat(html.select("#carlos-hrm-action-bar [value=Print]")).isEmpty();
+            assertThat(html.select("form[action$=/hospitalReportManager/PrintHRMReport]")).isEmpty();
+            assertThat(html.select("#hrmReportContent a[href*=HRMDownloadFile]")).hasSize(1);
+            assertThat(html.getElementById("hrmReportContent").text()).contains("CARLOS cannot print this attachment");
+        }
+    }
+
     @Test
     void shouldRenderInlineRefusalBanner_whenAccessRefused(@TempDir Path tempDir) throws Exception {
         HrmReportDisplayViewModel refused = HrmReportDisplayViewModel.refused(88, true, false);
@@ -352,6 +402,11 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
 
     private static HrmReportDisplayViewModel sampleViewModel(
             boolean inline, boolean linked, BinaryPreviewKind kind, int commentCount) {
+        return sampleViewModel(inline, linked, kind, true, commentCount);
+    }
+
+    private static HrmReportDisplayViewModel sampleViewModel(
+            boolean inline, boolean linked, BinaryPreviewKind kind, boolean printable, int commentCount) {
         List<CommentRow> comments = commentCount == 1
                 ? List.of(new CommentRow(701, "999998", "FAKE-Doc", "FAKE note", "2026-10-15 10:00"))
                 : List.of(
@@ -365,7 +420,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                 "123 FAKE St", "555-0100",
                 linked, linked ? "4242" : "", linked ? "FAKE-Patient, FAKE-One" : "",
                 false, true,
-                kind, kind == BinaryPreviewKind.PDF ? "pdf" : "", "hash-88",
+                kind, printable, kind == BinaryPreviewKind.PDF ? "pdf" : "", "hash-88",
                 "FAKE report text line 1\nFAKE report text line 2",
                 "FAKE discharge summary", 255, "Too long",
                 2, "Cardiology", "", "999998", "N", "2026-12-19", true,

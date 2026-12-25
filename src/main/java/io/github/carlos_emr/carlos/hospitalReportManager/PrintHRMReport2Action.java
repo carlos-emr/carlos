@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
@@ -141,6 +142,15 @@ public class PrintHRMReport2Action extends ActionSupport {
 
         } catch (SecurityException e) {
             throw e;
+        } catch (HrmAttachmentNotPrintableException e) {
+            // Thrown while the reports are staged, so no byte of the packet has been sent.
+            logger.info("Refused HRM PDF request: a requested report is an attachment that cannot be printed");
+            response.resetBuffer();
+            response.setContentType("text/html;charset=UTF-8");
+            response.setHeader("Content-Disposition", "inline");
+            RefusalNotice.send(request, response, HttpServletResponse.SC_UNPROCESSABLE_CONTENT,
+                    "hrm.print.attachmentNotPrintable", "HRM attachment cannot be printed");
+            return NONE;
         } catch (IOException | PDFGenerationException | RuntimeException e) {
             if (response.isCommitted()) {
                 // Once PDF bytes are committed, a follow-up error page would corrupt the stream;

@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport.AccompanyingO
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport.ParsedAddress;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportPatientLink;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentFormat;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
@@ -290,6 +291,8 @@ public class HrmReportDisplayViewModelAssembler {
                 currentProviderSignedOff,
                 relatedSummary.notLatestVersion(),
                 previewKind,
+                !hrmReport.isBinary()
+                        || HrmAttachmentFormat.isPrintable(hrmReport.getFileExtension(), hrmReport.getBinaryContent()),
                 nonNull(hrmReport.getFileExtension()),
                 nonNull(document.getReportHash()),
                 reportTextContent,
@@ -313,7 +316,7 @@ public class HrmReportDisplayViewModelAssembler {
     }
 
     /**
-     * Classifies a report's binary extension token cleanly using {@link Locale#ROOT}.
+     * Tells how the page shows a report's attachment.
      *
      * @param binary       boolean whether the report carries binary media
      * @param rawExtension String {@code <FileExtensionAndVersion>} token (e.g. {@code ".pdf"}, {@code "PDF 1.4"}, {@code "PDF/A"}, {@code ".jpg"})
@@ -323,23 +326,11 @@ public class HrmReportDisplayViewModelAssembler {
         if (!binary) {
             return BinaryPreviewKind.NONE;
         }
-        String normalized = rawExtension == null ? "" : rawExtension.trim().toLowerCase(Locale.ROOT);
-        while (normalized.startsWith(".")) {
-            normalized = normalized.substring(1).trim();
-        }
-        if (normalized.equals("pdf")
-                || normalized.startsWith("pdf ")
-                || normalized.startsWith("pdf/")
-                || normalized.startsWith("pdf-")) {
-            return BinaryPreviewKind.PDF;
-        }
-        if (normalized.equals("gif") || normalized.startsWith("gif ")
-                || normalized.equals("jpg") || normalized.startsWith("jpg ")
-                || normalized.equals("jpeg") || normalized.startsWith("jpeg ")
-                || normalized.equals("png") || normalized.startsWith("png ")) {
-            return BinaryPreviewKind.IMAGE;
-        }
-        return BinaryPreviewKind.DOWNLOAD_ONLY;
+        return switch (HrmAttachmentFormat.of(rawExtension)) {
+            case PDF -> BinaryPreviewKind.PDF;
+            case GIF, JPEG, PNG -> BinaryPreviewKind.IMAGE;
+            case TIFF, HTML, RTF, OTHER -> BinaryPreviewKind.DOWNLOAD_ONLY;
+        };
     }
 
     private HRMCategory resolveCategory(

@@ -51,6 +51,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 /**
@@ -126,11 +128,40 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** The viewer shows these as ordinary images, so they must print as well. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"png", "PNG", ".png", "..png", " png ", "png 1.2", ".PNG/1.2", "tiff", "TIF 6.0"})
+    void shouldPrintTheImage_howeverTheSenderWroteItsExtension(String extension) throws Exception {
+        var image = new java.awt.image.BufferedImage(12, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var bytes = new ByteArrayOutputStream();
+        String format = extension.toLowerCase(java.util.Locale.ROOT).contains("tif") ? "TIFF" : "PNG";
+        assertThat(javax.imageio.ImageIO.write(image, format, bytes)).isTrue();
+
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            creatorForReport(parser, output, extension, bytes.toByteArray()).printPdf();
+        }
+
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(output.toByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+            assertThat(pdf.getPage(0).getResources().getXObjectNames()).hasSize(1);
+        }
+    }
+
     @Test
     void shouldKeepOriginalAttachmentOutOfPrint_whenItIsRichText() {
         try (var parser = mockStatic(HRMReportParser.class)) {
             var creator = creatorForReport(parser, output, ".rtf", "{\\rtf1 A synthetic report}".getBytes(StandardCharsets.US_ASCII));
-            assertThatThrownBy(creator::printPdf).isInstanceOf(PDFGenerationException.class);
+            assertThatThrownBy(creator::printPdf).isInstanceOf(PDFGenerationException.class)
+                    .isInstanceOf(HrmAttachmentNotPrintableException.class);
+            assertThat(output.size()).isZero();
+        }
+    }
+
+    @Test
+    void shouldReportADamagedPdf_asAFailedPrint() {
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            var creator = creatorForReport(parser, output, ".pdf", "%PDF-1.4 FAKE cut off".getBytes(StandardCharsets.US_ASCII));
+            assertThatThrownBy(creator::printPdf).isExactlyInstanceOf(PDFGenerationException.class);
             assertThat(output.size()).isZero();
         }
     }

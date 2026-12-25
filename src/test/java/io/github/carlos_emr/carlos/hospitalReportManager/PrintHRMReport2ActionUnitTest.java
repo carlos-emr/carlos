@@ -38,6 +38,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -56,7 +57,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -397,6 +400,36 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
         try (Stream<Path> files = Files.list(tempDir)) {
             assertThat(files.toList()).as("the temporary file of the failed report is deleted").isEmpty();
         }
+    }
+
+    @Test
+    @DisplayName("should ask for the download instead when the attachment is a type that cannot be printed")
+    void shouldAskForTheDownload_whenAttachmentTypeCannotBePrinted() throws Exception {
+        stageSingleHrmReport();
+        HRMDocument stored = new HRMDocument();
+        stored.setReportFile("FAKE-rich-text.xml");
+        HRMDocumentDao documents = mock(HRMDocumentDao.class);
+        when(documents.findById(101)).thenReturn(List.of(stored));
+        registerMock(HRMDocumentDao.class, documents);
+        HRMReport report = mock(HRMReport.class);
+        when(report.isBinary()).thenReturn(true);
+        when(report.getFileExtension()).thenReturn(".rtf");
+        when(report.getBinaryContent()).thenReturn("{\\rtf1 FAKE report}".getBytes(StandardCharsets.US_ASCII));
+
+        try (MockedStatic<HRMReportParser> parser = mockStatic(HRMReportParser.class);
+                LogCapture capture = LogCapture.forLogger(PrintHRMReport2Action.class)) {
+            parser.when(() -> HRMReportParser.parseReport(loggedInInfo, "FAKE-rich-text.xml")).thenReturn(report);
+
+            assertThat(new PrintHRMReport2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(422);
+            assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("hrm.print.attachmentNotPrintable");
+            assertThat(response.getContentType()).startsWith("text/html");
+            assertThat(response.getHeader("Content-Disposition")).isEqualTo("inline");
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(capture.events()).noneMatch(event -> event.getLevel().isMoreSpecificThan(Level.ERROR));
+        }
+        assertThat(tempDir).isEmptyDirectory();
     }
 
     @Test

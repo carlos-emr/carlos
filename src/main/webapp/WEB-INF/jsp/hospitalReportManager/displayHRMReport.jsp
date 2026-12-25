@@ -82,6 +82,8 @@
 
             <div id="carlos-hrm-action-bar" class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <c:choose>
+                    <%-- An attachment CARLOS cannot print is offered for download below instead. --%>
+                    <c:when test="${!vm.printable()}"></c:when>
                     <c:when test="${!vm.inboxInline()}">
                         <form method="post" action="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/PrintHRMReport" class="d-inline">
                             <input type="hidden" name="CSRF-TOKEN" value=""/>
@@ -212,6 +214,9 @@
             <div class="row g-3">
                 <div class="col-lg-8">
                     <div id="hrmReportContent" class="border rounded p-3 bg-white mb-3">
+                        <c:if test="${!vm.printable()}">
+                            <p class="small text-muted mb-2"><fmt:message key="hrm.print.attachmentNotPrintable"/></p>
+                        </c:if>
                         <c:choose>
                             <c:when test="${vm.binaryPreviewKind().name() eq 'PDF'}">
                                 <div class="mb-2">

@@ -54,14 +54,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.apache.pdfbox.Loader;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.engine.ImageDecoding;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Generates printable PDF documents from Hospital Report Manager (HRM) reports.
@@ -136,42 +134,54 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         }
     }
 
-    /** Writes every page of a report, or tells the caller that the report could not be printed. */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    /**
+     * Writes every page of a report, or tells the caller that the report could not be printed.
+     *
+     * @throws HrmAttachmentNotPrintableException if the report is an attachment of a type that is
+     *         never printed; the caller can offer the download instead
+     * @throws PDFGenerationException if a printable report could not be printed completely
+     */
     public void printPdf() throws PDFGenerationException {
         if (hrmReport == null) {
             throw new PDFGenerationException("HRM report is unavailable");
         }
         try {
             if (!hrmReport.isBinary()) {
-                writePageDocument(null, "");
+                writePageDocument(null, null);
             } else {
                 byte[] content = hrmReport.getBinaryContent();
                 if (content == null || content.length == 0) {
                     throw new PDFGenerationException("HRM attachment is empty");
                 }
-                String declared = hrmReport.getFileExtension();
-                String extension = declared == null ? "" : declared.strip().toLowerCase(Locale.ROOT);
-                switch (extension) {
-                    case ".gif", ".jpg", ".jpeg", ".png", ".tif", ".tiff" -> writePageDocument(content, extension);
-                    case ".htm", ".html" -> writeHtml(content);
-                    default -> {
-                        // Historical senders can omit or vary the extension. Accept an actual PDF
-                        // while preserving its original bytes. Other formats remain downloadable.
-                        try (var pdf = Loader.loadPDF(content)) {
-                            if (pdf.getNumberOfPages() == 0) {
-                                throw new PDFGenerationException("HRM attachment contains no PDF pages");
-                            }
-                        }
-                        outputStream.write(content);
-                    }
+                HrmAttachmentFormat format = HrmAttachmentFormat.of(hrmReport.getFileExtension());
+                switch (format) {
+                    case GIF, JPEG, PNG, TIFF -> writePageDocument(content, format);
+                    case HTML -> writeHtml(content);
+                    case PDF, RTF, OTHER -> writeOriginalPdf(content);
                 }
             }
             outputStream.flush();
         } catch (IOException | DocumentException e) {
             throw new PDFGenerationException("Could not print the complete HRM report", e);
         }
+    }
+
+    /**
+     * Historical senders can omit or vary the extension. Accept an actual PDF while preserving its
+     * original bytes. Other formats remain downloadable.
+     */
+    private void writeOriginalPdf(byte[] content) throws IOException, PDFGenerationException {
+        try (var pdf = Loader.loadPDF(content)) {
+            if (pdf.getNumberOfPages() == 0) {
+                throw new PDFGenerationException("HRM attachment contains no PDF pages");
+            }
+        } catch (IOException e) {
+            if (HrmAttachmentFormat.isPrintable(hrmReport.getFileExtension(), content)) {
+                throw e;
+            }
+            throw new HrmAttachmentNotPrintableException();
+        }
+        outputStream.write(content);
     }
 
     private void writeHtml(byte[] content) throws IOException, PDFGenerationException {
@@ -188,7 +198,7 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         }
     }
 
-    private void writePageDocument(byte[] content, String extension) throws IOException, DocumentException {
+    private void writePageDocument(byte[] content, HrmAttachmentFormat format) throws IOException, DocumentException {
         // Stage the complete report. A failure on a later TIFF page must never emit a partial attachment.
         Path staged = PathValidationUtils.createSecureTempFile("hrm-print-", ".pdf").toPath();
         try {
@@ -200,7 +210,7 @@ public class HRMPDFCreator extends PdfPageEventHelper {
                 pages.open();
                 if (content == null) {
                     generateHRMReport(hrmReport, pages);
-                } else if (extension.equals(".tiff") || extension.equals(".tif")) {
+                } else if (format == HrmAttachmentFormat.TIFF) {
                     addTiffPages(pages, content);
                 } else {
                     validateImageDimensions(content);
