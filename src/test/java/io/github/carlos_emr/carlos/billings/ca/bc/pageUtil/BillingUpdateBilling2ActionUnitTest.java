@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillRecipients;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -51,9 +52,12 @@ import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -152,7 +156,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         Billingmaster line = new Billingmaster();
         line.setPayeeNo("111111");
         BillingmasterDAO billingmasterDao = mock(BillingmasterDAO.class);
-        when(billingmasterDao.getBillingMasterByBillingNo("123")).thenReturn(List.of(line));
+        when(billingmasterDao.lockClaimLines(123)).thenReturn(List.of(line));
         registerBillingDaos(billingmasterDao);
 
         BillingUpdateBilling2Action action = new BillingUpdateBilling2Action();
@@ -162,7 +166,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         assertThat(line.getPayeeNo()).isEqualTo("111111");
-        verify(billingmasterDao, never()).update(any(Billingmaster.class));
+        verify(billingmasterDao, never()).lockClaimLines(anyInt());
     }
 
     @Test
@@ -173,7 +177,7 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         Billingmaster line = new Billingmaster();
         line.setPayeeNo("111111");
         BillingmasterDAO billingmasterDao = mock(BillingmasterDAO.class);
-        when(billingmasterDao.getBillingMasterByBillingNo("123")).thenReturn(List.of(line));
+        when(billingmasterDao.lockClaimLines(123)).thenReturn(List.of(line));
         registerBillingDaos(billingmasterDao);
 
         BillingUpdateBilling2Action action = new BillingUpdateBilling2Action();
@@ -181,7 +185,6 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         String result = action.execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        verify(billingmasterDao).update(line);
         assertThat(line.getPayeeNo()).isEqualTo("999998");
     }
 
@@ -278,12 +281,21 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getValue().getPostal()).isEqualTo("V6B1A1");
     }
 
-    /** The DAOs the update reaches through MSPReconcile, BillingViewBean and BillingNote. */
+    /** The DAOs the update reaches itself and through MSPReconcile and BillingNote. Every bill is of patient 101. */
     private void registerBillingDaos(BillingmasterDAO billingmasterDao) {
+        Billing bill = new Billing();
+        bill.setDemographicNo(101);
+        BillingDao billingDao = mock(BillingDao.class);
+        when(billingDao.findForUpdate(anyInt())).thenReturn(bill);
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "101")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        registerMock(PlatformTransactionManager.class, transactions);
         registerMock(BillingmasterDAO.class, billingmasterDao);
         registerMock(BillRecipientsDao.class, mock(BillRecipientsDao.class));
         registerMock(BillingHistoryDao.class, mock(BillingHistoryDao.class));
-        registerMock(BillingDao.class, mock(BillingDao.class));
+        registerMock(BillingDao.class, billingDao);
         registerMock(BillingNoteDao.class, mock(BillingNoteDao.class));
     }
 }

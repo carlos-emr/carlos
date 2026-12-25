@@ -37,7 +37,10 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.TreeSet;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,6 +53,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillRecipient;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.model.Billing;
 
 /**
  * @author root
@@ -61,6 +67,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -118,33 +126,11 @@ public final class BillingUpdateBilling2Action
             return NONE;
         }
 
-        String creator = (String) request.getSession().getAttribute("user");
-
-        BillRecipient recip = new BillRecipient();
-        recip.setName(this.getRecipientName());
-        recip.setAddress(this.getRecipientAddress());
-        recip.setCity(this.getRecipientCity());
-        recip.setProvince(this.getRecipientProvince());
-        recip.setPostal(this.getRecipientPostal());
-        recip.setBillingNoString(this.getBillingNo());
-        MSPReconcile msprec = new MSPReconcile();
-        BillingViewBean bean = new BillingViewBean();
-        // The receipt posts no provider. Change the payee only when one is sent, so updating an
-        // invoice's recipient or note never blanks it (issue #4717).
-        String payee = request.getParameter("billingProvider");
-        if (StringUtils.isNotBlank(payee)) {
-            bean.updateBill(this.getBillingNo(), payee);
-        }
-
-        msprec.saveOrUpdateBillRecipient(recip);
-        BillingNote n = new BillingNote();
-        try {
-            n.addNoteFromBillingNo(this.getBillingNo(), creator, this.getMessageNotes());
-        } catch (Exception e) {
-            throw new IllegalStateException(
-                    "BC billing note update failed for billingNo="
-                            + LogSafe.sanitizeForDisplay(this.getBillingNo()),
-                    e);
+        int refusal = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                .execute(status -> updateReceipt(receiptBills, loggedInInfo));
+        if (refusal != 0) {
+            response.sendError(refusal);
+            return NONE;
         }
 
         // Shown by the view action, which loads the receipt again from the database: rendering it
@@ -152,6 +138,71 @@ public final class BillingUpdateBilling2Action
         this.receiptView = "/billing/CA/BC/billingView?billing_no=" + String.join("&billing_no=", receiptBills)
                 + "&receipt=yes";
         return SUCCESS;
+    }
+
+    /**
+     * Writes the recipient, and the payee when one is sent, for every bill of the receipt. A private bill
+     * is one row per service line, so writing one of them would split the invoice between two recipients.
+     * The note belongs to the updated bill alone. Every check comes before the first write, and a failure
+     * rolls all of it back.
+     *
+     * @return 0 when the receipt was updated, or the HTTP status that refuses the update
+     */
+    private int updateReceipt(Set<String> receiptBills, LoggedInInfo loggedInInfo) {
+        // Lock in number order: two updates of one receipt then wait for each other instead of deadlocking.
+        BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
+        TreeSet<Integer> numbers = new TreeSet<>();
+        receiptBills.forEach(number -> numbers.add(Integer.valueOf(number)));
+        Set<Integer> patients = new HashSet<>();
+        for (Integer number : numbers) {
+            Billing bill = billingDao.findForUpdate(number);
+            if (bill == null) {
+                return HttpServletResponse.SC_NOT_FOUND;
+            }
+            patients.add(bill.getDemographicNo());
+        }
+        if (patients.size() != 1) {
+            return HttpServletResponse.SC_BAD_REQUEST;
+        }
+        Integer patient = patients.iterator().next();
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", String.valueOf(patient))
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient)) {
+            throw new SecurityException("missing required sec object (_billing)");
+        }
+
+        MSPReconcile msprec = new MSPReconcile();
+        // The receipt posts no provider. Change the payee only when one is sent, so updating an
+        // invoice's recipient or note never blanks it (issue #4717).
+        String payee = request.getParameter("billingProvider");
+        for (Integer number : numbers) {
+            if (StringUtils.isNotBlank(payee)) {
+                // Managed rows: BillingmasterDAO.update commits by itself and could not be rolled back here.
+                SpringUtils.getBean(BillingmasterDAO.class).lockClaimLines(number).forEach(line -> line.setPayeeNo(payee));
+            }
+            msprec.saveOrUpdateBillRecipient(recipientOf(number));
+        }
+
+        String creator = (String) request.getSession().getAttribute("user");
+        try {
+            new BillingNote().addNoteFromBillingNo(this.getBillingNo(), creator, this.getMessageNotes());
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "BC billing note update failed for billingNo="
+                            + LogSafe.sanitizeForDisplay(this.getBillingNo()),
+                    e);
+        }
+        return 0;
+    }
+
+    private BillRecipient recipientOf(Integer number) {
+        BillRecipient recip = new BillRecipient();
+        recip.setName(this.getRecipientName());
+        recip.setAddress(this.getRecipientAddress());
+        recip.setCity(this.getRecipientCity());
+        recip.setProvince(this.getRecipientProvince());
+        recip.setPostal(this.getRecipientPostal());
+        recip.setBillingNoString(number.toString());
+        return recip;
     }
 
     /**
