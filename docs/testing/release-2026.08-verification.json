@@ -2116,6 +2116,22 @@
             {
               "name": "shouldKeepAllHistoryTotalsConsistent_whenAmountsRequireExactSummationOrAreCorrupt",
               "container": ""
+            },
+            {
+              "name": "shouldKeepEveryCharacter_ofALargeDebit",
+              "container": ""
+            },
+            {
+              "name": "shouldTakeTheDayFromTheInvoice_whenTheColumnCutTheTypedDate",
+              "container": ""
+            },
+            {
+              "name": "shouldExcludeInvalidStoredDates_onlyWhenFilteringServiceOrPaymentDates",
+              "container": ""
+            },
+            {
+              "name": "shouldFindTheBillOfThePeriod_whenItsServiceDateWasStoredAsTyped",
+              "container": ""
             }
           ]
         },
@@ -5799,6 +5815,149 @@
             {
               "name": "shouldFindRunRecord_onlyForARowOfKindRun",
               "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDaoIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldListThePatientsOwnReport_whenTheRowNumbersDiffer",
+              "container": "PathNet reports of one patient"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.eform.EFormApColumnLookupIntegrationTest": {
+          "check": "java-native-bc-flyway",
+          "cases": [
+            {
+              "name": "shouldRunEveryBundledQuery_onTheInstalledSchema",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.lab.ca.all.upload.UndatedCdlReportDaoIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldChangeNothing_forOtherOrUnreadableReports",
+              "container": ""
+            },
+            {
+              "name": "shouldLinkTheCorrectedReportToTheFirstOne_onceBothAreDated",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[5]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldLeaveTheReportUndated_withoutAReadableDate(String)[6]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "shouldKeepTheSqlMode_ofTheConnection",
+              "container": ""
+            },
+            {
+              "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[5]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[6]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[7]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[8]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[9]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[10]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[11]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[12]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[13]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[14]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[15]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[16]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[17]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldDateTheReport_likeTheReaderOfCdlReports(String, String, String)[18]",
+                  "container": ""
+                }
+              ]
             }
           ]
         }
