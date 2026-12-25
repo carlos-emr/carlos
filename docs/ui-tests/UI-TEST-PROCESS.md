@@ -307,7 +307,7 @@ Navigate to: http://localhost:8080/oscar/index.jsp
 
 **Expected Behavior**:
 - Login form rendered with username, password, PIN fields
-- Roboto fonts displaying correctly
+- System fonts render the CARLOS name, sign-in heading and controls without clipping or downloading a text font
 - No 404 errors
 
 **Screenshot**: `ui-test-runs/$TIMESTAMP/test-1/screenshots/test-1-01-login-page.png`

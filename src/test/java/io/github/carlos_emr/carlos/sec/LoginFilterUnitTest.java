@@ -454,10 +454,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/images/favicon.ico",
-                // The sign-in flow's shared frame: brand panel logo, stylesheet and font.
+                // The sign-in flow's shared frame: brand panel logo and stylesheet.
                 "/images/carlos-logo.png",
                 "/share/css/login-shell.css",
-                "/css/Roboto.css",
                 "/library/jquery/jquery-ui-1.14.2.min.css",
                 "/library/jquery/jquery-ui-1.14.2.min.js",
                 "/library/jquery/jquery-3.7.1.min.js",
@@ -839,10 +838,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {
                 "/images/favicon.ico",
                 "/images/carlos-logo.png",
-                "/share/css/login-shell.css",
-                "/css/Roboto.css",
-                "/css/font/Roboto/Roboto-Regular.woff2",
-                "/css/font/Roboto/Roboto-Medium.woff2"
+                "/share/css/login-shell.css"
         })
         @DisplayName("should serve the sign-in frame's files to a session past the limit, without restarting its timer")
         void shouldServeSignInFrameAsset_whenSessionIsPastInactivityLimit(String assetPath)
@@ -880,10 +876,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/images/carlos-logo.png/providercontrol",
                 "/share/css/login-shell.css.map",
                 "/share/css/login-shell.css/x",
-                "/css/font/Roboto",
-                "/css/font/Roboto/",
-                "/css/font/RobotoMono/RobotoMono-Regular.woff2",
-                "/css/font/Roboto/../../../provider/providercontrol",
+                "/css/font/example.woff2",
+                "/webfonts/fa-solid-900.woff2",
                 "/provider/providercontrol"
         })
         @DisplayName("should still redirect anything else a session past the limit asks for")
@@ -976,9 +970,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/js/global.js",
                 "/css/fontawesome-all.min.css",
                 "/images/carlos-logo.png",
-                "/share/css/login-shell.css",
-                "/css/Roboto.css",
-                "/css/font/Roboto/Roboto-Medium.woff2"
+                "/share/css/login-shell.css"
         })
         @DisplayName("should not reset inactivity timer for public login assets")
         void shouldNotResetInactivityTimer_forPublicLoginAssets(String assetPath)
@@ -1064,22 +1056,16 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("should name only the sign-in frame's static files as frame assets")
-        void shouldRecognizeSignInFrameAssets_byExactFileOrFontDirectory() {
+        void shouldRecognizeSignInFrameAssets_byExactFile() {
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/login-shell.css", CONTEXT_PATH)).isTrue();
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/images/carlos-logo.png;jsessionid=abc", CONTEXT_PATH)).isTrue();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto/Roboto-Bold.woff2", CONTEXT_PATH)).isTrue();
-            assertThat(LoginFilter.isSignInFrameAsset("/css/Roboto.css", null)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset("/images/favicon.ico", null)).isTrue();
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/global.css", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/RobotoMono/x.woff2", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/webfonts/fa-solid-900.woff2", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/logoutPage", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isSignInFrameAsset(null, CONTEXT_PATH)).isFalse();
-            // Files match exactly: nothing below a file name, and not the font directory itself.
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/images/carlos-logo.png/providercontrol", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/Roboto.css/x", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto/", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(
-                    CONTEXT_PATH + "/css/font/Roboto/../../../provider/providercontrol", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/login-shell.css/x", CONTEXT_PATH)).isFalse();
         }
 
         @Test
@@ -1089,8 +1075,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             // already fetch, and fetching it must never restart the timer of the session being
             // logged out. Driven by the real list, so a new entry is checked too.
             assertThat(LoginFilter.SIGN_IN_FRAME_ASSETS).isNotEmpty();
-            for (String asset : LoginFilter.SIGN_IN_FRAME_ASSETS) {
-                String path = asset.endsWith("/") ? asset + "Roboto-Regular.woff2" : asset;
+            for (String path : LoginFilter.SIGN_IN_FRAME_ASSETS) {
                 assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + path, CONTEXT_PATH)).as(path).isTrue();
                 assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + path, CONTEXT_PATH)).as(path).isTrue();
 

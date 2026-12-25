@@ -115,12 +115,13 @@ class CdsImportMaintenanceFilterUnitTest {
     }
 
     @Test
-    void shouldReadTheFiveNativeLoginAssets_whenMaintenanceIsActive() throws Exception {
+    void shouldReadNativeLoginAssets_whenMaintenanceIsActive() throws Exception {
         CdsImportMaintenanceService service = mock(CdsImportMaintenanceService.class);
         for (String method : new String[] {"GET", "HEAD"}) {
             for (String path :
                     new String[] {
                         "/share/css/global.css",
+                        "/share/css/login-shell.css",
                         "/share/css/searchBox.css",
                         "/share/css/transitions.css",
                         "/share/javascript/Oscar.js",
@@ -145,6 +146,7 @@ class CdsImportMaintenanceFilterUnitTest {
         for (String path :
                 new String[] {
                     "/share/css/reporting.css",
+                    "/share/css/login-shell.css.map",
                     "/share/javascript/labFiling.js",
                     "/share/example.htm",
                     "/share/javascript/Oscar.js.do",
@@ -172,6 +174,7 @@ class CdsImportMaintenanceFilterUnitTest {
             for (String path :
                     new String[] {
                         "/share/css/global.css",
+                        "/share/css/login-shell.css",
                         "/share/css/searchBox.css",
                         "/share/css/transitions.css",
                         "/share/javascript/Oscar.js",
@@ -228,7 +231,7 @@ class CdsImportMaintenanceFilterUnitTest {
         for (String path :
                 new String[] {
                     "/login",
-                    "/css/Roboto.css",
+                    "/css/fontawesome-all.min.css",
                     "/form/importUpload",
                     "/form/cdsImportStatus",
                     "/form/cdsImportDiagnostic",

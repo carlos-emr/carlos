@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -310,8 +311,7 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"/images/favicon.ico", "/images/carlos-logo.png", "/share/css/login-shell.css",
-            "/css/Roboto.css", "/css/font/Roboto/Roboto-Regular.woff2"})
+    @ValueSource(strings = {"/images/favicon.ico", "/images/carlos-logo.png", "/share/css/login-shell.css"})
     @DisplayName("should serve an inactive session the files the logout page is drawn with")
     void shouldNotRedirect_forSignInFrameAssets(String path) throws Exception {
         MockHttpSession session = authenticatedSession();

@@ -1165,7 +1165,7 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             "/carlos/schedule/workspace/events",
             "/carlos/provider/providercontrol",
             "/carlos/webfonts/fa-solid-900.woff2",
-            "/carlos/css/font/Roboto/Roboto-Regular.woff2",
+            "/carlos/webfonts/fa-regular-400.ttf",
             "/carlos/js/checkPassword.js.jsp",
             "/carlos/js/schedule-workspace/evil.jsp",
             "/carlos/css/evil;x=1.css",
@@ -1226,7 +1226,7 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
                     ("/carlos/css/helpdetails.css", "abcdef0123", immutable),
                     ("/carlos/css/receptionistapptstyle.css", "abcdef0123", immutable),
                     ("/carlos/webfonts/fa-solid-900.woff2", "", webfonts),
-                    ("/carlos/css/font/Roboto/Roboto-Regular.ttf", "", webfonts),
+                    ("/carlos/webfonts/fa-regular-400.ttf", "", webfonts),
                 ):
                     with self.subTest(method=method, status=status, uri=uri, arg_v=arg_v):
                         self.assertEqual(self._cache_headers(method, status, uri, arg_v), expected)

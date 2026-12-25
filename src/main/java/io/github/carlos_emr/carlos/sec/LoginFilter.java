@@ -256,9 +256,7 @@ public class LoginFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
-            "/css/Roboto.css",
             "/loginResource",
-            "/css/font/Roboto",
 		"/csrfguard",
 		"/mfa/",
 		// Heartbeat endpoint must be reachable without an active session so windows
@@ -338,9 +336,7 @@ public class LoginFilter implements Filter {
             "/schedule/workspace/poll",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
-            "/css/Roboto.css",
             "/loginResource",
-            "/css/font/Roboto",
             // Heartbeat polling must not extend the inactivity timer, otherwise
             // background heartbeats would prevent legitimate session timeouts
             "/status/SessionHeartbeat"
@@ -387,18 +383,14 @@ public class LoginFilter implements Filter {
      * files; a page or an action here would outlive the timeout. {@link UserActivityFilter} asks
      * {@link #isSignInFrameAsset} the same question.</p>
      *
-     * <p>A file entry matches only that file, without the path-info allowance the other lists
-     * give their entries ({@code /images/carlos-logo.png/x} is redirected); an entry ending in
-     * {@code /} matches the files inside that directory. Package-private for the unit test that
-     * checks every entry is public and off the timer.</p>
+     * <p>Each entry matches exactly, without the path-info allowance the other lists
+     * give their entries ({@code /images/carlos-logo.png/x} is redirected).
+     * The unit test checks that each file is public and off the timer.</p>
      */
     static final List<String> SIGN_IN_FRAME_ASSETS = List.of(
             "/images/favicon.ico",
             "/images/carlos-logo.png",
-            "/share/css/login-shell.css",
-            "/css/Roboto.css",
-            // The Roboto faces Roboto.css and login-shell.css name.
-            "/css/font/Roboto/");
+            "/share/css/login-shell.css");
 
     /**
      * Initializes the filter on application startup.
@@ -731,11 +723,7 @@ public class LoginFilter implements Filter {
         String context = contextPath == null ? "" : contextPath;
         String uri = normalizeUri(requestURI);
         for (String asset : SIGN_IN_FRAME_ASSETS) {
-            String fullAsset = context + asset;
-            boolean matches = asset.endsWith("/")
-                    ? uri.startsWith(fullAsset) && uri.length() > fullAsset.length()
-                    : uri.equals(fullAsset);
-            if (matches) {
+            if (uri.equals(context + asset)) {
                 return true;
             }
         }

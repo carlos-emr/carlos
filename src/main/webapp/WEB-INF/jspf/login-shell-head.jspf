@@ -2,7 +2,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (C) 2026 CARLOS Contributors
 
-    Stylesheets for the sign-in flow's shared frame (share/css/login-shell.css) and its font.
+    Shared stylesheet for the sign-in flow.
     Place the include inside <head>, then build the body as:
 
         <body class="login-page">
@@ -13,9 +13,8 @@
             </main>
         </div>
 
-    Both stylesheets load before sign-in: LoginFilter exempts /share/css/ and /css/Roboto.css.
+    LoginFilter allows /share/css/ before sign-in.
 
     @since 2026-11-29
 --%>
-<link href="${pageContext.request.contextPath}/css/Roboto.css" rel="stylesheet" type="text/css"/>
 <link href="${pageContext.request.contextPath}/share/css/login-shell.css" rel="stylesheet" type="text/css"/>
