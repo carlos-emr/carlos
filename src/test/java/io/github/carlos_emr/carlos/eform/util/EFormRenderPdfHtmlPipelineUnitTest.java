@@ -612,6 +612,31 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         assertThat(form.html().contains("<script id=\"stamps\"")).isEqualTo(present);
     }
 
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {
+            "<!-- FAKE author note -->\n<!DOCTYPE html>",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>",
+            "\uFEFF<!DOCTYPE html>",
+            "\uFEFF<?xml version=\"1.0\"?>\n<!-- one --> <!-- two -->\n<!doctype html>"})
+    void shouldKeepStandardsMode_whenOnlyCommentsPrecedeDoctype(String start, @TempDir Path images) {
+        Composed form = compose(start + "<html><body>FAKE form</body></html>", images);
+
+        assertThat(form.html()).startsWithIgnoringCase("<!doctype html>");
+    }
+
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {
+            "<html><body>FAKE form</body></html>",
+            "<!-- <!DOCTYPE html> --><html><body>FAKE form</body></html>",
+            "<!-- FAKE author note --><html><body>FAKE form</body></html>",
+            "<html><!DOCTYPE html><body>FAKE form</body></html>",
+            "FAKE heading <!DOCTYPE html><html><body>FAKE form</body></html>"})
+    void shouldKeepQuirksMode_whenBrowserFindsNoDoctype(String storedHtml, @TempDir Path images) {
+        Composed form = compose(storedHtml, images);
+
+        assertThat(form.html().replaceAll("<!--.*?-->", "")).doesNotContainIgnoringCase("<!doctype");
+    }
+
     @Test
     void shouldRemoveStampSignatureAndEmitMissingMarker_whenProviderStampAbsent(@TempDir Path tempDir) {
         String html = "<!DOCTYPE html><html><body>"

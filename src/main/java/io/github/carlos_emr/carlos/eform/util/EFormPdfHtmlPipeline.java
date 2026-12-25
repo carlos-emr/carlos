@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
+import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
 /**
@@ -43,6 +44,7 @@ final class EFormPdfHtmlPipeline {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String LETTER_VAR_NAME = "Letter";
     private static final String SIGNATURE_CODE_MARKER = "${oscar_signature_code}";
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
 
     private EFormPdfHtmlPipeline() {
     }
@@ -161,12 +163,15 @@ final class EFormPdfHtmlPipeline {
         return null;
     }
 
-    private static boolean hasDoctypeDeclaration(String html) {
-        if (html == null) {
-            return false;
-        }
-        String trimmed = html.stripLeading();
-        return trimmed.regionMatches(true, 0, "<!doctype", 0, "<!doctype".length());
+    /**
+     * Whether a browser would find a doctype in the stored form. Comments and an XML line may stand
+     * before it, and a byte order mark never reaches the parser, so the parser is asked and not the
+     * first characters. It must see the stored text: normalization adds a doctype to every form.
+     */
+    private static boolean hasDoctypeDeclaration(String storedHtml) {
+        String source = storedHtml.startsWith(BYTE_ORDER_MARK) ? storedHtml.substring(1) : storedHtml;
+        return EFormPdfAssetUrlRewriter.indexOfIgnoreCase(source, "<!doctype", 0) >= 0
+                && Jsoup.parse(source).documentType() != null;
     }
 
     private static void removeSynthesizedDoctype(Document document) {
