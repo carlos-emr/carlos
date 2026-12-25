@@ -277,7 +277,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-row-three.jspf
 16	3	src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/CalendarPopup.jsp
 3	0	src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp
-53	2	src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp
+52	2	src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp
 5	0	src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/DisplayDemographicConsultationRequests.jsp
 13	0	src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp
 6	1	src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp
@@ -328,7 +328,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/newHistoryIndex.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp
-12	0	src/main/webapp/WEB-INF/jsp/episode/episodeForm.jsp
+10	0	src/main/webapp/WEB-INF/jsp/episode/episodeForm.jsp
 3	0	src/main/webapp/WEB-INF/jsp/episode/episodeList.jsp
 3	0	src/main/webapp/WEB-INF/jsp/fax/CoverPage.jsp
 3	0	src/main/webapp/WEB-INF/jsp/form/RhInjectionDisplay.jsp
@@ -556,7 +556,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/prevention/test_case.jsp
 32	0	src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/appointmentPregnancy.jspf
-217	2	src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
+216	2	src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
 120	10	src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp
 68	0	src/main/webapp/WEB-INF/jsp/provider/cpp_preferences.jsp
 1	0	src/main/webapp/WEB-INF/jsp/provider/er_clerk.jsp
@@ -651,7 +651,7 @@
 4	0	src/main/webapp/WEB-INF/jsp/schedule/scheduleDisplayTemplate.jsp
 22	3	src/main/webapp/WEB-INF/jsp/schedule/schedulecreatedate.jsp
 6	1	src/main/webapp/WEB-INF/jsp/schedule/scheduledatepopup.jsp
-11	0	src/main/webapp/WEB-INF/jsp/schedule/scheduleedittemplate.jsp
+9	0	src/main/webapp/WEB-INF/jsp/schedule/scheduleedittemplate.jsp
 32	1	src/main/webapp/WEB-INF/jsp/schedule/scheduleflipview.jsp
 17	3	src/main/webapp/WEB-INF/jsp/schedule/scheduleholidaysetting.jsp
 77	1	src/main/webapp/WEB-INF/jsp/schedule/scheduletemplateapplying.jsp

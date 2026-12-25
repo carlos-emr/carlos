@@ -180,7 +180,7 @@
         </table>
         <form method="post" action="${pageContext.request.contextPath}/admin/ProviderAddARecord" name="searchprovider" onsubmit="return onsub()">
             <%-- One save per rendering: a double click or a reload of the result adds no second provider. --%>
-            <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
+            <input type="hidden" name="carlosFormSubmission"
                    value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.PROVIDER_ADD, null) %>' context="htmlAttribute"/>"/>
             <table cellspacing="0" cellpadding="2" width="90%" border="0">
                 <tr>
