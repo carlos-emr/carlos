@@ -1022,6 +1022,66 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** Either billing right opens the page, as it opens Generate Teleplan File. */
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin.billing", "_billing"})
+    @DisplayName("should open the page for either billing right")
+    void shouldOpenThePage_forEitherBillingRight(String heldObject) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, heldObject, "r", null)).thenReturn(true);
+
+        assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    @DisplayName("should refuse the page to an account without a billing right")
+    void shouldRefuseThePage_withoutABillingRight() {
+        assertThatThrownBy(() -> new ManageTeleplan2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing or _billing)");
+    }
+
+    /** The billing administration right alone also carries the page's writes, the remittance included. */
+    @ParameterizedTest
+    @ValueSource(strings = {"updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList", "remit"})
+    @DisplayName("should ask Teleplan for an administrator who does not hold the billing right")
+    void shouldAskTeleplan_forAnAdministratorWithoutTheBillingRight(String method) throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
+        holdOnlyBillingAdministration();
+        request.setMethod("POST");
+        request.addParameter("method", method);
+        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
+                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
+                     (teleplan, context) -> when(teleplan.getTeleplanAPI("fake-user", "fake-pass"))
+                             .thenReturn(teleplanApi))) {
+            assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(service.constructed().getFirst()).getTeleplanAPI("fake-user", "fake-pass");
+        }
+        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplan2Action.NO_TELEPLAN_ANSWER);
+    }
+
+    /** An eligibility check sends one patient's health number to Teleplan, so administration alone does not carry it. */
+    @Test
+    @DisplayName("should refuse an eligibility check without the billing right")
+    void shouldRefuseTheEligibilityCheck_forAnAdministratorWithoutTheBillingRight() {
+        holdOnlyBillingAdministration();
+        request.setMethod("POST");
+        request.addParameter("method", "checkElig");
+        request.addParameter("demographic", "42");
+        try (MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
+            assertThatThrownBy(() -> new ManageTeleplan2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_billing)");
+            assertThat(service.constructed()).isEmpty();
+            verifyNoInteractions(demographicManager);
+        }
+    }
+
+    private void holdOnlyBillingAdministration() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"_billing", "_admin.billing"})
     void shouldStoreSequence_forBillingSuperuserWithWritePrivilege(String writeObject) throws Exception {

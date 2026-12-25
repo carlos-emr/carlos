@@ -165,8 +165,14 @@ public class ManageTeleplan2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
+        if (CHECK_ELIG.equals(method)) {
+            // Asks Teleplan about one patient, so it needs the billing right itself, not billing administration.
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
+                throw new SecurityException("missing required sec object (_billing)");
+            }
+        } else {
+            // Either right opens the page, as for Generate Teleplan File, whose Send posts here.
+            BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);
         }
         if (writes && !securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
