@@ -141,9 +141,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             }
         } catch (Rourke2020PdfReport.RenderingException refused) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(refused.reason().name());
-        } catch (CdsExportDataSummaryOccurrenceService.PrintRefusal refused) {
-            throw refused;
-        } catch (JRException | IOException _) {
+        } catch (JRException _) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(
                     CdsExportDataSummaryOccurrenceService.RENDER_FAILED);
         }

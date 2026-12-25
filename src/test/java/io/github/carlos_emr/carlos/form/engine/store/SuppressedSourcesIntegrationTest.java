@@ -94,7 +94,9 @@ class SuppressedSourcesIntegrationTest {
 
     @Test
     void shouldBeSuppressed_afterTheMigration() throws Exception {
-        assertThat(ALL).allSatisfy(source -> assertThat(listing(source)).isEqualTo(Listing.SUPPRESSED));
+        for (String source : ALL) {
+            assertThat(listing(source)).as(source).isEqualTo(Listing.SUPPRESSED);
+        }
         assertThat(before.stream().filter(row -> !row.get("listed").equals("listed")).map(row -> row.get("source_key"))).containsExactlyInAnyOrderElementsOf(ALL);
 
         repeatMigration();

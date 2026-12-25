@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
@@ -71,8 +72,8 @@ class ReportCompilerUnitTest {
     }
 
     @Test
-    void shouldAcceptListedAnswer_withSheetsOfTheReport() throws Exception {
-        compile(SamplePackage.of("shape-map").set("reports", "/reports/map/unplaced/0/sheets", "['front']"));
+    void shouldAcceptListedAnswer_withSheetsOfTheReport() {
+        assertThatNoException().isThrownBy(() -> compile(SamplePackage.of("shape-map").set("reports", "/reports/map/unplaced/0/sheets", "['front']")));
     }
 
     @Test
@@ -157,8 +158,8 @@ class ReportCompilerUnitTest {
     }
 
     @Test
-    void shouldAcceptDates_onADateAxis() throws Exception {
-        compile(plot("date", "'2026-01-01'", "'2026-12-31'", "'2026-02-28'"));
+    void shouldAcceptDates_onADateAxis() {
+        assertThatNoException().isThrownBy(() -> compile(plot("date", "'2026-01-01'", "'2026-12-31'", "'2026-02-28'")));
     }
 
     @ParameterizedTest

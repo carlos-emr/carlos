@@ -41,15 +41,22 @@ import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Tag("unit")
 @DisplayName("Table cache recovery after DDL repairs")
@@ -277,5 +284,103 @@ class MappedStoreCacheRecoveryUnitTest {
 
         continued.verify(continuedPlan);
         assertThat(tables.cached.get("native_form_revision").transactional()).isTrue();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldCacheWrittenTable_onlyAfterCommitAndResetOnForget() {
+        var hasEngineRow = new AtomicBoolean(true);
+        var ledgerLookups = new AtomicInteger();
+
+        var sourceSpec = mock(JdbcClient.StatementSpec.class);
+        var sourceQuery = mock(JdbcClient.MappedQuerySpec.class);
+        when(sourceSpec.param(any())).thenReturn(sourceSpec);
+        when(sourceSpec.query(any(RowMapper.class))).thenReturn(sourceQuery);
+        when(sourceQuery.list()).thenReturn(List.of());
+
+        var ledgerSpec = mock(JdbcClient.StatementSpec.class);
+        var ledgerQuery = mock(JdbcClient.MappedQuerySpec.class);
+        when(ledgerSpec.param(any())).thenReturn(ledgerSpec);
+        when(ledgerSpec.query(Boolean.class)).thenReturn(ledgerQuery);
+        when(ledgerQuery.single()).thenAnswer(invocation -> {
+            ledgerLookups.incrementAndGet();
+            return hasEngineRow.get();
+        });
+
+        when(jdbc.read(any())).thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
+        when(jdbc.sql(any(String.class))).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            return sql.contains("native_form_source") ? sourceSpec : ledgerSpec;
+        });
+
+        // 1. Rolled-back transaction must NOT poison the written cache.
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(directory.isWrittenByEngine(TABLE)).isTrue();
+            assertThat(ledgerLookups.get()).isEqualTo(1);
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+        hasEngineRow.set(false);
+        assertThat(directory.isWrittenByEngine(TABLE)).isFalse();
+        assertThat(ledgerLookups.get()).isEqualTo(2);
+
+        // 2. Committed transaction populates the cache after commit.
+        hasEngineRow.set(true);
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(directory.isWrittenByEngine(TABLE)).isTrue();
+            assertThat(ledgerLookups.get()).isEqualTo(3);
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+                sync.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+        hasEngineRow.set(false);
+        assertThat(directory.isWrittenByEngine(TABLE.toUpperCase(Locale.ROOT))).isTrue();
+        assertThat(ledgerLookups.get()).isEqualTo(3);
+
+        // 3. forgetWritten() clears the cache so the next check re-reads the database.
+        directory.forgetWritten();
+        assertThat(directory.isWrittenByEngine(TABLE)).isFalse();
+        assertThat(ledgerLookups.get()).isEqualTo(4);
+
+        // 4. Outside a transaction, a positive finding is cached immediately.
+        hasEngineRow.set(true);
+        assertThat(directory.isWrittenByEngine(TABLE)).isTrue();
+        assertThat(directory.isWrittenByEngine(TABLE)).isTrue();
+        assertThat(ledgerLookups.get()).isEqualTo(5);
+
+        // 5. Active transaction without synchronization does not cache prematurely.
+        directory.forgetWritten();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(directory.isWrittenByEngine(TABLE)).isTrue();
+            assertThat(ledgerLookups.get()).isEqualTo(6);
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+        hasEngineRow.set(false);
+        assertThat(directory.isWrittenByEngine(TABLE)).isFalse();
+        assertThat(ledgerLookups.get()).isEqualTo(7);
+
+        // 6. Default RecordDirectory.forgetWritten() is a safe no-op.
+        RecordDirectory minimal = new RecordDirectory() {
+            @Override public List<HistorySource> sources() { return List.of(); }
+            @Override public Optional<HistorySource> source(String key) { return Optional.empty(); }
+            @Override public List<RecordSummary> engineRecords(int demographicNo) { return List.of(); }
+            @Override public List<RecordSummary> sourceRecords(HistorySource s, int demographicNo) { return List.of(); }
+            @Override public Optional<String> releaseLabel(String formKey) { return Optional.empty(); }
+        };
+        minimal.forgetWritten();
     }
 }

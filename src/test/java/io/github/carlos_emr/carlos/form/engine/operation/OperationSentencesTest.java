@@ -55,7 +55,6 @@ class OperationSentencesTest {
     /** Comments and text blocks have words, but not for the clinician. A character is no word, and could be a quotation mark. */
     private static final Pattern ASIDE = Pattern.compile("\"\"\".*?\"\"\"|/\\*.*?\\*/|//[^\n]*|'(?:[^'\\\\]|\\\\.)'|(" + STRING + ")", Pattern.DOTALL);
     private static final Pattern SAID = Pattern.compile("(?:new OperationFailure|Remark[.]of|OperationFailure[.]about|return about)\\(");
-    private static final Pattern WORDS = Pattern.compile("\\p{L}{2,}+[,:]? \\p{L}{2,}+");
     /** For whoever writes a package or runs the site, and never shown: programming errors, faults of a package, missing rights, the log and the audit. */
     private static final Pattern TECHNICAL = Pattern.compile("(?:IllegalArgument|IllegalState|UnsupportedOperation|Security)Exception\\(|getLogger\\(\\)|requireNonNull\\(|\\brequire\\(|\\baudit\\(|\"missing required sec object |SELECT |\"UPDATE \\w+ SET ");
     /** What laboratories and the clinic have stored is compared with these. */
@@ -153,8 +152,34 @@ class OperationSentencesTest {
     void shouldHaveNoSentence_inTheSourceOfAnOperation() throws IOException {
         var found = new ArrayList<String>();
         sources("operation").forEach((file, code) -> statements(code).filter(statement -> !TECHNICAL.matcher(statement).find()).forEach(statement ->
-                STRING.matcher(statement).results().map(MatchResult::group).filter(text -> WORDS.matcher(text).find() && !STORED.contains(text)).forEach(text -> found.add(file + ": " + text))));
+                STRING.matcher(statement).results().map(MatchResult::group).filter(text -> hasWords(text) && !STORED.contains(text)).forEach(text -> found.add(file + ": " + text))));
         assertThat(found).isEmpty();
+    }
+
+    /** Linear-time check for two Unicode letter runs of length >= 2 separated by optional ',' or ':' and a space. */
+    private static boolean hasWords(String text) {
+        int len = text.length();
+        int i = 0;
+        while (i < len) {
+            int start = i;
+            while (i < len && Character.isLetter(text.codePointAt(i))) {
+                i += Character.charCount(text.codePointAt(i));
+            }
+            if (text.codePointCount(start, i) >= 2) {
+                int next = i;
+                if (next < len && (text.charAt(next) == ',' || text.charAt(next) == ':')) next++;
+                if (next < len && text.charAt(next) == ' ') {
+                    next++;
+                    int secondStart = next;
+                    while (next < len && Character.isLetter(text.codePointAt(next))) {
+                        next += Character.charCount(text.codePointAt(next));
+                    }
+                    if (text.codePointCount(secondStart, next) >= 2) return true;
+                }
+            }
+            if (i == start) i += Character.charCount(text.codePointAt(i));
+        }
+        return false;
     }
 
     private static Stream<String> statements(String code) {

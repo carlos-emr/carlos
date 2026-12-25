@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
@@ -40,7 +41,7 @@ public final class LegacyRourkeAge {
     private final LocalDate today;
 
     public LegacyRourkeAge() {
-        this(LocalDate.now());
+        this(LocalDate.now(ZoneId.systemDefault()));
     }
 
     LegacyRourkeAge(LocalDate today) {

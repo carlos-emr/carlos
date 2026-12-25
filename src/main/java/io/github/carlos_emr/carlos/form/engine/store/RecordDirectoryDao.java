@@ -38,6 +38,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Lists records from the engine tables, the ledger and the relations of the inventory. */
 @Repository
@@ -139,9 +141,29 @@ class RecordDirectoryDao implements RecordDirectory {
             boolean found = names.stream().anyMatch(name -> jdbc.sql("""
                     SELECT EXISTS (SELECT 1 FROM native_form_release r STRAIGHT_JOIN native_form_ledger l ON l.manifest_sha256 = r.manifest_sha256
                                     WHERE l.native_table = ? AND l.origin = 'MOUNTED')""").param(name).query(Boolean.class).single());
-            if (found) written.add(remembered);
+            if (found) rememberWritten(remembered);
             return found;
         });
+    }
+
+    private void rememberWritten(String remembered) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            written.add(remembered);
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    written.add(remembered);
+                }
+            });
+        }
+    }
+
+    @Override
+    public void forgetWritten() {
+        written.clear();
     }
 
     @Override

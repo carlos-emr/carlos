@@ -48,6 +48,13 @@ public interface RecordDirectory {
         throw new UnsupportedOperationException("Not known here");
     }
 
+    /**
+     * Clears any cached knowledge of which relations the engine has written, so the next {@link #isWrittenByEngine}
+     * check re-reads the database.
+     */
+    default void forgetWritten() {
+    }
+
     /** Engine records of every form, newest first. */
     List<RecordSummary> engineRecords(int demographicNo);
 

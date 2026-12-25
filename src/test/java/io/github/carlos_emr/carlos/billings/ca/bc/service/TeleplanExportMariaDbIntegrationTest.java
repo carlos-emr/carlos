@@ -502,9 +502,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                     wcbId);
             jdbc.update("DELETE FROM native_form_release WHERE form_key='bc-wcb' AND manifest_sha256=?",
                     manifest);
-            Object directory = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class));
-            ((java.util.Set<?>) ReflectionTestUtils.getField(directory, "written")).remove("wcb");
+            SpringUtils.getBean(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class).forgetWritten();
         }
     }
 

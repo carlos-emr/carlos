@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -102,7 +103,11 @@ class MeasurementUnitsTest {
 
     @Test
     void shouldKnowUnits_andNoOtherWords() {
-        assertThat(new String[] {"kg", "KG", "lbs", "cm", "inches", "in", "°C", "mmol/L", "mmol / L", "mg / dL", "%"}).allMatch(MeasurementUnits::isKnown);
-        assertThat(new String[] {"in kg", "sitting position", "bpm", "any", " "}).noneMatch(MeasurementUnits::isKnown);
+        for (String unit : List.of("kg", "KG", "lbs", "cm", "inches", "in", "°C", "mmol/L", "mmol / L", "mg / dL", "%")) {
+            assertThat(MeasurementUnits.isKnown(unit)).as(unit).isTrue();
+        }
+        for (String nonUnit : List.of("in kg", "sitting position", "bpm", "any", " ")) {
+            assertThat(MeasurementUnits.isKnown(nonUnit)).as(nonUnit).isFalse();
+        }
     }
 }

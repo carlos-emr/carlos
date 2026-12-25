@@ -253,8 +253,9 @@ class UnfinishedAnswersUnitTest {
     void shouldStillNameTheResult_whenThePackageCalculatesItNoLonger() throws FormRefusal {
         accepted();
         String twice = "{\"item\": \"twice\", \"value\": {\"mul\": [{\"item\": \"dose\"}, 2]}},";
-        assertThat(PACKAGE).contains(twice);
-        FormPlan next = site.install(PACKAGE.replace(twice, ""));
+        String withoutTwice = PACKAGE.replace(twice, "");
+        assertThat(withoutTwice).isNotEqualTo(PACKAGE);
+        FormPlan next = site.install(withoutTwice);
         site.forms.presenters.put(plan.manifest(), next);
 
         OpenedForm later = site.open(FORM, "2");

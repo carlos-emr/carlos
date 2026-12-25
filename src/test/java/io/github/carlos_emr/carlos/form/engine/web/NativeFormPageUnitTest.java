@@ -175,7 +175,7 @@ class NativeFormPageUnitTest {
 
         String hash = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(style.getBytes(StandardCharsets.UTF_8)));
 
-        assertThat(NativeForm2Action.POLICY).contains("style-src 'self' 'sha256-" + hash + "';");
+        assertThat("style-src 'self' 'sha256-" + hash + "'").isIn(List.of(NativeForm2Action.POLICY.split("; ")));
     }
 
     @ParameterizedTest

@@ -15,6 +15,7 @@ import org.springframework.dao.DataAccessException;
 import java.sql.SQLException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoUnit;
@@ -135,7 +136,7 @@ final class RourkeGrowthHistory {
                 }
             }
             graph.setProperty("c_birthDate", birth.format(PLOT_DATE));
-            graph.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now())));
+            graph.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now(ZoneId.systemDefault()))));
             graph.setProperty("__startDate", birth.plusYears(2).format(PLOT_DATE));
             return birth;
         } catch (DateTimeException _) {
