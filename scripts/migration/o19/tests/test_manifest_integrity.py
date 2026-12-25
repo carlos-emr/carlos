@@ -802,6 +802,20 @@ class TestPropsManifest(unittest.TestCase):
             if spec["d"] == "translate":
                 self.assertIn(spec.get("t"), ("docpath", "drugref"), key)
 
+    def test_tickler_email_settings_are_reported_instead_of_carried(self):
+        """CARLOS has no tickler e-mail. A clinic that used it in OSCAR 19 must
+        read so in the import report, and its other tickler settings still come over."""
+        dropped = ("tickler_email_enabled", "tickler_email_from_address", "tickler_email_subject",
+                   "tickler_email_provider_enabled", "tickler_email_provider_from_address",
+                   "tickler_email_provider_subject")
+        carried = ("tickler_warn_period", "tickler_default_assigned_provider", "tickler.default_sort_order")
+        # each value differs from the OSCAR 19 default, so that no baseline comparison hides the key
+        entries = [(key, "FAKE-setting") for key in dropped + carried]
+        translated = o19props.translate_all(entries, documents_root="/tmp/example")
+        self.assertEqual({k: d for k, d, _ in translated["rows"]},
+                         {**dict.fromkeys(dropped, "dropped-flag"), **dict.fromkeys(carried, "carry")})
+        self.assertEqual(sorted(k for k, _ in translated["fragment"]), sorted(carried))
+
     def test_ldap_prefix_escalates(self):
         rules = dict(o19map_props.PREFIX_RULES)
         self.assertEqual(rules["ldap."]["advisory"], "ldap")

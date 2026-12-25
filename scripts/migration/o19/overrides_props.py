@@ -408,6 +408,8 @@ PREFIX_RULES = [
     ("label.", {"d": "carry"}),
     ("password_", {"d": "carry"}),
     ("password.", {"d": "carry"}),
+    # CARLOS sends no tickler e-mail; every other tickler setting is carried
+    ("tickler_email_", {"d": "dropped-flag"}),
     ("tickler", {"d": "carry"}),
     ("caisi.", {"d": "carry"}),
     ("pmm.", {"d": "carry"}),

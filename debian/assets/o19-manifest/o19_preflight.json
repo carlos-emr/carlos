@@ -767,7 +767,8 @@
   "hsfo",
   "osp.",
   "vendor",
-  "software"
+  "software",
+  "tickler_email_"
  ],
  "DROPPED_PROP_KEYS": [
   "ALT_DISCHARGE_REASON",

@@ -46,9 +46,16 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -522,5 +529,38 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("close");
         verify(ticklerManager, never()).getTicklerForUpdate(any(), any());
         verify(ticklerManager).updateTickler(loggedInInfo, tickler);
+    }
+
+    /**
+     * Every control in the Edit Tickler form is either read when the form is saved or only helps with typing.
+     * A box that nothing reads looks like a request CARLOS accepted: a nurse who ticks it believes that it was done.
+     */
+    @Test
+    @DisplayName("should read every control that the Edit Tickler form offers")
+    void shouldReadEveryControl_thatTheEditTicklerFormOffers() throws IOException {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/tickler/ticklerEdit.jsp"), StandardCharsets.UTF_8);
+        Set<String> offered = new TreeSet<>();
+        Matcher control = Pattern.compile("<(?:select|textarea|input)\\b(?![^>]*type=\"button\")[^>]*?\\bname=\"(\\w+)\"").matcher(page);
+        while (control.find()) {
+            offered.add(control.group(1));
+        }
+        assertThat(offered).contains("newMessage", "status", "priority", "assignedToProviders", "xml_appointment_date");
+        // The list the page pastes a ready text from; the pasted text is saved through newMessage.
+        offered.remove("suggestedText");
+
+        Set<String> read = new TreeSet<>();
+        MockHttpServletRequest recording = new MockHttpServletRequest("POST", "/tickler/EditTickler") {
+            @Override
+            public String getParameter(String name) {
+                read.add(name);
+                return super.getParameter(name);
+            }
+        };
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(recording);
+        request = recording;
+        unchangedEditParameters();
+
+        assertThat(new TestableEditTickler2Action().execute()).isEqualTo("close");
+        assertThat(read).containsAll(offered);
     }
 }
