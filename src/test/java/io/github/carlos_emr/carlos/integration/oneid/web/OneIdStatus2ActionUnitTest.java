@@ -119,6 +119,12 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should ask to try again when the local proof was not checked, as native sign-in does")
+    void shouldAskToTryAgain_whenTheProofWasNotChecked() {
+        assertThat(OneIdStatus2Action.resolveMessageKey("SIGN_IN_BUSY")).isEqualTo("login.errorSignInBusy");
+    }
+
+    @Test
     @DisplayName("should ask for a new sign-in after a forced password reset, as native sign-in does")
     void shouldAskForNewSignIn_whenForcedPasswordResetWasSaved() {
         assertThat(OneIdStatus2Action.resolveMessageKey("PASSWORD_UPDATED"))

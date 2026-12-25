@@ -60,6 +60,7 @@ public final class NativeLocalAuthBridge {
 
     /**
      * Checks whether the client IP or username is currently blocked by CARLOS's native lockout list.
+     * Only failures that have been counted block: a request whose own attempt is still reserved may ask.
      *
      * @param remoteIp String remote client IP address
      * @param userName String CARLOS {@code security.user_name}
@@ -69,20 +70,7 @@ public final class NativeLocalAuthBridge {
         if (remoteIp == null || remoteIp.isBlank()) {
             return false;
         }
-        return new LoginCheckLogin().isBlock(remoteIp, userName != null ? userName : "");
-    }
-
-    /**
-     * Records a failed local proof attempt against CARLOS's native IP/account lockout tracker.
-     *
-     * @param remoteIp String remote client IP address
-     * @param userName String CARLOS {@code security.user_name}
-     */
-    public static void recordFailedAttempt(String remoteIp, String userName) {
-        if (remoteIp == null || remoteIp.isBlank()) {
-            return;
-        }
-        new LoginCheckLogin().updateLoginList(remoteIp, userName != null ? userName : "");
+        return new LoginCheckLogin().isLockedOut(remoteIp, userName != null ? userName : "");
     }
 
     /**

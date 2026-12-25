@@ -63,6 +63,7 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
             Map.entry("CONCURRENT_GRANT_TRANSITION", "oneid.status.unknownRemoteOutcome"),
             Map.entry("PROOF_ATTEMPTS_EXCEEDED", "oneid.status.proofLocked"),
             Map.entry("ACCOUNT_OR_IP_LOCKED", "oneid.status.accountLocked"),
+            Map.entry("SIGN_IN_BUSY", "login.errorSignInBusy"),
             Map.entry("ACCOUNT_EXPIRED", "oneid.status.accountExpired"),
             Map.entry("PROVIDER_INACTIVE", "oneid.status.accountInactive"),
             Map.entry("MFA_ENROLLMENT_REQUIRED", "oneid.status.mfaEnrollmentRequired"),

@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLocalProofReservation;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
@@ -174,46 +175,17 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
         String remoteIp = resolveClientIp(req);
         Instant now = clock.instant();
 
-        if ((limiter != null && limiter.isAccountLockedOut(security.getSecurityNo()))
-                || NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName())) {
-            return refuseProof(req, resp, security, remoteIp, "ACCOUNT_OR_IP_LOCKED");
+        String refusal;
+        try (OneIdLocalProofReservation reservation =
+                OneIdLocalProofReservation.reserve(limiter, security, remoteIp)) {
+            refusal = reservation.refusalCode() != null
+                    ? reservation.refusalCode()
+                    : checkLocalProof(secDao, pwdMgr, mfa, limiter, security, remoteIp, now, reservation);
+        }
+        if (refusal != null) {
+            return refuseProof(req, resp, security, remoteIp, refusal);
         }
 
-        if (!NativeLocalAuthBridge.verifyLocalPassword(pwdMgr, security, localPassword)) {
-            return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
-        }
-        if (NativeLocalAuthBridge.requiresPin(security, remoteIp)
-                && !NativeLocalAuthBridge.verifyLocalPin(pwdMgr, security, pin)) {
-            return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
-        }
-        if (mfa != null && MfaManager.isOscarMfaEnabled() && Boolean.TRUE.equals(security.isUsingMfa())) {
-            String secret;
-            try {
-                secret = mfa.getMfaSecret(security);
-            } catch (Exception e) {
-                // Stored with an encryption key this server no longer has, or damaged: no code can
-                // be checked, and only an administrator's MFA reset helps.
-                MiscUtils.getLogger().warn("ONE ID link start: the stored MFA secret could not be read: {}",
-                        e.getClass().getSimpleName());
-                return refuseProof(req, resp, security, remoteIp, OneIdDirectLoginService.MFA_SECRET_UNREADABLE);
-            }
-            io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt attempt =
-                    NativeLocalAuthBridge.verifyTotpWithReplayGuard(secDao, security, secret, mfaCode, now);
-            if (attempt == io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.BLOCKED) {
-                NativeLocalAuthBridge.recordFailedAttempt(remoteIp, security.getUserName());
-                if (limiter != null) {
-                    limiter.recordLocalProofFailure(security.getSecurityNo());
-                }
-                return refuseProof(req, resp, security, remoteIp, "ACCOUNT_OR_IP_LOCKED");
-            }
-            if (attempt != io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.ACCEPTED) {
-                return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
-            }
-        }
-
-        if (limiter != null) {
-            limiter.clearLocalProofFailures(security.getSecurityNo());
-        }
         session.setAttribute(SESSION_LOCAL_REAUTH_AT, now);
 
         OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
@@ -241,17 +213,60 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
         return redirectExternalNavigation(resp, outcome.authorizeRedirectUrl());
     }
 
-    private String recordReauthFailureAndRedirect(
-            HttpServletRequest req,
-            HttpServletResponse resp,
+    /** Checks the password, the PIN and the authenticator code; the refusal code, or {@code null} when all are right. */
+    private String checkLocalProof(
+            io.github.carlos_emr.carlos.commn.dao.SecurityDao secDao,
+            SecurityManager pwdMgr,
+            MfaManager mfa,
             OneIdRateLimiter limiter,
             Security security,
-            String remoteIp) {
-        NativeLocalAuthBridge.recordFailedAttempt(remoteIp, security.getUserName());
+            String remoteIp,
+            Instant now,
+            OneIdLocalProofReservation reservation) {
+        if (!NativeLocalAuthBridge.verifyLocalPassword(pwdMgr, security, localPassword)) {
+            return recordReauthFailure(limiter, security, remoteIp, reservation);
+        }
+        if (NativeLocalAuthBridge.requiresPin(security, remoteIp)
+                && !NativeLocalAuthBridge.verifyLocalPin(pwdMgr, security, pin)) {
+            return recordReauthFailure(limiter, security, remoteIp, reservation);
+        }
+        if (mfa != null && MfaManager.isOscarMfaEnabled() && Boolean.TRUE.equals(security.isUsingMfa())) {
+            String secret;
+            try {
+                secret = mfa.getMfaSecret(security);
+            } catch (Exception e) {
+                // Stored with an encryption key this server no longer has, or damaged: no code can
+                // be checked, and only an administrator's MFA reset helps.
+                MiscUtils.getLogger().warn("ONE ID link start: the stored MFA secret could not be read: {}",
+                        e.getClass().getSimpleName());
+                return OneIdDirectLoginService.MFA_SECRET_UNREADABLE;
+            }
+            io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt attempt =
+                    NativeLocalAuthBridge.verifyTotpWithReplayGuard(secDao, security, secret, mfaCode, now);
+            if (attempt == io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.BLOCKED) {
+                recordReauthFailure(limiter, security, remoteIp, reservation);
+                return OneIdLocalProofReservation.LOCKED_OUT;
+            }
+            if (attempt != io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.ACCEPTED) {
+                return recordReauthFailure(limiter, security, remoteIp, reservation);
+            }
+        }
+        if (limiter != null) {
+            limiter.clearLocalProofFailures(security.getSecurityNo());
+        }
+        return null;
+    }
+
+    private static String recordReauthFailure(
+            OneIdRateLimiter limiter,
+            Security security,
+            String remoteIp,
+            OneIdLocalProofReservation reservation) {
+        reservation.recordFailedAttempt();
         int failures = limiter != null ? limiter.recordLocalProofFailure(security.getSecurityNo()) : 0;
         boolean locked = failures >= OneIdRateLimiter.MAX_LOCAL_PROOF_FAILURES
                 || NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName());
-        return refuseProof(req, resp, security, remoteIp, locked ? "ACCOUNT_OR_IP_LOCKED" : "REAUTH_REQUIRED");
+        return locked ? OneIdLocalProofReservation.LOCKED_OUT : "REAUTH_REQUIRED";
     }
 
     /** Records a refused local proof in the ONE ID audit and tells the user, with the reference of the row. */

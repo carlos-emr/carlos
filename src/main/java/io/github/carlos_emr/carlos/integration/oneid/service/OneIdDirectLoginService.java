@@ -609,6 +609,26 @@ public class OneIdDirectLoginService {
     }
 
     /**
+     * Waits for the turn of the login behind this request's pending sign-in and reserves the check of
+     * its local proof. Runs outside a transaction, because it can wait for other requests.
+     *
+     * @param request  HttpServletRequest current pre-auth POST request
+     * @param config   OneIdProfileConfig active config
+     * @param remoteIp String client IP
+     * @return OneIdLocalProofReservation for {@link #submitLocalProof}; the caller closes it once that
+     *         method has returned
+     */
+    public OneIdLocalProofReservation reserveLocalProof(
+            HttpServletRequest request, OneIdProfileConfig config, String remoteIp) {
+        Security security = resolvePendingGrant(request, config)
+                .map(ctx -> findSecurity(ctx.grant().getSecurityNo()))
+                .orElse(null);
+        return security == null
+                ? OneIdLocalProofReservation.none()
+                : OneIdLocalProofReservation.reserve(rateLimiter, security, remoteIp);
+    }
+
+    /**
      * Validates submitted local proofs (forced reset, MFA/TOTP with QR enrollment and replay guard,
      * PIN, local password fallback, AUA acceptance) and either transitions to {@code PENDING_UAO} or
      * completes primary session activation through {@link PrimarySessionCompletionService}.
@@ -619,6 +639,7 @@ public class OneIdDirectLoginService {
      * @param profile    OneIdRegistrationProfile active profile
      * @param submission ChallengeSubmission clinician's submitted proof fields
      * @param remoteIp   String client IP
+     * @param reservation OneIdLocalProofReservation from {@link #reserveLocalProof}, taken for this request
      * @return DirectLoginOutcome completion, UAO picker requirement, retryable error, or terminal denial
      */
     // The attempt counter commits its own change to the login row while this transaction is open, and
@@ -632,7 +653,8 @@ public class OneIdDirectLoginService {
             OneIdProfileConfig config,
             OneIdRegistrationProfile profile,
             ChallengeSubmission submission,
-            String remoteIp) {
+            String remoteIp,
+            OneIdLocalProofReservation reservation) {
         String deploymentId = config.getDeploymentIdAsString();
         Instant now = clock.instant();
         // Taken before the live eligibility read and the proof checks, as native sign-in takes it
@@ -650,8 +672,22 @@ public class OneIdDirectLoginService {
         OneIdBrowserGrant grant = ctx.grant();
         HttpSession preAuthSession = request.getSession(false);
 
+        if (OneIdLocalProofReservation.BUSY.equals(reservation.refusalCode())) {
+            // Another request may still be checking an answer for this sign-in: leave it as it is.
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_PROOF_REFUSED", "DENIED",
+                    OneIdLocalProofReservation.BUSY, grant.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "local proof not checked: other proofs were still being checked");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, OneIdLocalProofReservation.BUSY, ref);
+        }
+
         // Re-verify active link, security epoch, Security, Provider, roles, expiry, lockout, and _oneid.use r.
-        String liveValidationError = revalidateLinkEpochAndEligibility(config, grant, remoteIp, now);
+        String liveValidationError = reservation.refusalCode() != null
+                ? reservation.refusalCode()
+                : revalidateLinkEpochAndEligibility(config, grant, remoteIp, now);
+        if (liveValidationError == null && !reservation.isFor(grant.getSecurityNo())) {
+            // The pending sign-in was replaced after the reservation: this login's turn was not taken.
+            liveValidationError = "REAUTH_REQUIRED";
+        }
         if (liveValidationError != null) {
             revokePendingGrant(grant, preAuthSession, now);
             String ref = auditService.record(deploymentId, "ONEID_DIRECT_ELIGIBILITY_DENIED", "DENIED",
@@ -680,7 +716,8 @@ public class OneIdDirectLoginService {
         String passwordResetVersion = null;
         if (reqs.forcedReset()) {
             if (!NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, submission.localPassword())) {
-                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_LOCAL_PASSWORD");
+                return handleFailedProofAttempt(
+                        deploymentId, security, grant, preAuthSession, remoteIp, now, reservation, "INVALID_LOCAL_PASSWORD");
             }
             if (submission.newPassword() == null
                     || !Objects.equals(submission.newPassword(), submission.confirmNewPassword())
@@ -694,14 +731,16 @@ public class OneIdDirectLoginService {
         } else if (reqs.localPassword()) {
             // Shared/unclassified workstation local password verification when neither MFA nor PIN applies.
             if (!NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, submission.localPassword())) {
-                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_LOCAL_PASSWORD");
+                return handleFailedProofAttempt(
+                        deploymentId, security, grant, preAuthSession, remoteIp, now, reservation, "INVALID_LOCAL_PASSWORD");
             }
         }
 
         // 3. Native LAN/WAN PIN verification.
         if (reqs.pin()) {
             if (!NativeLocalAuthBridge.verifyLocalPin(securityManager, security, submission.pin())) {
-                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_PIN");
+                return handleFailedProofAttempt(
+                        deploymentId, security, grant, preAuthSession, remoteIp, now, reservation, "INVALID_PIN");
             }
         }
 
@@ -719,7 +758,8 @@ public class OneIdDirectLoginService {
                 return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "ACCOUNT_OR_IP_LOCKED", ref);
             }
             if (attempt != SecurityDao.MfaAttempt.ACCEPTED) {
-                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_MFA_CODE");
+                return handleFailedProofAttempt(
+                        deploymentId, security, grant, preAuthSession, remoteIp, now, reservation, "INVALID_MFA_CODE");
             }
         } else if (reqs.mfaEnrollment()) {
             String pendingSecret = preAuthSession != null
@@ -740,7 +780,8 @@ public class OneIdDirectLoginService {
                 return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "ACCOUNT_OR_IP_LOCKED", ref);
             }
             if (attempt != SecurityDao.MfaAttempt.ACCEPTED) {
-                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_MFA_CODE");
+                return handleFailedProofAttempt(
+                        deploymentId, security, grant, preAuthSession, remoteIp, now, reservation, "INVALID_MFA_CODE");
             }
             enrolledMfaSecret = pendingSecret;
         }
@@ -1092,10 +1133,11 @@ public class OneIdDirectLoginService {
             HttpSession preAuthSession,
             String remoteIp,
             Instant now,
+            OneIdLocalProofReservation reservation,
             String reasonCode) {
         boolean isMfaFailure = "INVALID_MFA_CODE".equals(reasonCode);
         if (!isMfaFailure) {
-            NativeLocalAuthBridge.recordFailedAttempt(remoteIp, security.getUserName());
+            reservation.recordFailedAttempt();
         }
         int totalFailures = rateLimiter.recordLocalProofFailure(security.getSecurityNo());
         int sessionAttempts = readPendingAttempts(preAuthSession) + 1;
@@ -1108,7 +1150,7 @@ public class OneIdDirectLoginService {
                 || sessionAttempts >= NativeLocalAuthBridge.MAX_PENDING_MFA_ATTEMPTS
                 || totalFailures >= OneIdRateLimiter.MAX_LOCAL_PROOF_FAILURES) {
             if (isMfaFailure) {
-                NativeLocalAuthBridge.recordFailedAttempt(remoteIp, security.getUserName());
+                reservation.recordFailedAttempt();
             }
             revokePendingGrant(grant, preAuthSession, now);
             String terminalReason = nativeBlocked ? "ACCOUNT_OR_IP_LOCKED" : "PROOF_ATTEMPTS_EXCEEDED";
@@ -1230,7 +1272,13 @@ public class OneIdDirectLoginService {
         if (session == null) {
             return Optional.empty();
         }
-        Object attr = session.getAttribute(SESSION_PENDING_DIRECT_HANDLE);
+        Object attr;
+        try {
+            attr = session.getAttribute(SESSION_PENDING_DIRECT_HANDLE);
+        } catch (IllegalStateException endedMeanwhile) {
+            // A request that was checked before this one has ended the sign-in.
+            return Optional.empty();
+        }
         if (!(attr instanceof String rawHandle) || rawHandle.isBlank()) {
             return Optional.empty();
         }

@@ -169,6 +169,42 @@ class OneIdLinkStart2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(flow);
     }
 
+    @ParameterizedTest(name = "with local addresses \"{0}\": {1} of 12 passwords are checked")
+    @CsvSource({"'', 3", "'203.0.113.', 5"})
+    @DisplayName("should check no more passwords than one after another when many arrive together")
+    void shouldCheckNoMorePasswords_whenManyArriveTogether(String localAddresses, int allowed) throws Exception {
+        setProperty("login_local_ip", localAddresses);
+        int guesses = 12;
+        together = new CountDownLatch(guesses);
+
+        List<Future<MockHttpServletResponse>> answers = new ArrayList<>();
+        List<String> addresses = new ArrayList<>();
+        ExecutorService browsers = Executors.newFixedThreadPool(guesses);
+        try {
+            for (int guess = 0; guess < guesses; guess++) {
+                String password = "FAKE-guess-" + guess;
+                answers.add(browsers.submit(() -> {
+                    // The mocked beans of the test belong to its own thread only.
+                    try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
+                        beans.when(() -> SpringUtils.getBean(OneIdProfileRuntimeLoader.class)).thenReturn(profileLoader);
+                        beans.when(() -> SpringUtils.getBean(OneIdSecurityAuditService.class)).thenReturn(auditService);
+                        return post(password);
+                    }
+                }));
+            }
+            for (Future<MockHttpServletResponse> answer : answers) {
+                addresses.add(answer.get(60, TimeUnit.SECONDS).getHeader("Location"));
+            }
+        } finally {
+            browsers.shutdownNow();
+        }
+
+        assertThat(checkedPasswords).hasValue(allowed);
+        assertThat(addresses).filteredOn(address -> address.contains("=REAUTH_REQUIRED")).hasSize(allowed - 1);
+        assertThat(addresses).filteredOn(address -> address.contains("=ACCOUNT_OR_IP_LOCKED"))
+                .hasSize(guesses - (allowed - 1));
+    }
+
     private MockHttpServletResponse post(String password) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/linkStart");
         request.setContextPath("/carlos");

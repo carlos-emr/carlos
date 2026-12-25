@@ -22,6 +22,8 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdWebActionFactory;
 import io.github.carlos_emr.carlos.login.LoginList;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.MfaManagerImpl;
@@ -128,6 +130,7 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
     private final Map<String, Object> previousProperties = new HashMap<>();
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/directChallenge");
     private final SecUserRoleDao roles = mock(SecUserRoleDao.class);
+    private final OneIdRateLimiter rateLimiter = new OneIdRateLimiter();
     private OneIdProfileConfig config;
     private OneIdRegistrationProfile profile;
     private CountingSecurityManager securityManager;
@@ -173,7 +176,7 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
                 securityDao.resetPasswordIfCurrent(call.getArgument(0), call.getArgument(1), call.getArgument(2)) != null);
         service = transactional(new OneIdDirectLoginService(
                 linkDao, epochDao, grantDao, cleanupDao, mock(OneIdTokenCleanupService.class),
-                mock(OneIdUaoService.class), new OneIdRateLimiter(), auditService, securityDao, providerDao, roles,
+                mock(OneIdUaoService.class), rateLimiter, auditService, securityDao, providerDao, roles,
                 securityManager, privileges, mfaManager, mock(PrimarySessionCompletionService.class), revocation,
                 (provider, action, content, contentId, ip, data) -> { }, () -> false, clock));
 
@@ -370,8 +373,98 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         assertThat(storedLogin().getMfaSecret()).as("the finished set-up stays").isEqualTo(otherWindow);
     }
 
+    @ParameterizedTest(name = "with local addresses \"{0}\": {1} of 12 passwords are checked")
+    @CsvSource({"'', 3", "'203.0.113.', 5"})
+    @DisplayName("should check no more passwords than one after another when many arrive together, and answer every request")
+    void shouldCheckNoMorePasswords_whenManyArriveTogether(String localAddresses, int allowed) throws Exception {
+        setProperty("login_local_ip", localAddresses);
+        changeLogin(login -> login.setUsingMfa(Boolean.FALSE));
+        int guesses = 12;
+        securityManager.holdUntilTogether(guesses);
+        OneIdProfileRuntimeLoader loader = mock(OneIdProfileRuntimeLoader.class);
+        when(loader.loadActiveProfile())
+                .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(config, profile)));
+
+        List<Future<String>> answers = new ArrayList<>();
+        List<Throwable> unanswered = new ArrayList<>();
+        ExecutorService browsers = Executors.newFixedThreadPool(guesses);
+        try {
+            for (int guess = 0; guess < guesses; guess++) {
+                String password = "FAKE-guess-" + guess;
+                answers.add(browsers.submit(() -> postPassword(loader, password)));
+            }
+            for (Future<String> answer : answers) {
+                try {
+                    answer.get(60, TimeUnit.SECONDS);
+                } catch (ExecutionException e) {
+                    unanswered.add(e.getCause());
+                }
+            }
+        } finally {
+            browsers.shutdownNow();
+        }
+
+        assertThat(securityManager.checkedPasswords()).isEqualTo(allowed);
+        assertThat(unanswered).isEmpty();
+        // Every request but the ones that may still be corrected on the page leaves a row.
+        verify(auditService, times(guesses - (allowed - 1)))
+                .record(any(), any(), eq("DENIED"), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should leave the sign-in as it is when the check could not wait its turn any longer")
+    void shouldKeepTheSignIn_whenTheCheckCouldNotWaitItsTurn() {
+        changeLogin(login -> login.setUsingMfa(Boolean.FALSE));
+        OneIdDirectLoginService.DirectLoginOutcome late;
+        try (OneIdLocalProofReservation inCheck =
+                        OneIdLocalProofReservation.reserve(rateLimiter, storedLogin(), REMOTE_IP);
+                OneIdLocalProofReservation waited =
+                        OneIdLocalProofReservation.reserve(rateLimiter, storedLogin(), REMOTE_IP, 1L)) {
+            late = service.submitLocalProof(request, new MockHttpServletResponse(), config, profile,
+                    proof(CURRENT_PASSWORD, null, null), REMOTE_IP, waited);
+        }
+
+        assertThat(late.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+        assertThat(late.reasonCode()).isEqualTo("SIGN_IN_BUSY");
+        assertThat(securityManager.checkedPasswords()).isZero();
+        assertThat(submit(proof(CURRENT_PASSWORD, null, null)).status())
+                .isEqualTo(OneIdDirectLoginService.OutcomeStatus.UAO_PICKER_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("should accept the right password at the last try allowed")
+    void shouldAcceptTheRightPassword_atTheLastTryAllowed() {
+        changeLogin(login -> login.setUsingMfa(Boolean.FALSE));
+
+        assertThat(submit(proof("FAKE-guess-1", null, null)).reasonCode()).isEqualTo("INVALID_LOCAL_PASSWORD");
+        assertThat(submit(proof("FAKE-guess-2", null, null)).reasonCode()).isEqualTo("INVALID_LOCAL_PASSWORD");
+        assertThat(submit(proof(CURRENT_PASSWORD, null, null)).status())
+                .isEqualTo(OneIdDirectLoginService.OutcomeStatus.UAO_PICKER_REQUIRED);
+    }
+
+    /** Posts the challenge form as a browser does, in the session of the pending sign-in. */
+    private String postPassword(OneIdProfileRuntimeLoader loader, String password) throws Exception {
+        MockHttpServletRequest post = new MockHttpServletRequest("POST", "/carlos/oneId/directChallenge");
+        post.setContextPath("/carlos");
+        post.setRemoteAddr(REMOTE_IP);
+        post.setSession(request.getSession());
+        OneIdDirectChallenge2Action action = OneIdWebActionFactory.directChallenge(
+                loader, service, mock(PrimarySessionCompletionService.class));
+        action.setLocalPassword(password);
+        ActionContext.of(new HashMap<>())
+                .withServletRequest(post).withServletResponse(new MockHttpServletResponse()).bind();
+        try {
+            return action.execute();
+        } finally {
+            ActionContext.clear();
+        }
+    }
+
     private OneIdDirectLoginService.DirectLoginOutcome submit(OneIdDirectLoginService.ChallengeSubmission proof) {
-        return service.submitLocalProof(request, new MockHttpServletResponse(), config, profile, proof, REMOTE_IP);
+        try (OneIdLocalProofReservation reservation = service.reserveLocalProof(request, config, REMOTE_IP)) {
+            return service.submitLocalProof(
+                    request, new MockHttpServletResponse(), config, profile, proof, REMOTE_IP, reservation);
+        }
     }
 
     private static OneIdDirectLoginService.ChallengeSubmission proof(
