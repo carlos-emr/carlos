@@ -717,6 +717,9 @@ class SmartAuthorizationServerUnitTest {
                     assertThat(refused.getHttpStatus()).isEqualTo(503);
                     assertThat(refused.getErrorCode()).isEqualTo("temporarily_unavailable");
                 });
+        assertThatThrownBy(() -> stage(launch, "openid launch patient/Patient.rs"))
+                .isInstanceOfSatisfying(SmartProtocolException.class,
+                        refused -> assertThat(refused.getHttpStatus()).isEqualTo(503));
         assertThat(stage(launch, "launch patient/Patient.rs").handle())
                 .as("an application that wants no identity token").isNotBlank();
     }
@@ -910,6 +913,29 @@ class SmartAuthorizationServerUnitTest {
 
     private String scopesOf(Map<String, Object> tokens) {
         return authService.authenticateBearerToken((String) tokens.get("access_token"), "corr-bearer").grantedScopes();
+    }
+
+    @Test
+    @DisplayName("should issue the identity token for openid alone and name the FHIR user only for fhirUser")
+    void shouldIssueIdToken_withOpenidAlone() throws Exception {
+        Map<String, Object> issued = authService.exchangeToken(
+                codeRequest(approvedCode("openid launch offline_access patient/Patient.rs"), "fake-jti-openid-1"), "corr-openid");
+
+        assertThat(issued).containsKey("id_token");
+        assertThat(claims(issued).getSubject()).isEqualTo("practitioner:999998");
+        assertThat(claims(issued).getClaims()).doesNotContainKey("fhirUser");
+
+        Map<String, Object> renewed = refresh(issued, null, "fake-jti-openid-2");
+        assertThat(claims(renewed).getSubject()).as("OpenID Connect Core 12.2").isEqualTo("practitioner:999998");
+        assertThat(claims(renewed).getClaims()).doesNotContainKey("fhirUser");
+    }
+
+    @Test
+    @DisplayName("should issue no identity token without openid")
+    void shouldIssueNoIdToken_withoutOpenid() throws Exception {
+        assertThat(authService.exchangeToken(
+                codeRequest(approvedCode("fhirUser launch patient/Patient.rs"), "fake-jti-openid-3"), "corr-openid"))
+                .doesNotContainKey("id_token");
     }
 
     private static JWTClaimsSet claims(Map<String, Object> tokenResponse) throws Exception {

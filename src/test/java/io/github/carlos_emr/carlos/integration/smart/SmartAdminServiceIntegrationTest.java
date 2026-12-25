@@ -334,6 +334,6 @@ class SmartAdminServiceIntegrationTest {
 
     private String signedWith() throws Exception {
         return SignedJWT.parse(new SmartIdTokenIssuer(keys, envelopes)
-                .issueIdToken(BASE, "FAKE-client", "999998", null, now, now.plusSeconds(900))).getHeader().getKeyID();
+                .issueIdToken(BASE, "FAKE-client", "999998", true, null, now, now.plusSeconds(900))).getHeader().getKeyID();
     }
 }

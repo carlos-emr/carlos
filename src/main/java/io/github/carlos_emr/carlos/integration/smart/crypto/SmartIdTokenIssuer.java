@@ -42,8 +42,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Signs SMART-on-FHIR v2.0 OpenID Connect {@code id_token} JWTs carrying {@code fhirUser}
- * using the server's active encrypted signing key.
+ * Signs SMART-on-FHIR v2.0 OpenID Connect {@code id_token} JWTs using the server's active encrypted
+ * signing key.
  *
  * @since 2026-12-21
  */
@@ -90,11 +90,12 @@ public class SmartIdTokenIssuer {
 
     /**
      * Signs an OIDC {@code id_token} carrying {@code iss}, {@code sub}, {@code aud}, {@code iat},
-     * {@code exp}, {@code jti}, {@code fhirUser} and, when the application sent one, {@code nonce}.
+     * {@code exp}, {@code jti} and, where they apply, {@code fhirUser} and {@code nonce}.
      *
      * @param issuerUrl  String canonical {@code <baseUrl>/fhir/r4} issuer URL
      * @param clientId   String registered SMART client identifier
      * @param providerNo String CARLOS practitioner provider number
+     * @param fhirUser   boolean whether the {@code fhirUser} scope was granted
      * @param nonce      String nonce of the authorization request, or null when it had none
      * @param issuedAt   Instant token issue timestamp
      * @param expiresAt  Instant token expiration timestamp
@@ -104,6 +105,7 @@ public class SmartIdTokenIssuer {
             String issuerUrl,
             String clientId,
             String providerNo,
+            boolean fhirUser,
             String nonce,
             Instant issuedAt,
             Instant expiresAt) {
@@ -129,7 +131,6 @@ public class SmartIdTokenIssuer {
         String normalizedIssuer = issuerUrl.endsWith("/")
                 ? issuerUrl.substring(0, issuerUrl.length() - 1)
                 : issuerUrl;
-        String fhirUser = normalizedIssuer + "/Practitioner/" + providerNo;
 
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .issuer(normalizedIssuer)
@@ -137,8 +138,10 @@ public class SmartIdTokenIssuer {
                 .audience(clientId)
                 .issueTime(Date.from(issuedAt))
                 .expirationTime(Date.from(expiresAt))
-                .jwtID(UUID.randomUUID().toString())
-                .claim("fhirUser", fhirUser);
+                .jwtID(UUID.randomUUID().toString());
+        if (fhirUser) {
+            claims.claim("fhirUser", normalizedIssuer + "/Practitioner/" + providerNo);
+        }
         if (nonce != null) {
             claims.claim("nonce", nonce);
         }

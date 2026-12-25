@@ -1034,7 +1034,7 @@ public class SmartAuthorizationService {
     }
 
     private static boolean asksForIdToken(String scopes) {
-        return SmartScopeParser.containsScope(scopes, "openid") && SmartScopeParser.containsScope(scopes, "fhirUser");
+        return SmartScopeParser.containsScope(scopes, "openid");
     }
 
     /** The signed identity token, or null when these scopes do not ask for one. */
@@ -1042,7 +1042,8 @@ public class SmartAuthorizationService {
             Instant now, Instant accessExp) {
         return asksForIdToken(scopes)
                 ? idTokenIssuer.issueIdToken(
-                        fhirBaseUrl, auth.getClientId(), auth.getProviderNo(), nonce, now, accessExp)
+                        fhirBaseUrl, auth.getClientId(), auth.getProviderNo(),
+                        SmartScopeParser.containsScope(scopes, "fhirUser"), nonce, now, accessExp)
                 : null;
     }
 
