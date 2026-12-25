@@ -61,6 +61,11 @@ class OriginalBcFormPagesJspIntegrationTest {
     private static final String BCAR_2012_MORE_VISITS = PAGES + "formbcar2012pg3.jsp";
     private static final String BCAR_2020 = PAGES + "formBCAR2020pg2.jsp";
     private static final String NEWBORN_2008 = PAGES + "formBCNewBorn2008pg1.jsp";
+    private static final String NEWBORN_2008_INFANT = PAGES + "formBCNewBorn2008pg3.jsp";
+    private static final String NEWBORN_1 = PAGES + "formbcnewbornpg1.jsp";
+    private static final String NEWBORN_2 = PAGES + "formbcnewbornpg2.jsp";
+    private static final String NEWBORN_3 = PAGES + "formbcnewbornpg3.jsp";
+    private static final String BIRTH_SUMMARY_2008 = PAGES + "formbcbirthsummo2008.jsp";
     private static final String HOSPITAL_SETTING = "BCAR_hospital";
     private static final int PATIENT = 1001;
     private static final int RECORD = 7;
@@ -73,7 +78,7 @@ class OriginalBcFormPagesJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        database = new BcFormTables("formBCAR", "formBCAR2007", "formBCAR2012", "formBCNewBorn2008");
+        database = new BcFormTables("formBCAR", "formBCAR2007", "formBCAR2012", "formBCNewBorn2008", "formBCNewBorn", "formBCBirthSumMo2008");
         var demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), any(Integer.class))).thenReturn(patient());
         var settings = mock(PropertyDao.class);
@@ -83,7 +88,8 @@ class OriginalBcFormPagesJspIntegrationTest {
         var records2020 = mock(FormBCAR2020Dao.class);
         when(records2020.find(RECORD)).thenReturn(record2020);
         server = JspRenderServer.builder(directory)
-                .jsp(BCAR_2003, BCAR_2007_VISITS, BCAR_2007_MORE_VISITS, BCAR_2012, BCAR_2012_VISITS, BCAR_2012_MORE_VISITS, BCAR_2020, NEWBORN_2008)
+                .jsp(BCAR_2003, BCAR_2007_VISITS, BCAR_2007_MORE_VISITS, BCAR_2012, BCAR_2012_VISITS, BCAR_2012_MORE_VISITS, BCAR_2020, NEWBORN_2008,
+                        NEWBORN_2008_INFANT, NEWBORN_1, NEWBORN_2, NEWBORN_3, BIRTH_SUMMARY_2008)
                 .grantRole("doctor", "x")
                 .bean(DataSource.class, database.source)
                 .bean(DemographicManager.class, demographics)
@@ -119,8 +125,12 @@ class OriginalBcFormPagesJspIntegrationTest {
     }
 
     private static Document open(String page, int record) throws Exception {
+        return open(page, record, "0");
+    }
+
+    private static Document open(String page, int record, String view) throws Exception {
         return server.request(page).parameter("demographic_no", Integer.toString(PATIENT)).parameter("formId", Integer.toString(record))
-                .parameter("provider_no", "999998").render(OriginalBcFormPagesJspIntegrationTest::signIn).assertOk().document();
+                .parameter("provider_no", "999998").parameter("view", view).render(OriginalBcFormPagesJspIntegrationTest::signIn).assertOk().document();
     }
 
     private static void signIn(HttpServletRequest request) {
@@ -154,6 +164,31 @@ class OriginalBcFormPagesJspIntegrationTest {
 
         store(table, column, "0");
         assertThat(open(page, RECORD).select("input[name=" + column + "]").first().hasAttr("checked")).as("no tick").isFalse();
+    }
+
+    /** The record keeps the name of the day it was made; the link copies the present name of the patient into the boxes. */
+    @ParameterizedTest
+    @CsvSource({
+            BCAR_2007_VISITS + ",    formBCAR2007",
+            NEWBORN_2008_INFANT + ", formBCNewBorn2008",
+            BIRTH_SUMMARY_2008 + ",  formBCBirthSumMo2008"})
+    void shouldNameTheSynchronizeLink_whenThePatientHasAnotherNameNow(String page, String table) throws Exception {
+        store(table, "c_surname", "FAKE-FORMER");
+        assertThat(open(page, RECORD).select("a[onclick^=syncDemo]").eachText()).containsExactly("Synchronize");
+    }
+
+    /** The heading of a page that is open for reading only. */
+    @ParameterizedTest
+    @CsvSource({
+            BCAR_2007_VISITS + ",   formBCAR2007",
+            NEWBORN_1 + ",          formBCNewBorn",
+            NEWBORN_2 + ",          formBCNewBorn",
+            NEWBORN_3 + ",          formBCNewBorn",
+            BIRTH_SUMMARY_2008 + ", formBCBirthSumMo2008"})
+    void shouldSayThatThePageIsForViewing_whenItIsOpenedForReading(String page, String table) throws Exception {
+        store(table, "c_surname", "FAKE-ANTENATAL");
+        assertThat(open(page, RECORD, "1").select("font[color=yellow]").eachText()).containsExactly("VIEW PAGE:");
+        assertThat(open(page, RECORD, "0").select("font[color=yellow]")).as("a page for writing").isEmpty();
     }
 
     private static List<String> deliveryTypes(Document page) {
