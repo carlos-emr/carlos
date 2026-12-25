@@ -708,6 +708,27 @@ test('a refusal after a search that failed leaves import off', async () => {
     assert.equal(page.elements.olisImportBtn.disabled, true);
 });
 
+test('a complete answer can say that OLIS did not apply the override', async () => {
+    const page = searchPage({query: [{ok: true, transport: 'HL7_SOAP', blocked320: true, reports: []},
+        {ok: true, transport: 'HL7_SOAP', reports: [HEMATOLOGY], message: 'FAKE not applied'},
+        {ok: true, reports: []}]});
+    page.elements.olisTransport.value = 'HL7_SOAP';
+    page.press('olisQueryForm');
+    await page.settled();
+    page.press('olisConsentContinueBtn');
+    await page.settled();
+
+    assert.deepEqual(banner(page).text(), ['FAKE not applied']);
+    assert.match(banner(page).className, /alert-warning/);
+    assert.ok(page.shown().includes('FAKE CBC'));
+    // The list itself is complete.
+    assert.equal(mark(page).textContent, '');
+
+    page.press('olisQueryForm');
+    await page.settled();
+    assert.equal(banner(page).textContent, '');
+});
+
 const mark = (page) => page.elements.olisIncompleteNotice;
 
 for (const [name, answered, said, level] of [

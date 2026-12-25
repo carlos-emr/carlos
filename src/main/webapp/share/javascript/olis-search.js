@@ -932,11 +932,11 @@
                 var reports = data.reports || [];
                 var incomplete = !data.ok || !!data.truncated;
                 var level = data.ok ? 'warning' : 'danger';
-                // Says whether the search failed or the list below is only a part of what OLIS has.
+                // Says whether the search failed, the list below is only a part, or an override had no effect.
                 var message = data.message || data.errorCode || 'OLIS query failed.';
                 if (data.reauthRequired) {
                     askToSignInAgain();
-                } else if (incomplete) {
+                } else if (incomplete || data.message) {
                     showStatus(level, (notice ? notice.text + ' ' : '') + message);
                 }
                 if (!data.ok && reports.length === 0) {

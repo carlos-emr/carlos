@@ -407,12 +407,20 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         body.put("blocked920", blocked920);
         body.put("consentNotices", notices);
         body.put("consentWarnings", warnings);
+        List<String> messages = new ArrayList<>();
         if (truncated) {
-            body.put("message", LocaleUtils.getMessage(request, "olis.search.results.shortened"));
+            messages.add(LocaleUtils.getMessage(request, "olis.search.results.shortened"));
         } else if (stopped) {
             body.put("errorCode", result.errorCategory());
-            body.put("message", reports.isEmpty()
+            messages.add(reports.isEmpty()
                     ? causeOf(request, result) : LocaleUtils.getMessage(request, "olis.search.results.stopped"));
+        }
+        // A search that stopped has said more already.
+        if (!stopped && overrideBasis != null && !result.overrideAccepted()) {
+            messages.add(LocaleUtils.getMessage(request, "olis.search.consent.notApplied"));
+        }
+        if (!messages.isEmpty()) {
+            body.put("message", String.join(" ", messages));
         }
         body.put("reports", toReportDtos(reports, patient));
 

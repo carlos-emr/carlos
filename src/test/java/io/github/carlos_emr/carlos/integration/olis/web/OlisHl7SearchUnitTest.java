@@ -325,6 +325,47 @@ class OlisHl7SearchUnitTest {
                 .satisfies(row -> assertThat(row.getConsentBasis()).isEqualTo(recorded));
     }
 
+    /** The clinician pressed Continue, so an answer without the withheld results needs a word. */
+    @ParameterizedTest(name = "{0} {1} {2}")
+    @CsvSource({"AA, OK, 320", "AA, OK, 925", "AE, NF, 920"})
+    void shouldSayThatOlisDidNotApplyTheOverride_besideWhatItSent(
+            String acknowledgement, String queryStatus, String code) throws Exception {
+        olis.olisAnswers(OlisHl7GatewayHarness.reply(acknowledgement, queryStatus, code, 1));
+        override("PATIENT_EXPRESS", "FAKE reason");
+
+        JsonNode shown = search();
+
+        assertThat(shown.get("ok").asBoolean()).isTrue();
+        assertThat(shown.path("message").asText()).startsWith("OLIS did not apply the consent override");
+        assertThat(shown.path("truncated").asBoolean()).isFalse();
+        assertThat(shown.get("reports")).singleElement()
+                .satisfies(report -> assertThat(report.get("overrideApplied").asBoolean()).isFalse());
+        assertThat(stored(shown).overrideVerified()).isFalse();
+    }
+
+    @Test
+    void shouldSayBoth_whenTheListIsShortenedToo() throws Exception {
+        olis.olisAnswers(OlisHl7GatewayHarness.part(1, 2, "FAKE-NEXT")
+                .replace("QAK|", "ERR|^^^925&FAKE-TEXT&HL70357\rQAK|"));
+        override("PATIENT_EXPRESS", "FAKE reason");
+
+        JsonNode shown = search();
+
+        assertThat(shown.get("truncated").asBoolean()).isTrue();
+        assertThat(shown.get("message").asText())
+                .contains("OLIS did not apply the consent override").doesNotStartWith("OLIS did not apply");
+    }
+
+    @Test
+    void shouldSayNothingAboutAnOverride_thatWasAppliedOrNeverGiven() throws Exception {
+        olis.olisAnswers(OlisHl7GatewayHarness.reply("AA", "OK", "320", 1));
+        assertThat(search().has("message")).isFalse();
+
+        olis.olisAnswers(OlisHl7GatewayHarness.reply("AA", "OK", "920", 1));
+        override("PATIENT_EXPRESS", "FAKE reason");
+        assertThat(search().has("message")).isFalse();
+    }
+
     /** The page asks for all of it before it sends anything; the attempt is on record all the same (OLIS03.06). */
     @ParameterizedTest
     @CsvSource(nullValues = "-", value = {
@@ -446,11 +487,14 @@ class OlisHl7SearchUnitTest {
         override("SDM_EXPRESS", "FAKE reason");
         request.removeParameter("sdmLastName");
         texts.add(search().get("message").asText());
+        olis.olisAnswers(OlisHl7GatewayHarness.reply("AA", "NF", "925", 0));
+        override("PATIENT_EXPRESS", "FAKE reason");
+        texts.add(search().path("message").asText("???"));
         clinician.setPractitionerNoType(null);
         override("PATIENT_EXPRESS", "FAKE reason");
         texts.add(search().get("message").asText());
 
-        assertThat(texts).hasSize(3).noneMatch(text -> text.contains("???"));
+        assertThat(texts).hasSize(4).noneMatch(text -> text.contains("???"));
     }
 
     @Test
