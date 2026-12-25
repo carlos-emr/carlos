@@ -250,10 +250,9 @@
 
             long now = System.currentTimeMillis();
             long month = 1000L * 60L * 60L * 24L * 30L;
-            for (int x = 0; x < prescriptDrugs.size(); x++) {
-                Drug prescriptDrug = prescriptDrugs.get(x);
-                String styleColor = "";
-
+            // The rows this list shows. An arrow moves a drug past the row beside it, not past one the filter hides.
+            List<Drug> shownDrugs = new ArrayList<Drug>();
+            for (Drug prescriptDrug : prescriptDrugs) {
                 if (request.getParameter("status") != null) { //TODO: Redo this in a better way
                     String stat = request.getParameter("status");
                     if (stat.equals("active") && !prescriptDrug.isLongTerm() && !prescriptDrug.isCurrent()) {
@@ -277,6 +276,11 @@
                     if (!prescriptDrug.isExternal())
                         continue;
                 }
+                shownDrugs.add(prescriptDrug);
+            }
+            for (int x = 0; x < shownDrugs.size(); x++) {
+                Drug prescriptDrug = shownDrugs.get(x);
+                String styleColor = "";
 //add all long term med drugIds to an array.
                 styleColor = getClassColour(prescriptDrug, now, month);
                 String specialText = prescriptDrug.getSpecial();
@@ -428,11 +432,11 @@
 			</td>
 			
 			<td nowrap="nowrap" >
-				<%if(!(prescriptDrugs.get(prescriptDrugs.size()-1) == prescriptDrug)) {%>
-				<img border="0" src="<%=request.getContextPath()%>/images/icon_down_sort_arrow.png" onclick="moveDrugDown(<%=prescriptDrug.getId() %>,<%=prescriptDrugs.get(x+1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
+				<%if(x < shownDrugs.size()-1 && canSwap(prescriptDrug, shownDrugs.get(x+1))) {%>
+				<img border="0" src="<%=request.getContextPath()%>/images/icon_down_sort_arrow.png" onclick="moveDrugDown(<%=prescriptDrug.getId() %>,<%=shownDrugs.get(x+1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
 				<% } %>
-				<%if(!(prescriptDrugs.get(0) == prescriptDrug)) {%>
-				<img border="0" src="<%=request.getContextPath()%>/images/icon_up_sort_arrow.png" onclick="moveDrugUp(<%=prescriptDrug.getId() %>,<%=prescriptDrugs.get(x-1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
+				<%if(x > 0 && canSwap(prescriptDrug, shownDrugs.get(x-1))) {%>
+				<img border="0" src="<%=request.getContextPath()%>/images/icon_up_sort_arrow.png" onclick="moveDrugUp(<%=prescriptDrug.getId() %>,<%=shownDrugs.get(x-1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
 				<%} %>
 			</td>
 
@@ -520,6 +524,15 @@
 
     }
     
+    /**
+     * Whether swapping the stored positions of two drugs changes this list: it is ordered by start
+     * date first, so a position only orders the drugs of one start date.
+     */
+    boolean canSwap(Drug one, Drug other) {
+        return Drug.START_DATE_COMPARATOR.compare(one, other) == 0
+                && !java.util.Objects.equals(one.getPosition(), other.getPosition());
+    }
+
     String displayDrugReason(CodingSystemManager codingSystemManager, List<DrugReason> drugReasons, boolean title) {
         StringBuilder sb = new StringBuilder();
         boolean multiLoop = false;

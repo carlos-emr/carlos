@@ -752,7 +752,6 @@ function renderRxStage() {
   		  parameters: {method: 'update', direction: 'down', drugId: drugId, swapDrugId: swapDrugId, demographicNo: demographicNo},
   		  onSuccess: function(transport) {
             refreshDrugProfile();
-            resetStash();
   		  }
   		});
     }
@@ -763,7 +762,6 @@ function renderRxStage() {
     		  parameters: {method: 'update', direction: 'up', drugId: drugId, swapDrugId: swapDrugId, demographicNo: demographicNo},
     		  onSuccess: function(transport) {
                   refreshDrugProfile();
-                  resetStash();
     		  }
     		});
     }
