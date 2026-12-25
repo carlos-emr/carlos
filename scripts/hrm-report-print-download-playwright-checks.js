@@ -204,7 +204,7 @@ async function workflow(s) {
 
   await s.step('The attachment link (HRMDownloadFile) downloads the embedded PDF byte-for-byte', async () => {
     const viewer = await openReport(pdfReport, 'hrm-pdf-report');
-    const link = viewer.locator(`a[href$="/hospitalReportManager/HRMDownloadFile?hash=${pdfReport.hash}"]`);
+    const link = viewer.locator(`a[href$="/hospitalReportManager/HRMDownloadFile?hrmDocumentId=${pdfReport.id}&hash=${pdfReport.hash}"]`);
     const bytes = await download(viewer, link, 'hrm-download', s, path.join(scratch, 'attachment.pdf'));
     h.assert(bytes.equals(pdfReport.pdf), 'The downloaded attachment differs from the embedded report PDF');
     await viewer.close();

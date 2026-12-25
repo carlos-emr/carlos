@@ -233,29 +233,36 @@
                         <c:if test="${!vm.printable()}">
                             <p class="small text-muted mb-2"><fmt:message key="hrm.print.attachmentNotPrintable"/></p>
                         </c:if>
+                        <%-- The report number names the row: two stored copies share one checksum, and an older row can have none. --%>
+                        <c:url var="attachmentUrl" value="/hospitalReportManager/HRMDownloadFile">
+                            <c:param name="hrmDocumentId" value="${vm.reportId()}"/>
+                            <c:if test="${not empty vm.downloadHash()}">
+                                <c:param name="hash" value="${vm.downloadHash()}"/>
+                            </c:if>
+                        </c:url>
                         <c:choose>
                             <c:when test="${vm.binaryPreviewKind().name() eq 'PDF'}">
                                 <div class="mb-2">
-                                    <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}">
+                                    <a href="${carlos:forHtmlAttribute(attachmentUrl)}">
                                         Download Attachment (${carlos:forHtml(vm.fileExtension())})
                                     </a>
                                 </div>
-                                <iframe src="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}&amp;disposition=inline"
+                                <iframe src="${carlos:forHtmlAttribute(attachmentUrl)}&amp;disposition=inline"
                                         title="HRM PDF Report"
                                         style="width: 100%; height: 700px; border: 1px solid #ccc;"></iframe>
                             </c:when>
                             <c:when test="${vm.binaryPreviewKind().name() eq 'IMAGE'}">
                                 <div class="mb-2">
-                                    <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}">
+                                    <a href="${carlos:forHtmlAttribute(attachmentUrl)}">
                                         Download Attachment (${carlos:forHtml(vm.fileExtension())})
                                     </a>
                                 </div>
-                                <img src="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}"
+                                <img src="${carlos:forHtmlAttribute(attachmentUrl)}"
                                      alt="HRM Binary Report" class="img-fluid"/>
                             </c:when>
                             <c:when test="${vm.binaryPreviewKind().name() eq 'DOWNLOAD_ONLY'}">
                                 <div class="mb-2">
-                                    <a href="${carlos:forHtmlAttribute(ctxPath)}/hospitalReportManager/HRMDownloadFile?hash=${carlos:forUriComponent(vm.downloadHash())}">
+                                    <a href="${carlos:forHtmlAttribute(attachmentUrl)}">
                                         Download Attachment (${carlos:forHtml(vm.fileExtension())})
                                     </a>
                                 </div>

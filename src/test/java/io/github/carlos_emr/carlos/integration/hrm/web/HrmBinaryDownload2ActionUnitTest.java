@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -208,6 +209,32 @@ class HrmBinaryDownload2ActionUnitTest extends CarlosUnitTestBase {
                     .doesNotContain("\r")
                     .doesNotContain("\n");
             assertThat(response.getContentAsByteArray()).isEqualTo(pdfBytes);
+        }
+    }
+
+    @Test
+    void shouldServeAndAuditTheRequestedReport_withoutStoredChecksum() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        when(hrmDocumentToDemographicDao.findByHrmDocumentId(Integer.valueOf(322))).thenReturn(List.of());
+        HRMDocument withoutChecksum = new HRMDocument();
+        withoutChecksum.setId(322);
+        withoutChecksum.setReportFile("fake-322.xml");
+        when(hrmDocumentDao.find(322)).thenReturn(withoutChecksum);
+        byte[] image = "FAKE image".getBytes(StandardCharsets.UTF_8);
+        HRMReport report = mock(HRMReport.class);
+        when(report.isBinary()).thenReturn(true);
+        when(report.getBinaryContent()).thenReturn(image);
+        when(report.getFileExtension()).thenReturn(".png");
+
+        try (MockedStatic<HRMReportParser> parserMock = mockStatic(HRMReportParser.class)) {
+            parserMock.when(() -> HRMReportParser.parseReport(any(), eq("fake-322.xml"))).thenReturn(report);
+            request.setParameter("hrmDocumentId", "322");
+            newAction().execute();
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentAsByteArray()).isEqualTo(image);
+            logActionMock.verify(() -> LogAction.addLogSynchronous(
+                    loggedInInfo, "read", "hrm", "322", null, "download:attachment"));
         }
     }
 

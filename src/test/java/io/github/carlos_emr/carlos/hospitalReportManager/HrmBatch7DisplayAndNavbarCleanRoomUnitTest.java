@@ -473,6 +473,29 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "{0} with checksum {1}")
+    @CsvSource({"PDF, hash-88, 2", "PDF, '', 2", "IMAGE, hash-88, 2", "IMAGE, '', 2",
+            "DOWNLOAD_ONLY, hash-88, 1", "DOWNLOAD_ONLY, '', 1"})
+    void shouldRequestTheAttachmentOfTheOpenReport_withOrWithoutStoredChecksum(
+            BinaryPreviewKind kind, String checksum, int links, @TempDir Path tempDir) throws Exception {
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            Document html = renderReport(server, sampleViewModel(false, true, kind, true, 1, checksum));
+
+            List<String> urls = html.select("#hrmReportContent a, #hrmReportContent iframe, #hrmReportContent img")
+                    .stream().map(element -> element.hasAttr("href") ? element.attr("href") : element.attr("src"))
+                    .toList();
+            assertThat(urls).hasSize(links).allSatisfy(url -> {
+                assertThat(url).startsWith("/carlos/hospitalReportManager/HRMDownloadFile");
+                var query = UriComponentsBuilder.fromUriString(url).build().getQueryParams();
+                assertThat(query.get("hrmDocumentId")).containsExactly("88");
+                assertThat(query.get("hash")).isEqualTo(checksum.isEmpty() ? null : List.of(checksum));
+            });
+        }
+    }
+
     private static Document renderReport(JspRenderServer server, HrmReportDisplayViewModel vm) throws Exception {
         return server.render(DISPLAY_JSP, req -> {
             req.getSession().setAttribute("userrole", "doctor");
@@ -502,6 +525,12 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
 
     private static HrmReportDisplayViewModel sampleViewModel(
             boolean inline, boolean linked, BinaryPreviewKind kind, boolean printable, int commentCount) {
+        return sampleViewModel(inline, linked, kind, printable, commentCount, "hash-88");
+    }
+
+    private static HrmReportDisplayViewModel sampleViewModel(
+            boolean inline, boolean linked, BinaryPreviewKind kind, boolean printable, int commentCount,
+            String checksum) {
         List<CommentRow> comments = commentCount == 1
                 ? List.of(new CommentRow(701, "999998", "FAKE-Doc", "FAKE note", "2026-10-15 10:00"))
                 : List.of(
@@ -515,7 +544,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                 "123 FAKE St", "555-0100",
                 linked, linked ? "4242" : "", linked ? "FAKE-Patient, FAKE-One" : "",
                 false, true, 1,
-                kind, printable, kind == BinaryPreviewKind.PDF ? "pdf" : "", "hash-88",
+                kind, printable, kind == BinaryPreviewKind.PDF ? "pdf" : "", checksum,
                 "FAKE report text line 1\nFAKE report text line 2",
                 "FAKE discharge summary", 255, "Too long",
                 2, "Cardiology", "", "999998", "N", "2026-12-19", true,
