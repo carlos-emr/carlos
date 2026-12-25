@@ -335,17 +335,14 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         return req == null ? "" : req.requestCode();
     }
 
+    /** Blank when OLIS states no time: the time of the message would read as the time of the collection. */
     @Override
     public String getTimeStamp(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
         if (obs != null && !obs.observationTimestamp().isEmpty()) {
             return obs.observationTimestamp();
         }
-        TestRequestRecord req = orderAt(i);
-        if (req != null && !req.specimenCollectedAt().isEmpty()) {
-            return req.specimenCollectedAt();
-        }
-        return getMsgDate();
+        return getSpecimenCollectedDate(i);
     }
 
     @Override
@@ -576,7 +573,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         }
         try {
             LocalDate birthDate = LocalDate.parse(dob.substring(0, 10));
-            LocalDate reference = parseReferenceDate(getServiceDate());
+            LocalDate reference = parseReferenceDate(getServiceDate().isEmpty() ? getMsgDate() : getServiceDate());
             int years = Period.between(birthDate, reference).getYears();
             return years >= 0 ? String.valueOf(years) : "N/A";
         } catch (DateTimeParseException ignored) {
@@ -643,6 +640,10 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         return "";
     }
 
+    /**
+     * When the first specimen was collected or received or, when no request states that, the time of the
+     * first result. Blank when OLIS states none of them, as for a test that is only ordered.
+     */
     @Override
     public String getServiceDate() {
         if (report != null) {
@@ -655,7 +656,15 @@ public class OlisHl7DisplayHandler implements MessageHandler {
                 }
             }
         }
-        return getMsgDate();
+        for (List<ObservationRecord> results : flatObxByOrder) {
+            for (ObservationRecord result : results) {
+                // Z is information sent with the order, for example the patient's weight.
+                if (!result.observationTimestamp().isEmpty() && !"Z".equals(result.resultStatus())) {
+                    return result.observationTimestamp();
+                }
+            }
+        }
+        return "";
     }
 
     @Override
@@ -663,11 +672,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         if (i >= 0 && i < obrRequestDates.size() && !obrRequestDates.get(i).isEmpty()) {
             return obrRequestDates.get(i);
         }
-        TestRequestRecord req = orderAt(i);
-        if (req != null && !req.specimenCollectedAt().isEmpty()) {
-            return req.specimenCollectedAt();
-        }
-        return getMsgDate();
+        return getSpecimenCollectedDate(i);
     }
 
     @Override

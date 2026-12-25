@@ -449,7 +449,7 @@ class OlisInboxIngestionServiceUnitTest {
 
     @Test
     void shouldNotFileAReportAgain_whenItsStoredCopyNumberedAnUnnumberedResult() {
-        OlisNormalizedReport report = firstOfTwoReports(String.join("\r",
+        OlisNormalizedReport report = firstOfTwoReports("20261222113000", String.join("\r",
                 "ORC|RE||FAKE-FILL-1|FAKE-PGN-1",
                 "OBR|1||FAKE-FILL-1|TR10401-9^FAKE Culture^HL79901|||20261219090000||||||||||||||||||F",
                 "OBX|1|ST|664-3^FAKE Gram stain^HL79902||FAKE-GRAM||||||F",
@@ -465,6 +465,48 @@ class OlisInboxIngestionServiceUnitTest {
                 """);
 
         OlisIngestionResult again = service.ingestNormalizedReport(report, 501, null, "SYSTEM");
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(lab);
+    }
+
+    @Test
+    void shouldNotFileAnOrderedTestAgain_whenItIsFetchedLater() {
+        String ordered = String.join("\r",
+                "ORC|RE||FAKE-FILL-1|FAKE-PGN-1",
+                "OBR|1||FAKE-FILL-1|TR10101-1^FAKE Panel^HL79901|||||||||||||||||||||O");
+        int lab = service.ingestNormalizedReport(
+                firstOfTwoReports("20261222113000", ordered), 501, null, "SYSTEM").labNumber();
+        // The lists sort by this date, so they need one: the time at which OLIS answered.
+        assertThat(storedInfos.getFirst().getObrDate()).isEqualTo("2026-12-22 11:30:00");
+
+        OlisIngestionResult later = service.ingestNormalizedReport(
+                firstOfTwoReports("20261223080000", ordered), 501, null, "SYSTEM");
+
+        assertThat(later.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(later.labNumber()).isEqualTo(lab);
+    }
+
+    @Test
+    void shouldNotFileAReportAgain_whenItsStoredCopyFilledInTimeAndStatus() {
+        String bundle = """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {
+                  "resourceType": "DiagnosticReport", "id": "fake-report", "status": "final",
+                  "issued": "2026-12-20T22:00:00Z", "identifier": [{"value": "FAKE-REPORT-1"}],
+                  "contained": [{"resourceType": "Observation", "id": "result",
+                     "code": {"coding": [{"code": "718-7", "display": "FAKE Hemoglobin"}]}, "valueString": "142"}],
+                  "result": [{"reference": "#result"}]}}]}
+                """;
+        int lab = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst().labNumber();
+        storeInstead("""
+                MSH|^~\\&|OLIS||CARLOS|CARLOS|20261220220000||ORU^R01^ORU_R01|OLIS-379418d2824a533f|P|2.5.1
+                PID|1||||^^||||||||||||||
+                ORC|RE||FAKE-REPORT-1|FAKE-REPORT-1||||||||
+                OBR|1||FAKE-REPORT-1|^^LN|||20261220220000||||||||^||||||||||F|||
+                OBX|1|ST|718-7^FAKE Hemoglobin^LN|1|142||||||F|||20261220220000|
+                """);
+
+        OlisIngestionResult again = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst();
 
         assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
         assertThat(again.labNumber()).isEqualTo(lab);
@@ -960,9 +1002,9 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     /** The first of two reports in one HL7 answer. CARLOS cannot store the answer as it came and writes a copy. */
-    private static OlisNormalizedReport firstOfTwoReports(String first) {
+    private static OlisNormalizedReport firstOfTwoReports(String answeredAt, String first) {
         OlisNormalizedReport report = new OlisHl7v251ResponseParser().parse(String.join("\r",
-                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261222113000||ERP^R09|FAKE-1|P|2.3.1",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|" + answeredAt + "||ERP^R09|FAKE-1|P|2.3.1",
                 "PID|1||9999999991^^^^JHN^^^^^^HN||FAKE-PATIENT^FAKE-A||19850101|F",
                 first,
                 "ORC|RE||FAKE-FILL-2|FAKE-PGN-2",

@@ -1122,7 +1122,7 @@ public class OlisFhirBundleParser {
 
     private static String mapObservationStatus(String code) {
         if (code == null || code.isBlank()) {
-            return "F";
+            return "";
         }
         return switch (code.trim().toLowerCase(Locale.ROOT)) {
             case "registered" -> "I";
@@ -1131,7 +1131,7 @@ public class OlisFhirBundleParser {
             case "amended", "corrected" -> "C";
             case "cancelled" -> "X";
             case "entered-in-error" -> "W";
-            default -> "F";
+            default -> "";
         };
     }
 
@@ -1422,15 +1422,13 @@ public class OlisFhirBundleParser {
         return String.join("~", flags);
     }
 
+    /** When the result was observed. {@code issued} is not used: it is when the laboratory released the result. */
     private static String extractObservationTimestamp(Observation obs) {
         if (obs.hasEffectiveDateTimeType() && obs.getEffectiveDateTimeType().hasValue()) {
             return obs.getEffectiveDateTimeType().getValueAsString();
         }
         if (obs.hasEffectivePeriod() && obs.getEffectivePeriod().hasStartElement()) {
             return obs.getEffectivePeriod().getStartElement().getValueAsString();
-        }
-        if (obs.hasIssuedElement() && obs.getIssuedElement().hasValue()) {
-            return obs.getIssuedElement().getValueAsString();
         }
         return "";
     }

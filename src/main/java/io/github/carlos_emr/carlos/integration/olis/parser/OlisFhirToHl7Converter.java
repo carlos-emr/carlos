@@ -197,7 +197,7 @@ public class OlisFhirToHl7Converter {
             er7.append("OBR|1||")
                     .append(OlisHl7EscapeCodec.escapeComponent(report.fillerOrderNumber()))
                     .append("|OLIS^OLIS Report^LN|||")
-                    .append(msgTimestamp)
+                    .append(statedOrAsEarlierBuilds("", msgTimestamp))
                     .append("|||||||||")
                     .append(orderingXcn)
                     .append("||||||||")
@@ -223,7 +223,7 @@ public class OlisFhirToHl7Converter {
             int setId = reqIdx + 1;
             String filler = firstNonBlank(req.fillerOrderNumber(), report.fillerOrderNumber(), report.accessionNumber());
             String placerGroup = firstNonBlank(report.placerGroupNumber(), report.accessionNumber(), filler);
-            String collected = formatHl7Timestamp(firstNonBlank(req.specimenCollectedAt(), msgTimestamp));
+            String collected = formatHl7Timestamp(statedOrAsEarlierBuilds(req.specimenCollectedAt(), msgTimestamp));
             String received = formatHl7Timestamp(req.specimenReceivedAt());
             String obrStatus = firstNonBlank(req.resultStatus(), report.reportStatus().toHl7Code());
             String reqSystem = firstNonBlank(req.codingSystem(), "LN");
@@ -301,8 +301,7 @@ public class OlisFhirToHl7Converter {
             int topIdx = 0;
             for (ObservationRecord obs : req.observations()) {
                 topIdx++;
-                flattenWithSubIds(obs, asEarlierBuilds ? firstNonBlank(obs.subId(), String.valueOf(topIdx)) : obs.subId(),
-                        flatObservations);
+                flattenWithSubIds(obs, statedOrAsEarlierBuilds(obs.subId(), String.valueOf(topIdx)), flatObservations);
             }
 
             for (int obxIdx = 0; obxIdx < flatObservations.size(); obxIdx++) {
@@ -321,7 +320,7 @@ public class OlisFhirToHl7Converter {
                 String visibleUnits = redacted ? "" : obs.units();
                 String visibleRange = redacted ? "" : obs.referenceRange();
                 String visibleFlag = redacted ? "" : obs.abnormalFlag();
-                String obsTime = formatHl7Timestamp(firstNonBlank(obs.observationTimestamp(), collected));
+                String obsTime = formatHl7Timestamp(obs.observationTimestamp());
                 String obsSystem = firstNonBlank(obs.codingSystem(), "LN");
                 String obsPerfLab = firstNonBlank(obs.performingLabName(), performingLabVal);
 
@@ -335,7 +334,8 @@ public class OlisFhirToHl7Converter {
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleUnits)).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleRange)).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleFlag)).append("|||")
-                        .append(OlisHl7EscapeCodec.escapeComponent(firstNonBlank(obs.resultStatus(), "F"))).append("|||")
+                        .append(OlisHl7EscapeCodec.escapeComponent(statedOrAsEarlierBuilds(obs.resultStatus(), "F")))
+                        .append("|||")
                         .append(obsTime).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(obsPerfLab))
                         .append('\r');
@@ -365,14 +365,23 @@ public class OlisFhirToHl7Converter {
 
     /**
      * Serializes a report as earlier CARLOS builds wrote it: with times in UTC without an offset, without a
-     * status of the whole report, and with a number for every result. Only for recognising a stored copy from
-     * such a build after both were read back: the chart would show these times late.
+     * status of the whole report, and with a number, a collection time and a status for every result, whether
+     * OLIS sent them or not. Only for recognising a stored copy from such a build after both were read back:
+     * the chart would show these times late.
      *
      * @param report OlisNormalizedReport report to look for among the stored ones
      * @return String an ER7 message that reads back like the copy an earlier build stored
      */
     public String toHl7v251OruR01AsEarlierBuilds(OlisNormalizedReport report) {
         return new OlisFhirToHl7Converter(ZoneOffset.UTC, HL7_DATETIME, true).toHl7v251OruR01(report);
+    }
+
+    /**
+     * The copy states only what OLIS sent. Earlier builds put something in the empty place, for example the
+     * time of the message as the collection time of a specimen that nobody had taken yet.
+     */
+    private String statedOrAsEarlierBuilds(String stated, String earlierSubstitute) {
+        return asEarlierBuilds ? firstNonBlank(stated, earlierSubstitute) : firstNonBlank(stated);
     }
 
     private static String controlId(String fingerprint) {

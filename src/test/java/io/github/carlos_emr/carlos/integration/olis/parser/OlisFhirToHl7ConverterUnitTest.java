@@ -70,6 +70,80 @@ class OlisFhirToHl7ConverterUnitTest {
                         tuple("2", "FAKE-ORGANISM-B", List.of("S")));
     }
 
+    @Test
+    void shouldStateNoTime_whenNoSpecimenHasBeenTaken() throws Exception {
+        OlisHl7DisplayHandler page = copyOfFirstReport(String.join("\r",
+                "ORC|RE||FAKE-FILL-1|FAKE-PGN-1||||||||FAKE-55555^FAKE-DOCTOR^FAKE",
+                "OBR|1||FAKE-FILL-1|TR10101-1^FAKE Panel^HL79901|||||||||||||||||||||O"));
+
+        assertThat(page.getSpecimenCollectedDate(0)).isEmpty();
+        assertThat(page.getServiceDate()).isEmpty();
+        assertThat(page.getRequestDate(0)).isEmpty();
+        assertThat(page.getTimeStamp(0, 0)).isEmpty();
+        assertThat(page.getNormalizedReport().testRequests().getFirst().resultStatus()).isEqualTo("O");
+    }
+
+    @Test
+    void shouldStateNoTimeOrStatusOfAResult_whenOlisSentNone() throws Exception {
+        OlisHl7DisplayHandler page = copyOfFirstReport(String.join("\r",
+                "ORC|RE||FAKE-FILL-1|FAKE-PGN-1||||||||FAKE-55555^FAKE-DOCTOR^FAKE",
+                "OBR|1||FAKE-FILL-1|TR10101-1^FAKE Panel^HL79901|||||||||||||||||||||P",
+                "OBX|1|NM|718-7^FAKE Hemoglobin^HL79902||142|g/L|120-160"));
+
+        assertThat(page.getOBXResult(0, 0)).isEqualTo("142");
+        assertThat(page.getTimeStamp(0, 0)).isEmpty();
+        assertThat(page.getOBXResultStatus(0, 0)).isEmpty();
+    }
+
+    @Test
+    void shouldStateNoTimeOrStatus_whenAFhirReportHasNeither() throws Exception {
+        OlisHl7DisplayHandler page = copyOfFhirReport("", "", "");
+
+        assertThat(page.getMsgDate()).startsWith("2026-12-20");
+        assertThat(page.getSpecimenCollectedDate(0)).isEmpty();
+        assertThat(page.getServiceDate()).isEmpty();
+        assertThat(page.getTimeStamp(0, 0)).isEmpty();
+        assertThat(page.getOBXResultStatus(0, 0)).isEmpty();
+    }
+
+    /** {@code Observation.issued} is the release by the laboratory (ZBX-1); the published COVID example has nothing else. */
+    @Test
+    void shouldShowTheCollectionTime_whenTheResultStatesOnlyItsRelease() throws Exception {
+        OlisHl7DisplayHandler page = copyOfFhirReport("\"status\": \"final\",",
+                "\"issued\": \"2026-12-19T17:38:45\",", "\"collection\": {\"collectedDateTime\": \"2026-12-18T07:00:13\"},");
+
+        assertThat(page.getTimeStamp(0, 0)).isEqualTo("2026-12-18 07:00:13");
+        assertThat(page.getServiceDate()).isEqualTo("2026-12-18 07:00:13");
+    }
+
+    /** {@code Observation.effective} is the time that OBR-7 carries over HL7. */
+    @Test
+    void shouldTakeTheServiceDateFromTheResults_whenNoSpecimenStatesIt() throws Exception {
+        OlisHl7DisplayHandler page = copyOfFhirReport("\"status\": \"final\",",
+                "\"effectiveDateTime\": \"2026-12-18T07:00:13\",", "");
+
+        assertThat(page.getSpecimenCollectedDate(0)).isEmpty();
+        assertThat(page.getServiceDate()).isEqualTo("2026-12-18 07:00:13");
+    }
+
+    /** What the chart reads from the stored copy of a FHIR report with one result. */
+    private static OlisHl7DisplayHandler copyOfFhirReport(String status, String resultTime, String collection)
+            throws Exception {
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson("""
+                {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {
+                  "resourceType": "DiagnosticReport", "id": "fake-report", "status": "final",
+                  "issued": "2026-12-20T22:00:00Z", "identifier": [{"value": "FAKE-REPORT-1"}],
+                  "contained": [
+                    {"resourceType": "Specimen", %s "id": "specimen"},
+                    {"resourceType": "Observation", %s %s "id": "result",
+                     "code": {"coding": [{"code": "718-7", "display": "FAKE Hemoglobin"}]}, "valueString": "142"}],
+                  "specimen": [{"reference": "#specimen"}], "result": [{"reference": "#result"}]}}]}
+                """.formatted(collection, status, resultTime)).reports().getFirst();
+        OlisHl7DisplayHandler page = new OlisHl7DisplayHandler();
+        page.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        return page;
+    }
+
     /** What the chart reads from the copy of the first of two reports in one answer, which CARLOS has to rebuild. */
     private static OlisHl7DisplayHandler copyOfFirstReport(String firstReport) throws Exception {
         OlisNormalizedReport report = new OlisHl7v251ResponseParser().parse(String.join("\r",
