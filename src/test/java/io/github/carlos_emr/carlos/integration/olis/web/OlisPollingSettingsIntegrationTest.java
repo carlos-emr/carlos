@@ -45,6 +45,7 @@ import org.apache.struts2.ServletActionContext;
 import org.jsoup.Connection;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.FormElement;
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -154,6 +155,7 @@ class OlisPollingSettingsIntegrationTest {
             "PROVIDER_Z04,    , 900001,       ",
             "PROVIDER_Z04,    ,       , 101   ",
             "            , MDL, 900001, 101   ",
+            "FACILITY_Z06, MDL,      , 101   ",
             "FACILITY_Z06,    ,       , 101   "})
     void shouldRefuseAHalfFilledTarget_andSayWhatIsMissing(String scope, String type, String number, String provider)
             throws Exception {
@@ -163,6 +165,50 @@ class OlisPollingSettingsIntegrationTest {
         assertThat(targets.rows).isEmpty();
         verify(vault, never()).saveConfig(any(), any());
         assertSaysInEveryLanguage(outcome, "olis.settings.outcome.targetIncomplete");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldOfferThePublishedLicenceTypes_inEveryLanguage(String tag) throws Exception {
+        Document page = open(tag, Map.of());
+
+        Elements types = page.select("select#pollTargetLicenseType option");
+        assertThat(types.eachAttr("value")).containsExactly("", "MDL", "NPL", "ML", "DDSL", "NAT", "PHARM");
+        assertThat(types).filteredOn(type -> !type.val().isEmpty())
+                .allSatisfy(type -> assertThat(type.text()).matches("\\p{L}.+ \\(" + type.val() + "\\)"));
+        assertThat(page.text()).doesNotContain("NUR", "MID)");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MDL", "NPL", "ML", "DDSL", "NAT", "PHARM"})
+    void shouldSaveATarget_withEachPublishedLicenceType(String type) throws Exception {
+        assertThat(saveWith(target("PROVIDER_Z04", type, "900001", "101"))).isEqualTo("SAVED");
+
+        assertThat(targets.rows).singleElement()
+                .extracting(OlisProviderPollState::getLicenseType, OlisProviderPollState::getLicenseNumber)
+                .containsExactly(type, "900001");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NUR", "MID", "MDLX", "MD"})
+    void shouldRefuseATarget_withALicenceTypeThatOlisDoesNotDefine(String type) throws Exception {
+        String outcome = saveWith(target("PROVIDER_Z04", type, "900001", "101"));
+
+        assertThat(outcome).isEqualTo("TARGET_LICENSE_TYPE");
+        assertThat(targets.rows).isEmpty();
+        verify(vault, never()).saveConfig(any(), any());
+        assertSaysInEveryLanguage(outcome, "olis.settings.outcome.targetLicenseType");
+    }
+
+    /** The licence types name practitioners; a query for a facility carries no licence type. */
+    @ParameterizedTest
+    @CsvSource({"''", "MDL"})
+    void shouldSaveAFacility_withoutALicenceType(String type) throws Exception {
+        assertThat(saveWith(target("FACILITY_Z06", type, "2.16.840.1.113883.3.59.3:9999", "101"))).isEqualTo("SAVED");
+
+        assertThat(targets.rows).singleElement()
+                .extracting(OlisProviderPollState::getScopeType, OlisProviderPollState::getLicenseType)
+                .containsExactly("FACILITY_Z06", "FAC");
     }
 
     private static Map<String, String> target(String scope, String type, String number, String provider) {

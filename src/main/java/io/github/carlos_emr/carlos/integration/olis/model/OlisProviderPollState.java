@@ -48,6 +48,8 @@ public class OlisProviderPollState extends AbstractModel<Long> {
 
     /** Scope type for facility/clinic Z06 polling targets. */
     public static final String SCOPE_FACILITY_Z06 = "FACILITY_Z06";
+    /** Stands in the licence type of a facility: OLIS defines licence types for practitioners only. */
+    public static final String LICENSE_TYPE_FACILITY = "FAC";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

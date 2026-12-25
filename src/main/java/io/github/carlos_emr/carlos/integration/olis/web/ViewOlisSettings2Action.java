@@ -61,7 +61,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
     private static final int MAX_ACTIVE_ALERTS = 25;
     private static final Set<String> VALID_OUTCOMES = Set.of(
             "SAVED", "POLLED", "POLL_NOT_OFFERED", "NOMENCLATURE_UPLOADED", "NOMENCLATURE_ERROR", "INVALID", "ERROR",
-            "TARGET_INCOMPLETE");
+            "TARGET_INCOMPLETE", "TARGET_LICENSE_TYPE");
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;

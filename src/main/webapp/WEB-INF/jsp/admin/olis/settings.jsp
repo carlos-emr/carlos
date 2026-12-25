@@ -72,6 +72,9 @@
             <c:when test="${olisOutcome eq 'TARGET_INCOMPLETE'}">
                 <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetIncomplete"/></div>
             </c:when>
+            <c:when test="${olisOutcome eq 'TARGET_LICENSE_TYPE'}">
+                <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetLicenseType"/></div>
+            </c:when>
             <c:when test="${olisOutcome eq 'POLLED'}">
                 <div class="alert alert-success" role="status"><fmt:message key="olis.settings.outcome.pollTriggered"/></div>
             </c:when>
@@ -329,7 +332,15 @@
                     </div>
                     <div class="col-md-2">
                         <label for="pollTargetLicenseType" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetLicenseType"/></label>
-                        <input id="pollTargetLicenseType" name="pollTargetLicenseType" type="text" class="form-control form-control-sm"/>
+                        <select id="pollTargetLicenseType" name="pollTargetLicenseType" class="form-select form-select-sm">
+                            <option value=""><fmt:message key="olis.settings.licenseType.none"/></option>
+                            <option value="MDL"><fmt:message key="olis.settings.licenseType.MDL"/></option>
+                            <option value="NPL"><fmt:message key="olis.settings.licenseType.NPL"/></option>
+                            <option value="ML"><fmt:message key="olis.settings.licenseType.ML"/></option>
+                            <option value="DDSL"><fmt:message key="olis.settings.licenseType.DDSL"/></option>
+                            <option value="NAT"><fmt:message key="olis.settings.licenseType.NAT"/></option>
+                            <option value="PHARM"><fmt:message key="olis.settings.licenseType.PHARM"/></option>
+                        </select>
                     </div>
                     <div class="col-md-3">
                         <label for="pollTargetLicenseNumber" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetLicenseNumber"/></label>

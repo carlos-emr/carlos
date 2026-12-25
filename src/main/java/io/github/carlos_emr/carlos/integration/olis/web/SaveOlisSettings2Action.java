@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.olis.crypto.OlisConfigUpdateReque
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
+import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -196,14 +197,20 @@ public class SaveOlisSettings2Action extends ActionSupport {
         if (licenseType == null && licenseNumber == null && providerNo == null) {
             return null;
         }
-        if (scopeType == null || licenseType == null || licenseNumber == null) {
+        boolean facility = OlisProviderPollState.SCOPE_FACILITY_Z06.equals(scopeType);
+        if (scopeType == null || licenseNumber == null || (licenseType == null && !facility)) {
             throw new RefusedPollTargetException("TARGET_INCOMPLETE");
         }
-        if (!OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(scopeType)
-                && !OlisProviderPollState.SCOPE_FACILITY_Z06.equals(scopeType)) {
+        if (!facility && !OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(scopeType)) {
             throw new OlisValidationException("Unsupported polling target scope type");
         }
-        if (licenseType.length() > 16 || licenseNumber.length() > 32
+        // OLIS refuses every query with a type that it does not define, so such a target would only raise alerts.
+        licenseType = facility
+                ? OlisProviderPollState.LICENSE_TYPE_FACILITY : OlisHl7RequestingHic.publishedLicenceType(licenseType);
+        if (licenseType.isEmpty()) {
+            throw new RefusedPollTargetException("TARGET_LICENSE_TYPE");
+        }
+        if (licenseNumber.length() > 32
                 || (providerNo != null && providerNo.length() > 16)) {
             throw new OlisValidationException("Polling target identifier exceeds maximum column length");
         }
