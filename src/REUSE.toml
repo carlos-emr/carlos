@@ -271,6 +271,32 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# Colcamex extracted medication styles from McMaster's GPL-2.0-or-later
+# SearchDrug3.jsp in b6c7ba823ad and 8b9f0babd02. Both stylesheet entries
+# below follow the GPL-3.0-or-later release choice in NOTICE.md.
+[[annotations]]
+path = "main/webapp/css/searchDrug3.css"
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2025-2026 Colcamex Resources Inc.",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The release/2026.08 originality review (section 6.1) identifies this as an
+# inherited McMaster stylesheet. Colcamex added it in e7575806991 and CARLOS
+# replaced the .multiPage rules in 915a6680440.
+[[annotations]]
+path = "main/webapp/css/showDocument.css"
+precedence = "aggregate"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2020 Colcamex Resources Inc.",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Jay Gallagher consolidated the OSCAR tag libraries in db6880659ea (2005).
 # The oscarPropertiesCheck declaration came from McMaster's GPL-2.0-or-later
 # oscarProperties-tag.tld. CARLOS updated the handler names in 2026.
@@ -705,29 +731,6 @@ SPDX-FileCopyrightText = [
   "2019 Federico Zivolo",
 ]
 SPDX-License-Identifier = "MIT"
-
-# Google Roboto 2.137 webfonts (active weights referenced by css/Roboto.css and login-shell.css;
-# embedded TTF name tables and sibling LICENSE.txt declare Apache-2.0).
-[[annotations]]
-path = [
-  "main/webapp/css/font/Roboto/Roboto-Bold.eot",
-  "main/webapp/css/font/Roboto/Roboto-Bold.ttf",
-  "main/webapp/css/font/Roboto/Roboto-Bold.woff",
-  "main/webapp/css/font/Roboto/Roboto-Bold.woff2",
-  "main/webapp/css/font/Roboto/Roboto-Italic.eot",
-  "main/webapp/css/font/Roboto/Roboto-Italic.ttf",
-  "main/webapp/css/font/Roboto/Roboto-Italic.woff",
-  "main/webapp/css/font/Roboto/Roboto-Italic.woff2",
-  "main/webapp/css/font/Roboto/Roboto-Medium.ttf",
-  "main/webapp/css/font/Roboto/Roboto-Medium.woff",
-  "main/webapp/css/font/Roboto/Roboto-Medium.woff2",
-  "main/webapp/css/font/Roboto/Roboto-Regular.eot",
-  "main/webapp/css/font/Roboto/Roboto-Regular.ttf",
-  "main/webapp/css/font/Roboto/Roboto-Regular.woff",
-  "main/webapp/css/font/Roboto/Roboto-Regular.woff2",
-]
-SPDX-FileCopyrightText = "2011 Google Inc."
-SPDX-License-Identifier = "Apache-2.0"
 
 # DataTables 1.13.11 Bootstrap 5 stylesheets carry a 2020 SpryMedia notice.
 [[annotations]]

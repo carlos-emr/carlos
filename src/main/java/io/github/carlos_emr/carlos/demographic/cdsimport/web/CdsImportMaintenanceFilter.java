@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -85,11 +86,12 @@ public final class CdsImportMaintenanceFilter implements Filter {
     private static final String[] STATIC = {
         "/css/", "/js/", "/images/", "/fonts/", "/library/", "/loginResource/"
     };
-    // Exact dependencies of the native login's global-head.jspf. Other shared
-    // resources remain subject to maintenance admission.
+    // Exact shared assets used by the login page and its sign-in frame. Other
+    // shared resources remain subject to maintenance admission.
     private static final Set<String> LOGIN_ASSETS =
             Set.of(
                     "/share/css/global.css",
+                    "/share/css/login-shell.css",
                     "/share/css/searchBox.css",
                     "/share/css/transitions.css",
                     "/share/javascript/Oscar.js",
