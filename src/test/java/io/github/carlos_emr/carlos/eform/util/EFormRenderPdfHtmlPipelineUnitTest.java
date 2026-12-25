@@ -805,6 +805,34 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAllowSignersStampToo_whenAListHoldsStampAddresses(@TempDir Path images) throws IOException {
+        // 999998 is the provider of the composed form.
+        for (String stamp : List.of("consult_sig_999998.png", "consult_sig_111.png")) {
+            Files.write(images.resolve(stamp), new byte[] {1});
+        }
+
+        Composed form = compose("<!DOCTYPE html><html><body><select>"
+                + "<option value=\"${oscar_image_path}consult_sig_111.png\">FAKE Dr A</option></select>"
+                + "<script>sig.src = '${oscar_image_path}consult_sig_' + id + '.png';</script></body></html>", images);
+
+        assertThat(form.allowedOf("consult_sig_999998.png", "consult_sig_111.png"))
+                .containsExactly("consult_sig_999998.png", "consult_sig_111.png");
+        assertThat(form.html()).doesNotContain("carlos-provider-stamp-missing");
+    }
+
+    @Test
+    void shouldNotReportMissingStamp_whenTheFormChoosesOneFromAList(@TempDir Path images) throws IOException {
+        Files.write(images.resolve("consult_sig_111.png"), new byte[] {1});
+
+        Composed form = compose("<!DOCTYPE html><html><body><select>"
+                + "<option value=\"${oscar_image_path}consult_sig_111.png\">FAKE Dr A</option></select>"
+                + "</body></html>", images);
+
+        assertThat(form.grant().allowsAsset("consult_sig_111.png")).isTrue();
+        assertThat(form.html()).doesNotContain("carlos-provider-stamp-missing");
+    }
+
+    @Test
     void shouldNotReadBlankTemplate_whenNoInputHoldsAPictureAddress(@TempDir Path images) {
         compose("<!DOCTYPE html><html><body><input name=\"note\" value=\"FAKE note\"></body></html>", images);
 

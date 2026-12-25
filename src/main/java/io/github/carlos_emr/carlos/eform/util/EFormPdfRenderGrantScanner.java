@@ -112,13 +112,17 @@ final class EFormPdfRenderGrantScanner {
             EFormRenderTokenService.RenderToken renderToken) {
         Document document = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(html);
         Set<String> assets = new LinkedHashSet<>();
+        Set<String> valueAssets = new LinkedHashSet<>(inputFiles);
         Set<String> clinicScriptFiles = new LinkedHashSet<>();
 
-        extractReferencedAssets(document, assets, clinicScriptFiles);
+        extractReferencedAssets(document, assets, valueAssets, clinicScriptFiles);
         collectNamesAddedAtRunTime(document, assets);
-        assets.addAll(inputFiles);
 
-        boolean stampMissing = resolveConditionalProviderStamp(html, eForm, values, assets);
+        // A list of doctors' stamps does not show the signer's own, so that one is still looked up.
+        // When there is none, the form may show the chosen stamp of the list instead.
+        boolean stampMissing = resolveConditionalProviderStamp(html, eForm, values, assets)
+                && !namesProviderStamp(valueAssets);
+        assets.addAll(valueAssets);
         String resultHtml = html;
         if (stampMissing) {
             document.select("#StampSignature").remove();
@@ -159,12 +163,12 @@ final class EFormPdfRenderGrantScanner {
     /** The eForm files that the addresses, scripts and styles of a rewritten document name. */
     static Set<String> referencedAssets(Document document) {
         Set<String> assets = new LinkedHashSet<>();
-        extractReferencedAssets(document, assets, new LinkedHashSet<>());
+        extractReferencedAssets(document, assets, assets, new LinkedHashSet<>());
         return assets;
     }
 
     private static void extractReferencedAssets(
-            Document document, Set<String> assets, Set<String> clinicScriptFiles) {
+            Document document, Set<String> assets, Set<String> valueAssets, Set<String> clinicScriptFiles) {
         for (Element element : document.getAllElements()) {
             String tag = element.tagName().toLowerCase(Locale.ROOT);
             for (Attribute attr : element.attributes()) {
@@ -179,7 +183,8 @@ final class EFormPdfRenderGrantScanner {
                     continue;
                 }
                 boolean isScriptSrc = "script".equals(tag) && "src".equals(lowerKey);
-                collectAssetsFromText(value, assets, isScriptSrc ? clinicScriptFiles : null);
+                collectAssetsFromText(value, isAuthoredAddress ? valueAssets : assets,
+                        isScriptSrc ? clinicScriptFiles : null);
             }
             if ("script".equals(tag) || "style".equals(tag)) {
                 for (DataNode dataNode : element.dataNodes()) {
@@ -323,12 +328,8 @@ final class EFormPdfRenderGrantScanner {
         if (html == null || !html.contains(CONSULT_SIG_PREFIX)) {
             return false;
         }
-        for (String existing : assets) {
-            if (existing.startsWith(CONSULT_SIG_PREFIX)
-                    && existing.length() > CONSULT_SIG_PREFIX.length()
-                    && EFormAssetContentType.forFilename(existing).isPresent()) {
-                return false;
-            }
+        if (namesProviderStamp(assets)) {
+            return false;
         }
         String providerDigits = resolveStampProviderDigits(eForm, values);
         if (providerDigits == null) {
@@ -349,6 +350,12 @@ final class EFormPdfRenderGrantScanner {
         } catch (Exception _) {
             return true;
         }
+    }
+
+    private static boolean namesProviderStamp(Set<String> assets) {
+        return assets.stream().anyMatch(asset -> asset.startsWith(CONSULT_SIG_PREFIX)
+                && asset.length() > CONSULT_SIG_PREFIX.length()
+                && EFormAssetContentType.forFilename(asset).isPresent());
     }
 
     private static String resolveStampProviderDigits(EForm eForm, List<EFormValue> values) {
