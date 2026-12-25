@@ -207,6 +207,31 @@ script they were generated with, here or in OSCAR 19, so `superviseGeneratorTick
 The visual editor's forms do not post a request; `EFormFollowUpTicklerService` sets their tickler.
 `scripts/eform-generator-tickler.test.js` runs the generator's present script and an older one.
 
+## Forms without a document type
+
+A browser lays out a page without a document type (`<!DOCTYPE html>`) by its older rules,
+called quirks mode. OSCAR 19 showed and printed such forms that way. In CARLOS the screen and
+the PDF differ for them:
+
+| Stored form | Screen | PDF, print and fax |
+|---|---|---|
+| Has a document type, also after a comment or an XML line | the mode that type asks for, mostly standards mode | the same mode |
+| Has none, for example a filled-in form imported from OSCAR 19 | standards mode | quirks mode, as in OSCAR 19 |
+| Filled in and saved in CARLOS | standards mode | standards mode |
+
+- On screen, `ConvertToEdoc.parseDocument` puts a document type in front of every form that has
+  none. The PDF step takes that one out again (`EFormPdfHtmlPipeline`), so the PDF follows the
+  form as it was written.
+- For an imported form, fields can therefore have another size or place in the PDF than on
+  screen. The largest shifts come from positions without a unit (`left:300`), which only quirks
+  mode accepts, and from widths that count borders and padding in quirks mode only. The PDF is
+  the one that matches the OSCAR 19 printout.
+- Saving in CARLOS stores the document type with the form. When an imported form is edited and
+  saved again, the PDF of the new copy can look different from the PDF of the imported one.
+
+Which mode both should use is an open decision (#7367). Do not put the document type back into
+the PDF alone: the printed fields would move off the boxes of the scanned page again.
+
 ## OSCAR 19 page addresses
 
 `LegacyPageRedirectFilter` redirects GET and HEAD requests for a closed list of
