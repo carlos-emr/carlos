@@ -891,6 +891,29 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(chart.getNormalizedReport().patient().hinProvince()).isEqualTo(province);
     }
 
+    /** The profile puts the version code on the value of the identifier; some senders put it on the identifier. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "\"value\": \"9999999999\", \"_value\": {\"extension\": [%s]}",
+        "\"value\": \"9999999999\", \"extension\": [%s]"
+    })
+    void shouldKeepTheVersionOfTheHealthNumber_forPublishedExtension(String identifier) throws Exception {
+        String version = """
+                {"url": "http://ehealthontario.ca/fhir/StructureDefinition/ext-id-health-card-version-code",
+                 "valueString": "HN"}""";
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(FAKE_CONTAINED_CULTURE_JSON.replace(
+                "\"value\": \"9999999999\"",
+                "\"system\": \"https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn\", "
+                        + identifier.formatted(version))).reports().get(0);
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+
+        assertThat(report.patient().hinVersion()).isEqualTo("HN");
+        assertThat(chart.getHealthNum()).isEqualTo("9999999999");
+        assertThat(chart.getHealthNumVersion()).isEqualTo("HN");
+    }
+
     @Test
     void shouldFileEachResultUnderItsOwnRequest_whenTheReportNamesOnlyOneRequest() {
         String oneNamed = FAKE_CONTAINED_CULTURE_JSON.replace("\"subject\": {",

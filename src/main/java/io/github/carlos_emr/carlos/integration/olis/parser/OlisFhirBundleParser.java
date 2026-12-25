@@ -1073,7 +1073,10 @@ public class OlisFhirBundleParser {
                 } else {
                     hin = raw;
                 }
-                for (Extension ext : id.getExtension()) {
+                // The published place is the value of the identifier (ext-id-health-card-version-code), so it wins.
+                List<Extension> extensions = new ArrayList<>(id.getExtension());
+                extensions.addAll(id.getValueElement().getExtension());
+                for (Extension ext : extensions) {
                     if (ext != null && ext.hasUrl()
                             && ext.getUrl().toLowerCase(Locale.ROOT).contains("version")
                             && ext.getValue() instanceof StringType st && st.hasValue()) {
