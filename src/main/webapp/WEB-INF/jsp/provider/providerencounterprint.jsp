@@ -61,15 +61,12 @@
         <tr>
             <td>
 
-                <table BORDER=0 NOSAVE width="100%">
-                    <TR>
-                        <%@ include file="/share/letterheader.htm" %>
-                        <TD WIDTH="20%" ALIGN="right" nowrap valign="top"><input
-                                type="button" name="Submit" value="<fmt:message key='provider.providerencounterprint.print'/>" onClick="window.print()">
-                            <input type="button" name="Submit2" value="<fmt:message key='provider.providerencounterprint.cancel'/>"
-                                   onClick="window.close()"></TD>
-                    </TR>
-                </TABLE>
+                <div style="text-align: right">
+                    <input type="button" name="Submit" value="<fmt:message key='provider.providerencounterprint.print'/>"
+                           onClick="window.print()">
+                    <input type="button" name="Submit2" value="<fmt:message key='provider.providerencounterprint.cancel'/>"
+                           onClick="window.close()">
+                </div>
 
                 <%
                     Encounter enc = (Encounter) request.getAttribute("authorizedEncounter");

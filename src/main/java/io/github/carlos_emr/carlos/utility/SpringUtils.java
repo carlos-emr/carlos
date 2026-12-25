@@ -27,6 +27,7 @@
 package io.github.carlos_emr.carlos.utility;
 
 
+import java.util.Objects;
 import org.apache.commons.text.WordUtils;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ListableBeanFactory;
@@ -42,6 +43,13 @@ public class SpringUtils {
      * This variable is populated by one of the context listeners.
      */
     private static BeanFactory beanFactory;
+
+    private static final ClassValue<String> UNCAPITALIZED_SIMPLE_NAMES = new ClassValue<>() {
+        @Override
+        protected String computeValue(Class<?> type) {
+            return WordUtils.uncapitalize(type.getSimpleName());
+        }
+    };
 
     public static Object getBean(String beanName) {
         return (beanFactory.getBean(beanName));
@@ -72,19 +80,21 @@ public class SpringUtils {
      */
     @SuppressWarnings("unchecked")
     public static <T> T getBean(Class<T> clazz) {
+        BeanFactory currentFactory = Objects.requireNonNull(
+                SpringUtils.beanFactory, "SpringUtils.beanFactory has not been initialized");
 
-        // legacy code - I wonder if it's necessary since we are looking up a bean based directly on the class name anyways
-        // but to keep legacy logic working properly attempt to locate component based on the Spring conventions
-        String className = WordUtils.uncapitalize(clazz.getSimpleName());
-        if (beanFactory.containsBean(className)) {
-            return (T) beanFactory.getBean(className);
+        // A bean registered under its conventional name takes precedence over type lookup.
+        String className = UNCAPITALIZED_SIMPLE_NAMES.get(clazz);
+        if (currentFactory.containsBean(className)) {
+            return (T) currentFactory.getBean(className);
         }
 
-        if (ListableBeanFactory.class.isAssignableFrom(beanFactory.getClass())) {
-            ListableBeanFactory listableBeanFactory = (ListableBeanFactory) beanFactory;
+        // Spring owns type lookup caching and invalidates it on registration changes.
+        if (currentFactory instanceof ListableBeanFactory listableBeanFactory) {
             String[] beanNames = listableBeanFactory.getBeanNamesForType(clazz);
-            if (beanNames.length > 0)
+            if (beanNames.length > 0) {
                 return (T) listableBeanFactory.getBean(beanNames[0]);
+            }
         }
 
         throw new NoSuchBeanDefinitionException(clazz);

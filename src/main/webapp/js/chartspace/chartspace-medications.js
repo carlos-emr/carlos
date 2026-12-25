@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -81,7 +82,9 @@
           // The legacy box's "expired": neither long-term nor current.
           expired: !longTerm && !current,
           discontinued: flag(r.discontinued),
-          external: flag(r.external)
+          external: flag(r.external),
+          // The start and end dates the provider's CPP preferences add, as the legacy box shows them.
+          dates: text(r.dates)
         };
       })
     };
@@ -129,12 +132,15 @@
         }
       });
       var row = element('li', classes.join(' '));
-      row.setAttribute('data-tip', tipText([item.text, TAGS.filter(function (tag) {
+      row.setAttribute('data-tip', tipText([item.text, item.dates, TAGS.filter(function (tag) {
         return item[tag];
       }).map(function (tag) {
         return text(tagLabels[tag]);
       }).join(', ')]));
       row.appendChild(element('span', 'cs-med-text', item.text));
+      if (item.dates) {
+        row.appendChild(element('span', 'cs-med-dates', item.dates));
+      }
       TAGS.forEach(function (tag) {
         if (item[tag]) {
           row.appendChild(element('span', 'cs-tag cs-tag-' + tag, text(tagLabels[tag])));

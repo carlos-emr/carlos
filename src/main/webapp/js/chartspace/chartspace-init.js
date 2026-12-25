@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 (function () {
   'use strict';
 
@@ -50,6 +53,8 @@
       canSaveClinic: data.canSaveClinic === 'true',
       layoutSource: data.layoutSource,
       layoutCustomised: data.layoutCustomised === 'true',
+      // The versions of the stored layouts this page shows; a save sends its own back (basedOn).
+      layoutVersions: {provider: data.layoutVersion, clinic: data.clinicLayoutVersion},
       legacyBoxes: JSON.parse(data.legacyBoxes || '{}'),
       ocean: {
         configured: data.oceanConfigured === 'true',
