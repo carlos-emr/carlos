@@ -172,6 +172,41 @@ class ScheduleFlipViewJspIntegrationTest {
         }
     }
 
+    @Test
+    void shouldCountAVisitOnBothDays_whenItRunsPastMidnight() throws Exception {
+        visit(FIRST_DAY, "16:30", "01:00");
+        visit(FIRST_DAY, "19:00", "19:14");
+        Document page = open(SHOWN, GROUP);
+
+        for (String time : List.of("0:00", "0:45", "9:00", "16:15")) {
+            assertThat(bookings(page, FIRST_DAY, time)).as("own day " + time).isEmpty();
+        }
+        for (String time : List.of("16:30", "18:45", "19:15", "23:45")) {
+            assertThat(bookings(page, FIRST_DAY, time)).as("own day " + time).isEqualTo("1");
+            assertThat(mark(page, FIRST_DAY, time)).as("own day " + time).isEqualTo("-");
+        }
+        assertThat(bookings(page, FIRST_DAY, "19:00")).isEqualTo("2");
+        LocalDate nextDay = FIRST_DAY.plusDays(1);
+        for (String time : List.of("0:00", "0:45")) {
+            assertThat(bookings(page, nextDay, time)).as("next day " + time).isEqualTo("1");
+        }
+        for (String time : List.of("1:15", "16:30", "23:45")) {
+            assertThat(bookings(page, nextDay, time)).as("next day " + time).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldCountTheVisitOfTheNightBefore_onTheFirstDayShown() throws Exception {
+        visit(FIRST_DAY.minusDays(1), "18:00", "08:30");
+        visit(FIRST_DAY.minusDays(1), "09:00", "09:59");
+        Document page = open(SHOWN, GROUP);
+
+        assertThat(bookings(page, FIRST_DAY, "0:00")).isEqualTo("1");
+        assertThat(bookings(page, FIRST_DAY, "8:15")).isEqualTo("1");
+        assertThat(bookings(page, FIRST_DAY, "8:45")).isEmpty();
+        assertThat(bookings(page, FIRST_DAY, "9:00")).isEmpty();
+    }
+
     private static Document open(String provider, String group) throws Exception {
         return server.request(PAGE)
                 .parameter("originalpage", "/carlos/provider/providercontrol")

@@ -45,6 +45,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
+<%@page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock" %>
 <%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
@@ -270,34 +271,44 @@
             param[1] = startDate;
             param[2] = cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + cal.get(Calendar.DATE);
 
-            for (Appointment a : appointmentDao.search_appt(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + cal.get(Calendar.DATE)), curProvider_no)) {
+            // From the day before: a visit that runs past midnight also takes the next morning.
+            Calendar dayBefore = (Calendar) now.clone();
+            dayBefore.add(Calendar.DATE, -1);
+
+            for (Appointment a : appointmentDao.search_appt(dayBefore.getTime(), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + cal.get(Calendar.DATE)), curProvider_no)) {
 
                 // A cancelled visit (C, CS, CV) or a deleted one (D) holds no time. One with no status does.
                 String apptStatus = a.getStatus() == null ? "" : a.getStatus().trim();
                 if (apptStatus.startsWith("C") || apptStatus.equals("D")) continue;
 
-                starttime = Integer.parseInt(ConversionUtils.toTimeString(a.getStartTime()).substring(0, 2)) * 60 + Integer.parseInt(ConversionUtils.toTimeString(a.getStartTime()).substring(3, 5));
-                endtime = Integer.parseInt(ConversionUtils.toTimeString(a.getEndTime()).substring(0, 2)) * 60 + Integer.parseInt(ConversionUtils.toTimeString(a.getEndTime()).substring(3, 5));
+                java.time.LocalDate visitDate = ScheduleWallClock.localDate(a.getAppointmentDate());
+                for (java.time.LocalDate day : List.of(visitDate, visitDate.plusDays(1))) {
+                    ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(day, visitDate,
+                            ScheduleWallClock.localTime(a.getStartTime()), ScheduleWallClock.localTime(a.getEndTime())).orElse(null);
+                    if (taken == null) continue; // it ended on its own day
+                    starttime = taken.firstMinute();
+                    endtime = taken.lastMinute();
 
-                for (int k = nStartTime * 60; k < (nEndTime + 1) * 60; k += nStep) {
-                    if (starttime > k) continue;
-                    else {
-                        if (endtime > k) {
-                            hour = k / 60;
-                            min = k % 60;
-                            hourmin = new StringBuffer(ConversionUtils.toDateString(a.getAppointmentDate()) + (hour < 10 ? "0" : "") + hour + (min < 10 ? ":0" : ":") + min + ":00");
+                    for (int k = nStartTime * 60; k < (nEndTime + 1) * 60; k += nStep) {
+                        if (starttime > k) continue;
+                        else {
+                            if (endtime > k) {
+                                hour = k / 60;
+                                min = k % 60;
+                                hourmin = new StringBuffer(day + (hour < 10 ? "0" : "") + hour + (min < 10 ? ":0" : ":") + min + ":00");
 
-                            if (DateTimeCodeBean.get(hourmin.toString()) == null) {
-                                //DateTimeCodeBean.put(hourmin.toString(), "-");
-                                DateTimeCodeBean.put(hourmin.toString(), 1);
-                            } else {
-                                numOfAppts = (Integer) DateTimeCodeBean.get(hourmin.toString());
-                                ++numOfAppts;
-                                DateTimeCodeBean.put(hourmin.toString(), numOfAppts);
-                            }
+                                if (DateTimeCodeBean.get(hourmin.toString()) == null) {
+                                    //DateTimeCodeBean.put(hourmin.toString(), "-");
+                                    DateTimeCodeBean.put(hourmin.toString(), 1);
+                                } else {
+                                    numOfAppts = (Integer) DateTimeCodeBean.get(hourmin.toString());
+                                    ++numOfAppts;
+                                    DateTimeCodeBean.put(hourmin.toString(), numOfAppts);
+                                }
 
-                            continue;
-                        } else break; //e<=k
+                                continue;
+                            } else break; //e<=k
+                        }
                     }
                 }
             }

@@ -549,6 +549,47 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
+        @DisplayName("should find a visit that runs past midnight only in the hours it takes of each day")
+        void shouldFindAVisitPastMidnight_inTheHoursItTakes() {
+            Appointment overnight = createAndPersistWithTimes(today, PROVIDER_NO, 110, "A", time("16:30"), time("01:00"));
+            createAndPersistWithTimes(today, PROVIDER_NO_2, 111, "A", time("16:30"), time("01:00"));
+            createAndPersistWithTimes(today, PROVIDER_NO, 112, "C", time("16:30"), time("01:00"));
+            entityManager.clear();
+
+            assertThat(overlapping(today, "18:30", "18:44")).as("in its evening").containsExactly(overnight.getId());
+            assertThat(overlapping(today, "16:15", "16:30")).as("at its start").containsExactly(overnight.getId());
+            assertThat(overlapping(today, "23:50", "00:19")).as("both past midnight").containsExactly(overnight.getId());
+            assertThat(overlapping(tomorrow, "00:30", "00:44")).as("in its morning").containsExactly(overnight.getId());
+            assertThat(overlapping(tomorrow, "00:45", "01:14")).as("at its end").containsExactly(overnight.getId());
+            assertThat(overlapping(today, "16:00", "16:29")).as("before it").isEmpty();
+            assertThat(overlapping(today, "00:45", "01:14")).as("the morning of its own day").isEmpty();
+            assertThat(overlapping(tomorrow, "01:01", "01:15")).as("after it").isEmpty();
+            assertThat(overlapping(tomorrow, "18:30", "18:44")).as("the next evening").isEmpty();
+            assertThat(overlapping(yesterday, "18:30", "18:44")).as("the evening before").isEmpty();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should not find a visit of the day before that ended that day")
+        void shouldIgnoreTheDayBefore_whenItsVisitsEndedThatDay() {
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 113, "A", time0900, time1000);
+            entityManager.clear();
+
+            assertThat(overlapping(today, "09:00", "09:59")).isEmpty();
+        }
+
+        /** The visits that the booking form warns about for a new one from start through end. */
+        private List<Integer> overlapping(Date date, String start, String end) {
+            return oscarAppointmentDao.search_appt(date, PROVIDER_NO, time(start), time(end), time(start), time(end),
+                    time(start), time(end), PROGRAM_ID).stream().map(Appointment::getId).toList();
+        }
+
+        private Date time(String clock) {
+            return java.sql.Time.valueOf(clock + ":00");
+        }
+
+        @Test
+        @Tag("query")
         @DisplayName("should preserve null and lowercase custom statuses while excluding C/CS/CV and uppercase D")
         void shouldPreserveNullAndLowercaseStatuses_whenSearchingOverlaps() {
             // Given

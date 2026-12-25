@@ -948,8 +948,8 @@ Ontario, Canada
 
             boolean bDnb = false;
             for (Appointment a : appts) {
-                String apptName = a.getName();
-                if (apptName.equalsIgnoreCase(DONOTBOOK)) bDnb = true;
+                // Another program can leave the name empty.
+                if (DONOTBOOK.equalsIgnoreCase(a.getName())) bDnb = true;
             }
 
 

@@ -455,11 +455,13 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> getByProviderAndDay(Date date, String providerNo) {
-        String sql = "SELECT a FROM Appointment a WHERE a.providerNo=?1 and a.appointmentDate = ?2"
+        String sql = "SELECT a FROM Appointment a WHERE a.providerNo=?1 "
+                + "and (a.appointmentDate = ?2 or (a.appointmentDate = ?3 and a.endTime < a.startTime))"
                 + VISIT_NOT_CANCELLED_OR_DELETED + "and coalesce(ascii(a.status), 0) <> ascii('N') order by a.startTime";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, providerNo);
         query.setParameter(2, date);
+        query.setParameter(3, previousDay(date));
 
         List<Appointment> rs = query.getResultList();
 
@@ -812,15 +814,20 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Appointment> search_appt(Date date, String providerNo, Date startTime1, Date startTime2, Date endTime1,
                                          Date endTime2, Date startTime3, Date endTime3, Integer programId) {
-        String sql = "select a from Appointment a where a.appointmentDate = :appointmentDate and a.providerNo = :providerNo "
+        // An end before the start is a visit past midnight, as in hasBooking: it takes the rest of its own
+        // day, and the next day through its end.
+        String sql = "select a from Appointment a where a.providerNo = :providerNo "
                 + "and " + ACTIVE_STATUS_PREDICATE
-                + "and ((a.startTime >= :startTime1 and a.startTime <= :startTime2) or "
-                + "(a.endTime >= :endTime1 and a.endTime <= :endTime2) or "
-                + "(a.startTime <= :startTime3 and a.endTime >= :endTime3))";
+                + "and ((a.appointmentDate = :appointmentDate and ("
+                + "(a.startTime >= :startTime1 and a.startTime <= :startTime2) or "
+                + "(a.endTime >= a.startTime and a.endTime >= :endTime1 and a.endTime <= :endTime2) or "
+                + "(a.startTime <= :startTime3 and (a.endTime < a.startTime or a.endTime >= :endTime3)))) "
+                + "or (a.appointmentDate = :previousDate and a.endTime < a.startTime and a.endTime >= :startTime3))";
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
         if (byProgram) sql += " and COALESCE(a.programId, 0) = :programId";
         TypedQuery<Appointment> query = entityManager.createQuery(sql, Appointment.class);
         query.setParameter("appointmentDate", date);
+        query.setParameter("previousDate", previousDay(date));
         query.setParameter("providerNo", providerNo);
         query.setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED);
         query.setParameter("startTime1", TimeOfDay.of(startTime1));

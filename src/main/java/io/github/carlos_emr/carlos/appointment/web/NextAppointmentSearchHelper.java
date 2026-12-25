@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.appointment.web;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -49,6 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -262,24 +265,28 @@ public class NextAppointmentSearchHelper {
      *
      * @param date          the proposed appointment start date/time
      * @param duration      the appointment duration in minutes
-     * @param appointments  pre-loaded list of existing appointments for this provider/day
+     * @param appointments  pre-loaded list of existing appointments for this provider/day, with the
+     *                      visits of the day before that run past midnight
      * @return true if the slot is available (no overlapping appointments)
      */
     private static boolean checkAvailability(Date date, int duration, List<Appointment> appointments) {
         Calendar cal = Calendar.getInstance();
         cal.setTime(date);
-        Date startTime = cal.getTime();
+        LocalDateTime startTime = wallClock(cal);
         cal.add(Calendar.MINUTE, (duration - 1));
-        Date endTime = cal.getTime();
+        LocalDateTime endTime = wallClock(cal);
 
         for (Appointment a : appointments) {
-            Date apptStartDate = fixDate(date, a.getStartTime());
-            Date apptEndDate = fixDate(date, a.getEndTime());
-
-            if (endTime.before(apptStartDate)) {
+            ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(startTime.toLocalDate(),
+                    ScheduleWallClock.localDate(a.getAppointmentDate()),
+                    ScheduleWallClock.localTime(a.getStartTime()), ScheduleWallClock.localTime(a.getEndTime())).orElse(null);
+            if (taken == null) { // none of it is on this day
                 continue;
             }
-            if (startTime.after(apptEndDate)) {
+            if (endTime.isBefore(taken.start())) {
+                continue;
+            }
+            if (!startTime.isBefore(taken.end())) {
                 continue;
             }
             return false;
@@ -288,15 +295,7 @@ public class NextAppointmentSearchHelper {
         return true;
     }
 
-    private static Date fixDate(Date day, Date time) {
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(day);
-        Calendar acal = Calendar.getInstance();
-        acal.setTime(time);
-        cal.set(Calendar.HOUR_OF_DAY, acal.get(Calendar.HOUR_OF_DAY));
-        cal.set(Calendar.MINUTE, acal.get(Calendar.MINUTE));
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-        return cal.getTime();
+    private static LocalDateTime wallClock(Calendar cal) {
+        return LocalDateTime.ofInstant(cal.toInstant(), ZoneId.systemDefault());
     }
 }

@@ -180,11 +180,49 @@ class FindNextAvailableSlot2ActionTest extends CarlosWebTestBase {
 
     @Test
     void shouldSkipOverlappingSlots_whenAnAppointmentIsBooked() throws Exception {
-        Appointment booked = new Appointment();
-        booked.setStartTime(Date.from(scheduledDay.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant()));
-        booked.setEndTime(Date.from(scheduledDay.atTime(9, 29).atZone(ZoneId.systemDefault()).toInstant()));
-        when(appointments.getByProviderAndDay(any(Date.class), eq(PROVIDER))).thenReturn(List.of(booked));
+        booked(scheduledDay, "09:00", "09:29");
         assertThat(search()).containsEntry("startTime", "09:30");
+    }
+
+    @Test
+    void shouldSkipTheEvening_whenAVisitRunsPastMidnight() throws Exception {
+        template.setTimecode("_".repeat(64) + "A".repeat(32)); // 16:00..23:45
+        ScheduleTemplate nextDay = new ScheduleTemplate();
+        nextDay.setTimecode("A".repeat(8) + "_".repeat(88)); // 00:00..01:45
+        scheduleNextDay(nextDay);
+        booked(scheduledDay, "16:00", "00:59");
+
+        assertThat(search()).containsEntry("day", scheduledDay.plusDays(1).getDayOfMonth())
+                .containsEntry("startTime", "01:00");
+    }
+
+    @Test
+    void shouldOfferTheMorning_whenAVisitOfThatDayRunsPastMidnight() throws Exception {
+        booked(scheduledDay, "16:00", "09:59");
+
+        assertThat(search()).containsEntry("day", scheduledDay.getDayOfMonth()).containsEntry("startTime", "09:00");
+    }
+
+    /** The day after the first scheduled one is worked too, on a template of its own. */
+    private void scheduleNextDay(ScheduleTemplate nextDay) {
+        ScheduleDate schedule = new ScheduleDate();
+        schedule.setHour("next");
+        when(schedules.findByProviderNoAndDate(anyString(), argThat(date -> date != null
+                && toLocalDate(date).equals(scheduledDay.plusDays(1))))).thenReturn(schedule);
+        when(templates.find(new ScheduleTemplatePrimaryKey(PROVIDER, "next"))).thenReturn(nextDay);
+    }
+
+    /** One row of the appointment table, handed out for each day whose time it takes. */
+    private void booked(LocalDate date, String start, String end) {
+        Appointment booked = new Appointment();
+        booked.setAppointmentDate(java.sql.Date.valueOf(date));
+        booked.setStartTime(java.sql.Time.valueOf(start + ":00"));
+        booked.setEndTime(java.sql.Time.valueOf(end + ":00"));
+        boolean pastMidnight = end.compareTo(start) < 0;
+        when(appointments.getByProviderAndDay(any(Date.class), eq(PROVIDER))).thenAnswer(call -> {
+            LocalDate day = toLocalDate(call.getArgument(0));
+            return day.equals(date) || pastMidnight && day.equals(date.plusDays(1)) ? List.of(booked) : List.of();
+        });
     }
 
     @Test
