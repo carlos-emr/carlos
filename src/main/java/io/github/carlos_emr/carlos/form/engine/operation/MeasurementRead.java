@@ -261,7 +261,7 @@ abstract class MeasurementRead extends ClinicalOperation {
             return new ResultVersions.Version(reading.getId().toString(), typeKey(reading.getType()), details.text(reading, ReadingDetails.CODE), time == null ? null : time.getTime(),
                     Row.blankToNull(reading.getDataField()), details.text(reading, ReadingDetails.UNIT), ResultStatus.of(details.text(reading, ResultStatus.KEY)), details.text(reading, ReadingDetails.REPORT));
         }).toList();
-        var objections = new HashMap<>(ResultVersions.objections(results, laboratory::messages));
+        var objections = new HashMap<>(ResultVersions.objections(results, laboratory::messages, context.zone()));
         if (choosesOne) objections.putAll(ResultVersions.choices(results.stream()
                 .filter(one -> fitting.containsKey(one.id()) && !one.status().isWithdrawn() && !objections.containsKey(one.id())).toList()));
         return fitting.entrySet().stream().map(one -> ChartReading.of(one.getValue(), details, objections.get(one.getKey()))).toList();

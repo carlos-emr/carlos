@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,13 +41,15 @@ import java.util.function.Function;
  *
  * @param details inputs that can be without a value. In a list each entry can be missing, but not the list
  * @param changes for a write, the reads and lookups that can give another result after it
+ * @param extraPrivileges privileges added according to fixed inputs
  * @param servesForm whether it needs {@code _form} only because it serves the open form, so that the right of that form counts instead
  * @param agreement refuses fixed inputs that do not fit together, see {@link FormOperation#checkFixed}
  * @param explanations see {@link FormOperation#explained}
  * @param reasons see {@link FormOperation#reasons}
  */
 record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, Set<String> numbers, boolean rows, Set<String> changes,
-                List<Privilege> privileges, boolean servesForm, Consumer<Map<String, Object>> agreement, Function<Map<String, Object>, Map<String, String>> explanations,
+                List<Privilege> privileges, List<Function<Map<String, Object>, List<Privilege>>> extraPrivileges, boolean servesForm,
+                Consumer<Map<String, Object>> agreement, Function<Map<String, Object>, Map<String, String>> explanations,
                 Function<Map<String, Object>, Map<String, String>> reasons) implements FormOperation {
 
     static Builder of(Kind kind, String id) {
@@ -71,6 +74,18 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
     @Override
     public List<Privilege> privileges(String right) {
         return servesForm ? inPlaceOfForm(privileges, right) : privileges;
+    }
+
+    @Override
+    public List<Privilege> privileges(String right, Map<String, Object> fixed) {
+        var base = privileges(right);
+        if (extraPrivileges.isEmpty() || fixed == null || fixed.isEmpty()) return base;
+        var all = new LinkedHashSet<>(base);
+        for (var rule : extraPrivileges) {
+            var more = rule.apply(fixed);
+            if (more != null) all.addAll(servesForm ? inPlaceOfForm(more, right) : more);
+        }
+        return List.copyOf(all);
     }
 
     static List<Privilege> inPlaceOfForm(List<Privilege> needs, String right) {
@@ -100,7 +115,8 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         agreement.accept(values);
     }
 
-    private boolean isDetail(String name) {
+    @Override
+    public boolean isDetail(String name) {
         return details.contains(name) || details.stream().anyMatch(detail -> detail.endsWith(".*") && name.startsWith(detail.substring(0, detail.length() - 1)));
     }
 
@@ -118,6 +134,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         private final Set<String> numbers = new HashSet<>();
         private final Set<String> changes = new HashSet<>();
         private final List<Privilege> privileges = new ArrayList<>();
+        private final List<Function<Map<String, Object>, List<Privilege>>> extraPrivileges = new ArrayList<>();
         private boolean servesForm;
         private Consumer<Map<String, Object>> agreement = _ -> { };
         private Function<Map<String, Object>, Map<String, String>> explanations = _ -> Map.of();
@@ -130,6 +147,12 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
 
         Builder needs(String object, String right) {
             privileges.add(new Privilege(object, right));
+            return this;
+        }
+
+        /** Additional privileges required when the fixed inputs of a call match. */
+        Builder needsWhen(Function<Map<String, Object>, List<Privilege>> additional) {
+            extraPrivileges.add(Objects.requireNonNull(additional, "additional"));
             return this;
         }
 
@@ -222,7 +245,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
 
         private Contract build(boolean rows) {
             return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), Set.copyOf(numbers), rows, Set.copyOf(changes),
-                    List.copyOf(privileges), servesForm, agreement, explanations, reasons);
+                    List.copyOf(privileges), List.copyOf(extraPrivileges), servesForm, agreement, explanations, reasons);
         }
     }
 }

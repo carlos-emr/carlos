@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
@@ -46,7 +45,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class ClaimReportOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "billing.claimReport@1").needs("_billing", "w")
+    static final Contract CONTRACT = Contract.of(Kind.WRITE, "billing.claimReport@1").needs("_billing", "w").needs("_demographic", "r")
             .fixed(ValueType.TEXT, "kind").required(ValueType.TEXT, "provider").required(ValueType.DATE, "serviceDate", "injuryDate")
             .detail(ValueType.DATE, "returnDate", "estimateDate").detail(ValueType.BOOLEAN, "needed").detail(ValueType.TEXT, "field.*")
             .gives(ValueType.TEXT, "id").changes("billing.claims@1", "billing.employers@1").single();
@@ -140,12 +139,8 @@ class ClaimReportOperation extends ClinicalOperation {
     }
 
     private static LocalDate birthDate(Demographic chart) throws OperationFailure {
-        try {
-            var date = LocalDate.of(Integer.parseInt(chart.getYearOfBirth()), Integer.parseInt(chart.getMonthOfBirth()), Integer.parseInt(chart.getDateOfBirth()));
-            if (date.getYear() >= YEAR_FROM && date.getYear() <= YEAR_TO) return date;
-        } catch (NumberFormatException | DateTimeException _) {
-            // Reported below like any other unusable date.
-        }
+        var date = ChartFacts.birthDate(chart);
+        if (date != null && date.getYear() >= YEAR_FROM && date.getYear() <= YEAR_TO) return date;
         throw new OperationFailure("claimBirthDate");
     }
 

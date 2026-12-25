@@ -105,7 +105,7 @@ final class Operators {
         number(table, "neg", value -> DecimalArithmetic.strip(value.negate()));
         number(table, "abs", value -> DecimalArithmetic.strip(value.abs()));
         number(table, "floor", value -> DecimalArithmetic.floorDivide(value, BigDecimal.ONE));
-        number(table, "ceil", value -> DecimalArithmetic.floorDivide(value.negate(), BigDecimal.ONE).negate());
+        number(table, "ceil", DecimalArithmetic::ceil);
         strict(table, "round", "decimal, digits -> decimal", (a, _) -> DecimalArithmetic.round(number(a[0]), (int) a[1]));
 
         some(table, "sum", "decimal+ -> decimal", values -> DecimalArithmetic.limit(total(values)));

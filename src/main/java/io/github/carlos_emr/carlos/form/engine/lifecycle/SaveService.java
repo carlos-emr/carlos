@@ -383,7 +383,7 @@ public class SaveService {
             throw refusal(opening, Code.INVALID, "refusal.timed");
         }
         LocalDate today = opening.today(clock);
-        Predicate<Behaviour.Effect> mayWrite = effect -> operations.mayWrite(effect.operation(), user, plan, opening.demographicNo());
+        Predicate<Behaviour.Effect> mayWrite = effect -> operations.mayWrite(effect.operation(), effect.input(), user, plan, opening.demographicNo());
         Decision decision = decide(opening, submission, request, today, mayWrite);
         FormBackend backend = records.backend(plan);
         Evaluation work = decision.resolved().work();

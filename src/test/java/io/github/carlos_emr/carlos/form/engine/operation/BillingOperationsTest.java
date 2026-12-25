@@ -218,9 +218,28 @@ class BillingOperationsTest {
             assertThatThrownBy(() -> report.execute(fixture.saved(), input)).isInstanceOf(IllegalStateException.class);
             input.put("field.w_unknown", "x");
             assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(IllegalArgumentException.class);
+            input.remove("field.w_unknown");
+            fixture.deny("_demographic", "r");
+            assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
             fixture.deny("_billing", "w");
-            assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_billing)");
             verifyNoInteractions(billing);
+        }
+
+        @Test
+        void shouldHandleNullWhitespaceAndOutOfRangeBirthDate_whenCreatingClaimReport() throws Exception {
+            chart.setYearOfBirth(" 1980 ");
+            chart.setMonthOfBirth(" 02 ");
+            chart.setDateOfBirth(" 9 ");
+            assertThat(Row.day(saved().getW_dob())).isEqualTo("1980-02-09");
+
+            chart.setYearOfBirth(null);
+            assertRefused(() -> fixture.write(report, input), "claimBirthDate");
+
+            chart.setYearOfBirth("1899");
+            assertRefused(() -> fixture.write(report, input), "claimBirthDate");
         }
     }
 }

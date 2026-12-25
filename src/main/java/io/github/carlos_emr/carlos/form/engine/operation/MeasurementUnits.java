@@ -38,7 +38,9 @@ final class MeasurementUnits {
             // "in" alone is a unit only where nothing follows that it could belong to: "in cm" is not in inches.
             units("mms?|millimet(?:er|re)s?", "cms?|centimet(?:er|re)s?", "(?<!\\d)m|met(?:er|re)s?", "inch(?:es)?|in(?=\\.?\\s*(?:$|[)\\],;]|\\(n))", "ft|foot|feet"),
             units("°?c|celsius|centigrade", "°?f|fahrenheit"),
-            units("mmol/l", "[uµμ]mol/l", "nmol/l", "pmol/l", "meq/l", "g/l", "g/dl", "mg/l", "mg/dl", "(?:[uµμ]|mc)g/l", "(?:[uµμ]|mc)g/dl", "ng/ml", "mmol/mol", "%|percent"));
+            units("mmol/l", "[uµμ]mol/l", "nmol/l", "pmol/l", "meq/l", "g/l", "g/dl", "mg/l", "mg/dl", "(?:[uµμ]|mc)g/l", "(?:[uµμ]|mc)g/dl", "ng/ml", "mmol/mol", "%|percent"),
+            units("mg/mmol", "g/mmol", "(?:[uµμ]|mc)g/mmol", "mg/g"),
+            units("ml/min/1\\.73\\s*m(?:2|²)(?!\\d)"));
 
     private MeasurementUnits() {
     }
@@ -66,9 +68,10 @@ final class MeasurementUnits {
         return named.size() == 1 ? named.getFirst() : "";
     }
 
-    /** The {@code mg} of {@code mg/24h} or {@code mg / 24h} is no unit of its own. */
+    /** The {@code mg} of {@code mg/24h} or {@code mg / 24h} is no unit of its own, nor a piece of a longer known unit. */
     private static String alone(Pattern words, String instruction) {
-        return words.matcher(instruction).results().filter(found -> !besideSlash(instruction, found.start(), found.end()))
+        return words.matcher(instruction).results()
+                .filter(found -> !besideSlash(instruction, found.start(), found.end()) && !isInsideLongerUnit(instruction, found.start(), found.end()))
                 .map(MatchResult::group).findFirst().orElse(null);
     }
 
@@ -79,6 +82,44 @@ final class MeasurementUnits {
         int after = end;
         while (after < instruction.length() && Character.isWhitespace(instruction.charAt(after))) after++;
         return after < instruction.length() && instruction.charAt(after) == '/';
+    }
+
+    private static boolean isInsideLongerUnit(String text, int start, int end) {
+        return all().anyMatch(words -> words.matcher(text).results()
+                .anyMatch(other -> other.start() <= start && other.end() >= end && (other.start() < start || other.end() > end)));
+    }
+
+    /**
+     * A match beside {@code /} counts only when the opposite side of the slash is another unit of the same quantity
+     * (e.g. {@code kg/lbs}, {@code cm/in}, {@code C/F}), not an unrelated compound or rate (e.g. {@code mg/24h}, {@code mm/h}).
+     */
+    private static boolean isUnitInQuantity(String stored, int start, int end, List<Pattern> quantity) {
+        if (isInsideLongerUnit(stored, start, end)) return false;
+        int before = start - 1;
+        while (before >= 0 && Character.isWhitespace(stored.charAt(before))) before--;
+        if (before >= 0 && stored.charAt(before) == '/') {
+            int leftEnd = before;
+            while (leftEnd > 0 && Character.isWhitespace(stored.charAt(leftEnd - 1))) leftEnd--;
+            if (!endsWithUnit(stored, leftEnd, quantity)) return false;
+        }
+        int after = end;
+        while (after < stored.length() && Character.isWhitespace(stored.charAt(after))) after++;
+        if (after < stored.length() && stored.charAt(after) == '/') {
+            int rightStart = after + 1;
+            while (rightStart < stored.length() && Character.isWhitespace(stored.charAt(rightStart))) rightStart++;
+            if (!startsWithUnit(stored, rightStart, quantity)) return false;
+        }
+        return true;
+    }
+
+    private static boolean endsWithUnit(String stored, int end, List<Pattern> quantity) {
+        return quantity.stream().anyMatch(words -> words.matcher(stored).results()
+                .anyMatch(found -> found.end() == end && !isInsideLongerUnit(stored, found.start(), found.end())));
+    }
+
+    private static boolean startsWithUnit(String stored, int start, List<Pattern> quantity) {
+        return quantity.stream().anyMatch(words -> words.matcher(stored).results()
+                .anyMatch(found -> found.start() == start && !isInsideLongerUnit(stored, found.start(), found.end())));
     }
 
     /**
@@ -92,9 +133,12 @@ final class MeasurementUnits {
         boolean isOther = false;
         for (var words : quantity) {
             var found = words.matcher(stored);
-            if (!found.find()) continue;
-            named.put(found.start(), found.group());
-            isOther |= !words.matcher(unit).matches();
+            while (found.find()) {
+                if (!isUnitInQuantity(stored, found.start(), found.end(), quantity)) continue;
+                named.put(found.start(), found.group());
+                isOther |= !words.matcher(unit).matches();
+                break;
+            }
         }
         return isOther ? named.values().stream().collect(Collectors.joining("/")) : null;
     }

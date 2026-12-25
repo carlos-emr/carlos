@@ -59,7 +59,7 @@ class LabResultsOperation extends ClinicalOperation {
             .givesNumber(ValueType.TEXT, "code").gives(ValueType.TEXT, "id", "value", "unit", "range", "abnormal", "status", "statusText", "labId", "origin", "issue", REASON, "reported")
             .explaining(_ -> Map.of("reported", REASON))
             .gives(ValueType.DATE, "date").gives(ValueType.BOOLEAN, "more").rows();
-    private static final Pattern NUMBER = Pattern.compile("[<>]?\\d+(?:\\.\\d+)?");
+    private static final Pattern NUMBER = Pattern.compile("(?:[<>]=?\\s*)?[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)");
 
     private final ReportedLabResults reported;
     private final MeasurementDao measurements;
@@ -143,8 +143,8 @@ class LabResultsOperation extends ClinicalOperation {
         if (!"measurements".equals(origin)) reported.read(context.demographicNo(), input.texts("codes")).forEach(one -> found.add(new Result(one.id(), one.code(), null,
                 one.time(), one.value(), one.unit(), one.range(), one.abnormal(), ResultStatus.of(one.status()), one.report(), "reports",
                 one.shared() ? "unverified" : null, null)));
-        var all = compared(found, reported::reports);
-        if (!"reports".equals(origin)) all.addAll(compared(filed(context.demographicNo(), input.texts("codes")), reported::messages));
+        var all = compared(found, reported::reports, context.zone());
+        if (!"reports".equals(origin)) all.addAll(compared(filed(context.demographicNo(), input.texts("codes")), reported::messages, context.zone()));
 
         var since = input.date("since");
         var until = input.date("until");
@@ -157,8 +157,8 @@ class LabResultsOperation extends ClinicalOperation {
         return results.subList(more ? results.size() - limit : 0, results.size()).stream().map(one -> one.row(more)).toList();
     }
 
-    private static List<Result> compared(List<Result> results, Function<Set<String>, Map<String, ResultVersions.SentTime>> sent) {
-        var objections = ResultVersions.objections(results.stream().map(Result::version).toList(), sent);
+    private static List<Result> compared(List<Result> results, Function<Set<String>, Map<String, ResultVersions.SentTime>> sent, ZoneId zone) {
+        var objections = ResultVersions.objections(results.stream().map(Result::version).toList(), sent, zone);
         var given = results.stream().filter(one -> one.time() != null && !one.status().isUnfinished() && !one.status().isWithdrawn()).collect(Collectors.groupingBy(Result::test));
         return results.stream().filter(one -> !one.status().isUnfinished() && !(one.status().isWithdrawn() && isToldBy(given.getOrDefault(one.test(), List.of()), one)))
                 .map(one -> one.compared(objections.get(one.id()))).collect(Collectors.toCollection(ArrayList::new));
@@ -183,8 +183,8 @@ class LabResultsOperation extends ClinicalOperation {
         var found = new ArrayList<Result>();
         for (var reading : readings) {
             if (!more.isReported(reading)) continue;
-            var time = more.observed(reading);
-            found.add(new Result(reading.getId().toString(), reading.getType(), more.text(reading, ReadingDetails.CODE), time == null ? null : LocalDateTime.ofInstant(time.toInstant(), ZoneId.systemDefault()),
+            var time = more.observedLocal(reading);
+            found.add(new Result(reading.getId().toString(), reading.getType(), more.text(reading, ReadingDetails.CODE), time,
                     reading.getDataField(), more.text(reading, ReadingDetails.UNIT), more.text(reading, "range"), more.text(reading, "abnormal"), ResultStatus.of(more.text(reading, ResultStatus.KEY)),
                     more.text(reading, ReadingDetails.REPORT), "measurements", more.text(reading, "blocked") == null ? null : "blocked", null));
         }

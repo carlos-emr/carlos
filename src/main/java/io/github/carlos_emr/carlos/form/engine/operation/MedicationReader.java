@@ -89,10 +89,11 @@ class MedicationReader {
                 found.stream().filter(drug -> drug.getCdsCurrentness() != null).map(Drug::getId).toList());
         return found.stream().map(drug -> {
             var start = ChartDate.of(drug.getRxDate(), partial.get(drug.getId()));
-            var amount = drug.recordedTakeMin() == null || drug.recordedTakeMax() == null ? "" : DoseText.range(drug.recordedTakeMin(), drug.recordedTakeMax());
+            var amount = amount(drug);
+            var cdsDose = Row.blankToNull(drug.getCdsDoseText());
             return new Row().text("id", drug.getId().toString()).text("name", name(drug)).text("instructions", drug.getSpecial())
                     .text("summary", Row.oneLine(drug.getSpecial(), capitals))
-                    .text("dose", Objects.requireNonNullElse(drug.getCdsDoseText(), amount)).text("schedule", schedule(drug, amount))
+                    .text("dose", Objects.requireNonNullElse(cdsDose, amount)).text("schedule", schedule(drug, amount, cdsDose))
                     .text("frequency", drug.getFreqCode()).text("route", drug.getRoute())
                     .put("startDate", start.day()).text("startText", start.text()).date("endDate", drug.getEndDate())
                     .put("longTerm", drug.getLongTerm()).put("prn", drug.isPrn()).put("inEffect", inEffect(drug))
@@ -100,6 +101,19 @@ class MedicationReader {
                     .text("repeats", Objects.toString(drug.getRepeat(), null)).put("noSubs", drug.getNoSubs()).put("imported", drug.getCdsCurrentness() != null)
                     .text("atc", drug.getAtc()).text("provider", drug.getProviderNo());
         }).toList();
+    }
+
+    /** Numeric dose from the recorded bounds, omitting absent, non-finite, negative sentinels (e.g. {@code -1}) and one-sided zeros. */
+    private static String amount(Drug drug) {
+        Float min = drug.recordedTakeMin();
+        Float max = drug.recordedTakeMax();
+        if (min == null || max == null) return "";
+        float low = min;
+        float high = max;
+        if (!Float.isFinite(low) || !Float.isFinite(high) || low < 0f || high < 0f || (low == 0f) != (high == 0f)) {
+            return "";
+        }
+        return DoseText.range(low, high);
     }
 
     /** Null when an imported medication says that nobody knows it. A stopped one counts as stopped, whatever reason was stored. */
@@ -120,9 +134,9 @@ class MedicationReader {
     }
 
     /** Amount, frequency and PRN as one text, for example {@code 1-2 BID PRN}. */
-    private static String schedule(Drug drug, String amount) {
+    private static String schedule(Drug drug, String amount, String cdsDose) {
         var code = Objects.requireNonNullElse(Row.blankToNull(drug.getFreqCode()), "");
-        boolean meaningless = "0".equals(amount) && (code.isEmpty() || drug.getCdsDoseText() != null);
+        boolean meaningless = "0".equals(amount) && (code.isEmpty() || cdsDose != null);
         var text = (amount.isEmpty() || meaningless ? code : amount + " " + code).strip();
         return !drug.isPrn() || AS_NEEDED.matcher(text).find() ? text : (text + " PRN").strip();
     }

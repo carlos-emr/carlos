@@ -32,7 +32,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class MedicationReviewOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.WRITE, "medication.review@1").needs("_rx", "r")
+    static final Contract CONTRACT = Contract.of(Kind.WRITE, "medication.review@1").needs("_rx", "r").needs("_demographic", "r")
+            .needsWhen(fixed -> Boolean.TRUE.equals(fixed.get("withAllergies")) ? List.of(new Privilege("_allergy", "r")) : List.of())
             .detail(ValueType.TEXT, "listVersion", "allergyVersion").detail(ValueType.TEXTS, "versions", "products", "directions", "reasons")
             .option(ValueType.BOOLEAN, "withAllergies").gives(ValueType.TEXT, "id").gives(ValueType.DECIMAL, "medications").single();
 

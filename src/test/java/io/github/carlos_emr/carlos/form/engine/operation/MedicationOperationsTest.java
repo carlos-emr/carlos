@@ -441,4 +441,102 @@ class MedicationOperationsTest {
         assertThat(Digest.of("a", null)).isNotEqualTo(Digest.of("a", "-")).isNotEqualTo(Digest.of("a"));
         assertThat(Digest.of("abc")).hasSize(64).isEqualTo(Digest.of("abc"));
     }
+
+    @Test
+    void shouldOmitDose_whenBoundsAreNegativeSentinelNonFiniteOrOneSidedZero() throws Exception {
+        var negBoth = drug(1, 1, "FAKE-neg-both", "");
+        negBoth.setFreqCode("BID");
+        negBoth.setTakeMin(-1f);
+        negBoth.setTakeMax(-1f);
+
+        var negMin = drug(2, 2, "FAKE-neg-min", "");
+        negMin.setFreqCode("OD");
+        negMin.setTakeMin(-1f);
+        negMin.setTakeMax(2f);
+
+        var oneSidedZeroLow = drug(3, 3, "FAKE-zero-low", "");
+        oneSidedZeroLow.setFreqCode("BID");
+        oneSidedZeroLow.setTakeMin(0f);
+        oneSidedZeroLow.setTakeMax(2f);
+
+        var oneSidedZeroHigh = drug(4, 4, "FAKE-zero-high", "");
+        oneSidedZeroHigh.setFreqCode("BID");
+        oneSidedZeroHigh.setTakeMin(2f);
+        oneSidedZeroHigh.setTakeMax(0f);
+
+        var nanBound = drug(5, 5, "FAKE-nan", "");
+        nanBound.setFreqCode("TID");
+        nanBound.setTakeMin(Float.NaN);
+        nanBound.setTakeMax(1f);
+
+        var infBound = drug(6, 6, "FAKE-inf", "");
+        infBound.setFreqCode("QID");
+        infBound.setTakeMin(1f);
+        infBound.setTakeMax(Float.POSITIVE_INFINITY);
+
+        var zeroBoth = drug(7, 7, "FAKE-zero-both", "");
+        zeroBoth.setFreqCode("BID");
+        zeroBoth.setTakeMin(0f);
+        zeroBoth.setTakeMax(0f);
+
+        chart(negBoth, negMin, oneSidedZeroLow, oneSidedZeroHigh, nanBound, infBound, zeroBoth);
+
+        var rows = read(Map.of("scope", "current"));
+
+        assertThat(column(rows, "dose")).containsExactly(null, null, null, null, null, null, "0");
+        assertThat(column(rows, "schedule")).containsExactly("BID", "OD", "BID", "BID", "TID", "QID", "0 BID");
+    }
+
+    @Test
+    void shouldIgnoreBlankCdsDoseText_whenComputingDoseAndSchedule() throws Exception {
+        var blankWithRange = drug(1, 1, "FAKE-blank-range", "");
+        blankWithRange.setFreqCode("BID");
+        blankWithRange.setTakeMin(1f);
+        blankWithRange.setTakeMax(2f);
+        blankWithRange.setCdsDoseText("   ");
+
+        var blankWithZero = drug(2, 2, "FAKE-blank-zero", "");
+        blankWithZero.setFreqCode("BID");
+        blankWithZero.setTakeMin(0f);
+        blankWithZero.setTakeMax(0f);
+        blankWithZero.setCdsDoseText("  ");
+
+        var textWithZero = drug(3, 3, "FAKE-text-zero", "");
+        textWithZero.setFreqCode("BID");
+        textWithZero.setTakeMin(0f);
+        textWithZero.setTakeMax(0f);
+        textWithZero.setCdsDoseText("10 mg");
+
+        chart(blankWithRange, blankWithZero, textWithZero);
+
+        var rows = read(Map.of("scope", "current"));
+
+        assertThat(column(rows, "dose")).containsExactly("1-2", "0", "10 mg");
+        assertThat(column(rows, "schedule")).containsExactly("1-2 BID", "0 BID", "BID");
+    }
+
+    @Test
+    void shouldRequireDemographicRead_forMedicationListAndReview() throws Exception {
+        chart();
+        fixture.deny("_demographic", "r");
+
+        assertThat(list.execute(fixture.reading(), Map.of("scope", "current")).state()).isEqualTo(OperationResult.State.DENIED);
+        assertThatThrownBy(() -> fixture.write(review, Map.of()))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_demographic)");
+        verifyNoInteractions(prescriptions);
+    }
+
+    @Test
+    void shouldRequireAllergyRead_whenReviewIncludesAllergies() throws Exception {
+        chart();
+        when(allergies.getActiveAllergies(any(), anyInt())).thenReturn(List.of());
+        fixture.deny("_allergy", "r");
+
+        assertThat(review.privileges("_form", Map.of())).doesNotContain(new FormOperation.Privilege("_allergy", "r"));
+        assertThat(review.privileges("_form", Map.of("withAllergies", true))).contains(new FormOperation.Privilege("_allergy", "r"));
+        assertThat(fixture.write(review, Map.of()).state()).isEqualTo(OperationResult.State.OK);
+        assertThatThrownBy(() -> fixture.write(review, Map.of("withAllergies", true)))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_allergy)");
+        verifyNoInteractions(allergies);
+    }
 }

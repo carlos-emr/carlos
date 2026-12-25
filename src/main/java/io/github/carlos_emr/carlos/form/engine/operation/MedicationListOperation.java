@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 /** Medications of the chart. With {@code review} each row has the texts and versions that {@code medication.review@1} asks for. */
 @Component
 class MedicationListOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.READ, "medication.list@1").needs("_rx", "r")
+    static final Contract CONTRACT = Contract.of(Kind.READ, "medication.list@1").needs("_rx", "r").needs("_demographic", "r")
             .fixed(ValueType.TEXT, "scope").option(ValueType.TEXT, "order").option(ValueType.BOOLEAN, "inEffect", "capitals", "review")
             .givesNumber(ValueType.TEXT, "atc", "durationUnit").gives(ValueType.TEXT, "id", "name", "summary", "instructions", "dose", "schedule", "frequency", "route", "startText", "provider",
                     "duration", "quantity", "repeats", "product", "directions", "reason", "minimumOnly", "maximumOnly", "writtenQuantity", "chartQuantity", "writtenRepeats", "chartRepeats",

@@ -20,7 +20,6 @@
 package io.github.carlos_emr.carlos.form;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -65,10 +64,7 @@ public final class LegacyRourkeAge {
         }
         if (birth.getYear() < 1 || birth.isAfter(today)) return Map.of();
         long days = ChronoUnit.DAYS.between(birth, today);
-        long months = ChronoUnit.MONTHS.between(YearMonth.from(birth), YearMonth.from(today));
-        if (birth.plusMonths(months).isAfter(today)) {
-            months--;
-        }
+        long months = ChronoUnit.MONTHS.between(birth, today);
         return Map.of("day", days, "week", days / 7, "month", months, "year", months / 12);
     }
 }

@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
@@ -29,10 +30,12 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -56,9 +59,11 @@ class PreventionAppendOperation extends ClinicalOperation {
     private final WorkFlowDao episodes;
     private final PartialDateDao partialDates;
     private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings;
+    private final DemographicDao patients;
 
+    @Autowired
     PreventionAppendOperation(SecurityInfoManager security, PreventionManager preventions, PreventionCatalogue catalogue, ProviderDao providers, WorkFlowDao episodes,
-                              PartialDateDao partialDates, io.github.carlos_emr.carlos.provider.model.PreventionManager warnings) {
+                              PartialDateDao partialDates, io.github.carlos_emr.carlos.provider.model.PreventionManager warnings, DemographicDao patients) {
         super(CONTRACT, security);
         this.preventions = preventions;
         this.catalogue = catalogue;
@@ -66,6 +71,7 @@ class PreventionAppendOperation extends ClinicalOperation {
         this.episodes = episodes;
         this.partialDates = partialDates;
         this.warnings = warnings;
+        this.patients = patients;
     }
 
     /**
@@ -91,6 +97,22 @@ class PreventionAppendOperation extends ClinicalOperation {
                 throw new OperationFailure("preventionPartialDate");
             }
         }
+
+        boolean isAfter(LocalDate today) {
+            return switch (format) {
+                case PartialDate.YEARONLY -> day.getYear() > today.getYear();
+                case PartialDate.YEARMONTH -> YearMonth.from(day).isAfter(YearMonth.from(today));
+                case null, default -> day.isAfter(today);
+            };
+        }
+
+        boolean isBefore(LocalDate born) {
+            return switch (format) {
+                case PartialDate.YEARONLY -> day.getYear() < born.getYear();
+                case PartialDate.YEARMONTH -> YearMonth.from(day).isBefore(YearMonth.from(born));
+                case null, default -> day.isBefore(born);
+            };
+        }
     }
 
     @Override
@@ -114,7 +136,7 @@ class PreventionAppendOperation extends ClinicalOperation {
         prevention.setCreatorProviderNo(context.user().getLoggedInProviderNo());
         prevention.setProviderNo(provider);
         prevention.setPreventionType(type);
-        prevention.setPreventionDate(Row.stored(valid(when.day())));
+        prevention.setPreventionDate(Row.stored(checkDay(context, when)));
         var next = input.date("nextDate");
         if (next != null) prevention.setNextDate(Row.stored(valid(next)));
         prevention.setNever(input.flag("never", false));
@@ -130,6 +152,15 @@ class PreventionAppendOperation extends ClinicalOperation {
         audit(context, LogConst.ADD, LogConst.CON_PREVENTION, prevention.getId());
         afterSave(() -> warnings.removePrevention(Integer.toString(context.demographicNo())));
         return List.of(new Row().text("id", prevention.getId().toString()).map());
+    }
+
+    private LocalDate checkDay(OperationContext context, When when) throws OperationFailure {
+        LocalDate day = valid(when.day());
+        if (when.isAfter(context.today())) throw new OperationFailure("preventionFuture");
+        // Only compared, so somebody who may write preventions and not read the demographic data can go on saving.
+        var born = patients == null ? null : ChartFacts.birthDate(patients.getDemographicById(context.demographicNo()));
+        if (born != null && when.isBefore(born)) throw new OperationFailure("preventionBeforeBirth");
+        return day;
     }
 
     private static LocalDate valid(LocalDate date) throws OperationFailure {

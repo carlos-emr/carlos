@@ -67,10 +67,21 @@ class MeasurementUnitsTest {
             umol/L | in mmol/L                                | mmol/L
             umol/L | in µmol/L                                | none
             kg     | in kg or lbs                             | kg/lbs
+            kg     | kg/lbs                                   | kg/lbs
+            kg     | kg / lbs                                 | kg/lbs
+            cm     | cm/in                                    | cm/in
+            °C     | C/F                                      | C/F
+            °C     | °C / °F                                  | °C/°F
             mmol/L | mEq/L                                    | mEq/L
             mmol/L | ug/dL                                    | ug/dL
             mmol/L | mcg/L                                    | mcg/L
             ug/L   | mcg/L                                    | none
+            mg/mmol | in g/mmol                               | g/mmol
+            mg/mmol | in ug/mmol                              | ug/mmol
+            mg/mmol | in mcg/mmol                             | mcg/mmol
+            mg/mmol | in mg/g                                 | mg/g
+            mg/mmol | in mg / mmol                            | none
+            mL/min/1.73m2 | in mL/min/1.73 m²                 | none
             """)
     void shouldNameAnotherUnit_ofTheSameQuantity(String question, String instruction, String other) {
         assertThat(MeasurementUnits.other(question, instruction)).isEqualTo(other);
@@ -78,15 +89,23 @@ class MeasurementUnitsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "sitting position", "fraction or integer", "since last visit", "integer Range 1-7", "nnn.n", "standing, without shoes", "Range:0-300", "at 1st visit",
-            "at 2 cm above navel", "background", "in clinic", "installed"})
+            "at 2 cm above navel", "background", "in clinic", "installed", "mg/24h", "mg / 24h", "in mg/mmol", "in mg/g", "in mg/dL"})
     void shouldNameNothing_whenTheInstructionHasNoOtherUnitForAWeight(String instruction) {
         assertThat(MeasurementUnits.other("kg", instruction)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mm/h Range under 20", "mm / h", "in mL/min/1.73 m2", "in mL/min/1.73m2", "kg/m2"})
+    void shouldNameNothing_whenSlashAdjacentTokenIsNotSameQuantityForLength(String instruction) {
+        assertThat(MeasurementUnits.other("cm", instruction)).isNull();
     }
 
     /** What a laboratory sends is a unit alone, so it can be compared with one of any quantity. */
     @ParameterizedTest
     @CsvSource({"mmol/L, mg/dL, true", "mmol/L, mg / dL, true", "mmol/L, MMOL/L, false", "mmol/L, mmol / L, false", "mmol/L, mEq/L, true", "mmol/L, ug/dL, true",
-            "ug/L, mcg/L, false", "ug/L, mcg/dL, true", "umol/L, mg / dL, true", "kg, mmol/L, true", "mmol/L, IU/L, false", "IU/L, mmol/L, false"})
+            "ug/L, mcg/L, false", "ug/L, mcg/dL, true", "umol/L, mg / dL, true", "kg, mmol/L, true", "mmol/L, IU/L, false", "IU/L, mmol/L, false",
+            "mg/mmol, g/mmol, true", "mg/mmol, mg/g, true", "mg/mmol, ug/mmol, true", "mg/mmol, MG / MMOL, false",
+            "mL/min/1.73m2, mL/min/1.73 m², false", "mL/min/1.73m2, mmol/L, true"})
     void shouldTellTwoUnitsApart_onlyWhenItKnowsBoth(String question, String laboratory, boolean isOther) {
         assertThat(MeasurementUnits.isOther(question, laboratory)).isEqualTo(isOther);
     }
@@ -94,7 +113,9 @@ class MeasurementUnitsTest {
     @ParameterizedTest
     @CsvSource(nullValues = "none", value = {"in mmol/L (nn.n) Range:1.5-30.0, mmol/L", "in mmol / L (nn.n) Range:1.5-30.0, mmol / L", "in mg / dL, mg / dL",
             "in cm (nnn) Range:40-500 Interval:3mo., cm", "Height (in), in", "Height [in], in", "in kg, kg", "C(for Celsius), C", "percent Range 20-50, percent",
-            "at 2 cm above navel, cm", "in kg or lbs, none", "in mg/mmol, none", "in mg / mmol, none", "mg/24h (nnn.n) Range:0-500, none", "mg / 24h (nnn.n) Range:0-500, none",
+            "at 2 cm above navel, cm", "in kg or lbs, none", "in mg/mmol, mg/mmol", "in mg / mmol, mg / mmol", "in g/mmol, g/mmol", "in ug/mmol, ug/mmol",
+            "in mcg/mmol, mcg/mmol", "in mg/g, mg/g", "in mL/min/1.73m2, mL/min/1.73m2", "in mL/min/1.73 m2, mL/min/1.73 m2",
+            "mg/24h (nnn.n) Range:0-500, none", "mg / 24h (nnn.n) Range:0-500, none",
             "(n.nn) Range:0.04-0.20 Target:<0.07 Interval:3-6mo., none", "INR Blood Work, none",
             "monitor every 1-3 year, none", "fL Range 82-98, none", "mm/h Range under 20, none", "any, none", "unitless, none", "'', none"})
     void shouldFindTheUnitOfAnInstruction_whenItNamesOne(String instruction, String unit) {
@@ -103,10 +124,11 @@ class MeasurementUnitsTest {
 
     @Test
     void shouldKnowUnits_andNoOtherWords() {
-        for (String unit : List.of("kg", "KG", "lbs", "cm", "inches", "in", "°C", "mmol/L", "mmol / L", "mg / dL", "%")) {
+        for (String unit : List.of("kg", "KG", "lbs", "cm", "inches", "in", "°C", "mmol/L", "mmol / L", "mg / dL", "%",
+                "mg/mmol", "g/mmol", "ug/mmol", "µg/mmol", "mcg/mmol", "mg/g", "mL/min/1.73m2", "mL/min/1.73 m2", "mL/min/1.73m²")) {
             assertThat(MeasurementUnits.isKnown(unit)).as(unit).isTrue();
         }
-        for (String nonUnit : List.of("in kg", "sitting position", "bpm", "any", " ")) {
+        for (String nonUnit : List.of("in kg", "sitting position", "bpm", "any", " ", "mL/min/1.73m20")) {
             assertThat(MeasurementUnits.isKnown(nonUnit)).as(nonUnit).isFalse();
         }
     }

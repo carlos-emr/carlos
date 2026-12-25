@@ -72,7 +72,7 @@ class PreventionStatesIntegrationTest {
     private PreventionAppendOperation append(MappedChart chart) {
         return new PreventionAppendOperation(fixture.security, new PreventionManagerImpl(chart.connect(new PreventionDaoImpl()), chart.connect(new PreventionExtDaoImpl()), null, null, null,
                 fixture.security), catalogue, mock(ProviderDao.class), mock(WorkFlowDao.class), chart.connect(new PartialDateDaoImpl()),
-                mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
+                mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class), mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
     }
 
     /** {@code yes} is cut to one character by a server that is not strict. The other prevention of the chart is always there and always given. */

@@ -141,7 +141,24 @@ final class FakeClinic {
 
         @Override
         public Clock withZone(ZoneId zone) {
-            return this;
+            Objects.requireNonNull(zone, "zone");
+            if (this.zone.equals(zone)) return this;
+            return new Clock() {
+                @Override
+                public ZoneId getZone() {
+                    return zone;
+                }
+
+                @Override
+                public Clock withZone(ZoneId other) {
+                    return MovableClock.this.withZone(other);
+                }
+
+                @Override
+                public Instant instant() {
+                    return MovableClock.this.instant();
+                }
+            };
         }
 
         /** No two moments are the same. */
@@ -727,6 +744,8 @@ final class FakeClinic {
         private final Kind kind;
         private final Map<String, Port> input;
         private final List<Privilege> privileges;
+        private Set<String> details = Set.of();
+        private java.util.function.Function<Map<String, Object>, List<Privilege>> conditionalPrivileges;
         private Map<String, ValueType> output = Map.of();
         private Set<String> changes = Set.of();
         private boolean rows;
@@ -803,9 +822,32 @@ final class FakeClinic {
             return rows || output.isEmpty();
         }
 
+        FakeOperation details(String... names) {
+            details = Set.of(names);
+            return this;
+        }
+
+        FakeOperation privilegesWhen(java.util.function.Function<Map<String, Object>, List<Privilege>> extra) {
+            conditionalPrivileges = extra;
+            return this;
+        }
+
+        @Override
+        public boolean isDetail(String name) {
+            return details.contains(name);
+        }
+
         @Override
         public List<Privilege> privileges() {
             return privileges;
+        }
+
+        @Override
+        public List<Privilege> privileges(String right, Map<String, Object> fixed) {
+            if (conditionalPrivileges == null || fixed == null || fixed.isEmpty()) return privileges(right);
+            var all = new ArrayList<>(privileges(right));
+            all.addAll(conditionalPrivileges.apply(fixed));
+            return List.copyOf(all);
         }
 
         @Override

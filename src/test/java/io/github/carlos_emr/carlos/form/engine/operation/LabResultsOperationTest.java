@@ -37,8 +37,10 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.form.engine.operation.ReportedLabResults.Reported;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -468,5 +470,72 @@ class LabResultsOperationTest {
         fixture.deny("_lab", "r");
         assertThat(results.execute(fixture.reading(), INR)).isEqualTo(new OperationResult(OperationResult.State.DENIED, List.of(), null));
         verifyNoInteractions(reports, measurements);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            ">=90|true", "<=0.5|true", "< 0.5|true", "> 100|true", "-2.1|true", "+1.5|true", ".5|true", "-.5|true", "<0.1|true",
+            ">=|false", "5.|false", "see note|false", "1e3|false"})
+    void shouldAcceptExtendedNumericFormats_whenNumericFilterIsEnabled(String value, boolean accepted) throws Exception {
+        reported(report(1, "2026-02-01T08:30", value, false));
+
+        var rows = read(INR);
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            if (accepted) {
+                assertThat(row).containsEntry("value", value).doesNotContainKey("issue");
+            } else {
+                assertThat(row).containsEntry("issue", "value").doesNotContainKey("value");
+            }
+        });
+    }
+
+    @Test
+    void shouldParseFiledObservationTimesAsWallClock_withoutTimezoneShift() throws Exception {
+        filed(1, "FAKE-HbA1c", "0.07", "lab_no", "88", "datetime", "2026-03-08 02:30:00");
+        filed(2, "FAKE-HbA1c", "0.08", "lab_no", "89", "datetime", "2026-01-05 07:30");
+        filed(3, "FAKE-HbA1c", "0.09", "lab_no", "90", "datetime", "2026-01-06 07");
+        filed(4, "FAKE-HbA1c", "0.10", "lab_no", "91", "datetime", "2026-01-07");
+        filed(5, "FAKE-HbA1c", "0.11", "lab_no", "92", "datetime", "2026-02-29");
+        var sqlTimestampReading = new Measurement();
+        ReflectionTestUtils.setField(sqlTimestampReading, "id", 6);
+        sqlTimestampReading.setType("FAKE-HbA1c");
+        sqlTimestampReading.setDataField("0.12");
+        sqlTimestampReading.setDateObserved(Timestamp.valueOf("2026-03-08 02:30:00"));
+        readings.add(sqlTimestampReading);
+        var labNo = new MeasurementsExt(6);
+        labNo.setKeyVal("lab_no");
+        labNo.setVal("93");
+        extensions.add(labNo);
+
+        var rows = read(Map.of("codes", List.of("FAKE-HbA1c"), "origin", "measurements"));
+
+        var byId = new HashMap<Object, Map<String, Object>>();
+        rows.forEach(row -> byId.put(row.get("id"), row));
+        assertThat(byId.get("1")).containsEntry("date", LocalDate.of(2026, 3, 8)).containsEntry("value", "0.07");
+        assertThat(byId.get("2")).containsEntry("date", LocalDate.of(2026, 1, 5)).containsEntry("value", "0.08");
+        assertThat(byId.get("3")).containsEntry("date", LocalDate.of(2026, 1, 6)).containsEntry("value", "0.09");
+        assertThat(byId.get("4")).containsEntry("date", LocalDate.of(2026, 1, 7)).containsEntry("value", "0.10");
+        assertThat(byId.get("5")).containsEntry("issue", "date").doesNotContainKeys("date", "value");
+        assertThat(byId.get("6")).containsEntry("date", LocalDate.of(2026, 3, 8)).containsEntry("value", "0.12");
+    }
+
+    @Test
+    void shouldUseContextZone_whenComparingOffsetLessReportsAcrossDst() throws Exception {
+        reported(from(500, 1, "2.4", "F", false), from(501, 2, "2.4", "W", false));
+        when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of(
+                "500", ResultVersions.SentTime.of(LocalDateTime.of(2026, 11, 1, 1, 50)),
+                "501", ResultVersions.SentTime.of(LocalDateTime.of(2026, 11, 1, 1, 10))));
+
+        var toronto = new OperationContext(fixture.user, "example", OperationFixture.PATIENT, null, OperationFixture.TODAY,
+                ZoneId.of("America/Toronto"), null, null);
+        var utc = new OperationContext(fixture.user, "example", OperationFixture.PATIENT, null, OperationFixture.TODAY,
+                ZoneId.of("UTC"), null, null);
+        var input = Map.<String, Object>of("codes", List.of("INR"), "origin", "reports");
+
+        // In America/Toronto, 01:10 and 01:50 fall inside the DST fall-back overlap hour, so order is unclear.
+        assertThat(results.execute(toronto, input).rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("issue", "unclear"));
+        // In UTC (no DST), 01:10 strictly precedes 01:50, so the 01:50 final supersedes the earlier 01:10 withdrawal.
+        assertThat(results.execute(utc, input).rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("value", "2.4").doesNotContainKey("issue"));
     }
 }

@@ -46,6 +46,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("unit")
 @DisplayName("COR-199: a result that its laboratory corrected or took back")
 class ResultVersionsTest {
+    private static final ZoneId ZONE = ZoneId.of("America/Toronto");
     private final Map<String, SentTime> sent = new HashMap<>();
 
     /** Status, value, number of the report, the day of February on which it was sent, and perhaps the code of the laboratory. A dash is an unknown number or day. */
@@ -127,10 +128,10 @@ class ResultVersionsTest {
     @DisplayName("should let the last word of the laboratory count, whatever the order of the rows")
     void shouldLetTheLastWordCount_inTheOrderOfTheReports(String name, String written, String counting, String reason) {
         var results = results(written);
-        var reversed = ResultVersions.objections(results.reversed(), _ -> sent);
-        assertThat(reversed.keySet()).as(name + ", rows the other way round").isEqualTo(ResultVersions.objections(results, _ -> sent).keySet());
+        var reversed = ResultVersions.objections(results.reversed(), _ -> sent, ZONE);
+        assertThat(reversed.keySet()).as(name + ", rows the other way round").isEqualTo(ResultVersions.objections(results, _ -> sent, ZONE).keySet());
 
-        var objections = ResultVersions.objections(results, _ -> sent);
+        var objections = ResultVersions.objections(results, _ -> sent, ZONE);
 
         assertThat(results.stream().filter(one -> !one.status().isWithdrawn() && !objections.containsKey(one.id())).map(Version::id).collect(Collectors.joining(" ")))
                 .as(name).isEqualTo(Objects.toString(counting, ""));
@@ -159,8 +160,8 @@ class ResultVersionsTest {
             for (var one : sequence.get(i).split(", ")) written.add(one + " " + (500 + i) + " " + (i + 1));
         }
         var results = results(written.toString());
-        var objections = ResultVersions.objections(results, _ -> sent);
-        assertThat(issues(ResultVersions.objections(results.reversed(), _ -> sent))).as(written + ", rows the other way round").isEqualTo(issues(objections));
+        var objections = ResultVersions.objections(results, _ -> sent, ZONE);
+        assertThat(issues(ResultVersions.objections(results.reversed(), _ -> sent, ZONE))).as(written + ", rows the other way round").isEqualTo(issues(objections));
         var given = results.stream().filter(one -> !one.status().isWithdrawn()).toList();
         var counting = given.stream().filter(one -> !objections.containsKey(one.id())).toList();
         var last = sequence.getLast();
@@ -188,7 +189,7 @@ class ResultVersionsTest {
 
     @Test
     void shouldTellBothApart_whenNobodyKnowsWhichOneCounts() {
-        assertThat(ResultVersions.objections(results("F 2.4 500 3, C 3.1 501 -"), _ -> sent)).extractingByKeys("1", "2").extracting(one -> said(one.reason())).containsExactly(
+        assertThat(ResultVersions.objections(results("F 2.4 500 3, C 3.1 501 -"), _ -> sent, ZONE)).extractingByKeys("1", "2").extracting(one -> said(one.reason())).containsExactly(
                 "a report has \"3.1\" for the same time, marked as \"corrected\", and it is not clear which one counts",
                 "a report has \"2.4\" for the same time, and it is not clear which one counts");
     }
@@ -203,7 +204,7 @@ class ResultVersionsTest {
         assertThat(ResultVersions.objections(results, reports -> {
             asked.addAll(reports);
             return Map.of();
-        })).as("another time, another test and no time").isEmpty();
+        }, ZONE)).as("another time, another test and no time").isEmpty();
         assertThat(asked).isEmpty();
 
         var more = new ArrayList<>(results);
@@ -211,7 +212,7 @@ class ResultVersionsTest {
         assertThat(ResultVersions.objections(more, reports -> {
             asked.addAll(reports);
             return Map.of("500", SentTime.of(LocalDateTime.MIN), "505", SentTime.of(LocalDateTime.MAX));
-        })).containsOnlyKeys("1").extractingByKey("1").returns("the laboratory has corrected it", one -> said(one.reason()));
+        }, ZONE)).containsOnlyKeys("1").extractingByKey("1").returns("the laboratory has corrected it", one -> said(one.reason()));
         assertThat(asked).containsExactlyInAnyOrder("500", "505");
     }
 
@@ -248,7 +249,7 @@ class ResultVersionsTest {
     @CsvSource(nullValues = "none", value = {"g/L, the laboratory has corrected it to \"2.4 g/L\"", "MMOL/L, none", "none, none"})
     void shouldCompareTheUnit_whereBothReportsNameIt(String unit, String reason) {
         var results = List.of(new Version("1", "LDL", null, 1, "2.4", "mmol/L", ResultStatus.of("F"), "500"), new Version("2", "LDL", null, 1, "2.4", unit, ResultStatus.of("C"), "501"));
-        var objections = ResultVersions.objections(results, _ -> Map.of("500", SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)), "501", SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0))));
+        var objections = ResultVersions.objections(results, _ -> Map.of("500", SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)), "501", SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0))), ZONE);
         assertThat(objections.values()).extracting(one -> said(one.reason())).isEqualTo(reason == null ? List.of() : List.of(reason));
     }
 
@@ -311,6 +312,12 @@ class ResultVersionsTest {
         assertThat(ReportedLabResults.sent(hl7("20261101015015.25-0400"))).isEqualTo(SentTime.of(OffsetDateTime.parse("2026-11-01T01:50:15.250-04:00")));
         assertThat(ReportedLabResults.sent(hl7("20261101015015-2500"))).isNull();
         assertThat(ReportedLabResults.sent(hl7("20261101015015+0560"))).isNull();
+    }
+
+    @Test
+    void shouldThrowNullPointerException_whenZoneIsNull() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ResultVersions.objections(List.of(), _ -> Map.of(), null))
+                .isInstanceOf(NullPointerException.class);
     }
 
     private static String hl7(String msh7) {

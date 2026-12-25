@@ -79,7 +79,10 @@ class DefaultOperationCatalogueTest {
             try {
                 var type = Class.forName(candidate.getBeanClassName());
                 if (!FormOperation.class.isAssignableFrom(type) || type.isRecord() || java.lang.reflect.Modifier.isAbstract(type.getModifiers())) continue;
-                Constructor<?> constructor = type.getDeclaredConstructors()[0];
+                Constructor<?>[] all = type.getDeclaredConstructors();
+                Constructor<?> constructor = all.length == 1 ? all[0]
+                        : java.util.Arrays.stream(all).filter(one -> one.isAnnotationPresent(org.springframework.beans.factory.annotation.Autowired.class))
+                                .findFirst().orElse(all[0]);
                 constructor.setAccessible(true);
                 var collaborators = java.util.Arrays.stream(constructor.getParameterTypes())
                         .map(parameter -> parameter == SiteSettings.class ? settings : Mockito.mock(parameter)).toArray();
@@ -106,8 +109,16 @@ class DefaultOperationCatalogueTest {
             assertThat(running.changes()).as(id).isEqualTo(known.changes()).allSatisfy(changed -> assertThat(catalogue.find(changed).orElseThrow().kind()).isNotEqualTo(FormOperation.Kind.WRITE));
             if (running.kind() != FormOperation.Kind.WRITE) assertThat(running.changes()).as(id).isEmpty();
             assertThat(running.privileges("_billing")).isEqualTo(known.privileges("_billing"));
+            assertThat(running.privileges("_billing", Map.of())).isEqualTo(known.privileges("_billing", Map.of()));
             assertThatThrownBy(() -> known.execute(fixture.reading(), Map.of())).isInstanceOf(UnsupportedOperationException.class);
         }
+        assertThat(catalogue.find("medication.review@1").orElseThrow().privileges("_form", Map.of("withAllergies", true)))
+                .containsExactly(new FormOperation.Privilege("_rx", "r"), new FormOperation.Privilege("_demographic", "r"), new FormOperation.Privilege("_allergy", "r"));
+        assertThat(catalogue.find("medication.review@1").orElseThrow().privileges("_form", Map.of("withAllergies", false)))
+                .containsExactly(new FormOperation.Privilege("_rx", "r"), new FormOperation.Privilege("_demographic", "r"));
+        assertThat(catalogue.find("measurement.append@1").orElseThrow().isDetail("instruction")).isTrue();
+        assertThat(catalogue.find("measurement.append@1").orElseThrow().isDetail("type")).isFalse();
+        assertThat(catalogue.find("medication.writtenRepeats@1").orElseThrow().isDetail("prescriptions")).isTrue();
         assertThat(catalogue.find("nothing@1")).isEmpty();
     }
 

@@ -509,8 +509,14 @@ define('max2', 'decimal, decimal -> decimal', (a, b) => compareDecimals(b, a) > 
 define('neg', 'decimal -> decimal', value => plain(negate(value)));
 define('abs', 'decimal -> decimal', value => strip(magnitude(value.units), value.scale));
 define('floor', 'decimal -> decimal', down);
-define('ceil', 'decimal -> decimal', value => negate(down(negate(value))));
-define('round', 'decimal, digits -> decimal', (value, digits) => strip(halfUp(value, digits), digits));
+define('ceil', 'decimal -> decimal', value => {
+    const floored = down(negate(value));
+    return floored === null ? null : negate(floored);
+});
+define('round', 'decimal, digits -> decimal', (value, digits) => {
+    const rounded = halfUp(value, digits);
+    return magnitude(rounded) >= power10(30 + digits) ? null : strip(rounded, digits);
+});
 
 some('sum', 'decimal+ -> decimal', values => limit(...total(values)));
 some('mean', 'decimal+ -> decimal', values => divide(...total(values), whole(values.length)));

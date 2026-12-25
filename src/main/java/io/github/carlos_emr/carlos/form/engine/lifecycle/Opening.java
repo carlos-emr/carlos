@@ -131,7 +131,7 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
 
     /** Day of a request in this editor. A clock that was set back does not lead to a day before the opening. */
     LocalDate today(Clock clock) {
-        LocalDate now = LocalDate.now(clock);
+        LocalDate now = LocalDate.now(clock.withZone(zone));
         return now.isBefore(day) ? day : now;
     }
 

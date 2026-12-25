@@ -251,6 +251,11 @@ def arithmetic():
         (op.round(2.5, 0), "3"), (op.round(-2.5, 0), "-3"), (op.round(2.45, 1), "2.5"), (op.round(1.005, 2), "1.01"),
         (op.round(-0.04, 1), "0"), (op.round(7, 2), "7"), (op.round(item("m"), 1), MISSING), (op.floor(-1.5), "-2"),
         (op.floor(1.5), "1"), (op.ceil(-1.5), "-1"), (op.ceil(1.2), "2"), (op.ceil(-0.5), "0"), (op.floor(3), "3"),
+        (op.ceil(op.number("9" * 30 + ".1")), MISSING), (op.ceil(op.number("-" + "9" * 30 + ".1")), "-" + "9" * 30),
+        (op.ceil(op.number("9" * 30)), "9" * 30), (op.floor(op.number("-" + "9" * 30 + ".1")), MISSING),
+        (op.round(op.number("9" * 30 + ".5"), 0), MISSING), (op.round(op.number("-" + "9" * 30 + ".5"), 0), MISSING),
+        (op.round(op.number("9" * 30 + ".4"), 0), "9" * 30), (op.round(op.number("9" * 30 + ".995"), 2), MISSING),
+        (op.round(op.number("9" * 30 + ".994"), 2), "9" * 30 + ".99"),
         (op.fixed(2, 2), "2.00"), (op.fixed(2.345, 2), "2.35"), (op.fixed(-0.004, 2), "0.00"), (op.fixed(-0.005, 2), "-0.01"), (op.fixed(1.5, 0), "2"),
     ]
 

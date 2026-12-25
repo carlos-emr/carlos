@@ -232,13 +232,11 @@ final class ResultVersions {
 
     /**
      * @param sent finds when these reports were sent. It is only asked when that matters. Which report arrived first says nothing
+     * @param zone clinic timezone used to conservatively compare offset-less report timestamps across DST transitions
      * @return by identifier, why a result does not count. Those that the laboratory itself withdrew are not among them
      */
-    static Map<String, Objection> objections(Collection<Version> results, Function<Set<String>, Map<String, SentTime>> sent) {
-        return objections(results, sent, ZoneId.systemDefault());
-    }
-
     static Map<String, Objection> objections(Collection<Version> results, Function<Set<String>, Map<String, SentTime>> sent, ZoneId zone) {
+        Objects.requireNonNull(zone, "zone");
         var several = results.stream().filter(one -> one.time() != null).collect(Collectors.groupingBy(one -> List.of(one.test(), one.time()), LinkedHashMap::new, Collectors.toList()))
                 .values().stream().filter(ResultVersions::needComparison).toList();
         if (several.isEmpty()) return Map.of();

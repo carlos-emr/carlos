@@ -92,8 +92,14 @@ final class DecimalArithmetic {
         return limit(rest.signum() * b.signum() < 0 ? rest.add(b) : rest);
     }
 
+    static BigDecimal ceil(BigDecimal value) {
+        var floored = floorDivide(value.negate(), BigDecimal.ONE);
+        return floored == null ? null : floored.negate();
+    }
+
     static BigDecimal round(BigDecimal value, int digits) {
-        return strip(value.setScale(digits, RoundingMode.HALF_UP));
+        var rounded = value.setScale(digits, RoundingMode.HALF_UP);
+        return rounded.abs().compareTo(BOUND) >= 0 ? null : strip(rounded);
     }
 
     static String fixed(BigDecimal value, int digits) {

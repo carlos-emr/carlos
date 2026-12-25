@@ -45,11 +45,37 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
     private static final String UPDATED = "updated";
 
     @ParameterizedTest
-    @CsvSource({"-1,0", "0,0", "6,0", "7,1", "279,39", "280,40", "283,40", "287,41"})
+    @CsvSource({"-7,-1", "-6,-1", "-1,-1", "0,0", "6,0", "7,1", "279,39", "280,40", "283,40", "287,41"})
     void shouldCountCompletedWeeks_atCalendarBoundaries(int days, int weeks) {
         LocalDate start = LocalDate.of(2024, Month.FEBRUARY, 1);
         assertThat(FrmRourke2020Record.calculateGestationalAgeInWeeks(Date.valueOf(start),
                 Date.valueOf(start.plusDays(days)))).isEqualTo(weeks);
+        if (days < 0) {
+            assertThat(FrmRourke2020Record.completedGestationalWeeks(Date.valueOf(start),
+                    Date.valueOf(start.plusDays(days)))).isEmpty();
+        } else {
+            assertThat(FrmRourke2020Record.completedGestationalWeeks(Date.valueOf(start),
+                    Date.valueOf(start.plusDays(days)))).hasValue(weeks);
+        }
+    }
+
+    @Test
+    void shouldReturnEmptyAndMinusOne_whenGestationDatesAreNull() {
+        Date day = Date.valueOf(LocalDate.of(2024, Month.FEBRUARY, 1));
+        assertThat(FrmRourke2020Record.completedGestationalWeeks(null, day)).isEmpty();
+        assertThat(FrmRourke2020Record.completedGestationalWeeks(day, null)).isEmpty();
+        assertThat(FrmRourke2020Record.calculateGestationalAgeInWeeks(null, day)).isEqualTo(-1);
+        assertThat(FrmRourke2020Record.calculateGestationalAgeInWeeks(day, null)).isEqualTo(-1);
+    }
+
+    @Test
+    void shouldLeaveGestationalAgeBlank_whenBirthDatePrecedesStartOfGestation() {
+        var example = new Legacy();
+        example.row.setStartOfGestation(Date.valueOf("2020-01-02"));
+        assertThat(example.history()).containsEntry(GESTATION, "");
+
+        example.row.setStartOfGestation(Date.valueOf("2020-01-30"));
+        assertThat(example.history()).containsEntry(GESTATION, "");
     }
 
     @ParameterizedTest

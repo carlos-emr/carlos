@@ -36,6 +36,8 @@ final class AnswerValues {
     private static final Pattern PLAIN_DECIMAL = Pattern.compile("[+-]?[0-9]{1,40}([.][0-9]{1,40})?");
     private static final Pattern ISO_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     private static final Pattern PARTIAL_DATE = Pattern.compile("[0-9]{4}([-/.](0?[1-9]|1[0-2]))?");
+    private static final Pattern TIME = Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
+    private static final Pattern TIME_SECONDS = Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]");
     private static final int FIRST_YEAR = 1000;
     private static final int LAST_YEAR = 9999;
 
@@ -148,12 +150,19 @@ final class AnswerValues {
 
     private static Broken text(JsonNode control, Question question, String text) {
         if (control.has("number") && !"text".equals(control.path("number").path("accept").asText())) return number(control.path("number"), text);
+        if (control.has("time")) return time(control.path("time"), text);
         if (!control.has("date")) return null;
         JsonNode date = control.path("date");
         String accept = date.path("accept").asText("date");
         if ("text".equals(accept)) return null;
         if ("partial".equals(accept) && PARTIAL_DATE.matcher(text).matches()) return yearRange(date, Integer.parseInt(text, 0, 4, 10));
         return dateRange(date, Values.date(text, order(question)));
+    }
+
+    private static Broken time(JsonNode format, String text) {
+        boolean seconds = format.path("seconds").asBoolean();
+        Pattern pattern = seconds ? TIME_SECONDS : TIME;
+        return pattern.matcher(text).matches() ? null : new Broken(seconds ? "timeSeconds" : "time");
     }
 
     private static Broken dateRange(JsonNode limits, LocalDate date) {

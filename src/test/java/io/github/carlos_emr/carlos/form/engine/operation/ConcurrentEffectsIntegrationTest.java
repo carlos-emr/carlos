@@ -100,7 +100,7 @@ class ConcurrentEffectsIntegrationTest {
             doAnswer(OperationFixture.stores(77)).when(preventions).addPreventionWithExts(any(), any());
             var advance = new EpisodeAdvanceOperation(fixture.security, episodes);
             var append = new PreventionAppendOperation(fixture.security, preventions, mock(PreventionCatalogue.class), mock(ProviderDao.class), episodes, mock(PartialDateDao.class),
-                    mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
+                    mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class), mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
 
             OperationFixture.inTransaction(() -> {
                 advance.execute(fixture.saved(), Map.of("type", "FAKE-rehab", "states", List.of("1", "2"), "state", "2", "readState", "1", "id", id,

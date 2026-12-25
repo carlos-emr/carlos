@@ -91,13 +91,13 @@ abstract class ClinicalOperation implements FormOperation {
         contract.check(input);
         if (kind() == Kind.WRITE) {
             requireSave(context);
-            var missing = missing(context);
+            var missing = missing(context, input);
             if (missing != null) throw new SecurityException("missing required sec object (" + missing + ")");
             var values = new Input(input);
             var rows = run(context, values);
             return OperationResult.ok(rows, Stream.ofNullable(remark(values, rows)).toList());
         }
-        if (missing(context) != null) return denied();
+        if (missing(context, input) != null) return denied();
         try {
             var values = new Input(input);
             var rows = run(context, values);
@@ -125,9 +125,9 @@ abstract class ClinicalOperation implements FormOperation {
     }
 
     /** First security object that the user does not have for this patient, or null. */
-    private String missing(OperationContext context) {
+    private String missing(OperationContext context, Map<String, Object> input) {
         if (context.user() == null) return "_form";
-        for (var needed : privileges(context.right())) {
+        for (var needed : privileges(context.right(), input)) {
             if (!security.hasPrivilege(context.user(), needed.object(), needed.right(), context.demographicNo())) return needed.object();
         }
         boolean chart = kind() != Kind.LOOKUP;
@@ -216,5 +216,15 @@ abstract class ClinicalOperation implements FormOperation {
     @Override
     public final List<Privilege> privileges(String right) {
         return contract.privileges(right);
+    }
+
+    @Override
+    public final List<Privilege> privileges(String right, Map<String, Object> fixed) {
+        return contract.privileges(right, fixed);
+    }
+
+    @Override
+    public final boolean isDetail(String name) {
+        return contract.isDetail(name);
     }
 }

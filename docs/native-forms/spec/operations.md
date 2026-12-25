@@ -241,7 +241,7 @@ With `onePerDay`, there is one row for a code, in capital or small letters, and 
 
 A row beside a withdrawn result of the day names it in its `reason`: `another result of that day does not count, because the laboratory marked it as "not obtainable"`. When the row has a `value`, the page shows this as a notice.
 
-### `medication.list@1` (read, `_rx` r)
+### `medication.list@1` (read, `_rx` r, `_demographic` r)
 
 In: `=scope: text`, `=order?: text`, `=inEffect?: boolean`, `=capitals?: boolean`, `=review?: boolean`.
 Rows: text `id` `name` `summary` `instructions` `dose` `schedule` `frequency` `route` `startText` `atc` `provider` `duration` `durationUnit` `quantity` `repeats` `product` `directions` `reason` `minimumOnly` `maximumOnly` `writtenQuantity` `chartQuantity` `writtenRepeats` `chartRepeats` `version` `listVersion`; date `startDate` `endDate`; boolean `longTerm` `prn` `noSubs` `imported` `inEffect` `unitUnconfirmed`.
@@ -486,7 +486,7 @@ Changes: `prevention.list@1`.
 
 `status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` for somebody else, with the name in `extension.providerName`. Without a name the prevention is stored as the screens of the chart store it, and nobody can tell from it who gave it. A form that does not ask for the name therefore says so to the clinician. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
 
-Each prevention has either a `date` or a `dateText`. The compiler does not check this: a package that gives neither of them, or both, is refused when it writes, so its tests have to add a prevention once. `dateText` is a day `yyyy-MM-dd`, or only what is known of it: a month `yyyy-MM` or a year `yyyy`. `prevention.list` gives the date back in the same way, so a prevention that is corrected keeps what was known.
+Each prevention has either a `date` or a `dateText`. The compiler does not check this: a package that gives neither of them, or both, is refused when it writes, so its tests have to add a prevention once. `dateText` is a day `yyyy-MM-dd`, or only what is known of it: a month `yyyy-MM` or a year `yyyy`. `prevention.list` gives the date back in the same way, so a prevention that is corrected keeps what was known. A prevention date after today or before the birth of the patient (compared at the granularity of a partial date) is refused; `nextDate` may be in the future.
 
 `withExtension` names a detail that must have a value. With `episodeType` this value is the `id` of an episode of that type; a prevention is not added to an episode that is closed or of another patient.
 
@@ -513,12 +513,12 @@ One row: text `text`.
 
 Text that the browser offers to the chart note that is open next to the form. The server stores nothing: the note editor has its own lock, privilege and signature.
 
-### `medication.review@1` (write, `_rx` r)
+### `medication.review@1` (write, `_rx` r, `_demographic` r)
 
 In: `listVersion~: text`, `versions~: texts`, `products~: texts`, `directions~: texts`, `reasons~: texts`, `allergyVersion~: text`, `=withAllergies?: boolean`.
 One row: text `id`; decimal `medications`.
 
-Confirms that the chart still has exactly the medications, and with `withAllergies` the allergies, that the clinician saw. Otherwise the save is refused. Every medication of the chart has to be in `versions` exactly once, and an entry without a version is what the patient reported. `listVersion` is a second check, for a page that shows the list as it was read once. The saved revision is the snapshot; the chart is not changed.
+Confirms that the chart still has exactly the medications, and with `withAllergies` the allergies (which also requires `_allergy` r), that the clinician saw. Otherwise the save is refused. Every medication of the chart has to be in `versions` exactly once, and an entry without a version is what the patient reported. `listVersion` is a second check, for a page that shows the list as it was read once. The saved revision is the snapshot; the chart is not changed.
 
 ### `requisition.link@1` (write, `_lab` w)
 
@@ -528,7 +528,7 @@ Changes: `document.linked@1`.
 
 Links the saved request to the laboratory report that answers it. A report answers one request. It needs the number of the saved request, so no answer can take its result.
 
-### `billing.claimReport@1` (write, `_billing` w)
+### `billing.claimReport@1` (write, `_billing` w, `_demographic` r)
 
 In: `=kind: text`, `provider: text`, `serviceDate: date`, `injuryDate: date`, `returnDate~: date`, `estimateDate~: date`, `needed~: boolean`, `field.*~: text`.
 One row: text `id`.

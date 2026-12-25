@@ -49,6 +49,7 @@ import java.sql.SQLException;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Properties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -94,9 +95,8 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
             if (changes.containsKey(BIRTH_DATE)) dob = RourkeLegacyDisplay.chartBirthDate(chart);
         }
 
-        Date start = form.getStartOfGestation();
-        props.setProperty("c_gestationalAge", start == null || dob == null ? ""
-                : calculateGestationalAgeInWeeks(start, dob) + " weeks");
+        var weeks = completedGestationalWeeks(form.getStartOfGestation(), dob);
+        props.setProperty("c_gestationalAge", weeks.isPresent() ? weeks.getAsInt() + " weeks" : "");
         return RourkeLegacyDisplay.withDisplaySettings(props, dob, updated);
     }
 
@@ -253,8 +253,18 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         }
     }
 
-    /** Counts completed calendar weeks, including a birth exactly on a weekly boundary. */
-    public static int calculateGestationalAgeInWeeks(Date pregnancyStartDate, Date birthDate) {
+    /**
+     * Counts completed calendar weeks, returning empty when either date is null or {@code birthDate}
+     * precedes {@code pregnancyStartDate} (including 1 to 6 days before start of gestation).
+     *
+     * @param pregnancyStartDate Date start of gestation, may be null
+     * @param birthDate Date birth date, may be null
+     * @return OptionalInt completed gestational weeks, or empty when absent or inverted
+     */
+    static OptionalInt completedGestationalWeeks(Date pregnancyStartDate, Date birthDate) {
+        if (pregnancyStartDate == null || birthDate == null) {
+            return OptionalInt.empty();
+        }
         Calendar start = Calendar.getInstance();
         start.setTime(pregnancyStartDate);
         Calendar end = Calendar.getInstance();
@@ -264,6 +274,21 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
                 start.get(Calendar.DAY_OF_MONTH));
         LocalDate last = LocalDate.of(end.get(Calendar.YEAR), end.get(Calendar.MONTH) + 1,
                 end.get(Calendar.DAY_OF_MONTH));
-        return (int) Math.max(0, ChronoUnit.WEEKS.between(first, last));
+        if (last.isBefore(first)) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of((int) ChronoUnit.WEEKS.between(first, last));
+    }
+
+    /**
+     * Counts completed calendar weeks, including a birth exactly on a weekly boundary.
+     * Returns {@code -1} when either date is null or {@code birthDate} precedes {@code pregnancyStartDate}.
+     *
+     * @param pregnancyStartDate Date start of gestation, may be null
+     * @param birthDate Date birth date, may be null
+     * @return int completed gestational weeks, or {@code -1} when absent or inverted
+     */
+    public static int calculateGestationalAgeInWeeks(Date pregnancyStartDate, Date birthDate) {
+        return completedGestationalWeeks(pregnancyStartDate, birthDate).orElse(-1);
     }
 }

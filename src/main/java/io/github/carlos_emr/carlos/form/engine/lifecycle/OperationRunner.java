@@ -141,7 +141,7 @@ public class OperationRunner {
             input.putAll(input(operation, use.input(), context, arguments));
             // Nothing was looked up, so this is not the same as an empty chart.
             if (missing(operation, input) != null) return unanswered(use, context);
-            if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) return unavailable(Missing.DENIED, use, context);
+            if (!isAllowed(operation, call.user(), call.demographicNo(), call.right(), input)) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
             var rows = worded(result.rows(), language);
             // The words of the package for a refusal are not said here: they may name the form that the user may not see.
@@ -201,7 +201,7 @@ public class OperationRunner {
         String language = context.known().language();
         try {
             FormOperation operation = find(id);
-            if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) {
+            if (!isAllowed(operation, call.user(), call.demographicNo(), call.right(), fixed(operation, bound))) {
                 throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
             }
             for (var each : bound.entrySet()) {
@@ -241,7 +241,7 @@ public class OperationRunner {
      */
     String leftBehind(Behaviour.Effect effect, FormContext before, FormContext now, OperationContext call) {
         FormOperation operation = catalogue.find(effect.operation()).orElse(null);
-        if (operation == null || !isAllowed(operation, call.user(), call.demographicNo(), call.right())) return null;
+        if (operation == null || !isAllowed(operation, call.user(), call.demographicNo(), call.right(), fixed(operation, effect.input()))) return null;
         var earlier = input(operation, effect.input(), before, Map.of());
         if (missing(operation, earlier) != null) return null;
         OperationResult.Remark remark = operation.leftBehind(call, earlier, now == null ? null : input(operation, effect.input(), now, Map.of()));
@@ -301,17 +301,30 @@ public class OperationRunner {
     /** Names of the writes for which this user lacks a privilege. */
     Set<String> denied(FormPlan plan, LoggedInInfo user, int demographicNo) {
         return plan.behaviour().operations().values().stream().filter(use -> catalogue.find(use.operation())
-                        .filter(operation -> operation.kind() == FormOperation.Kind.WRITE && !isAllowed(operation, user, demographicNo, plan.right())).isPresent())
+                        .filter(operation -> operation.kind() == FormOperation.Kind.WRITE
+                                && !isAllowed(operation, user, demographicNo, plan.right(), fixed(operation, use.input()))).isPresent())
                 .map(Behaviour.OperationUse::name).collect(Collectors.toUnmodifiableSet());
     }
 
     /** An operation that does not exist is not a matter of rights. It fails when it is carried out. */
-    boolean mayWrite(String id, LoggedInInfo user, FormPlan plan, int demographicNo) {
-        return catalogue.find(id).map(operation -> isAllowed(operation, user, demographicNo, plan.right())).orElse(true);
+    boolean mayWrite(String id, Map<String, Object> bound, LoggedInInfo user, FormPlan plan, int demographicNo) {
+        return catalogue.find(id).map(operation -> isAllowed(operation, user, demographicNo, plan.right(), fixed(operation, bound))).orElse(true);
     }
 
-    private boolean isAllowed(FormOperation operation, LoggedInInfo user, int demographicNo, String right) {
-        return operation.privileges(right).stream().allMatch(needed -> security.hasPrivilege(user, needed.object(), needed.right(), demographicNo));
+    private boolean isAllowed(FormOperation operation, LoggedInInfo user, int demographicNo, String right, Map<String, Object> fixed) {
+        return operation.privileges(right, fixed).stream().allMatch(needed -> security.hasPrivilege(user, needed.object(), needed.right(), demographicNo));
+    }
+
+    /** Plain fixed values from a package binding, converted to their Java types for privilege checks. */
+    private static Map<String, Object> fixed(FormOperation operation, Map<String, Object> bound) {
+        if (bound == null || bound.isEmpty()) return Map.of();
+        var plain = new LinkedHashMap<String, Object>();
+        bound.forEach((name, value) -> {
+            if (value instanceof Expression) return;
+            FormOperation.Port port = port(operation.input(), name);
+            plain.put(name, convert(port == null ? null : port.type(), value instanceof JsonNode json ? JSON.convertValue(json, Object.class) : value));
+        });
+        return plain;
     }
 
     /** Why the result of another operation is missing that is an input here, null when every input is known. */
@@ -370,7 +383,9 @@ public class OperationRunner {
     }
 
     private static String missing(FormOperation operation, Map<String, Object> input) {
-        return operation.input().entrySet().stream().filter(port -> port.getValue().required() && input.get(port.getKey()) == null)
+        return operation.input().entrySet().stream().filter(port -> port.getValue().required()
+                        && (operation.isDetail(port.getKey()) && !port.getValue().type().isList()
+                        ? !input.containsKey(port.getKey()) : input.get(port.getKey()) == null))
                 .map(Map.Entry::getKey).findFirst().orElse(null);
     }
 

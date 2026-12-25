@@ -49,6 +49,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -81,10 +82,14 @@ class AnswerCasesUnitTest {
         return read("number-cases", "cases");
     }
 
+    static Stream<Arguments> times() throws IOException {
+        return read("time-cases", "cases");
+    }
+
     private static Stream<Arguments> read(String file, String name) throws IOException {
         try (var cases = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/" + file + ".json")) {
             return StreamSupport.stream(AuthoredForm.JSON.readTree(cases).path(name).spliterator(), false)
-                    .map(each -> Arguments.of(each.path("name").asText(each.path("typed").asText() + " with " + each.path("number")), each));
+                    .map(each -> Arguments.of(each.path("name").asText(each.path("typed").asText() + " with " + (each.has("time") ? each.path("time") : each.path("number"))), each));
         }
     }
 
@@ -107,6 +112,116 @@ class AnswerCasesUnitTest {
                 assertThat(site.save(edit).record().answers().values()).containsEntry(item, typed);
             }
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("times")
+    void shouldAcceptCanonicalTimes_andRejectInvalidOnes(String name, JsonNode each) throws FormRefusal {
+        String time = each.path("time").toString();
+        String expectedKey = each.path("time").path("seconds").asBoolean() ? "timeSeconds" : "time";
+        FormPlan plan = site.install("""
+                {"id": "fake-case", "pages": [{"items": [{"id": "short", "type": "string"}, {"id": "long", "type": "text"}]}], "controls": {"short": {"time": %s}, "long": {"time": %s}}}
+                """.formatted(time, time));
+        Answer typed = Answer.of(each.path("typed").asText());
+        for (String item : List.of("short", "long")) {
+            if (each.has("stored")) {
+                Answer canonical = Answer.of(each.path("stored").asText());
+                assertThat(AnswerValues.broken(plan.questions().get(item), canonical)).as(item + " canonical").isNull();
+                Edit validEdit = edit(site.open(FORM, "new").token()).set(item, canonical.text());
+                assertThat(site.save(validEdit).record().answers().values()).containsEntry(item, canonical);
+                if (!typed.equals(canonical)) {
+                    AnswerValues.Broken rawBroken = AnswerValues.broken(plan.questions().get(item), typed);
+                    assertThat(rawBroken).as(item + " unnormalized").isNotNull().returns(expectedKey, AnswerValues.Broken::key);
+                    Edit rawEdit = edit(site.open(FORM, "new").token()).set(item, typed.text());
+                    assertThat(site.refused(rawEdit).issues()).extracting(FormRefusal.Issue::item).containsExactly(item);
+                }
+            } else {
+                AnswerValues.Broken broken = AnswerValues.broken(plan.questions().get(item), typed);
+                assertThat(broken).as(item).isNotNull().returns(each.path("broken").asText(), AnswerValues.Broken::key);
+                Edit edit = edit(site.open(FORM, "new").token()).set(item, typed.text());
+                assertThat(site.refused(edit).issues()).extracting(FormRefusal.Issue::item).containsExactly(item);
+            }
+        }
+    }
+
+    @Test
+    void shouldPreserveUntouchedLegacyTime_whenEditingAnotherItem() throws FormRefusal {
+        FormPlan plan = site.install("""
+                {"id": "fake-case", "pages": [{"items": [{"id": "at", "type": "string"}, {"id": "other", "type": "string"}]}], "controls": {"at": {"time": {}}}}
+                """);
+        RecordRef record = site.existing(plan, Map.of("at", Answer.of("9:30 AM")), Map.of());
+        String token = site.open(FORM, Integer.toString(record.id())).token();
+        assertThat(site.save(edit(token).set("other", "FAKE")).record().answers().values())
+                .containsEntry("at", Answer.of("9:30 AM")).containsEntry("other", Answer.of("FAKE"));
+    }
+
+    @Test
+    void shouldCheckFixedInputConditionalPrivileges_acrossDeniedMayWriteAndSave() throws FormRefusal {
+        site.writes("fake.review@1", Map.of("withAllergies", new FormOperation.Port(ValueType.BOOLEAN, false, true)),
+                        new FormOperation.Privilege("_rx", "r"))
+                .privilegesWhen(fixed -> Boolean.TRUE.equals(fixed.get("withAllergies"))
+                        ? List.of(new FormOperation.Privilege("_allergy", "r")) : List.of())
+                .gives(Map.of("id", ValueType.TEXT));
+        site.install("""
+                {"id": "fake-case", "pages": [{"items": [{"id": "note", "type": "string"}]}],
+                 "behaviour": {
+                   "operations": {
+                     "medsOnly": {"operation": "fake.review@1", "load": "demand", "input": {"withAllergies": false}},
+                     "medsAndAllergies": {"operation": "fake.review@1", "load": "demand", "input": {"withAllergies": true}}
+                   },
+                   "effects": [{"id": "reviewEffect", "operation": "fake.review@1", "on": ["saveExit"], "input": {"withAllergies": true}}]
+                 }}
+                """);
+        site.forms.grants.add("_rx:r");
+        site.forms.grants.remove("_allergy:r");
+
+        OpenedForm opened = site.open(FORM, "new");
+        assertThat(opened.denied()).containsExactly("medsAndAllergies");
+        // Missing _allergy:r is caught before saving (mayWrite returns false -> confirmable skipped effect).
+        Edit withoutAllergy = edit(opened.token()).set("note", "FAKE").complete();
+        assertThat(site.refused(withoutAllergy).issues())
+                .allMatch(FormRefusal.Issue::confirmable)
+                .extracting(FormRefusal.Issue::check).containsExactly("effect:reviewEffect");
+        SaveOutcome outcome = site.save(withoutAllergy.accept("effect:reviewEffect"));
+        assertThat(site.chart()).isEmpty();
+        assertThat(outcome.effects()).extracting(SaveOutcome.EffectState::id, SaveOutcome.EffectState::state).containsExactly(org.assertj.core.api.Assertions.tuple("reviewEffect", "skipped"));
+
+        site.forms.grants.add("_allergy:r");
+        OpenedForm allowed = site.open(FORM, "new");
+        assertThat(allowed.denied()).isEmpty();
+        site.save(edit(allowed.token()).set("note", "FAKE").complete());
+        assertThat(site.chart()).hasSize(1);
+    }
+
+    @Test
+    void shouldAllowNullScalarStatedDetailPort_andStillRejectNullListStatedPort() throws FormRefusal {
+        site.reads("fake.scalarDetail@1", (_, values) -> OperationResult.ok(List.of(Map.of("found", values.containsKey("instruction") ? "present" : "absent"))),
+                        Map.of("instruction", FakeClinic.port(ValueType.TEXT, true)))
+                .details("instruction").gives(Map.of("found", ValueType.TEXT));
+        site.reads("fake.listDetail@1", (_, _) -> OperationResult.ok(List.of(Map.of("found", "ok"))),
+                        Map.of("items", FakeClinic.port(ValueType.TEXTS, true)))
+                .details("items").gives(Map.of("found", ValueType.TEXT));
+        site.install("""
+                {"id": "fake-case", "pages": [{"items": [{"id": "unit", "type": "string"}, {"id": "group", "type": "group", "max": 3, "items": [{"id": "entry", "type": "string"}]}]}],
+                 "behaviour": {
+                   "operations": {
+                     "scalar": {"operation": "fake.scalarDetail@1", "load": "demand", "input": {"instruction": {"item": "unit"}}},
+                     "listed": {"operation": "fake.listDetail@1", "load": "demand", "input": {"items": {"column": "entry"}}}
+                   }
+                 }}
+                """);
+        String token = site.open(FORM, "new").token();
+
+        var scalarBound = site.lifecycle.invoke(site.user, site.session, token, "scalar", Map.of(), null);
+        assertThat(scalarBound.result().state()).isEqualTo(OperationResult.State.OK);
+        assertThat(scalarBound.result().rows()).containsExactly(Map.of("found", "present"));
+
+        var scalarArg = site.lifecycle.invoke(site.user, site.session, token, "scalar", java.util.Collections.singletonMap("instruction", null), null);
+        assertThat(scalarArg.result().state()).isEqualTo(OperationResult.State.OK);
+        assertThat(scalarArg.result().rows()).containsExactly(Map.of("found", "present"));
+
+        var listed = site.lifecycle.invoke(site.user, site.session, token, "listed", java.util.Collections.singletonMap("items", null), null);
+        assertThat(listed.result().state()).isEqualTo(OperationResult.State.FAILED);
     }
 
     @ParameterizedTest(name = "{0}")

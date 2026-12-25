@@ -40,8 +40,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
@@ -82,8 +84,9 @@ class PreventionOperationsTest {
     private final PartialDateDao partialDates = mock(PartialDateDao.class);
     private final ChartDetailLoader details = mock(ChartDetailLoader.class);
     private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings = mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class);
+    private final DemographicDao patients = mock(DemographicDao.class);
     private final FormOperation list = new PreventionListOperation(fixture.security, stored, catalogue, providers, details);
-    private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, episodes, partialDates, warnings);
+    private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, episodes, partialDates, warnings, patients);
     private final FormOperation retire = new PreventionRetireOperation(fixture.security, stored, catalogue, episodes, warnings);
     private MockedStatic<LogAction> audit;
 
@@ -505,5 +508,43 @@ class PreventionOperationsTest {
         for (var name : List.of("extension.lot", "nextDate", "never")) input.put(name, null);
         assertThat(fixture.write(append, input).rows()).containsExactly(Map.of("id", "77"));
         verify(manager).addPreventionWithExts(any(), eq(new HashMap<>()));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {
+            "date, 2026-03-09, none", "date, 2026-03-10, preventionFuture", "date, 2020-06-15, none", "date, 2020-06-14, preventionBeforeBirth",
+            "dateText, 2026-03-09, none", "dateText, 2026-03-10, preventionFuture",
+            "dateText, 2026-03, none", "dateText, 2026-04, preventionFuture",
+            "dateText, 2026, none", "dateText, 2027, preventionFuture",
+            "dateText, 2020-06-15, none", "dateText, 2020-06-14, preventionBeforeBirth",
+            "dateText, 2020-06, none", "dateText, 2020-05, preventionBeforeBirth",
+            "dateText, 2020, none", "dateText, 2019, preventionBeforeBirth"})
+    void shouldBoundPreventionDate_betweenBirthAndToday(String field, String value, String refusal) throws Exception {
+        var patient = new Demographic();
+        patient.setYearOfBirth("2020");
+        patient.setMonthOfBirth("06");
+        patient.setDateOfBirth("15");
+        when(patients.getDemographicById(OperationFixture.PATIENT)).thenReturn(patient);
+        Object given = "date".equals(field) ? LocalDate.parse(value) : value;
+        var input = Map.<String, Object>of("type", "Inf", "status", "given", "provider", "101", field, given, "nextDate", LocalDate.of(2027, 6, 1));
+
+        if (refusal == null) {
+            assertThat(fixture.write(append, input).rows()).containsExactly(Map.of("id", "77"));
+        } else {
+            assertRefused(() -> fixture.write(append, input), refusal);
+            verifyNoInteractions(manager, partialDates);
+        }
+    }
+
+    @Test
+    void shouldSkipBeforeBirthCheck_whenChartBirthDateIsIncomplete() throws Exception {
+        var patient = new Demographic();
+        patient.setYearOfBirth("2020");
+        patient.setMonthOfBirth("06");
+        patient.setDateOfBirth("");
+        when(patients.getDemographicById(OperationFixture.PATIENT)).thenReturn(patient);
+
+        assertThat(fixture.write(append, Map.of("type", "Inf", "status", "given", "provider", "101", "date", LocalDate.of(2019, 1, 1))).rows())
+                .containsExactly(Map.of("id", "77"));
     }
 }

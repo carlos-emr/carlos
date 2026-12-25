@@ -111,6 +111,16 @@ public interface FormOperation {
         return privileges();
     }
 
+    /** What a call from a form with this right and fixed inputs needs. */
+    default List<Privilege> privileges(String right, Map<String, Object> fixed) {
+        return privileges(right);
+    }
+
+    /** Whether an input port accepts a missing value even when named by the package. */
+    default boolean isDetail(String name) {
+        return false;
+    }
+
     /**
      * An input that the package gives but that has no value, such as an unanswered question, is an entry with the value null.
      * It is never the same as an input that the package does not give: a filter without a value must not read everything, and

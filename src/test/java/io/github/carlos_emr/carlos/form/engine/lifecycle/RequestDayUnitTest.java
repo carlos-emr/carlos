@@ -155,4 +155,19 @@ class RequestDayUnitTest {
 
         assertThat(site.chart()).singleElement().satisfies(entry -> assertThat(entry).containsEntry("day", OPENED));
     }
+
+    @Test
+    void shouldComputeTodayInOpeningZone_whenServerClockHasDifferentZone() throws FormRefusal {
+        site.moment("2026-03-10T20:00:00Z", "America/Vancouver");
+        token = site.open(FORM, "new").token();
+
+        // At 05:30Z on March 11 it is already March 11 in UTC, but still March 10 in America/Vancouver (UTC-7).
+        site.moment("2026-03-11T05:30:00Z", "UTC");
+        assertThat(site.refused(edit(token).set("seen", "2026-03-11")).issues()).extracting(Issue::check).containsExactly("not-later");
+
+        // At 07:00Z on March 11 it reaches midnight in America/Vancouver, advancing today to 2026-03-11.
+        site.moment("2026-03-11T07:00:00Z", "UTC");
+        site.save(edit(token).set("seen", "2026-03-11").complete());
+        assertThat(site.operations.get("fake.tell@1").calls).singleElement().satisfies(call -> assertThat(call.today()).isEqualTo(NEXT));
+    }
 }

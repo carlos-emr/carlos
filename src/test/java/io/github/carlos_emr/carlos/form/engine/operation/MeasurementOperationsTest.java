@@ -57,6 +57,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -734,7 +735,8 @@ class MeasurementOperationsTest {
             "in mmol/L (nn.n) Range:1.5-30.0|7|mmol|7|-|7 mmol|The laboratory gave this result in \"mmol\". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result.",
             "(n.nn) Range:0.04-0.20 Target:<0.07|7.1|%|7.1|-|7.1 %|The laboratory gave this result in \"%\". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result.",
             "in mg/mmol (nnn.n)|2.4|MG/MMOL|2.4|-|2.4 MG/MMOL|-",
-            "in mg/mmol (nnn.n)|2.4|g/mmol|2.4|-|2.4 g/mmol|The laboratory gave this result in \"g/mmol\". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result.",
+            "in mg/mmol (nnn.n)|2.4|g/mmol|-|g/mmol|2.4 g/mmol|This result is not offered, because the laboratory gave it in g/mmol and this form takes it in mg/mmol.",
+            "in mg/24h (nnn.n)|2.4|g/24h|2.4|-|2.4 g/24h|The laboratory gave this result in \"g/24h\". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result.",
             "-|61|mL/min/1.73m2|61|-|61 mL/min/1.73m2|-"})
     @DisplayName("COR-194: should compare the unit of the laboratory also where the package names the instruction")
     void shouldCompareTheUnitOfTheLaboratory_withAnExactInstruction(String instruction, String stored, String unit, String value, String other, String reading, String remark) throws Exception {
@@ -1178,5 +1180,23 @@ class MeasurementOperationsTest {
         input.put("date", null);
         assertUnanswered(() -> fixture.write(append, input), "date");
         verifyNoInteractions(measurements);
+    }
+
+    @Test
+    void shouldUseContextZone_whenComparingFiledLabMeasurementsAcrossDst() throws Exception {
+        laboratory("1 4.1 2026-02-03T08:00 F 500 -", "2 4.1 2026-02-03T08:00 W 501 -");
+        when(reports.messages(anySet())).thenReturn(Map.of(
+                "500", ResultVersions.SentTime.of(LocalDateTime.of(2026, 11, 1, 1, 50)),
+                "501", ResultVersions.SentTime.of(LocalDateTime.of(2026, 11, 1, 1, 10))));
+
+        var toronto = new OperationContext(fixture.user, "example", OperationFixture.PATIENT, null, OperationFixture.TODAY,
+                ZoneId.of("America/Toronto"), null, null);
+        var utc = new OperationContext(fixture.user, "example", OperationFixture.PATIENT, null, OperationFixture.TODAY,
+                ZoneId.of("UTC"), null, null);
+
+        // In America/Toronto, 01:10 and 01:50 fall inside the DST overlap hour, so the final is held back as unclear.
+        assertThat(values(latest.execute(toronto, LDL))).containsExactly((Object) null);
+        // In UTC (no DST), 01:10 precedes 01:50, so the later final counts.
+        assertThat(values(latest.execute(utc, LDL))).containsExactly("4.1");
     }
 }
