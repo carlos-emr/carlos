@@ -402,11 +402,23 @@
                             thisForm.setHideFromView((Boolean) request.getAttribute("hideFromView"));
                             thisForm.setEformId((Integer) request.getAttribute("eformId"));
                     %>
+                    <%
+                        String storedDepartmentId = String.valueOf(request.getAttribute("department"));
+                        Department storedDepartment = storedDepartmentId.matches("[1-9]\\d{0,8}")
+                                ? departmentDao.find(Integer.parseInt(storedDepartmentId)) : null;
+                    %>
                     <script>
                         document.addEventListener('DOMContentLoaded', function () {
                             document.getElementById('institution').value = '<carlos:encode value='<%= String.valueOf(request.getAttribute("institution")) %>' context="javaScriptBlock"/>';
                             changeInstitution();
-                            document.getElementById('department').value = '<carlos:encode value='<%= String.valueOf(request.getAttribute("department")) %>' context="javaScriptBlock"/>';
+                            var department = document.getElementById('department');
+                            department.value = '<carlos:encode value='<%= storedDepartmentId %>' context="javaScriptBlock"/>';
+                            <% if (storedDepartment != null) { %>
+                            // The institution no longer lists this department, but the specialist still has it.
+                            if (department.selectedIndex < 0) {
+                                department.add(new Option('<carlos:encode value='<%= storedDepartment.getName() %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= storedDepartmentId %>' context="javaScriptBlock"/>', true, true));
+                            }
+                            <% } %>
                         });
                     </script>
                     <% } %>

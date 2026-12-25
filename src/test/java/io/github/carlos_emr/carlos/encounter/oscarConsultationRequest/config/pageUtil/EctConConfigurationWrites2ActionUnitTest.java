@@ -389,6 +389,31 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        /** A list that has no option for the stored value posts nothing at all. */
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({",,3,5", "3,,3,5", "4,0,4,0", "0,0,0,0", "3,6,3,6"})
+        void shouldKeepTheStoredInstitutionAndDepartment_whenTheListsPostNone(String institution, String department,
+                Integer savedInstitution, Integer savedDepartment) throws Exception {
+            var stored = new ProfessionalSpecialist();
+            stored.setInstitutionId(3);
+            stored.setDepartmentId(5);
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            when(dao.find(Integer.valueOf(7))).thenReturn(stored);
+            var action = newForm();
+            action.setWhichType(2);
+            action.setSpecId("7");
+            action.setInstitution(institution);
+            action.setDepartment(department);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            var saved = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
+            verify(manager).saveProfessionalSpecialist(any(), saved.capture());
+            assertThat(saved.getValue().getInstitutionId()).isEqualTo(savedInstitution);
+            assertThat(saved.getValue().getDepartmentId()).isEqualTo(savedDepartment);
+        }
+
         @org.junit.jupiter.params.ParameterizedTest
         @org.junit.jupiter.params.provider.CsvSource({"referralNo,6", "firstName,32", "lastName,32", "proLetters,20",
                 "address,255", "website,128", "email,128"})

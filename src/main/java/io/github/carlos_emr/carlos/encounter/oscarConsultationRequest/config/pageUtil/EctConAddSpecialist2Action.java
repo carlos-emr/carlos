@@ -43,6 +43,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -241,11 +242,19 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         professionalSpecialist.setSpecialtyType(this.getSpecType());
         professionalSpecialist.setAnnotation(this.getAnnotation());
         professionalSpecialist.setReferralNo(this.getReferralNo());
+        // The browser posts nothing for a list that has no option for the stored value, for example a department
+        // that was removed from the institution. That value is kept; only a chosen "0" clears it.
+        if (StringUtils.isBlank(getInstitution())) setInstitution(storedId(professionalSpecialist.getInstitutionId()));
+        if (StringUtils.isBlank(getDepartment())) setDepartment(storedId(professionalSpecialist.getDepartmentId()));
         professionalSpecialist.setInstitutionId(Integer.parseInt(this.getInstitution()));
         professionalSpecialist.setDepartmentId(Integer.parseInt(this.getDepartment()));
         professionalSpecialist.setSalutation(this.getSalutation());
         professionalSpecialist.setHideFromView(this.getHideFromView());
         professionalSpecialist.setEformId(this.getEformId());
+    }
+
+    private static String storedId(Integer id) {
+        return id == null ? "0" : id.toString();
     }
 
     String fName;
