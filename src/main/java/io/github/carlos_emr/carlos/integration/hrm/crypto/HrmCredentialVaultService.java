@@ -485,7 +485,7 @@ public class HrmCredentialVaultService {
                 sshPassConfigured,
                 aesKeyConfigured,
                 aesKeyConfigured ? computeNonSecretAesKeyPrefix(config.getEncryptedAesDecryptionKey()) : null,
-                pollItemDao.findQuarantinedPoisonFilenameHashes(0).size(),
+                pollItemDao.findQuarantinedFiles().size(),
                 isUnreadable(config.getEncryptedSshPrivateKey(), "SSH private key"),
                 isUnreadable(config.getEncryptedSshPassphrase(), "SSH passphrase"),
                 isAesKeyUnreadable(config.getEncryptedAesDecryptionKey()));

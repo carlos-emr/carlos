@@ -39,6 +39,14 @@ class HrmAdminConfigPageUnitTest {
         assertThat(render(status(false, false, false)).getElementById("hrm-poll-interval").attr("min")).isEqualTo("30");
     }
 
+    @Test
+    void shouldSayThatHrmRequiresDeletion_besideTheOption() throws Exception {
+        Document page = render(status(false, false, false));
+
+        assertThat(page.getElementById(page.getElementById("hrm-delete-remote").attr("aria-describedby")).text())
+                .contains("OntarioMD requires");
+    }
+
     private static List<String> badges(Document page) {
         return page.select("section[aria-labelledby=hrmVaultStatusHeading] .badge").eachText();
     }

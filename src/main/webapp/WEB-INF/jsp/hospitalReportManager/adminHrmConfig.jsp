@@ -291,8 +291,10 @@
                             <div class="col-md-4 d-flex align-items-end">
                                 <div class="form-check">
                                     <input id="hrm-delete-remote" name="deleteRemoteAfterCommit" value="true" type="checkbox"
-                                           class="form-check-input" ${vault.deleteRemoteAfterCommit() ? 'checked' : ''}/>
+                                           class="form-check-input" aria-describedby="hrm-delete-remote-help"
+                                           ${vault.deleteRemoteAfterCommit() ? 'checked' : ''}/>
                                     <label class="form-check-label" for="hrm-delete-remote"><fmt:message key="hrm.admin.config.label.deleteRemote"/></label>
+                                    <div id="hrm-delete-remote-help" class="form-text"><fmt:message key="hrm.admin.config.help.deleteRemote"/></div>
                                 </div>
                             </div>
                             <div class="col-md-6">

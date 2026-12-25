@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "42234435c32da161f6fd5a801b3b878c63a678b8fdf52fb9d142d12c0c714780",
+ "migration_sha256": "53d4940ef0569f373016d9bf7ce0f3a72c2971f14125358185a5013c01b7061b",
  "province": "on",
  "schema": {
   "checks": [
@@ -119668,6 +119668,30 @@
     "utf8mb4_general_ci",
     null,
     3
+   ],
+   [
+    "hrm_poll_item",
+    "remote_modified_epoch_seconds",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "hrm_poll_item",
+    "remote_size_bytes",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    12
    ],
    [
     "hrm_poll_lock",

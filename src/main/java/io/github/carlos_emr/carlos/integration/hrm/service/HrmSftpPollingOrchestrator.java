@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.RunStatus;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.TriggerType;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidator;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClientFactory;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpConnectionSpec;
@@ -56,8 +57,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.apache.logging.log4j.Logger;
@@ -394,13 +398,15 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
-            java.util.Set<String> skipHashes = loadSkippedFilenameHashes(creds.isDeleteRemoteAfterCommit());
+            Map<String, HrmPollItem> filesToSkip = loadFilesToSkip(creds.isDeleteRemoteAfterCommit());
             List<HrmRemoteFile> remoteFiles;
             try {
                 sftpClient.connect(spec);
-                remoteFiles = skipHashes.isEmpty()
+                remoteFiles = filesToSkip.isEmpty()
                         ? sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll)
-                        : sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll, skipHashes);
+                        : sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll,
+                                file -> isUnchanged(
+                                        filesToSkip.get(HrmRemoteFilenameValidator.sha256Hex(file.filename())), file));
             } catch (HrmSftpException sftpEx) {
                 boolean hostKeyMismatch = sftpEx.getCategory() == Category.HOST_KEY_MISMATCH;
                 return recordPollConnectionFailure(
@@ -439,7 +445,7 @@ public class HrmSftpPollingOrchestrator {
                         creds.isDeleteRemoteAfterCommit(),
                         run.getId());
 
-                recordPollItemAndAlerts(run.getId(), itemResult, auditUser);
+                recordPollItemAndAlerts(run.getId(), remoteFile, itemResult, auditUser);
 
                 switch (itemResult.outcome()) {
                     case INGESTED:
@@ -510,29 +516,39 @@ public class HrmSftpPollingOrchestrator {
         return "FILE_TOO_LARGE".equals(errorCode) || "INVALID_FILENAME".equals(errorCode);
     }
 
-    private java.util.Set<String> loadSkippedFilenameHashes(boolean deleteRemoteAfterCommit) {
-        java.util.LinkedHashSet<String> skipped = new java.util.LinkedHashSet<>();
-        if (!deleteRemoteAfterCommit) {
-            List<String> retained = inNewReadOnlyTransaction(
-                    () -> pollItemDao.findRetainedProcessedFilenameHashes(0));
-            if (retained != null) {
-                skipped.addAll(retained);
+    /** The last result of every file that needs no further download, by the SHA-256 of its name. */
+    private Map<String, HrmPollItem> loadFilesToSkip(boolean deleteRemoteAfterCommit) {
+        List<HrmPollItem> items = inNewReadOnlyTransaction(() -> {
+            List<HrmPollItem> found = new ArrayList<>(pollItemDao.findQuarantinedFiles());
+            if (!deleteRemoteAfterCommit) {
+                found.addAll(pollItemDao.findRetainedProcessedFiles());
             }
+            return found;
+        });
+        Map<String, HrmPollItem> latest = new HashMap<>();
+        for (HrmPollItem item : items) {
+            latest.merge(item.getRemoteFilenameSha256(), item, (a, b) -> a.getId() > b.getId() ? a : b);
         }
-        List<String> poisoned = inNewReadOnlyTransaction(
-                () -> pollItemDao.findQuarantinedPoisonFilenameHashes(0));
-        if (poisoned != null) {
-            skipped.addAll(poisoned);
-        }
-        return skipped.isEmpty() ? java.util.Collections.emptySet() : java.util.Set.copyOf(skipped);
+        return latest;
     }
 
-    private void recordPollItemAndAlerts(Long pollRunId, HrmIngestionResult itemResult, String auditUser) {
+    /** A hospital may replace a file under the same name. Older rows have only the name to go by. */
+    private static boolean isUnchanged(HrmPollItem seen, HrmRemoteFile file) {
+        return seen != null
+                && (seen.getRemoteSizeBytes() == null || seen.getRemoteSizeBytes() == file.sizeBytes())
+                && (seen.getRemoteModifiedEpochSeconds() == null
+                        || seen.getRemoteModifiedEpochSeconds() == file.modifiedEpochSeconds());
+    }
+
+    private void recordPollItemAndAlerts(
+            Long pollRunId, HrmRemoteFile remoteFile, HrmIngestionResult itemResult, String auditUser) {
         Instant now = clock.instant();
         inNewTransaction(() -> {
             HrmPollItem item = new HrmPollItem();
             item.setPollRunId(pollRunId);
             item.setRemoteFilenameSha256(itemResult.remoteFilenameSha256());
+            item.setRemoteSizeBytes(remoteFile.sizeBytes());
+            item.setRemoteModifiedEpochSeconds(remoteFile.modifiedEpochSeconds());
             item.setPayloadSha256(itemResult.payloadSha256());
             item.setOutcome(itemResult.outcome().name());
             item.setHrmDocumentId(itemResult.hrmDocumentId());

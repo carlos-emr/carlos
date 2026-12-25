@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.Vector;
+import java.util.function.Predicate;
 
 /**
  * Production {@link HrmSftpClient} backed by {@code com.github.mwiede:jsch} enforcing:
@@ -143,12 +144,12 @@ public class JschHrmSftpClient implements HrmSftpClient {
 
     @Override
     public List<HrmRemoteFile> listFiles(String remoteDirectory, int maxFiles) throws HrmSftpException {
-        return listFiles(remoteDirectory, maxFiles, java.util.Collections.emptySet());
+        return listFiles(remoteDirectory, maxFiles, file -> false);
     }
 
     @Override
     public List<HrmRemoteFile> listFiles(
-            String remoteDirectory, int maxFiles, java.util.Set<String> skipFilenameSha256s) throws HrmSftpException {
+            String remoteDirectory, int maxFiles, Predicate<HrmRemoteFile> skipped) throws HrmSftpException {
         ChannelSftp activeChannel = requireConnectedChannel();
         String safeDir;
         try {
@@ -160,7 +161,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
         int cap = maxFiles > 0 ? maxFiles : DEFAULT_MAX_FILES_PER_POLL;
         try {
             Vector<ChannelSftp.LsEntry> entries = activeChannel.ls(escapeJschGlob(safeDir));
-            return collectListedFiles(entries, cap, skipFilenameSha256s);
+            return collectListedFiles(entries, cap, skipped);
         } catch (SftpException e) {
             throw new HrmSftpException(Category.DIRECTORY_ERROR, "Failed to list remote HRM directory", e);
         }
@@ -177,21 +178,20 @@ public class JschHrmSftpClient implements HrmSftpClient {
      * @return List deterministically sorted {@link HrmRemoteFile} descriptors
      */
     static List<HrmRemoteFile> collectListedFiles(Iterable<ChannelSftp.LsEntry> entries, int cap) {
-        return collectListedFiles(entries, cap, java.util.Collections.emptySet());
+        return collectListedFiles(entries, cap, file -> false);
     }
 
     /**
-     * Collects regular file entries, advancing past retained filenames whose UTF-8 SHA-256 hex
-     * digest is present in {@code skipFilenameSha256s} before applying the {@code cap} limit so
-     * directories with more than {@code cap} retained files never starve newer reports.
+     * Collects regular file entries, passing over skipped files before applying the {@code cap}
+     * limit so directories with more than {@code cap} retained files never starve newer reports.
      *
-     * @param entries             Iterable raw JSch directory entries
-     * @param cap                 int positive maximum entry count
-     * @param skipFilenameSha256s Set of SHA-256 filename hashes to skip
+     * @param entries Iterable raw JSch directory entries
+     * @param cap     int positive maximum entry count
+     * @param skipped Predicate that tells which files to pass over
      * @return List deterministically sorted {@link HrmRemoteFile} descriptors
      */
     static List<HrmRemoteFile> collectListedFiles(
-            Iterable<ChannelSftp.LsEntry> entries, int cap, java.util.Set<String> skipFilenameSha256s) {
+            Iterable<ChannelSftp.LsEntry> entries, int cap, Predicate<HrmRemoteFile> skipped) {
         List<HrmRemoteFile> files = new ArrayList<>();
         if (entries != null) {
             for (ChannelSftp.LsEntry entry : entries) {
@@ -206,12 +206,10 @@ public class JschHrmSftpClient implements HrmSftpClient {
                 if (attrs == null || attrs.isDir() || attrs.isLink()) {
                     continue;
                 }
-                if (skipFilenameSha256s != null
-                        && !skipFilenameSha256s.isEmpty()
-                        && skipFilenameSha256s.contains(sha256FilenameHex(name))) {
-                    continue;
+                HrmRemoteFile file = new HrmRemoteFile(name, attrs.getSize(), attrs.getMTime());
+                if (!skipped.test(file)) {
+                    files.add(file);
                 }
-                files.add(new HrmRemoteFile(name, attrs.getSize(), attrs.getMTime()));
             }
         }
         files.sort(Comparator.comparing(HrmRemoteFile::filename));
@@ -219,15 +217,6 @@ public class JschHrmSftpClient implements HrmSftpClient {
             return List.copyOf(files.subList(0, cap));
         }
         return List.copyOf(files);
-    }
-
-    private static String sha256FilenameHex(String filename) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return java.util.HexFormat.of().formatHex(md.digest(filename.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
-        }
     }
 
     /**

@@ -69,6 +69,14 @@ public class HrmPollItem extends AbstractModel<Long> {
     @Column(name = "remote_filename_sha256", nullable = false, length = 64, columnDefinition = "CHAR(64)")
     private String remoteFilenameSha256;
 
+    /** As listed by the server when the file was fetched; {@code null} in rows from before this was recorded. */
+    @Column(name = "remote_size_bytes")
+    private Long remoteSizeBytes;
+
+    /** As listed by the server when the file was fetched; {@code null} in rows from before this was recorded. */
+    @Column(name = "remote_modified_epoch_seconds")
+    private Long remoteModifiedEpochSeconds;
+
     @Column(name = "payload_sha256", length = 64, columnDefinition = "CHAR(64)")
     private String payloadSha256;
 
@@ -123,6 +131,22 @@ public class HrmPollItem extends AbstractModel<Long> {
 
     public void setRemoteFilenameSha256(String remoteFilenameSha256) {
         this.remoteFilenameSha256 = remoteFilenameSha256;
+    }
+
+    public Long getRemoteSizeBytes() {
+        return remoteSizeBytes;
+    }
+
+    public void setRemoteSizeBytes(Long remoteSizeBytes) {
+        this.remoteSizeBytes = remoteSizeBytes;
+    }
+
+    public Long getRemoteModifiedEpochSeconds() {
+        return remoteModifiedEpochSeconds;
+    }
+
+    public void setRemoteModifiedEpochSeconds(Long remoteModifiedEpochSeconds) {
+        this.remoteModifiedEpochSeconds = remoteModifiedEpochSeconds;
     }
 
     public String getPayloadSha256() {

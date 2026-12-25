@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.integration.hrm.sftp;
 
 import java.util.List;
-import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Transport abstraction for OntarioMD HRM SFTP polling operations.
@@ -56,18 +56,17 @@ public interface HrmSftpClient extends AutoCloseable {
     List<HrmRemoteFile> listFiles(String remoteDirectory, int maxFiles) throws HrmSftpException;
 
     /**
-     * Enumerates regular files inside {@code remoteDirectory}, advancing past already-processed
-     * retained remote filenames whose UTF-8 SHA-256 hex digest appears in {@code skipFilenameSha256s}
-     * before applying the {@code maxFiles} cap.
+     * Enumerates regular files inside {@code remoteDirectory}, advancing past files that need not be
+     * fetched again before applying the {@code maxFiles} cap.
      *
-     * @param remoteDirectory     String remote inbox directory
-     * @param maxFiles            int positive upper bound on files returned per poll
-     * @param skipFilenameSha256s Set of SHA-256 filename hashes to deprioritize/skip when advancing
+     * @param remoteDirectory String remote inbox directory
+     * @param maxFiles        int positive upper bound on files returned per poll
+     * @param skipped         Predicate that tells which listed files to pass over
      * @return List of deterministically ordered {@link HrmRemoteFile} descriptors
      * @throws HrmSftpException if listing or directory navigation fails
      */
     default List<HrmRemoteFile> listFiles(
-            String remoteDirectory, int maxFiles, Set<String> skipFilenameSha256s) throws HrmSftpException {
+            String remoteDirectory, int maxFiles, Predicate<HrmRemoteFile> skipped) throws HrmSftpException {
         return listFiles(remoteDirectory, maxFiles);
     }
 

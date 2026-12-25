@@ -140,6 +140,7 @@ migration/
            V1.0.59.90__smart_ereferral_econsult_foundation.sql
            V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
            V1.0.59.93__store_ereferral_appointments.sql
+           V1.0.59.94__recognise_replaced_hrm_files.sql
            V1.0.59.110__index_oneid_token_cleanup_by_login.sql
            V1.0.59.111__keep_ereferral_corrections_and_message_identity.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
@@ -209,7 +210,8 @@ archive copy) becomes TEXT in `common/V1.0.59.92` (#6264, earlier numbered `V1.0
 Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (CMS/DHDR),
 `on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
 `on/V1.0.59.91` (Track 2 hardening). `on/V1.0.59.93` adds the column that keeps the appointments a partner
-reports for an eReferral. `common/V1.0.59.98` gives the measurement types GAD7 and CRL the numeric rules their
+reports for an eReferral. `on/V1.0.59.94` records the size and time of HRM files, to notice a replaced file.
+`common/V1.0.59.98` gives the measurement types GAD7 and CRL the numeric rules their
 seeded rule ids never named; `python3 scripts/test-measurement-validation-migration.py` checks it on both
 provinces' seed rows, run like the regressions below. `on/V1.0.59.110` indexes the ONE ID token clean-up queue
 by login, so that a password change does not wait for another user's token. `on/V1.0.59.111` keeps a partner's

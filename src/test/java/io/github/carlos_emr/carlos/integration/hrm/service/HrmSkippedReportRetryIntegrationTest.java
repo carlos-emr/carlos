@@ -50,16 +50,19 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -83,8 +86,11 @@ class HrmSkippedReportRetryIntegrationTest {
     private static final String UNREADABLE = "FAKE unreadable";
     private static String sshPrivateKeyPem;
 
+
     /** File name to content, as the hospital server holds them. */
     private final Map<String, String> server = new TreeMap<>();
+    /** Files that the server lists with a size and time of their own. */
+    private final Map<String, HrmRemoteFile> listed = new HashMap<>();
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC);
 
     private IsolatedJpaTestDatabase database;
@@ -95,6 +101,7 @@ class HrmSkippedReportRetryIntegrationTest {
     private HrmSftpPollingOrchestrator orchestrator;
     private LoggedInInfo admin;
     private Runnable duringNextFile = () -> { };
+    private boolean deleteRemote = true;
 
     @BeforeAll
     static void createKeys() throws Exception {
@@ -217,6 +224,55 @@ class HrmSkippedReportRetryIntegrationTest {
         assertThat(status().lastFailureAt()).isNotNull();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"longer, 900, 1700000000", "as long but newer, 800, 1700003600"})
+    @DisplayName("with files left on the server, a corrected report under the same name is fetched once")
+    void shouldFetchACorrectedReport_sentUnderTheSameName(String correction, long size, long modified) {
+        deleteRemote = false;
+        saveKey(RIGHT_KEY);
+        list("report_1.enc", "FAKE report 1", 800, 1_700_000_000L);
+        assertThat(orchestrator.runScheduledPoll().getFilesIngested()).isEqualTo(1);
+        assertThat(orchestrator.runScheduledPoll().getFilesDiscovered()).as("unchanged file").isZero();
+
+        list("report_1.enc", "FAKE report 1, corrected", size, modified);
+
+        assertThat(orchestrator.runScheduledPoll().getFilesIngested()).as(correction).isEqualTo(1);
+        assertThat(orchestrator.runScheduledPoll().getFilesDiscovered()).as("fetched once").isZero();
+    }
+
+    @Test
+    @DisplayName("files fetched before size and time were recorded are not all fetched again")
+    void shouldKeepSkippingByName_whenSizeAndTimeWereNotRecorded() {
+        deleteRemote = false;
+        saveKey(RIGHT_KEY);
+        list("report_1.enc", "FAKE report 1", 800, 1_700_000_000L);
+        orchestrator.runScheduledPoll();
+        transaction.executeWithoutResult(ignored -> SharedEntityManagerCreator
+                .createSharedEntityManager(factoryBean.getObject())
+                .createQuery("UPDATE HrmPollItem i SET i.remoteSizeBytes = NULL, i.remoteModifiedEpochSeconds = NULL")
+                .executeUpdate());
+
+        assertThat(orchestrator.runScheduledPoll().getFilesDiscovered()).isZero();
+    }
+
+    @Test
+    void shouldFetchAReplacedFile_whichCouldNotBeReadBefore() {
+        saveKey(RIGHT_KEY);
+        list("report_1.enc", UNREADABLE, 400, 1_700_000_000L);
+        orchestrator.runScheduledPoll();
+        assertThat(status().skippedFileCount()).isEqualTo(1);
+
+        list("report_1.enc", "FAKE report 1", 800, 1_700_000_060L);
+
+        assertThat(orchestrator.runScheduledPoll().getFilesIngested()).isEqualTo(1);
+        assertThat(status().skippedFileCount()).as("nothing is skipped any more").isZero();
+    }
+
+    private void list(String name, String content, long size, long modified) {
+        server.put(name, content);
+        listed.put(name, new HrmRemoteFile(name, size, modified));
+    }
+
     private HrmPollRun retrySkippedFiles() {
         try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
             return orchestrator.retrySkippedFiles(admin);
@@ -235,14 +291,15 @@ class HrmSkippedReportRetryIntegrationTest {
         request.setKnownHostsEntry("sftp.fake.invalid ssh-ed25519 AAAAFAKEHOSTKEY");
         request.setSshPrivateKeyPem(sshPrivateKeyPem);
         request.setAesDecryptionKeyHex(aesKey);
+        request.setDeleteRemoteAfterCommit(deleteRemote);
         transaction.executeWithoutResult(ignored -> vault.saveConfigInternal(request, "999998"));
     }
 
-    /** Lists files as the real client does: a skipped file name is passed over before the limit applies. */
+    /** Lists files as the real client does: a skipped file is passed over before the limit applies. */
     private HrmSftpClient connection() {
         HrmSftpClient client = mock(HrmSftpClient.class);
         try {
-            when(client.listFiles(anyString(), anyInt())).thenAnswer(call -> listing(Set.of()));
+            when(client.listFiles(anyString(), anyInt())).thenAnswer(call -> listing(file -> false));
             when(client.listFiles(anyString(), anyInt(), any())).thenAnswer(call -> listing(call.getArgument(2)));
         } catch (Exception impossible) {
             throw new IllegalStateException(impossible);
@@ -250,13 +307,16 @@ class HrmSkippedReportRetryIntegrationTest {
         return client;
     }
 
-    private List<HrmRemoteFile> listing(Set<String> skipped) {
+    private List<HrmRemoteFile> listing(Predicate<HrmRemoteFile> skipped) {
         return server.keySet().stream()
-                .filter(name -> !skipped.contains(HrmRemoteFilenameValidator.sha256Hex(name)))
-                .map(name -> new HrmRemoteFile(name, 64, 1_700_000_000L)).toList();
+                .map(name -> listed.getOrDefault(name, new HrmRemoteFile(name, 64, 1_700_000_000L)))
+                .filter(skipped.negate()).toList();
     }
 
-    /** Stands for decryption and storage: only the right key opens a file, and a stored file leaves the server. */
+    /**
+     * Stands for download, decryption and storage: only the right key opens a file, and a stored file leaves the
+     * server unless that is switched off.
+     */
     private HrmIngestionPipelineService readsOnlyWithTheRightKey() {
         HrmIngestionPipelineService pipeline = mock(HrmIngestionPipelineService.class);
         when(pipeline.ingestRemoteFile(any(), anyString(), any(), anyString(), anyInt(), anyBoolean(), any()))
@@ -274,9 +334,12 @@ class HrmSkippedReportRetryIntegrationTest {
                         return new HrmIngestionResult(
                                 Outcome.SCHEMA_INVALID, null, null, nameHash, null, false, "SCHEMA_INVALID");
                     }
-                    server.remove(file.filename());
+                    boolean delete = call.getArgument(5);
+                    if (delete) {
+                        server.remove(file.filename());
+                    }
                     return new HrmIngestionResult(
-                            Outcome.INGESTED, Outcome.INGESTED, 1, nameHash, "a".repeat(64), true, null);
+                            Outcome.INGESTED, Outcome.INGESTED, 1, nameHash, "a".repeat(64), delete, null);
                 });
         return pipeline;
     }

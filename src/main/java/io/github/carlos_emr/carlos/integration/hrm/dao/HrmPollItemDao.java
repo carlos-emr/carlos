@@ -37,14 +37,17 @@ import java.util.List;
  */
 public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
 
-    /** Failures blamed on the file itself, unless a retry was requested after them. */
+    /**
+     * Failures blamed on the file itself, unless a retry was requested after them or the hospital replaced the file
+     * by one that was received.
+     */
     private static final String QUARANTINED =
             "i.remoteDeleted = false "
                     + "AND i.remoteFilenameSha256 IS NOT NULL "
                     + "AND (i.outcome IN (:poisonOutcomes) OR i.errorCode IN (:poisonErrorCodes)) "
                     + "AND NOT EXISTS (SELECT r.id FROM HrmPollItem r "
                     + "WHERE r.remoteFilenameSha256 = i.remoteFilenameSha256 "
-                    + "AND r.outcome = :retryRequested AND r.id > i.id) ";
+                    + "AND r.outcome IN (:laterOutcomes) AND r.id > i.id) ";
 
     /**
      * Constructs the DAO bound to {@link HrmPollItem}.
@@ -71,55 +74,45 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
     }
 
     /**
-     * Returns SHA-256 hashes of remote filenames that were successfully committed
-     * ({@code INGESTED}, {@code DUPLICATE_EXACT}, or {@code ROUTED_EXISTING}) and intentionally
-     * remained on the remote server ({@code remoteDeleted = false}), bounded by {@code maxCount}.
-     * Failed ingestion attempts ({@code STORAGE_FAILED}, {@code PERSIST_FAILED}, etc.) and
-     * {@code COMMITTED_ACK_FAILED} items are explicitly excluded so retries remain intact.
+     * Returns files that were successfully committed ({@code INGESTED}, {@code DUPLICATE_EXACT}, or
+     * {@code ROUTED_EXISTING}) and intentionally remained on the remote server
+     * ({@code remoteDeleted = false}). Failed ingestion attempts ({@code STORAGE_FAILED},
+     * {@code PERSIST_FAILED}, etc.) and {@code COMMITTED_ACK_FAILED} items are explicitly excluded so
+     * retries remain intact.
      *
-     * @param maxCount int maximum number of distinct filename hashes to return
-     * @return List of lowercase hex SHA-256 filename hashes
+     * @return List of the last such item of every file name
      */
-    public List<String> findRetainedProcessedFilenameHashes(int maxCount) {
-        TypedQuery<String> query = entityManager.createQuery(
-                "SELECT i.remoteFilenameSha256 FROM HrmPollItem i "
+    public List<HrmPollItem> findRetainedProcessedFiles() {
+        TypedQuery<HrmPollItem> query = entityManager.createQuery(
+                "SELECT f FROM HrmPollItem f WHERE f.id IN (SELECT MAX(i.id) FROM HrmPollItem i "
                         + "WHERE i.remoteDeleted = false "
                         + "AND i.remoteFilenameSha256 IS NOT NULL "
                         + "AND i.outcome IN (:committedOutcomes) "
-                        + "GROUP BY i.remoteFilenameSha256 "
-                        + "ORDER BY MAX(i.id) DESC",
-                String.class);
+                        + "GROUP BY i.remoteFilenameSha256)",
+                HrmPollItem.class);
         query.setParameter("committedOutcomes", List.of(
                 HrmPollItem.Outcome.INGESTED.name(),
                 HrmPollItem.Outcome.DUPLICATE_EXACT.name(),
                 HrmPollItem.Outcome.ROUTED_EXISTING.name()));
-        if (maxCount > 0) {
-            query.setMaxResults(maxCount);
-        }
         return query.getResultList();
     }
 
     /**
-     * Returns SHA-256 hashes of remote filenames that failed with a terminal non-transient poison
-     * outcome ({@code DECRYPT_FAILED}, {@code SCHEMA_INVALID}) or terminal size/filename rejection
-     * ({@code FILE_TOO_LARGE}, {@code INVALID_FILENAME}) while retained on the remote server so
-     * subsequent poll cycles quarantine them instead of repeatedly triggering alert storms or
-     * starving valid reports. {@link #releaseQuarantinedFiles} ends the quarantine.
+     * Returns files that failed with a terminal non-transient poison outcome ({@code DECRYPT_FAILED},
+     * {@code SCHEMA_INVALID}) or terminal size/filename rejection ({@code FILE_TOO_LARGE},
+     * {@code INVALID_FILENAME}) while retained on the remote server so subsequent poll cycles
+     * quarantine them instead of repeatedly triggering alert storms or starving valid reports.
+     * {@link #releaseQuarantinedFiles} ends the quarantine.
      *
-     * @param maxCount int maximum number of hashes to return ({@code <= 0} returns all)
-     * @return List of lowercase hex SHA-256 filename hashes ordered most-recently-seen first
+     * @return List of the last such item of every file name
      */
-    public List<String> findQuarantinedPoisonFilenameHashes(int maxCount) {
-        TypedQuery<String> query = entityManager.createQuery(
-                "SELECT i.remoteFilenameSha256 FROM HrmPollItem i "
+    public List<HrmPollItem> findQuarantinedFiles() {
+        TypedQuery<HrmPollItem> query = entityManager.createQuery(
+                "SELECT f FROM HrmPollItem f WHERE f.id IN (SELECT MAX(i.id) FROM HrmPollItem i "
                         + "WHERE " + QUARANTINED
-                        + "GROUP BY i.remoteFilenameSha256 "
-                        + "ORDER BY MAX(i.id) DESC",
-                String.class);
+                        + "GROUP BY i.remoteFilenameSha256)",
+                HrmPollItem.class);
         bindQuarantineParameters(query);
-        if (maxCount > 0) {
-            query.setMaxResults(maxCount);
-        }
         return query.getResultList();
     }
 
@@ -160,6 +153,11 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
         query.setParameter("poisonErrorCodes", List.of(
                 "FILE_TOO_LARGE",
                 "INVALID_FILENAME"));
-        query.setParameter("retryRequested", HrmPollItem.Outcome.RETRY_REQUESTED.name());
+        query.setParameter("laterOutcomes", List.of(
+                HrmPollItem.Outcome.RETRY_REQUESTED.name(),
+                HrmPollItem.Outcome.INGESTED.name(),
+                HrmPollItem.Outcome.DUPLICATE_EXACT.name(),
+                HrmPollItem.Outcome.ROUTED_EXISTING.name(),
+                HrmPollItem.Outcome.COMMITTED_ACK_FAILED.name()));
     }
 }

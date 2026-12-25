@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDocumentStorageHelp
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionPipelineService;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionResult;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmSchemaValidator;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
@@ -227,7 +228,7 @@ class HrmPostMergeReviewFixesUnitTest {
         }).when(runDao).persist(any(HrmPollRun.class));
 
         HrmPollItemDao itemDao = mock(HrmPollItemDao.class);
-        when(itemDao.findRetainedProcessedFilenameHashes(anyInt())).thenReturn(List.of());
+        when(itemDao.findRetainedProcessedFiles()).thenReturn(List.of());
 
         HrmDecryptedCredentials creds = new HrmDecryptedCredentials(
                 "sftp.example.invalid", 22, "hrmuser", "Test",
@@ -293,14 +294,14 @@ class HrmPostMergeReviewFixesUnitTest {
     @SuppressWarnings("unchecked")
     void shouldRestrictRetainedSkipQueryToCommittedOutcomes_preservingFailedFileRetries() {
         jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
-        jakarta.persistence.TypedQuery<String> query = mock(jakarta.persistence.TypedQuery.class);
+        jakarta.persistence.TypedQuery<HrmPollItem> query = mock(jakarta.persistence.TypedQuery.class);
         org.mockito.ArgumentCaptor<String> jpqlCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
         org.mockito.ArgumentCaptor<Object> outcomesCaptor = org.mockito.ArgumentCaptor.forClass(Object.class);
 
-        when(em.createQuery(jpqlCaptor.capture(), eq(String.class))).thenReturn(query);
+        when(em.createQuery(jpqlCaptor.capture(), eq(HrmPollItem.class))).thenReturn(query);
         when(query.setParameter(eq("committedOutcomes"), outcomesCaptor.capture())).thenReturn(query);
-        when(query.setMaxResults(anyInt())).thenReturn(query);
-        when(query.getResultList()).thenReturn(List.of("a".repeat(64)));
+        HrmPollItem retained = new HrmPollItem();
+        when(query.getResultList()).thenReturn(List.of(retained));
 
         HrmPollItemDao dao = new HrmPollItemDao() {
             {
@@ -308,9 +309,7 @@ class HrmPostMergeReviewFixesUnitTest {
             }
         };
 
-        List<String> hashes = dao.findRetainedProcessedFilenameHashes(100);
-
-        assertThat(hashes).containsExactly("a".repeat(64));
+        assertThat(dao.findRetainedProcessedFiles()).containsExactly(retained);
         assertThat(jpqlCaptor.getValue()).contains("i.outcome IN (:committedOutcomes)");
         assertThat((List<String>) outcomesCaptor.getValue())
                 .containsExactlyInAnyOrder(
