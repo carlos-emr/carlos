@@ -196,6 +196,23 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             boolean useReceivedCreated = isReceivedCreatedDateMode();
             String activeDateCol = useReceivedCreated ? "doc.contentdatetime" : "doc.observationdate";
 
+            // A document can be linked to several patients. The patient asked for is chosen before the
+            // links are reduced to one row per document; afterwards only the highest number is left.
+            Map<String, Object> params = new LinkedHashMap<>();
+            String linkedPatient = "";
+            if (singlePatientId != null) {
+                linkedPatient = "    AND link.module_id = :demographicNo ";
+                params.put("demographicNo", singlePatientId);
+            } else if (patientSearch && !unmatchedMode) {
+                linkedPatient = "    AND LOWER(COALESCE(p.first_name, '')) LIKE :firstName "
+                        + "    AND LOWER(COALESCE(p.last_name, '')) LIKE :lastName "
+                        + "    AND LOWER(COALESCE(p.hin, '')) LIKE :hin ";
+                params.put("firstName", "%" + normalizedFirst.toLowerCase(Locale.ROOT) + "%");
+                params.put("lastName", "%" + normalizedLast.toLowerCase(Locale.ROOT) + "%");
+                params.put("hin", "%" + normalizedHin.toLowerCase(Locale.ROOT) + "%");
+            }
+            boolean onePatientOnly = !linkedPatient.isEmpty();
+
             StringBuilder sql = new StringBuilder(
                     "SELECT plr.lab_no, MAX(plr.status), ctl.module_id, "
                             + "d.last_name, d.first_name, d.hin, d.sex, "
@@ -203,16 +220,16 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
                     + "FROM providerLabRouting plr "
                     + "LEFT JOIN document doc ON doc.document_no = plr.lab_no "
                     + "LEFT JOIN ("
-                    + "    SELECT document_no, MAX(module_id) AS module_id "
-                    + "    FROM ctl_document "
-                    + "    WHERE module = 'demographic' "
-                    + "    GROUP BY document_no"
+                    + "    SELECT link.document_no, MAX(link.module_id) AS module_id "
+                    + "    FROM ctl_document link "
+                    + (onePatientOnly ? "    JOIN demographic p ON p.demographic_no = link.module_id " : "")
+                    + "    WHERE link.module = 'demographic' "
+                    + linkedPatient
+                    + "    GROUP BY link.document_no"
                     + ") ctl ON ctl.document_no = plr.lab_no "
                     + "LEFT JOIN demographic d ON d.demographic_no = ctl.module_id "
                     + "WHERE plr.lab_type = 'DOC' "
                     + "AND (doc.status IS NULL OR doc.status <> 'D')");
-
-            Map<String, Object> params = new LinkedHashMap<>();
 
             if (!"-1".equals(normalizedProvider)) {
                 sql.append(" AND plr.provider_no = :providerNo");
@@ -228,17 +245,8 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
 
             if (unmatchedMode) {
                 sql.append(" AND ctl.module_id = -1");
-            } else if (singlePatientId != null) {
-                sql.append(" AND ctl.module_id = :demographicNo AND d.demographic_no IS NOT NULL");
-                params.put("demographicNo", singlePatientId);
-            } else if (patientSearch) {
-                sql.append(" AND d.demographic_no IS NOT NULL "
-                        + "AND LOWER(COALESCE(d.first_name, '')) LIKE :firstName "
-                        + "AND LOWER(COALESCE(d.last_name, '')) LIKE :lastName "
-                        + "AND LOWER(COALESCE(d.hin, '')) LIKE :hin");
-                params.put("firstName", "%" + normalizedFirst.toLowerCase(Locale.ROOT) + "%");
-                params.put("lastName", "%" + normalizedLast.toLowerCase(Locale.ROOT) + "%");
-                params.put("hin", "%" + normalizedHin.toLowerCase(Locale.ROOT) + "%");
+            } else if (onePatientOnly) {
+                sql.append(" AND d.demographic_no IS NOT NULL");
             }
 
             if (Boolean.TRUE.equals(isAbnormal)) {
