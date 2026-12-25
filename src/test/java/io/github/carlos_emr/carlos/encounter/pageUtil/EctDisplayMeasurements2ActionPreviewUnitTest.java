@@ -130,7 +130,9 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class, groupStyleDao);
 
         var admissionDao = mock(io.github.carlos_emr.carlos.commn.dao.AdmissionDao.class);
-        org.mockito.Mockito.when(admissionDao.getCurrentAdmissions(101)).thenReturn(java.util.List.of());
+        var admission = new io.github.carlos_emr.carlos.commn.model.Admission();
+        admission.setProgramId(37);
+        org.mockito.Mockito.when(admissionDao.getCurrentAdmissions(101)).thenReturn(java.util.List.of(admission));
         registerMock(io.github.carlos_emr.carlos.commn.dao.AdmissionDao.class, admissionDao);
 
         var request = new MockHttpServletRequest();
@@ -152,7 +154,7 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new java.util.ArrayList<>(java.util.List.of("hypertension", "copd")));
         org.mockito.Mockito.when(flowsheetConfig.getFlowsheetsFromDxCodes(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new java.util.ArrayList<>(java.util.List.of("diab", "dx_off")));
-        org.mockito.Mockito.when(flowsheetConfig.getFlowsheetsFromPrograms(org.mockito.ArgumentMatchers.any()))
+        org.mockito.Mockito.when(flowsheetConfig.getFlowsheetsFromPrograms(java.util.List.of("37")))
                 .thenReturn(new java.util.ArrayList<>(java.util.List.of("prog_off", "prog_on")));
         org.mockito.Mockito.when(flowsheetConfig.getDisplayName("copd")).thenReturn("COPD");
         org.mockito.Mockito.when(flowsheetConfig.getDisplayName("diab")).thenReturn("Diabetes");
