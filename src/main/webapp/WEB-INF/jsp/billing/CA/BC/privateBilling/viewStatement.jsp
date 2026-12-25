@@ -52,7 +52,8 @@
 <div id="carlos-bc-private-billing-container"
      class="container-fluid py-3"
      data-list-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/Statements"
-     data-preview-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/StatementPreview">
+     data-preview-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/StatementPreview"
+     data-provider-id="${carlos:forHtmlAttribute(providerId)}">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
         <h1 class="h4 mb-0"><fmt:message key="admin.admin.PrivateBillingStatement"/></h1>
     </div>

@@ -63,7 +63,8 @@ function statementList(count) {
     buttons: Array.from({ length: count }, (_, index) => element({ dataset: statement(index) })),
   };
   const page = open({
-    'carlos-bc-private-billing-container': element({ dataset: { listUrl: LIST_URL, previewUrl: PREVIEW_URL } }),
+    'carlos-bc-private-billing-container': element({
+      dataset: { listUrl: LIST_URL, previewUrl: PREVIEW_URL, providerId: 'V1' } }),
     'carlos-bc-provider-filter': list.provider,
     'carlos-bc-bill-to-clinic': list.clinic,
     'carlos-bc-print-selected': list.print,
@@ -84,6 +85,7 @@ test('Select All and Print posts every statement, however many are open', () => 
   assert.equal(page.posted.length, 1);
   assert.equal(page.posted[0].action, PREVIEW_URL);
   assert.equal(page.posted[0].fields.billToClinic, 'false');
+  assert.equal(page.posted[0].fields.providerId, 'V1');
   const selection = JSON.parse(page.posted[0].fields.billIds);
   assert.equal(selection.length, 230);
   assert.deepEqual(selection.slice(0, 2), [
@@ -98,7 +100,7 @@ test('a row prints its own statement, billed to the clinic when that is ticked',
 
   assert.deepEqual(page.visited, []);
   assert.deepEqual(page.posted, [{ action: PREVIEW_URL, fields: {
-    billIds: '[{"demographicNumber":1001,"recipientId":"101"}]', billToClinic: 'true' } }]);
+    billIds: '[{"demographicNumber":1001,"recipientId":"101"}]', billToClinic: 'true', providerId: 'V1' } }]);
 });
 
 test('Print Selected without a selection sends nothing', () => {
@@ -112,7 +114,8 @@ test('Bill To Clinic on the preview posts the same statements again', () => {
   const billIds = JSON.stringify(Array.from({ length: 230 }, (_, index) => ({ demographicNumber: 1000 + index, recipientId: '55' })));
   const toggle = element({ checked: true });
   const page = open({
-    bcPrivateBillingPreviewToolbar: element({ dataset: { listUrl: LIST_URL, previewUrl: PREVIEW_URL, billIds } }),
+    bcPrivateBillingPreviewToolbar: element({
+      dataset: { listUrl: LIST_URL, previewUrl: PREVIEW_URL, billIds, providerId: 'V1' } }),
     cbPreviewBillToClinic: toggle,
   });
 
@@ -122,7 +125,32 @@ test('Bill To Clinic on the preview posts the same statements again', () => {
 
   assert.deepEqual(page.visited, []);
   assert.deepEqual(page.posted, ['true', 'false'].map((billToClinic) => ({
-    action: PREVIEW_URL, fields: { billIds, billToClinic } })));
+    action: PREVIEW_URL, fields: { billIds, billToClinic, providerId: 'V1' } })));
+});
+
+test('Go Back returns to the list of the same provider', () => {
+  for (const [providerId, query] of [['V1', 'providerId=V1'], ['%', 'providerId=%25'], ['A&B', 'providerId=A%26B']]) {
+    const back = element();
+    const page = open({
+      bcPrivateBillingPreviewToolbar: element({
+        dataset: { listUrl: LIST_URL, previewUrl: PREVIEW_URL, billIds: '[]', providerId } }),
+      btnBackToStatements: back,
+    });
+
+    back.fire('click');
+
+    assert.deepEqual(page.visited, [`${LIST_URL}?${query}`]);
+  }
+});
+
+/** A browser that returns to the list can put another provider back into the select than the rows are for. */
+test('a print is for the provider the list was made for, not for the one now in the select', () => {
+  const page = statementList(1);
+  assert.equal(page.provider.value, '999998');
+
+  page.buttons[0].fire('click');
+
+  assert.equal(page.posted[0].fields.providerId, 'V1');
 });
 
 test('the provider filter still opens the list by its address', () => {

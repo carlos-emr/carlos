@@ -70,7 +70,8 @@
          class="no-print d-flex flex-wrap align-items-center gap-3 mb-3 p-2 bg-white border rounded"
          data-list-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/Statements"
          data-preview-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/StatementPreview"
-         data-bill-ids="${carlos:forHtmlAttribute(billIds)}">
+         data-bill-ids="${carlos:forHtmlAttribute(billIds)}"
+         data-provider-id="${carlos:forHtmlAttribute(providerId)}">
         <button id="btnPrintStatements" type="button" class="btn btn-primary btn-sm">Print</button>
         <button id="btnBackToStatements" type="button" class="btn btn-secondary btn-sm">Go Back</button>
         <div class="form-check mb-0">
@@ -82,7 +83,7 @@
         </div>
     </div>
 
-    <c:forEach var="statement" items="${patientBills}">
+    <c:forEach var="statement" items="${patientBills}" varStatus="printed">
         <section class="statement-page">
             <header class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3">
                 <div>
@@ -223,8 +224,8 @@
             </div>
 
             <div class="mb-3">
-                <label class="form-label fw-semibold small" for="comment_${carlos:forHtmlAttribute(statement.demographicNo())}">Comments</label>
-                <textarea id="comment_${carlos:forHtmlAttribute(statement.demographicNo())}"
+                <label class="form-label fw-semibold small" for="comment_${printed.count}">Comments</label>
+                <textarea id="comment_${printed.count}"
                           class="form-control form-control-sm"
                           rows="2"></textarea>
             </div>

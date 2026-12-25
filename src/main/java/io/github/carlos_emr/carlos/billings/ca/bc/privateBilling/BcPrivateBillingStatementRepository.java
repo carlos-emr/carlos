@@ -48,6 +48,9 @@ import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 @Transactional(readOnly = true)
 public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
 
+    /** The provider filter's value for every provider. */
+    static final String ALL_PROVIDERS = "%";
+
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
     /** True for a recipient row that names somebody: a row whose fields were all saved empty does not. */
@@ -173,6 +176,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
                     + "  AND b.demographic_no = :demographicNo "
+                    + "  AND (:providerId = '%' OR b.provider_no = :providerId) "
                     + "  AND br.id IS NULL "
                     + "ORDER BY b.billing_date DESC, b.billing_no DESC";
 
@@ -201,6 +205,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
                     + "  AND b.demographic_no = :demographicNo "
+                    + "  AND (:providerId = '%' OR b.provider_no = :providerId) "
                     + "  AND LOWER(TRIM(COALESCE(br.name, ''))) = LOWER(TRIM(COALESCE(br2.name, ''))) "
                     + "  AND LOWER(TRIM(COALESCE(br.address, ''))) = LOWER(TRIM(COALESCE(br2.address, ''))) "
                     + "  AND LOWER(TRIM(COALESCE(br.city, ''))) = LOWER(TRIM(COALESCE(br2.city, ''))) "
@@ -224,11 +229,12 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
      */
     @SuppressWarnings("unchecked")
     public List<BcPrivateBillingSummary> findUnpaidSummaries(String providerId) {
-        boolean filterProvider = providerId != null && !providerId.isBlank() && !"%".equals(providerId.trim());
+        String provider = providerFilter(providerId);
+        boolean filterProvider = !ALL_PROVIDERS.equals(provider);
         Query query = entityManager().createNativeQuery(
                 filterProvider ? SQL_UNPAID_SUMMARIES_BY_PROVIDER : SQL_UNPAID_SUMMARIES_ALL);
         if (filterProvider) {
-            query.setParameter("providerId", providerId.trim());
+            query.setParameter("providerId", provider);
         }
         List<Object[]> rawRows = query.getResultList();
         List<BcPrivateBillingSummary> results = new ArrayList<>();
@@ -255,19 +261,22 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
     }
 
     /**
-     * Finds unpaid private billing line items for a single patient and optional recipient.
+     * Finds unpaid private billing line items for a single patient and optional recipient. With the same provider
+     * filter they are the items that {@link #findUnpaidSummaries} counted.
      *
      * @param demographicNo patient demographic number
      * @param recipientId optional recipient ID; null, blank or the ID of an all-blank recipient matches
      *                    bills without a third-party recipient
+     * @param providerId optional billing provider filter; null, blank, or {@code "%"} returns all providers
      * @return immutable list of {@link BcPrivateBillingLineItem} entries ordered by billing date and invoice number descending
      */
     @SuppressWarnings("unchecked")
-    public List<BcPrivateBillingLineItem> findUnpaidLineItems(int demographicNo, String recipientId) {
+    public List<BcPrivateBillingLineItem> findUnpaidLineItems(int demographicNo, String recipientId, String providerId) {
         boolean hasRecipient = recipientId != null && !recipientId.isBlank();
         Query query = entityManager().createNativeQuery(
                 hasRecipient ? SQL_LINE_ITEMS_BY_RECIPIENT : SQL_LINE_ITEMS_NO_RECIPIENT);
         query.setParameter("demographicNo", demographicNo);
+        query.setParameter("providerId", providerFilter(providerId));
         if (hasRecipient) {
             query.setParameter("recipientId", Integer.parseInt(recipientId.trim()));
         }
@@ -323,6 +332,11 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                 asString(row[3]),
                 ISO36612.forAddress(asString(row[4])),
                 asString(row[5])));
+    }
+
+    /** The provider a request asks for, or {@link #ALL_PROVIDERS} when it names none. */
+    static String providerFilter(String providerId) {
+        return providerId == null || providerId.isBlank() ? ALL_PROVIDERS : providerId.trim();
     }
 
     private static int asInt(Object value) {

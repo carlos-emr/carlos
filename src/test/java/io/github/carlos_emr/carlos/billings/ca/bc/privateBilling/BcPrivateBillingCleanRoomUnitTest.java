@@ -138,6 +138,8 @@ class BcPrivateBillingCleanRoomUnitTest {
             assertThat(container).isNotNull();
             assertThat(container.attr("data-list-url")).endsWith("/billing/CA/BC/privateBilling/Statements");
             assertThat(container.attr("data-preview-url")).endsWith("/billing/CA/BC/privateBilling/StatementPreview");
+            // The provider this list was made for, whatever the browser puts back into the select.
+            assertThat(container.attr("data-provider-id")).isEqualTo("999998");
 
             Element reprocessLink = html.selectFirst("a[href*='/billing/CA/BC/reprocessBill']");
             assertThat(reprocessLink).isNotNull();
@@ -200,6 +202,36 @@ class BcPrivateBillingCleanRoomUnitTest {
                 req.setAttribute("billIds", "[]");
                 req.setAttribute("patientBills", List.of(statement));
             }).assertOk().document();
+        }
+    }
+
+    /**
+     * Go Back and Bill To Clinic need the provider the list was filtered to. One patient can have a statement for each
+     * payee, and each has its own comment box and label.
+     */
+    @Test
+    void shouldKeepTheProviderAndSeparateComments_whenAPatientHasTwoStatements(@TempDir Path tempDir) throws Exception {
+        BcPrivateBillingPreview statement = new BcPrivateBillingPreview(
+                1001, "FAKE-Pat FAKE-Patient", "", "", "", "", "",
+                new BcPrivateBillingRecipient("", "FAKE-Pat FAKE-Patient", "", "", "", ""),
+                new BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock(false, "", "FAKE Clinic", "", "", ""),
+                "Dr. FAKE One", true, List.of(), BcPrivateBillingTotals.fromLineItems(List.of()));
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(PRINT_PREVIEW_JSP)
+                .grantRole("doctor", "r")
+                .start()) {
+            Document html = server.render(PRINT_PREVIEW_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute("billIds", "[]");
+                req.setAttribute("providerId", "V\"1");
+                req.setAttribute("patientBills", List.of(statement, statement));
+            }).assertOk().document();
+
+            assertThat(html.getElementById("bcPrivateBillingPreviewToolbar").attr("data-provider-id")).isEqualTo("V\"1");
+            assertThat(html.select(".statement-page textarea").eachAttr("id")).hasSize(2).doesNotHaveDuplicates()
+                    .isEqualTo(html.select(".statement-page label").eachAttr("for"));
         }
     }
 
