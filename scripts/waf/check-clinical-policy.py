@@ -533,12 +533,12 @@ def unlogged_cases():
     """
     cases = []
 
-    def unlogged(name, target, secrets, status=401, bearer=True, headers=(), **kw):
+    def unlogged(name, target, withheld_texts, status=401, bearer=True, headers=(), **kw):
         kw.setdefault("method", "GET")
         authorization = (("Authorization", f"Bearer FAKE{name}Bearer"),) if bearer else ()
         cases.append(Case(f"unlogged-{name}", 7483, target=target, response_status=status,
                           headers=(*authorization, *headers),
-                          withheld=(*secrets, *((f"FAKE{name}Bearer",) if bearer else ())), **kw))
+                          withheld=(*withheld_texts, *((f"FAKE{name}Bearer",) if bearer else ())), **kw))
 
     def patient(name):
         return (f"/carlos/fhir/r4/Patient?identifier=urn:x%7CFAKEhcn{name}&family=FAKEfamily{name}",
@@ -560,14 +560,14 @@ def unlogged_cases():
              status=503, bearer=False)
     # Refused by the rule set, and by the header check that runs before the exclusions are read.
     refused = {"expect": "inbound", "signatures": ("941100", "941110")}
-    target, secrets = patient("refused")
-    unlogged("refused", target + "&given=" + quote(XSS), secrets, **refused)
+    target, withheld_texts = patient("refused")
+    unlogged("refused", target + "&given=" + quote(XSS), withheld_texts, **refused)
     unlogged("callbackRefused", "/carlos/oneId/callback", ("FAKEcodeB",), bearer=False, method="POST",
              body=urlencode({"code": "FAKEcodeB" + XSS}), **refused)
     unlogged("logoutToken", "/carlos/oneId/backchannelLogout", ("FAKElogoutToken",), bearer=False, method="POST",
              body=urlencode({"logout_token": "FAKElogoutToken" + XSS}), **refused)
-    target, secrets = patient("malformed")
-    unlogged("malformed", target, secrets, headers=(("Content-Type", "application/fhir+json;"),), expect="reject400",
+    target, withheld_texts = patient("malformed")
+    unlogged("malformed", target, withheld_texts, headers=(("Content-Type", "application/fhir+json;"),), expect="reject400",
              signatures=("10091",))
     # The same answers on other addresses keep their record.
     for name, target in (("page", "/carlos/tickler/ListTicklers"), ("lookalike", "/carlos/oneIdOther/callback"),
@@ -2160,7 +2160,7 @@ def audit_rules(audit, errors, token):
     return rules, transactions, correlated
 
 
-def logged_secrets(case, audit):
+def logged_withheld(case, audit):
     """The withheld texts that the audit log holds, by position: a report must not repeat them."""
     return [index for index, text in enumerate(case.withheld) if text in audit]
 
@@ -2281,7 +2281,7 @@ def run_case(prefix, server, port, case, token, args):
         time.sleep(0.05)
         audit = read_since(paths["audit"])
         transactions = audit_rules(audit, "", token)[1]
-        for index in logged_secrets(case, audit):
+        for index in logged_withheld(case, audit):
             reasons.append(f"the audit log holds withheld text {index + 1}")
         if case.recorded and not transactions:
             reasons.append("the audit log holds no record of the request")

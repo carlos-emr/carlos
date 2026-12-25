@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -76,12 +77,22 @@ class HRMPDFCreatorPagesUnitTest extends CarlosUnitTestBase {
     /** OntarioMD HRM 4.3, HRM04.03: on every page of a printed text report. */
     @Test
     void shouldCarryTheClinicsConfidentialityStatement_onEveryPage() throws Exception {
-        String statement = CarlosProperties.getConfidentialityStatement().strip().replaceAll("\\s+", " ");
-        assertThat(statement).isNotEmpty();
+        CarlosProperties properties = CarlosProperties.getInstance();
+        Map<String, String> configured = properties.stringPropertyNames().stream()
+                .filter(name -> name.startsWith("confidentiality_statement.v"))
+                .collect(Collectors.toMap(name -> name, properties::getProperty));
+        try {
+            configured.keySet().forEach(properties::remove);
+            String statement = "FAKE confidentiality statement of the clinic.";
+            properties.setProperty("confidentiality_statement.v1", statement);
 
-        List<String> pages = print(lines(150));
+            List<String> pages = print(lines(150));
 
-        assertThat(pages).hasSizeGreaterThan(1).allSatisfy(page -> assertThat(page).contains(statement));
+            assertThat(pages).hasSizeGreaterThan(1).allSatisfy(page -> assertThat(page).contains(statement));
+        } finally {
+            properties.remove("confidentiality_statement.v1");
+            configured.forEach(properties::setProperty);
+        }
     }
 
     @Test
