@@ -147,6 +147,7 @@ path = [
   "test/resources/pdf/unicode-lab-print.pdf",
   "test/resources/policy/jsp-raw-scriptlet-baseline.txt",
   "test/resources/xml/tree-parity/archive-provider-lab-routing.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-diabetesQueensFlowsheet.xml",
   "test/resources/xml/tree-parity/measurement-export-full.xml",
   "test/resources/xml/tree-parity/measurement-export-minimal.xml",
   "test/resources/xml/tree-parity/report-annotated.xml",
@@ -159,3 +160,133 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Published SOAP WSDL contracts derived from McMaster GPL-2.0-or-later @WebService classes and DTOs.
+# Kept unmodified as published wire contracts.
+[[annotations]]
+path = [
+  "main/resources/wsdl/published/AllergyService.wsdl",
+  "main/resources/wsdl/published/BookingService.wsdl",
+  "main/resources/wsdl/published/DemographicService.wsdl",
+  "main/resources/wsdl/published/DocumentService.wsdl",
+  "main/resources/wsdl/published/LabUploadService.wsdl",
+  "main/resources/wsdl/published/LoginService.wsdl",
+  "main/resources/wsdl/published/MeasurementService.wsdl",
+  "main/resources/wsdl/published/PrescriptionService.wsdl",
+  "main/resources/wsdl/published/PreventionService.wsdl",
+  "main/resources/wsdl/published/ProgramService.wsdl",
+  "main/resources/wsdl/published/ProviderService.wsdl",
+  "main/resources/wsdl/published/ScheduleService.wsdl",
+  "main/resources/wsdl/published/SystemInfoService.wsdl",
+]
+SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Published JAXB XSD contract goldens derived from McMaster GPL-2.0-or-later transfer classes.
+# Kept unmodified so contract parity tests compare exact schemas.
+[[annotations]]
+path = [
+  "test/resources/xml/published-beta6-glassfish/AppointmentArchiveTransfer.xsd",
+  "test/resources/xml/published-beta6-glassfish/AppointmentExtTo.xsd",
+  "test/resources/xml/published-beta6-glassfish/AppointmentTransfer.xsd",
+  "test/resources/xml/published-beta6-glassfish/BookingProviderTransfer.xsd",
+  "test/resources/xml/published-beta6-glassfish/CalendarScheduleCodePairTransfer.xsd",
+  "test/resources/xml/published-beta6-glassfish/DrugTransfer.xsd",
+  "test/resources/xml/published-beta6-glassfish/FilterDefinitionTransfer.xsd",
+  "test/resources/xml/published-beta6-glassfish/PrescriptionTransfer.xsd",
+  "test/resources/xml/published-beta6-glassfish/ScheduleTemplateCodeTransfer.xsd",
+  "test/resources/xml/published-beta6-glassfish/SearchConfigTo1.xsd",
+]
+SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Published JAXB XSD golden derived from LookupCodeValue.java (IBM / Quatro Group / OSCAR Team).
+[[annotations]]
+path = "test/resources/xml/published-beta6-glassfish/LookupCodeValue.xsd"
+SPDX-FileCopyrightText = "2005, 2009 IBM Corporation and others"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Published JAXB XSD golden whose transitive DTO graph combines McMaster transfer objects with
+# ConsultationRequestExtTo1 (Magenta Health) and CdsTemporalNativeDateDto (CARLOS).
+[[annotations]]
+path = "test/resources/xml/published-beta6-glassfish/AppointmentExtResponse.xsd"
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2024 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Legacy JAXB XSD golden derived from DrugTo1.java (University of Victoria).
+[[annotations]]
+path = "test/resources/rx/legacy-drug-to1.xsd"
+SPDX-FileCopyrightText = "2013-2015 Department of Computer Science, University of Victoria"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Flowsheet tree-parity XML goldens exported from McMaster GPL-2.0-or-later shipped flowsheets.
+# Kept unmodified as exact XML parity baselines. (flowsheet-export-diabetesQueensFlowsheet.xml is
+# listed in the CARLOS AGPL-3.0-or-later test-data block above because its source flowsheet was
+# clean-room rewritten in Track 1 PR 4.)
+[[annotations]]
+path = [
+  "test/resources/xml/tree-parity/flowsheet-export-chf.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-ckdFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-diabetesFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-financesFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-hepCFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-hivFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-housingFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-hypertensionFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-identificationFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-inrFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-intakeFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-omdAsthmaFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-omdCOPDFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-omdChf.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-omdDiabetesFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-omdHypertensionFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-painAssistant.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-periodicHealthVisit.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-physicalFunctionFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-export-socialLegalFlowsheet.xml",
+]
+SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Flowsheet goldens derived jointly from McMaster flowsheets and 2026 CARLOS flowsheet updates.
+# shipped-rule-text.golden.txt is also tracked in scripts/ci/cleanroom/inventory.py.
+[[annotations]]
+path = [
+  "test/resources/flowsheet/shipped-rule-text.golden.txt",
+  "test/resources/xml/tree-parity/flowsheet-export-healthTracker.xml",
+]
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Annual-form HTML-to-PDF render fixtures generated by scripts/htmlpdf/derive-annual-fixtures.py
+# from McMaster GPL-2.0-or-later formannual{female,male}.jsp with synthetic patient inputs.
+[[annotations]]
+path = [
+  "test/resources/htmlpdf/annual/female.html",
+  "test/resources/htmlpdf/annual/male.html",
+]
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Created by a Magenta Health contributor in 2025 alongside the 11 sibling OAuth classes labeled in
+# commit 696b86bf4, with 2026 CARLOS ONE ID session-guard additions. Recorded here without editing
+# the file because docs/security/cleanroom/oneid-6440/seals/slice-e-subject.sha256 and
+# docs/security/cleanroom/release-2026.08/oneid-6440-backport.json pin its bytes.
+[[annotations]]
+path = "main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java"
+SPDX-FileCopyrightText = [
+  "2025 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
