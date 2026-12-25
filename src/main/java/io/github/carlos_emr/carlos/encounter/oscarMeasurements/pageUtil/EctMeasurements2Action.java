@@ -292,6 +292,8 @@ public class EctMeasurements2Action extends ActionSupport {
         if (!checker.isValidBloodPressure(rule.getRegularExp(), row.value())) addActionError(getText("error.bloodPressure"));
         if (row.observed() == null) {
             addActionError(getText("errors.invalidDate", new String[]{label}));
+        } else if (checker.isFutureDate(row.observed())) {
+            addActionError(getText("errors.futureDate", new String[]{label}));
         }
         if (!checker.isNumeric(rule.isNumeric(), row.value())) addActionError(getText("errors.numeric", new String[]{label}));
     }

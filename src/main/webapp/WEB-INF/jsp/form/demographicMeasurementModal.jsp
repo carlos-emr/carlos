@@ -95,6 +95,7 @@
         color: #fff;
         border-color: #337ab7;
     }
+    .meas-refusal { color: #a94442; }
     .meas-toast {
         position: fixed;
         bottom: 20px;
@@ -192,6 +193,13 @@
 
                 bodyContent.appendChild(inputDiv);
 
+                // Why the server refused the last Save. The dialog then stays open for a correction.
+                let refusalDiv = document.createElement('div');
+                refusalDiv.id = 'measurementRefusal';
+                refusalDiv.className = 'meas-refusal';
+                refusalDiv.setAttribute('role', 'alert');
+                bodyContent.appendChild(refusalDiv);
+
                 if (data[-1] !== null && data[-1] !== "No Results Found") {
                     local_jQuery.each(data, function () {
                         // At the beginning of each iteration, the patients age in days, weeks, months and years at the date of observation will be calculated, and displayed based on what the result is
@@ -255,9 +263,9 @@
                     });
                 }
 
-                // Retain these input nodes: the dialog is detached before its callback runs.
                 showMeasurementDialog(bodyContent, function (save) {
                     if (save === null) return; // Escape and overlay dismissal leave the form unchanged.
+                    let refusals = [];
                     let accepted = !save || existingMeasurementUsed;
                     if (save && !existingMeasurementUsed) {
                         // If the user clicks save, complete an ajax call that will save a new measurement record to the database
@@ -276,6 +284,8 @@
                                 if (data && data.success) {
                                     accepted = true;
                                     showMeasurementToast("<fmt:message key='form.measurement.savedSuccessfully'/>", "success");
+                                } else if (data && data.errors && data.errors.length) {
+                                    refusals = data.errors;
                                 } else {
                                     showMeasurementToast("<fmt:message key='form.measurement.saveFailed'/>", "error");
                                 }
@@ -294,6 +304,13 @@
                             target.dispatchEvent(new Event('change', { bubbles: true }));
                         }
                     }
+                    while (refusalDiv.firstChild) refusalDiv.removeChild(refusalDiv.firstChild);
+                    refusals.forEach(function (reason) {
+                        let line = document.createElement('div');
+                        line.textContent = reason;
+                        refusalDiv.appendChild(line);
+                    });
+                    return refusals.length === 0;
                 });
             }
         });
@@ -319,6 +336,7 @@
      * Shows a confirm-style dialog with Save and Okay buttons.
      * Calls callback(true) on Save, callback(false) on Okay, callback(null) on dismissal.
      * Supports keyboard dismissal (ESC cancels) and overlay-click to cancel.
+     * The dialog closes unless the callback returns false.
      *
      * @param bodyNode - A DOM node to append as the dialog body content
      * @param callback - Called with true on Save, false on Okay, null on Cancel
@@ -359,9 +377,9 @@
         dialog.focus();
 
         function close(result) {
+            if (callback && callback(result) === false) return;
             document.removeEventListener('keydown', keyHandler);
             document.body.removeChild(overlay);
-            if (callback) callback(result);
         }
 
         // ESC key cancels the dialog

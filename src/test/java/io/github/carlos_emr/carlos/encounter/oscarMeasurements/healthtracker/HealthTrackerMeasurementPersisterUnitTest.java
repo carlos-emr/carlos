@@ -179,6 +179,22 @@ class HealthTrackerMeasurementPersisterUnitTest {
     }
 
     @Test
+    @DisplayName("should reject the entry when the observation date has not come yet")
+    void shouldRejectEntry_whenDateIsInTheFuture() {
+        EctValidation realChecks = org.mockito.Mockito.spy(new EctValidation());
+        org.mockito.Mockito.doReturn(List.of()).when(realChecks).getValidationType(anyString(), anyString());
+        when(measurementDao.findMatching(any(Measurement.class))).thenReturn(List.of());
+        String nextYear = java.time.LocalDate.now().plusYears(1).toString();
+
+        EntryOutcome outcome = new HealthTrackerMeasurementPersister(measurementDao, realChecks)
+                .persist(entry("82.5", "", nextYear), 111, "999998", 0);
+
+        assertThat(outcome.failures()).extracting(
+                HealthTrackerMeasurementPersister.ValidationFailure::messageKey).containsExactly("errors.futureDate");
+        verify(measurementDao, never()).persist(any(Measurement.class));
+    }
+
+    @Test
     @DisplayName("should reject a malformed blood pressure under the key the bundles define")
     void shouldRejectEntry_whenBloodPressureInvalid() {
         // The key must be errors.bloodPressure, which every bundle carries. The earlier

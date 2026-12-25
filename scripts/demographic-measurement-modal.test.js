@@ -16,6 +16,7 @@ function setup(history = null, saveResult = {success:true}, DateImpl = Date, typ
     constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.value = ''; this.classList = { add() {}, remove() {} }; }
     appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
     removeChild(child) { const i = this.children.indexOf(child); assert.ok(i >= 0); this.children.splice(i, 1); }
+    get firstChild() { return this.children[0] || null; }
     addEventListener(name, callback) { this.listeners[name] = callback; }
     removeEventListener(name) { delete this.listeners[name]; }
     dispatchEvent(event) {
@@ -161,6 +162,29 @@ for (const failure of [{success:false}, null, 'network-error']) {
     closed(f);
   });
 }
+
+test('a refused Save names the reasons and keeps the dialog open for a correction', () => {
+  const refusal = {success:false, errors:['WT is not in the range 0 through 300', 'WT must be a numerical value']};
+  const f = setup(null, refusal);
+  f.document.getElementById('currentMeasurementValue').value = '7,7';
+  f.click('meas-btn-save');
+  f.click('meas-btn-save');
+  assert.equal(f.requests.length, 3);
+  const reasons = f.document.getElementById('measurementRefusal');
+  assert.ok(reasons, 'The reasons must be shown in the dialog');
+  assert.deepEqual(reasons.children.map(child => child.textContent), refusal.errors);
+  assert.equal(f.target.value, '3.4', 'A refused value must not reach the form');
+  assert.equal(f.autosaver.changed, false);
+
+  delete refusal.errors;
+  refusal.success = true;
+  f.document.getElementById('currentMeasurementValue').value = '7.7';
+  f.click('meas-btn-save');
+  assert.equal(f.requests.length, 4);
+  assert.equal(f.requests[3].data.value, '7.7');
+  assert.equal(f.target.value, '7.7');
+  closed(f);
+});
 
 test('keyboard navigation after selecting history does not save a duplicate', () => {
   const f = setup();

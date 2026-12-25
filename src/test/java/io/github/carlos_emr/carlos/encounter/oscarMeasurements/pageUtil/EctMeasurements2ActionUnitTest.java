@@ -164,6 +164,43 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should refuse a reading dated in the future and store nothing")
+    void shouldRefuseReading_whenObservationDateIsInTheFuture() throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        request.setParameter("skipCreateNote", "true");
+        postReading(0, "WT", "70", "");
+        request.setParameter("date-0", java.time.LocalDate.now().plusYears(1) + " 09:30:00");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getContentAsString()).contains("errors.futureDate");
+        org.mockito.Mockito.verifyNoInteractions(measurements);
+    }
+
+    @Test
+    @DisplayName("should accept a reading of today, and of the day a browser east of the server has already reached")
+    void shouldStoreReading_forTodayAndTheNextCalendarDay() throws Exception {
+        MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "2");
+        request.setParameter("ajax", "true");
+        request.setParameter("skipCreateNote", "true");
+        postReading(0, "WT", "70", "");
+        request.setParameter("date-0", java.time.LocalDate.now() + " 23:59:59");
+        postReading(1, "WT", "71", "");
+        request.setParameter("date-1", java.time.LocalDate.now().plusDays(1).toString());
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        org.mockito.Mockito.verify(measurements, org.mockito.Mockito.times(2)).persist(any(Measurement.class));
+    }
+
+    @Test
     @DisplayName("should audit each stored reading against the patient without its value or comment")
     void shouldAuditEachStoredReadingAgainstThePatient_whenReadingsAreEntered() throws Exception {
         io.github.carlos_emr.carlos.commn.dao.MeasurementDao measurements =
