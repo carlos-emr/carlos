@@ -298,8 +298,9 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
                 target = ctx.getBean("oneIdCleanupScheduler", OneIdCleanupScheduler.class);
             }
             target.runCleanupCycle();
-        } catch (RuntimeException ex) {
-            logger.warn("ONE ID scheduled cleanup cycle encountered {}", ex.getClass().getSimpleName());
+        } catch (Throwable failure) {
+            // Whatever leaves this method, a missing class for example, would end the schedule until the next restart.
+            logger.warn("ONE ID scheduled cleanup cycle encountered {}", failure.getClass().getSimpleName());
         }
     }
 

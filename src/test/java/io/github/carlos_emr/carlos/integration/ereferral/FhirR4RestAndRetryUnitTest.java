@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,7 +59,9 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -263,6 +266,24 @@ class FhirR4RestAndRetryUnitTest {
         assertThat(pending.isDeadLettered()).isFalse();
         assertThat(pending.getRetryCount()).isZero();
         assertThat(pending.getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+    }
+
+    @Test
+    void shouldSweepAgain_afterAJavaErrorEndedASweep() {
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+        EReferralRetryWorkerService worker = mock(EReferralRetryWorkerService.class);
+        when(worker.processDueRetries()).thenThrow(new NoClassDefFoundError("FAKE missing class"))
+                .thenReturn(new EReferralRetryWorkerService.RetrySweepSummary(0, 0, 0, 0));
+        EReferralRetryScheduler scheduler = new EReferralRetryScheduler(onAvail, worker, Duration.ofMillis(1));
+
+        try (LogCapture log = LogCapture.forLogger(EReferralRetryScheduler.class)) {
+            scheduler.start();
+            verify(worker, timeout(10_000).atLeast(2)).processDueRetries();
+            assertThat(log.messages()).singleElement().asString().contains("NoClassDefFoundError");
+        } finally {
+            scheduler.stop();
+        }
     }
 
     @Test

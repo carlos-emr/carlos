@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidato
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -94,6 +95,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.contains;
@@ -849,6 +851,24 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalStateException("synthetic failure"));
         assertThat(scheduler.runCleanupCycle().skipped()).isFalse();
         verify(cleanupService, times(2)).processDueRevocations(any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("should run the clean-up again after a run that ended in a Java error, and say so in the log")
+    void shouldKeepTheScheduleAlive_afterAJavaError() {
+        OneIdFeatureAvailability avail = mock(OneIdFeatureAvailability.class);
+        when(avail.isOntarioBillingRegion()).thenThrow(new NoClassDefFoundError("FAKE missing class"));
+        OneIdCleanupScheduler scheduler = new OneIdCleanupScheduler(
+                avail, profileLoader, mock(OneIdAuthAttemptDao.class), mock(OneIdConsumedTokenJtiDao.class),
+                grantDao, cleanupQueueDao, cleanupService, mock(OneIdNotificationOutboxService.class), keystoreAccess,
+                denyLatch, auditService, cdsMaintenanceService, CLOCK);
+
+        // An executor never runs a periodic task again once it has thrown anything.
+        try (LogCapture log = LogCapture.forLogger(OneIdCleanupScheduler.class)) {
+            assertThatCode(() -> ReflectionTestUtils.invokeMethod(scheduler, "invokeScheduledCycleSafely"))
+                    .doesNotThrowAnyException();
+            assertThat(log.messages()).singleElement().asString().contains("NoClassDefFoundError");
+        }
     }
 
     @Test
