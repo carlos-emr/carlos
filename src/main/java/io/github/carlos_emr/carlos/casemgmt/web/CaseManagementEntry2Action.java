@@ -776,6 +776,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 request.setAttribute("noteId", String.valueOf(note.getId()));
             }
 
+            // nosemgrep: semgrep.carlos.crlf-injection-logs -- the id is sanitized and the length is a number, not text
             logger.debug("Restored temp note id={} noteLength={}",
                     LogSafe.sanitize(String.valueOf(note.getId())),
                     note.getNote() == null ? 0 : note.getNote().length());
