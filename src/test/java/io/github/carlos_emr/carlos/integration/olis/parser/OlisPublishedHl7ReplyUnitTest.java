@@ -32,11 +32,18 @@ import io.github.carlos_emr.carlos.integration.olis.pdf.OlisLabPdfComposer;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -226,15 +233,11 @@ class OlisPublishedHl7ReplyUnitTest {
 
         OlisNormalizedReport report = parser.parseSingleReport(reply);
         OlisHl7DisplayHandler page = (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", reply);
-        String pdf;
-        try (PDDocument document = Loader.loadPDF(new OlisLabPdfComposer().composeFromHandler(page, Instant.now()))) {
-            pdf = new PDFTextStripper().getText(document);
-        }
 
         assertThat(report.reportStatus()).isEqualTo(ReportStatus.PARTIAL);
         assertThat(report.testRequests().getFirst().resultStatus()).isEqualTo("A");
         assertThat(page.getOrderStatus()).isEqualTo("P");
-        assertThat(pdf).contains("Status: PARTIAL").doesNotContain("CORRECTED");
+        assertThat(printed(page)).contains("Status: PARTIAL").doesNotContain("CORRECTED");
         assertThat(ReportStatus.fromHl7Status("A")).isEqualTo(ReportStatus.PARTIAL);
     }
 
@@ -249,6 +252,37 @@ class OlisPublishedHl7ReplyUnitTest {
 
         assertThat(report.testRequests()).hasSize(2);
         assertThat(report.reportStatus()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldPrintAnAttachedDocument_atTheEndOfTheReport() throws Exception {
+        ByteArrayOutputStream document = new ByteArrayOutputStream();
+        try (PDDocument attached = new PDDocument()) {
+            PDPage sheet = new PDPage();
+            attached.addPage(sheet);
+            try (PDPageContentStream text = new PDPageContentStream(attached, sheet)) {
+                text.beginText();
+                text.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                text.newLineAtOffset(72, 700);
+                text.showText("FAKE FINDINGS INSIDE");
+                text.endText();
+            }
+            attached.save(document);
+        }
+        String reply = reply(patient(ONTARIO_NUMBER), result("F").replace(
+                "|NM|718-7^HEMOGLOBIN:MCNC:PT:BLD:QN^HL79902||141|g/L|120-160|N|",
+                "|ED|60567-5^FAKE PATHOLOGY^HL79902||^TEXT^PDF^Base64^"
+                        + Base64.getEncoder().encodeToString(document.toByteArray()) + "||||"));
+
+        String printed = printed((OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", reply));
+
+        assertThat(printed).contains("PDF document (appended to the end of this report)", "FAKE FINDINGS INSIDE");
+    }
+
+    private static String printed(OlisHl7DisplayHandler page) throws IOException {
+        try (PDDocument document = Loader.loadPDF(new OlisLabPdfComposer().composeFromHandler(page, Instant.now()))) {
+            return new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
+        }
     }
 
     private static String consent(String code) {
