@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome;
@@ -195,6 +196,7 @@ public class HrmReportModify2Action extends ActionSupport {
                 SpringUtils.getBean(HRMDocumentCommentDao.class),
                 optionalBean(HRMCategoryDao.class),
                 optionalBean(HrmReportSubClassAssignmentRepository.class),
+                optionalBean(HrmFacilitySubClassRuleRepository.class),
                 optionalBean(DemographicDao.class),
                 optionalBean(ProviderDao.class),
                 SpringUtils.getBean(HrmProviderRoutingService.class),

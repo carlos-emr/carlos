@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
@@ -40,6 +41,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentCommen
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome.AssignedProviderSummary;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -52,6 +54,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.function.Function;
 import org.apache.logging.log4j.Logger;
@@ -86,6 +89,7 @@ public class HrmReportMutationService {
     private final HRMDocumentCommentDao hrmDocumentCommentDao;
     private final HRMCategoryDao hrmCategoryDao;
     private final HrmReportSubClassAssignmentRepository subClassAssignmentRepository;
+    private final HrmFacilitySubClassRuleRepository facilitySubClassRuleRepository;
     private final DemographicDao demographicDao;
     private final ProviderDao providerDao;
     private final HrmProviderRoutingService hrmProviderRoutingService;
@@ -105,6 +109,7 @@ public class HrmReportMutationService {
             HRMDocumentCommentDao hrmDocumentCommentDao,
             HRMCategoryDao hrmCategoryDao,
             HrmReportSubClassAssignmentRepository subClassAssignmentRepository,
+            HrmFacilitySubClassRuleRepository facilitySubClassRuleRepository,
             DemographicDao demographicDao,
             ProviderDao providerDao,
             HrmProviderRoutingService hrmProviderRoutingService,
@@ -117,6 +122,7 @@ public class HrmReportMutationService {
         this.hrmDocumentCommentDao = hrmDocumentCommentDao;
         this.hrmCategoryDao = hrmCategoryDao;
         this.subClassAssignmentRepository = subClassAssignmentRepository;
+        this.facilitySubClassRuleRepository = facilitySubClassRuleRepository;
         this.demographicDao = demographicDao;
         this.providerDao = providerDao;
         this.hrmProviderRoutingService = hrmProviderRoutingService;
@@ -291,8 +297,14 @@ public class HrmReportMutationService {
             if (target == null || !Integer.valueOf(reportId).equals(target.getHrmDocumentId())) {
                 return HrmReportMutationOutcome.fail(400, "Subclass assignment not found");
             }
-            List<Integer> previous = subClassAssignmentRepository.findActiveByDocumentId(reportId).stream()
-                    .map(HRMDocumentSubClass::getId).toList();
+            List<HRMDocumentSubClass> previous = subClassAssignmentRepository.findActiveByDocumentId(reportId);
+            String detail = "active subclass before: " + previous.stream().map(HRMDocumentSubClass::getId).toList()
+                    + "; after: " + subClassId;
+            // The category stored on arrival came from the first sub-class. A category that a person chose stays.
+            Integer category = locked.getHrmCategoryId();
+            boolean mapped = category != null
+                    && previous.stream().anyMatch(former -> category.equals(mappedCategoryId(locked, former)));
+            Integer newCategory = mapped ? mappedCategoryId(locked, target) : category;
             subClassAssignmentRepository.deactivateAllForDocument(reportId);
             try {
                 subClassAssignmentRepository.refresh(target);
@@ -301,9 +313,24 @@ public class HrmReportMutationService {
             }
             target.setActive(true);
             subClassAssignmentRepository.merge(target);
-            audit.recordUpdate(actor, reportId.intValue(), "active subclass before: " + previous + "; after: " + subClassId);
+            if (!Objects.equals(category, newCategory)) {
+                locked.setHrmCategoryId(newCategory);
+                hrmDocumentDao.merge(locked);
+                detail += "; category before: " + category + "; after: " + (newCategory == null ? "none" : newCategory);
+            }
+            audit.recordUpdate(actor, reportId.intValue(), detail);
             return HrmReportMutationOutcome.ok();
         });
+    }
+
+    /** The clinic's category for a sub-class of the report, or {@code null} when none is mapped. */
+    private Integer mappedCategoryId(HRMDocument report, HRMDocumentSubClass subClass) {
+        if (facilitySubClassRuleRepository == null) {
+            return null;
+        }
+        HrmFacilitySubClassRule rule = facilitySubClassRuleRepository.findApplicable(
+                report.getClassName(), subClass.getSubClass(), report.getSourceFacility(), subClass.getSubClassMnemonic());
+        return rule == null || rule.getHrmCategory() == null ? null : rule.getHrmCategory().getId();
     }
 
     /**

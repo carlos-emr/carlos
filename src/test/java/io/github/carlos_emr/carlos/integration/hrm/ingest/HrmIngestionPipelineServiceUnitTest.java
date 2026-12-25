@@ -239,6 +239,40 @@ class HrmIngestionPipelineServiceUnitTest {
         verify(demoDao).persist(any(HRMDocumentToDemographic.class));
     }
 
+    /** The sub-class of these reports is in the observation block; their SubClass element is optional. */
+    @ParameterizedTest(name = "{0}, SubClass {1}, code {2}, mapped by {3}")
+    @CsvSource(nullValues = "none", value = {
+            "Diagnostic Imaging Report, none, OBR-1, OBS1",
+            "Diagnostic Imaging Report, CT,   OBR-1, OBS1",
+            "Diagnostic Imaging Report, none, none,  OBS1",
+            "Diagnostic Imaging Report, CT,   OBR-1, CT",
+            "Cardio Respiratory Report, none, OBR-1, OBS1"})
+    @DisplayName("the clinic's category of the first observation is stored on arrival")
+    void shouldStoreTheMappedCategory_forImagingAndCardioReports(
+            String reportClass, String subClass, String mnemonic, String mappedSubClass) throws Exception {
+        HRMCategory category = new HRMCategory();
+        category.setId(42);
+        HrmFacilitySubClassRule rule = new HrmFacilitySubClassRule();
+        rule.setHrmCategory(category);
+        when(ruleRepo.findApplicable(reportClass, mappedSubClass, "FAKE", "OBS1".equals(mappedSubClass) ? mnemonic : null))
+                .thenReturn(rule);
+
+        HRMDocument filed = ingestNewDocument(buildHrmXml("FAKE-Pat", "9999999999", "D12345", "FAKE-RPT-20")
+                .replace("Medical Records Report", reportClass)
+                .replace("      <SubClass>Discharge Summary</SubClass>\n",
+                        subClass == null ? "" : "      <SubClass>" + subClass + "</SubClass>\n")
+                .replace("      <ResultStatus>",
+                        observation("OBS1", mnemonic) + observation("OBS2", "OBR-2") + "      <ResultStatus>"), 101);
+
+        assertThat(filed.getHrmCategoryId()).isEqualTo(42);
+    }
+
+    private static String observation(String subClass, String mnemonic) {
+        return "      <OBRContent><AccompanyingSubClass>" + subClass + "</AccompanyingSubClass>"
+                + (mnemonic == null ? "" : "<AccompanyingMnemonic>" + mnemonic + "</AccompanyingMnemonic>")
+                + "<AccompanyingDescription>FAKE-Observation</AccompanyingDescription></OBRContent>\n";
+    }
+
     @ParameterizedTest(name = "declared {0}, sent as {1}")
     @CsvSource(nullValues = "none", value = {
             "ISO-8859-1,   windows-1252, windows-1252",

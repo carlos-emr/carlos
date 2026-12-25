@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
@@ -53,6 +54,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentCommen
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModify2Action;
@@ -72,6 +74,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -102,6 +106,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     private HRMDocumentCommentDao hrmDocumentCommentDao;
     private HRMCategoryDao hrmCategoryDao;
     private HrmReportSubClassAssignmentRepository subClassAssignmentRepository;
+    private HrmFacilitySubClassRuleRepository facilitySubClassRuleRepository;
     private DemographicDao demographicDao;
     private ProviderDao providerDao;
     private HrmProviderRoutingService hrmProviderRoutingService;
@@ -124,6 +129,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         hrmDocumentCommentDao = mock(HRMDocumentCommentDao.class);
         hrmCategoryDao = mock(HRMCategoryDao.class);
         subClassAssignmentRepository = mock(HrmReportSubClassAssignmentRepository.class);
+        facilitySubClassRuleRepository = mock(HrmFacilitySubClassRuleRepository.class);
         demographicDao = mock(DemographicDao.class);
         providerDao = mock(ProviderDao.class);
         hrmProviderRoutingService = mock(HrmProviderRoutingService.class);
@@ -144,6 +150,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
                 hrmDocumentCommentDao,
                 hrmCategoryDao,
                 subClassAssignmentRepository,
+                facilitySubClassRuleRepository,
                 demographicDao,
                 providerDao,
                 hrmProviderRoutingService,
@@ -347,6 +354,51 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         verify(subClassAssignmentRepository).refresh(ownedSubClass);
         verify(subClassAssignmentRepository).merge(ownedSubClass);
         assertThat(ownedSubClass.isActive()).isTrue();
+    }
+
+    @ParameterizedTest(name = "stored category {0}")
+    @CsvSource(nullValues = "none", value = {"41, 42", "7, 7", "none, none"})
+    @DisplayName("a mapped category follows the active sub-class; one that a person chose stays")
+    void shouldFollowTheMappedCategory_whenAnotherSubClassIsMadeActive(Integer stored, Integer expected)
+            throws Exception {
+        HRMDocument report = stubOpenDocument(77);
+        report.setClassName("Diagnostic Imaging Report");
+        report.setSourceFacility("FAKE");
+        report.setHrmCategoryId(stored);
+        HRMDocumentSubClass former = subClass(900, "CT1", true);
+        HRMDocumentSubClass chosen = subClass(901, "US1", false);
+        when(subClassAssignmentRepository.find(901)).thenReturn(chosen);
+        when(subClassAssignmentRepository.findActiveByDocumentId(77)).thenReturn(List.of(former));
+        mapCategory("CT1", 41);
+        mapCategory("US1", 42);
+        request.setParameter("method", "makeActiveSubClass");
+        request.setParameter("reportId", "77");
+        request.setParameter("subClassId", "901");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(chosen.isActive()).isTrue();
+        assertThat(report.getHrmCategoryId()).isEqualTo(expected);
+    }
+
+    private static HRMDocumentSubClass subClass(int id, String name, boolean active) {
+        HRMDocumentSubClass subClass = new HRMDocumentSubClass();
+        subClass.setId(id);
+        subClass.setHrmDocumentId(77);
+        subClass.setSubClass(name);
+        subClass.setSubClassMnemonic("OBR-" + name);
+        subClass.setActive(active);
+        return subClass;
+    }
+
+    private void mapCategory(String subClass, int categoryId) {
+        HRMCategory category = new HRMCategory();
+        category.setId(categoryId);
+        HrmFacilitySubClassRule rule = new HrmFacilitySubClassRule();
+        rule.setHrmCategory(category);
+        when(facilitySubClassRuleRepository.findApplicable(
+                "Diagnostic Imaging Report", subClass, "FAKE", "OBR-" + subClass)).thenReturn(rule);
     }
 
     @Test

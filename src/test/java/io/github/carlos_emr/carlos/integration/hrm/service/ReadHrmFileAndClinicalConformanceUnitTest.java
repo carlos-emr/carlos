@@ -368,7 +368,7 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
         when(toDemoDao.findByHrmDocumentId(501)).thenReturn(List.of(oldLink));
 
         HrmReportMutationService mutationService = new HrmReportMutationService(
-                sec, docDao, toDemoDao, toProvDao, commentDao, catDao, subRepo,
+                sec, docDao, toDemoDao, toProvDao, commentDao, catDao, subRepo, null,
                 demoDao, provDao, provRouting, mrpRouting, txMgr);
 
         try (MockedStatic<LogAction> ignored = mockStatic(LogAction.class)) {

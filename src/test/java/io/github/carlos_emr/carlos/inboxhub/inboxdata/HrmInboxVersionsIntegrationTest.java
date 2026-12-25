@@ -258,7 +258,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         assertThat(chartList()).containsExactly(second + " " + first);
 
         assertThat(new HrmReportMutationService(permissive(), documents, patientLinks, routes, null, null, null, null,
-                null, null, null, transactions).makeIndependent(new LoggedInInfo(), String.valueOf(second)).success())
+                null, null, null, null, transactions).makeIndependent(new LoggedInInfo(), String.valueOf(second)).success())
                 .isTrue();
         em.flush();
         em.clear();

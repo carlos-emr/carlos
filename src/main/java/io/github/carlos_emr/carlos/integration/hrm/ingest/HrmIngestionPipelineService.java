@@ -590,6 +590,17 @@ public class HrmIngestionPipelineService {
         String facilityId = report.getSendingFacilityId();
         String mnemonic = extractFirstObservationMnemonic(report);
 
+        // Imaging and cardio-respiratory reports carry their sub-class in the observation block. The first one
+        // counts, as in the report viewer.
+        if (isImagingOrCardioClass(className) && !report.getAccompanyingObservations().isEmpty()) {
+            HRMReport.AccompanyingObservation first = report.getAccompanyingObservations().getFirst();
+            HrmFacilitySubClassRule accompanyingRule = subClassRuleRepository.findApplicable(
+                    className, first.subClass(), facilityId, first.mnemonic());
+            if (accompanyingRule != null && accompanyingRule.getHrmCategory() != null) {
+                return accompanyingRule.getHrmCategory().getId();
+            }
+        }
+
         if (className != null && subClassName != null) {
             if (mnemonic != null) {
                 HrmFacilitySubClassRule ruleWithMnemonic =
@@ -616,6 +627,11 @@ public class HrmIngestionPipelineService {
             }
         }
         return null;
+    }
+
+    private static boolean isImagingOrCardioClass(String reportClass) {
+        return "Diagnostic Imaging Report".equalsIgnoreCase(reportClass)
+                || "Cardio Respiratory Report".equalsIgnoreCase(reportClass);
     }
 
     private static String extractFirstObservationMnemonic(HRMReport report) {
@@ -666,9 +682,7 @@ public class HrmIngestionPipelineService {
         if (report == null) {
             return null;
         }
-        String reportClass = report.getFirstReportClass();
-        if ("Diagnostic Imaging Report".equalsIgnoreCase(reportClass)
-                || "Cardio Respiratory Report".equalsIgnoreCase(reportClass)) {
+        if (isImagingOrCardioClass(report.getFirstReportClass())) {
             for (HRMReport.AccompanyingObservation obs : report.getAccompanyingObservations()) {
                 if (obs.observationTime() != null) {
                     return obs.observationTime().getTime();

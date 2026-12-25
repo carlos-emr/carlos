@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
@@ -64,6 +65,7 @@ class HrmReportAuditIntegrationTest extends CarlosTestBase {
     @Autowired private HRMDocumentCommentDao comments;
     @Autowired private HRMCategoryDao categories;
     @Autowired private HrmReportSubClassAssignmentRepository subClasses;
+    @Autowired private HrmFacilitySubClassRuleRepository subClassRules;
     @Autowired private HrmProviderRoutingService routing;
     @Autowired private MrpRoutingService mrpRouting;
     @Autowired private PlatformTransactionManager transactions;
@@ -88,7 +90,7 @@ class HrmReportAuditIntegrationTest extends CarlosTestBase {
         when(demographics.getDemographicById(any())).thenReturn(new Demographic());
         when(providers.getProvider(anyString())).thenReturn(signedIn);
         service = new HrmReportMutationService(security, documents, patientLinks, routes, comments, categories,
-                subClasses, demographics, providers, routing, mrpRouting, transactions);
+                subClasses, subClassRules, demographics, providers, routing, mrpRouting, transactions);
         report = report("FAKE chest X-ray", null);
         id = report.getId().toString();
         route(report, "-1");
