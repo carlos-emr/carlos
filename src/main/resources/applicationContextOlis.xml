@@ -157,6 +157,7 @@
         <constructor-arg ref="olisConsentOverrideCoordinator"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="olisHl7v251ResponseParser"/>
     </bean>
 
     <bean id="olisFhirBundleParser"

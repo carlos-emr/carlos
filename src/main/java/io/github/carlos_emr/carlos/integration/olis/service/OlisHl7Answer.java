@@ -1,0 +1,79 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.olis.service;
+
+import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser.OlisHl7ParseResult;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import java.util.List;
+
+/**
+ * What an HL7 answer says about the query itself, in the words of the transaction log.
+ *
+ * <p>Only {@code AA} in {@code MSA-1} means that OLIS accepted a query, and {@code QAK-2} separates "nothing found"
+ * ({@code NF}) from an error ({@code AE}, {@code AR}). Warnings may come with any of them (OLIS Interface
+ * Specification R01.33, 10.2.5.12.2.2 and 10.2.5.18.2.3).</p>
+ *
+ * @param accepted         boolean whether OLIS answered the query and did not refuse it
+ * @param outcome          OlisTransactionLog.Outcome normalized outcome
+ * @param errorCategory    String fixed category of a refusal, or {@code null}
+ * @param diagnosticCode   String OLIS error code or fixed code of a refusal, or {@code null}
+ * @param consentBlockCode String {@code 920} or {@code 320} when OLIS held results back, or {@code null}
+ * @since 2026-12-25
+ */
+record OlisHl7Answer(
+        boolean accepted,
+        OlisTransactionLog.Outcome outcome,
+        String errorCategory,
+        String diagnosticCode,
+        String consentBlockCode) {
+
+    /** OLIS had a fault of its own while it handled the query. */
+    private static final String HOST_PROCESSING_ERROR = "999";
+
+    private static final List<String> CONSENT_CODES = List.of(
+            PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE, PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
+
+    static OlisHl7Answer of(OlisHl7ParseResult reply) {
+        List<String> codes = reply.errorCodes();
+        List<String> errors = codes.stream().filter(code -> !CONSENT_CODES.contains(code)).toList();
+        String block = CONSENT_CODES.stream().filter(codes::contains).findFirst().orElse(null);
+        String refusal = refusalOf(reply.acknowledgementCode(), reply.queryResponseStatus());
+        if (refusal != null && (block == null || !errors.isEmpty())) {
+            // Codes from 900 to 928 are warnings; they may stand beside the error that is the reason.
+            String code = errors.stream().filter(each -> !each.startsWith("9") || HOST_PROCESSING_ERROR.equals(each))
+                    .findFirst().orElse(errors.isEmpty() ? null : errors.get(0));
+            return new OlisHl7Answer(false,
+                    code == null || HOST_PROCESSING_ERROR.equals(code)
+                            ? OlisTransactionLog.Outcome.SERVER_ERROR : OlisTransactionLog.Outcome.CLIENT_ERROR,
+                    "AR".equals(refusal) ? "HL7_APP_REJECT" : "HL7_APP_ERROR", code == null ? refusal : code, block);
+        }
+        if (refusal == null && !isAnswered(reply.acknowledgementCode(), reply.queryResponseStatus())) {
+            return new OlisHl7Answer(false, OlisTransactionLog.Outcome.SERVER_ERROR,
+                    "HL7_NOT_ACKNOWLEDGED", "NO_ACKNOWLEDGEMENT", block);
+        }
+        if (block == null) {
+            return new OlisHl7Answer(true, OlisTransactionLog.Outcome.SUCCESS, null, null, null);
+        }
+        return new OlisHl7Answer(true, PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(block)
+                ? OlisTransactionLog.Outcome.BLOCKED_920 : OlisTransactionLog.Outcome.BLOCKED_320, null, null, block);
+    }
+
+    /** An answer that arrived but cannot be used. */
+    static OlisHl7Answer unusable(String category, String code) {
+        return new OlisHl7Answer(false, OlisTransactionLog.Outcome.SERVER_ERROR, category, code, null);
+    }
+
+    private static String refusalOf(String acknowledgement, String queryStatus) {
+        if ("AR".equals(acknowledgement) || "AR".equals(queryStatus)) {
+            return "AR";
+        }
+        return "AE".equals(acknowledgement) || "AE".equals(queryStatus) ? "AE" : null;
+    }
+
+    private static boolean isAnswered(String acknowledgement, String queryStatus) {
+        return "AA".equals(acknowledgement) && ("OK".equals(queryStatus) || "NF".equals(queryStatus));
+    }
+}

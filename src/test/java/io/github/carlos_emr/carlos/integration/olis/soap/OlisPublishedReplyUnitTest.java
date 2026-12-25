@@ -321,7 +321,8 @@ class OlisPublishedReplyUnitTest {
                     OlisTestCertificates.PASSWORD.toCharArray(), authority.pem()));
             return new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
                     new OlisHl7QueryBuilder(), OlisHttpsStandIn.client(Clock.systemUTC()), audit,
-                    mock(OlisConsentOverrideCoordinator.class), rights, mock(ProviderDao.class))
+                    mock(OlisConsentOverrideCoordinator.class), rights, mock(ProviderDao.class),
+                    new OlisHl7v251ResponseParser())
                     .executeHl7ClinicianQuery(login, OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z01)
                             .demographicNo(7).patientHin("0000000003").patientDob(LocalDate.of(1951, 11, 14))
                             .patientSex("F").startTimestamp(NOW.minus(Duration.ofDays(30))).endTimestamp(NOW).build());

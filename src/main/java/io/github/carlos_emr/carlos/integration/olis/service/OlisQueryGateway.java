@@ -42,15 +42,20 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisPolledPageParser;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisFailureCause;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapRequest;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Objects;
 import java.util.UUID;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Unified dual-transport OntarioMD OLIS gateway facade routing clinician-initiated patient queries
@@ -70,6 +75,8 @@ public class OlisQueryGateway {
     /** Query profile token stored in {@code olis_transaction_log} for FHIR R4 queries. */
     public static final String FHIR_QUERY_PROFILE = "FHIR_DIAGNOSTIC_REPORT";
 
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
     private final OlisFeatureAvailability featureAvailability;
     private final OlisConfigDao configDao;
     private final OlisCredentialVaultService credentialVaultService;
@@ -80,6 +87,7 @@ public class OlisQueryGateway {
     private final OlisConsentOverrideCoordinator consentOverrideCoordinator;
     private final SecurityInfoManager securityInfoManager;
     private final ProviderDao providerDao;
+    private final OlisPolledPageParser replyParser;
 
     /**
      * Constructs the unified dual-transport OLIS gateway.
@@ -94,6 +102,7 @@ public class OlisQueryGateway {
      * @param consentOverrideCoordinator OlisConsentOverrideCoordinator consent override auditor
      * @param securityInfoManager        SecurityInfoManager RBAC privilege evaluator
      * @param providerDao                ProviderDao names and licences for the requesting custodian
+     * @param hl7ResponseParser          OlisHl7v251ResponseParser reads what OLIS answered
      */
     public OlisQueryGateway(
             OlisFeatureAvailability featureAvailability,
@@ -105,7 +114,8 @@ public class OlisQueryGateway {
             OlisAuditLogService auditLogService,
             OlisConsentOverrideCoordinator consentOverrideCoordinator,
             SecurityInfoManager securityInfoManager,
-            ProviderDao providerDao) {
+            ProviderDao providerDao,
+            OlisHl7v251ResponseParser hl7ResponseParser) {
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.credentialVaultService = Objects.requireNonNull(credentialVaultService, "credentialVaultService");
@@ -117,6 +127,7 @@ public class OlisQueryGateway {
                 consentOverrideCoordinator, "consentOverrideCoordinator");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
+        this.replyParser = new OlisPolledPageParser(hl7ResponseParser);
     }
 
     /**
@@ -291,9 +302,8 @@ public class OlisQueryGateway {
             OlisSoapRequest soapRequest = new OlisSoapRequest(clientTxId, er7);
 
             OlisSoapResponse response = soapTransport.send(soapRequest, creds);
-            OlisTransactionLog.Outcome outcome = response.success()
-                    ? OlisTransactionLog.Outcome.SUCCESS
-                    : OlisTransactionLog.Outcome.SERVER_ERROR;
+            Reading reading = read(response);
+            OlisHl7Answer answer = reading.answer();
 
             OlisTransactionLog txRow = auditLogService.recordTransaction(
                     actor,
@@ -301,18 +311,18 @@ public class OlisQueryGateway {
                     request.getDemographicNo(),
                     OlisTransactionLog.Transport.HL7_SOAP,
                     request.getProfile().getCode(),
-                    outcome,
+                    answer.outcome(),
                     response.httpStatus(),
                     clientTxId,
                     response.serverTransactionId(),
                     null,
                     null,
-                    null,
+                    answer.consentBlockCode(),
                     request.isConsentOverrideActive(),
-                    response.success() ? 1 : 0,
+                    reading.orders(),
                     response.durationMs(),
-                    response.faultCategory(),
-                    response.faultCode());
+                    answer.errorCategory(),
+                    answer.diagnosticCode());
 
             Long txId = txRow != null ? txRow.getId() : null;
             recordOverride(request, actor, txId);
@@ -343,6 +353,30 @@ public class OlisQueryGateway {
                 recordOverride(request, actor, txRow != null ? txRow.getId() : null);
             }
             throw ex;
+        }
+    }
+
+    /** What an answer says, and how many orders are in it, those that cannot be read included. */
+    private record Reading(OlisHl7Answer answer, int orders) {
+    }
+
+    /**
+     * Reads an answer for the transaction log. A poll reads it again for the inbox and decides for itself; an answer
+     * that cannot be read must not keep the query out of the log.
+     */
+    private Reading read(OlisSoapResponse response) {
+        if (!response.success()) {
+            return new Reading(OlisHl7Answer.unusable(response.faultCategory(), response.faultCode()), 0);
+        }
+        try {
+            OlisPolledPageParser.PolledPage page = replyParser.parse(response.hl7ResponsePayload());
+            return new Reading(OlisHl7Answer.of(page.readable()),
+                    page.readable().reports().size() + page.unreadable().size());
+        } catch (OlisParseException ex) {
+            return new Reading(OlisHl7Answer.unusable("PARSE_ERROR", ex.getErrorCode()), 0);
+        } catch (RuntimeException ex) {
+            LOGGER.warn("OLIS answer could not be read: {}", ex.getClass().getSimpleName());
+            return new Reading(OlisHl7Answer.unusable("PARSE_ERROR", ex.getClass().getSimpleName()), 0);
         }
     }
 

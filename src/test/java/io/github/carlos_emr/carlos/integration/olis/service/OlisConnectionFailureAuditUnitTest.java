@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransport;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -163,7 +164,7 @@ class OlisConnectionFailureAuditUnitTest {
         OlisCredentialVaultService vault = mock(OlisCredentialVaultService.class);
         when(vault.loadDecryptedSoapCredentials()).thenReturn(settings);
         return new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
-                new OlisHl7QueryBuilder(), transport, audit, overrides, rights, providers);
+                new OlisHl7QueryBuilder(), transport, audit, overrides, rights, providers, new OlisHl7v251ResponseParser());
     }
 
     private static Provider doctor() {

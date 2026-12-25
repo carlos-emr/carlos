@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -86,7 +87,7 @@ class OlisTransactionLogRequesterIntegrationTest extends CarlosTestBase {
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         gateway = new OlisQueryGateway(new OlisFeatureAvailability(() -> "ON"), configDao, vault,
                 mock(OlisFhirQueryClient.class), new OlisHl7QueryBuilder(CLOCK), transport, audit,
-                mock(OlisConsentOverrideCoordinator.class), rights, providers);
+                mock(OlisConsentOverrideCoordinator.class), rights, providers, new OlisHl7v251ResponseParser());
         for (String number : List.of("100001", "100003", "100004", "999998")) {
             when(providers.getProvider(number)).thenReturn(provider(number));
         }
@@ -165,7 +166,8 @@ class OlisTransactionLogRequesterIntegrationTest extends CarlosTestBase {
     }
 
     private static OlisSoapResponse answer(String serverTransactionId) {
-        return new OlisSoapResponse(true, 200, serverTransactionId, "MSH|FAKE", null, null, 15L);
+        return new OlisSoapResponse(true, 200, serverTransactionId,
+                OlisHl7TransactionOutcomeUnitTest.reply("AA", "NF", null, 0), null, null, 15L);
     }
 
     private static OlisProviderPollState target(String scope, String providerNo, String licenceType, String licence) {

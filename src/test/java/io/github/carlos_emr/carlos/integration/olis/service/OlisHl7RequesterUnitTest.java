@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryClient;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapRequest;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransport;
@@ -67,7 +68,7 @@ class OlisHl7RequesterUnitTest {
         when(transport.send(any(), any())).thenReturn(new OlisSoapResponse(true, 200, null, "MSH|FAKE", null, null, 5L));
         gateway = new OlisQueryGateway(availability, mock(OlisConfigDao.class), vault, mock(OlisFhirQueryClient.class),
                 new OlisHl7QueryBuilder(), transport, mock(OlisAuditLogService.class),
-                mock(OlisConsentOverrideCoordinator.class), rights, providerDao);
+                mock(OlisConsentOverrideCoordinator.class), rights, providerDao, new OlisHl7v251ResponseParser());
     }
 
     @Test
