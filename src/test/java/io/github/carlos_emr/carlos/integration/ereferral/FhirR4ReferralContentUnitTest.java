@@ -11,9 +11,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import java.time.LocalDateTime;
 import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.Task;
 import org.junit.jupiter.api.DisplayName;
@@ -211,8 +213,119 @@ class FhirR4ReferralContentUnitTest {
         assertThat(task.getFocus().getReference()).isEqualTo("ServiceRequest/fake-sr");
     }
 
+    /** Answers whose references name records of the sender, some under a number that is another record here. */
+    private static final String FORM = """
+            {"resourceType": "QuestionnaireResponse", "id": "fake-form",
+              "contained": [{"resourceType": "Practitioner", "id": "nurse", "name": [{"family": "FAKE-Nurse"}]}],
+              "identifier": {"value": "FAKE-FORM-1", "assigner": {"reference": "Organization/1", "display": "FAKE Clinic"}},
+              "basedOn": [{"reference": "urn:uuid:FAKE-SR"}, {"reference": "ServiceRequest/fake-other"}],
+              "partOf": [{"reference": "Procedure/3"}],
+              "questionnaire": "https://eforms.example.test/Questionnaire/fake", "status": "completed",
+              "subject": {"reference": "urn:uuid:FAKE-PATIENT", "display": "FAKE-Sent, FAKE-Name"},
+              "encounter": {"reference": "Encounter/5"},
+              "author": {"reference": "urn:uuid:fake-role", "display": "Dr FAKE-Referrer"},
+              "source": {"reference": "#nurse"},
+              "extension": [{"url": "https://ehr.example.test/fake", "valueReference": {"reference": "Location/1"}}],
+              "item": [{"linkId": "q1", "text": "FAKE question", "answer": [{"valueString": "FAKE answer"}]},
+                {"linkId": "q2", "answer": [{"valueReference": {"reference": "Practitioner/999998"}},
+                  {"valueReference": {"reference": "https://rms.example.test/fhir/Observation/77"}},
+                  {"valueReference": {"reference": "Patient/8", "identifier": {"value": "FAKE-ID-8"}}}]}]}
+            """;
+
+    @Test
+    @DisplayName("should give no reference of a form that means another record here")
+    void shouldGiveNoReferenceOfAForm_thatMeansAnotherRecordHere() {
+        JsonNode given = form(FORM, referral(MESSAGE));
+
+        assertThat(given.path("subject").path("reference").asText()).isEqualTo("Patient/7");
+        assertThat(given.path("basedOn").path(0).path("reference").asText()).isEqualTo("ServiceRequest/fake-sr");
+        assertThat(given.path("source").path("reference").asText()).isEqualTo("#nurse");
+        assertThat(given.path("contained").path(0).path("name").path(0).path("family").asText()).isEqualTo("FAKE-Nurse");
+        assertThat(given.findValuesAsText("reference")).containsExactlyInAnyOrder("Patient/7", "ServiceRequest/fake-sr",
+                "#nurse", "https://rms.example.test/fhir/Observation/77");
+        assertThat(given.path("author").path("display").asText()).isEqualTo("Dr FAKE-Referrer");
+        assertThat(given.path("identifier").path("assigner").path("display").asText()).isEqualTo("FAKE Clinic");
+        assertThat(given.path("item").path(0).path("answer").path(0).path("valueString").asText()).isEqualTo("FAKE answer");
+    }
+
+    @Test
+    @DisplayName("should still show that a question was answered with a record of the sender")
+    void shouldKeepAnAnswer_whoseRecordCannotBeNamed() {
+        JsonNode answers = form(FORM, referral(MESSAGE)).path("item").path(1).path("answer");
+
+        assertThat(answers).hasSize(3);
+        assertThat(answers.path(0).path("valueReference").path("type").asText()).isEqualTo("Practitioner");
+        assertThat(answers.path(2).path("valueReference").path("identifier").path("value").asText()).isEqualTo("FAKE-ID-8");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        // The message of the referral as it is now need not hold the patient, or can be a later one than the form.
+        "Patient/fake-partner-record, Patient/fake-partner-record, Patient/7",
+        "https://ehr.example.test/fhir/Patient/8, https://ehr.example.test/fhir/Patient/8, Patient/7",
+        "Patient/fake-partner-record, Patient/8, ''",
+        "Patient/fake-partner-record, urn:uuid:fake-earlier-message, ''",
+        "Patient/fake-partner-record, https://emr.example.test/fhir/r4/Patient/7, https://emr.example.test/fhir/r4/Patient/7"
+    })
+    @DisplayName("should name the chart in a form only for the patient of the referral")
+    void shouldNameTheChartInAForm_onlyForThePatientOfTheReferral(String ofReferral, String ofForm, String given) {
+        String message = """
+                {"resourceType": "Bundle", "type": "message", "entry": [{"resource": {"resourceType": "ServiceRequest",
+                  "id": "fake-sr", "status": "active", "intent": "order", "subject": {"reference": "%s"}}}]}
+                """.formatted(ofReferral);
+        String form = """
+                {"resourceType": "QuestionnaireResponse", "id": "fake-form", "status": "completed",
+                  "subject": {"reference": "%s"}}
+                """.formatted(ofForm);
+
+        assertThat(form(form, referral(message)).path("subject").path("reference").asText()).isEqualTo(given);
+        assertThat(form(form, referral(null)).path("subject").path("reference").asText())
+                .as("without the message of the referral").isNotEqualTo("Patient/8").isNotEqualTo("Patient/7");
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        // CARLOS files a referral that names nobody, or only a number, under the first Patient of its message.
+        "{} | Patient/fake-first | Patient/7",
+        "{} | Patient/fake-second | ``",
+        "{'identifier': {'system': 'urn:fake-number', 'value': 'FAKE-1'}} | Patient/fake-first | Patient/7",
+        "{'identifier': {'system': 'urn:fake-number', 'value': 'FAKE-1'}} | Patient/fake-second | ``",
+        "{'identifier': {'system': 'urn:fake-number', 'value': 'FAKE-2'}} | Patient/fake-first | ``",
+        "{'identifier': {'system': 'urn:fake-number', 'value': 'FAKE-2'}} | Patient/fake-second | ``",
+        "{'identifier': {'system': 'urn:fake-other', 'value': 'FAKE-1'}} | Patient/fake-first | ``"
+    })
+    @DisplayName("should name the chart in a form also when the request gives no reference to its patient")
+    void shouldNameTheChartInAForm_whenRequestDoesNotReferenceItsPatient(String subject, String ofForm, String given) {
+        String message = """
+                {"resourceType": "Bundle", "type": "message", "entry": [
+                  {"resource": {"resourceType": "ServiceRequest", "id": "fake-sr", "subject": %s}},
+                  {"resource": {"resourceType": "Patient", "id": "fake-first",
+                    "identifier": [{"system": "urn:fake-number", "value": "FAKE-1"}]}},
+                  {"resource": {"resourceType": "Patient", "id": "fake-second",
+                    "identifier": [{"system": "urn:fake-number", "value": "FAKE-2"}]}}]}
+                """.formatted(subject.replace('\'', '"'));
+        String form = """
+                {"resourceType": "QuestionnaireResponse", "id": "fake-form", "subject": {"reference": "%s"}}
+                """.formatted(ofForm);
+
+        assertThat(form(form, referral(message)).path("subject").path("reference").asText()).isEqualTo(given);
+    }
+
+    private static JsonNode form(String stored, EReferralRequest referral) {
+        EReferralQuestionnaireResponse row = new EReferralQuestionnaireResponse();
+        row.setFhirQrId("fake-form");
+        row.setResponseJson(stored);
+        JsonNode given = tree(FhirR4RestResourceMapper.toFhirQuestionnaireResponse(row, referral));
+        assertThat(row.getResponseJson()).as("the stored form stays as it was sent").isEqualTo(stored);
+        return given;
+    }
+
     private static JsonNode json(EReferralRequest referral) {
-        String sent = EReferralMessageBundleBuilder.encode(FhirR4RestResourceMapper.toFhirServiceRequest(referral));
+        return tree(FhirR4RestResourceMapper.toFhirServiceRequest(referral));
+    }
+
+    private static JsonNode tree(Resource given) {
+        String sent = EReferralMessageBundleBuilder.encode(given);
         try {
             return JSON.readTree(sent);
         } catch (JsonProcessingException notJson) {

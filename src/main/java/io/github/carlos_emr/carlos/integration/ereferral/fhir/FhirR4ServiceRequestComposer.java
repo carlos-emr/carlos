@@ -126,9 +126,9 @@ final class FhirR4ServiceRequestComposer {
         if (sent.hasIdentifier()) {
             usable.setIdentifier(withoutAssignerAddress(sent.getIdentifier()));
         }
-        Resource resource = find(sent);
+        Resource resource = find(sent, stored.message());
         if (resource instanceof Patient) {
-            return resource == find(stored.request().getSubject()) && chart != null ? chart.copy() : usable;
+            return resource == find(stored.request().getSubject(), stored.message()) && chart != null ? chart.copy() : usable;
         }
         String contained = resource == null ? null : container.apply(resource);
         if (contained != null) {
@@ -199,7 +199,7 @@ final class FhirR4ServiceRequestComposer {
     }
 
     /** The resource of the message a reference points to, or null. As in the guide, a UUID may be in either case. */
-    private Resource find(Reference reference) {
+    static Resource find(Reference reference, Bundle message) {
         if (reference.getResource() instanceof Resource resource) {
             return resource;
         }
@@ -208,7 +208,7 @@ final class FhirR4ServiceRequestComposer {
         }
         String address = reference.getReference().trim();
         IIdType id = new IdType(address);
-        return stored.message().getEntry().stream()
+        return message.getEntry().stream()
                 .filter(entry -> entry.hasResource() && (address.equalsIgnoreCase(entry.getFullUrl())
                         || (!id.isAbsolute() && id.hasResourceType() && names(id, entry))))
                 .map(Bundle.BundleEntryComponent::getResource)
@@ -220,7 +220,7 @@ final class FhirR4ServiceRequestComposer {
                 && id.getIdPart().equalsIgnoreCase(entry.getResource().getIdElement().getIdPart());
     }
 
-    private static boolean isWebAddress(String reference) {
+    static boolean isWebAddress(String reference) {
         String address = reference == null ? "" : reference.trim().toLowerCase(Locale.ROOT);
         return address.startsWith("https://") || address.startsWith("http://");
     }

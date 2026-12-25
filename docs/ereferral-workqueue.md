@@ -219,6 +219,10 @@ has no clinician behind it; its permissions alone decide.
 - **Content of a referral.** Reason, service, urgency, dates, notes, requester and performer are
   the ones in the partner's last message that CARLOS applied. The people and organizations are contained in the
   resource. When CARLOS cannot read the message, the requester and the date are left out.
+- **Forms.** The answers of a `QuestionnaireResponse` are as the partner sent them. When its subject
+  is the patient of the referral, it is given as the chart here. A reference to another record of
+  the partner's system keeps only its name, its identifier and the kind of record, because the same
+  number can belong to somebody else here. Whole web addresses stay.
 - **Status.** The status of a `ServiceRequest` belongs to the one who asked, so a referral that a
   specialist declined stays `active`. The refusal is the status of its `Task`. While a change
   from the partner waits for a decision, an active referral is returned as `on-hold`, because the

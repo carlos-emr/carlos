@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
-import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -290,8 +289,7 @@ public final class FhirR4RestResourceMapper {
     public static QuestionnaireResponse toFhirQuestionnaireResponse(
             EReferralQuestionnaireResponse row, EReferralRequest parent) {
         if (row.getResponseJson() != null && !row.getResponseJson().isBlank()) {
-            return EReferralMessageBundleBuilder.FHIR_R4.newJsonParser()
-                    .parseResource(QuestionnaireResponse.class, row.getResponseJson());
+            return FhirR4QuestionnaireResponseComposer.compose(row.getResponseJson(), parent);
         }
         QuestionnaireResponse qr = new QuestionnaireResponse();
         qr.setId(row.getFhirQrId());

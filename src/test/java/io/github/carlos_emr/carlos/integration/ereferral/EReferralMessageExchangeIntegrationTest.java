@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLog
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper;
+import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
@@ -1576,6 +1577,39 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(requestDao.findForWorkqueue(null, !closed, null, null, 10)).isEmpty();
     }
 
+    // ---- the forms of a referral, as an application reads them -----------------------------------------------------
+
+    @Test
+    void shouldNameTheChart_whenPartnersPatientNumberIsAnotherChartHere() {
+        Patient jane = jane(HCN);
+        jane.setId(String.valueOf(OTHER_CHART));
+        ServiceRequest referral = referral("FAKE first reason");
+        referral.setSubject(new Reference("Patient/" + OTHER_CHART));
+        QuestionnaireResponse answers = answers("fake-qr-1", "FAKE first answer");
+        answers.setSubject(new Reference("Patient/" + OTHER_CHART)).addBasedOn(new Reference("ServiceRequest/" + SR));
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral, jane, answers);
+        String storedAnswers = qrDao.findByFhirQrId("fake-qr-1").orElseThrow().getResponseJson();
+
+        QuestionnaireResponse read = readForm("fake-qr-1");
+
+        assertThat(read.getSubject().getReference()).as("not the chart of somebody else")
+                .isEqualTo("Patient/" + CHART);
+        assertThat(read.getBasedOnFirstRep().getReference()).isEqualTo("ServiceRequest/" + SR);
+        assertThat(read.getItemFirstRep().getAnswerFirstRep().getValueStringType().getValue()).isEqualTo("FAKE first answer");
+        assertThat(qrDao.findByFhirQrId("fake-qr-1").orElseThrow().getResponseJson())
+                .as("the partner's answers stay as they were sent").isEqualTo(storedAnswers).contains("Patient/" + OTHER_CHART);
+    }
+
+    @Test
+    void shouldNotNameTheChart_whenFormIsAboutSomebodyElse() throws Exception {
+        receiveReferral();
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referralOfJane(), jane(HCN),
+                stranger(), answersOfStranger("fake-qr-2"));
+        decide("accept", stored().getPendingCorrectionAt());
+
+        assertThat(readForm("fake-qr-2").getSubject().hasReference()).isFalse();
+    }
+
     // ---- a patient the specialist wants to see ---------------------------------------------------------------------
 
     @Test
@@ -2061,6 +2095,20 @@ class EReferralMessageExchangeIntegrationTest {
                 .filter(entry -> EReferralMessageLog.DIRECTION_OUTBOUND.equals(entry.getDirection()))
                 .filter(entry -> EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode().equals(entry.getEventCode()))
                 .toList();
+    }
+
+    /** A form as an application gets it by its id, which must be what it finds by a search. */
+    private QuestionnaireResponse readForm(String id) {
+        var rest = new FhirR4RestService(
+                availability, demographicDao, null, null, requestDao, communicationDao, qrDao, security, null);
+        when(security.hasPrivilegeReadOnly(any(), any(), any(), any())).thenReturn(true);
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        SmartPrincipal app = app("launch/patient user/QuestionnaireResponse.rs");
+        Resource read = rest.readResource(app, "QuestionnaireResponse", id, "corr");
+        Bundle found = rest.searchResources(
+                app, "QuestionnaireResponse", Map.of("patient", String.valueOf(CHART), "_id", id), CARLOS, "corr");
+        assertThat(found.getEntryFirstRep().getResource().equalsDeep(read)).isTrue();
+        return (QuestionnaireResponse) read;
     }
 
     private ServiceRequest.ServiceRequestStatus statusForApplications() {
