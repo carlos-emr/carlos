@@ -1174,7 +1174,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         }
         return new FaxCoverAttachments(documents, labsNotIncluded,
                 ConsultationAttachmentsNotIncluded.describe(consultationManager, loggedInInfo,
-                        Integer.parseInt(requestId), attachedFormsList, attachedHRMDocumentsList, locale));
+                        Integer.parseInt(requestId), attachedDocumentList, attachedEFormsList, attachedFormsList,
+                        attachedHRMDocumentsList, locale));
     }
 
     private boolean persistManualSignatureForRendering(LoggedInInfo loggedInInfo, String requestId, String demographicNo,

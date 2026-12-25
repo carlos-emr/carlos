@@ -211,6 +211,7 @@ public class ConsultationPacketAssemblerService {
             // 3. Non-included attachments notice page
             List<String> attachmentsNotIncluded = ConsultationAttachmentsNotIncluded.describe(
                     consultationManager, loggedInInfo, consultationId.intValue(),
+                    ownedDocs.stream().filter(EDoc::isPrintable).toList(), ownedEForms,
                     attachedForms == null ? List.of() : attachedForms,
                     attachedHrms == null ? List.of() : attachedHrms,
                     locale);

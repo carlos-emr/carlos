@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -61,8 +62,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +73,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -193,6 +198,29 @@ class ConsultationPrintPacket2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(printWithDocuments(req, new MockHttpServletResponse(), docDir, List.of(scan))).isEqualTo(ActionSupport.ERROR);
         assertThat(req.getAttribute("errorMessage")).asString().contains("\"FAKE old scan\"", "JPEG 2000");
+    }
+
+    /** The document is deleted, or still there but of a type that cannot be printed; the eForm no longer exists. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPrintANoticePage_whenAnAttachedDocumentAndEFormAreLeftOut(boolean unprintable, @TempDir Path docDir) throws Exception {
+        when(consultationManager.getAttachedDocumentsByType(any(), eq(55), eq(ConsultDocs.DOCTYPE_DOC)))
+                .thenReturn(List.of(new ConsultDocs(55, 12, ConsultDocs.DOCTYPE_DOC, "999998")));
+        when(consultationManager.getAttachedDocumentsByType(any(), eq(55), eq(ConsultDocs.DOCTYPE_EFORM)))
+                .thenReturn(List.of(new ConsultDocs(55, 22, ConsultDocs.DOCTYPE_EFORM, "999998")));
+        EDoc recording = mock(EDoc.class);
+        when(recording.getDocId()).thenReturn("12");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(printWithDocuments(authenticatedRequest(), response, docDir, unprintable ? List.of(recording) : List.of()))
+                .isEqualTo(ActionSupport.NONE);
+
+        try (PDDocument packet = Loader.loadPDF(response.getContentAsByteArray())) {
+            assertThat(packet.getNumberOfPages()).isEqualTo(2);
+            assertThat(new PDFTextStripper().getText(packet).replaceAll("\\s+", " ")).contains("Attachments not included",
+                    "An attached document is unavailable or cannot be printed, and has not been included.",
+                    "An attached eForm is unavailable and has not been included.");
+        }
     }
 
     /** Prints consultation 55 of patient 800 with a one-page letter and these attached documents. */

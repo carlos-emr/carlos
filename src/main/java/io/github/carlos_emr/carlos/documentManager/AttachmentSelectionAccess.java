@@ -75,6 +75,29 @@ public class AttachmentSelectionAccess {
     }
 
     /**
+     * Whether nothing is left behind a stored attachment: its document is deleted, or the document or
+     * eForm does not exist. Another patient's record is there and is not missing, so that it is still
+     * refused by {@link #validate}.
+     *
+     * @param type DocumentType a document or an eForm
+     * @param patient int the patient the attachment was stored for
+     * @param id String the stored record number
+     * @return boolean true when the attachment can only be kept as it is or removed
+     */
+    public boolean isMissing(DocumentType type, int patient, String id) {
+        int number = Integer.parseInt(id);
+        if (type == DocumentType.EFORM) return eforms.find(number) == null;
+        return documents.findCtlDocsAndDocsByDocNo(number).stream().noneMatch(row ->
+                isLiveDemographicLink(row, patient) || isLinkedToAnotherPatient(row, patient));
+    }
+
+    private static boolean isLinkedToAnotherPatient(Object[] row, int patient) {
+        return row != null && row.length > 1 && row[1] instanceof CtlDocument link && link.getId() != null
+                && "demographic".equals(link.getId().getModule()) && link.getId().getModuleId() != null
+                && link.getId().getModuleId() > 0 && link.getId().getModuleId() != patient;
+    }
+
+    /**
      * Whether one {@code findCtlDocsAndDocsByDocNo} row is a live patient association of that
      * document: the document itself is not deleted ({@code document.status 'D'}, set by
      * {@code EDocUtil.deleteDocument}) and its {@code ctl_document} demographic link is not

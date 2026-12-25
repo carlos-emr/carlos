@@ -778,7 +778,9 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
 
                 assertThat(forms).extracting(EctFormData.PatientForm::getFormId).containsExactly("120", "130");
                 assertThat(hrms).extracting(row -> (Integer) row.get("id")).containsExactly(128, 5);
-                assertThat(ConsultationAttachmentsNotIncluded.describe(storedForms, storedHrms, forms, hrms, Locale.ENGLISH))
+                assertThat(ConsultationAttachmentsNotIncluded.describe(
+                        java.util.stream.Stream.concat(storedForms.stream(), storedHrms.stream()).toList(),
+                        List.of(), List.of(), forms, hrms, Locale.ENGLISH))
                         .containsExactly("An attached clinical form is unavailable and has not been included.",
                                 "An attachment is unavailable and has not been included.");
                 verify(mockConsultDocsDao).findByRequestIdDocType(TEST_REQUEST_ID, ConsultDocs.DOCTYPE_FORM);

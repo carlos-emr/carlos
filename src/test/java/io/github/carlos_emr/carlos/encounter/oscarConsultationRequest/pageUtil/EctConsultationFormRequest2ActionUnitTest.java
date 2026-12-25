@@ -1847,6 +1847,36 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldWarnAboutAMissingDocumentAndEForm_onFaxCover() {
+        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
+        registerMock(AttachmentOwnershipService.class, new AttachmentOwnershipService(mock(CtlDocumentDao.class),
+                mock(PatientLabRoutingDao.class), mock(EFormDataDao.class), mock(HRMDocumentToDemographicDao.class), consultationRequestDao));
+        for (String type : List.of("D", "E")) {
+            when(consultationManager.getAttachedDocumentsByType(loggedInInfo, 9, type))
+                    .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.ConsultDocs(9, 701, type, "999998")));
+        }
+        EDoc deleted = new EDoc();
+        deleted.setDocId("701");
+        deleted.setDescription("FAKE deleted letter");
+
+        try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class);
+             MockedConstruction<CommonLabResultData> labConstruction = mockConstruction(CommonLabResultData.class,
+                     (labData, context) -> when(labData.populateLabResultsData(any(), eq("1"), eq("9"), anyBoolean()))
+                             .thenReturn(new ArrayList<>()))) {
+            eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean())).thenReturn(new ArrayList<>(List.of(deleted)));
+
+            var cover = EctConsultationFormRequest2Action.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager);
+
+            assertThat(cover.documents()).isEmpty();
+            assertThat(cover.attachmentsNotIncluded()).containsExactly(
+                    "An attached document is unavailable or cannot be printed, and has not been included.",
+                    "An attached eForm is unavailable and has not been included.");
+        }
+    }
+
     /**
      * Issue #4693: the faxed packet cannot hold a CML, MDS or PathNet lab. The cover page used to
      * list only what the packet contains, so the sender never learned that such a lab was left out.

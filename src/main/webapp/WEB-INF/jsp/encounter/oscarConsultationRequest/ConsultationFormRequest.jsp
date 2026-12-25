@@ -243,8 +243,11 @@
 
         if (!isProviderActive && consultUtil.providerNo != null) {
             Provider inactiveProvider = rx.getProvider(consultUtil.providerNo);
-            if (inactiveProvider != null) {
+            if (inactiveProvider != null && inactiveProvider.getProviderNo() != null) {
                 prList.add(inactiveProvider);
+            } else {
+                // A blank or unknown number: shown and saved as for a request that names no practitioner.
+                consultUtil.providerNo = null;
             }
         }
 
@@ -306,7 +309,6 @@
         if (editSnapshot != null) {
             List<EDoc> attachedDocuments = editSnapshot.documents();
             List<LabResultData> attachedLabs = editSnapshot.labs();
-            List<ConsultDocs> storedForms = editSnapshot.storedForms();
             List<ConsultDocs> storedHRMDocuments = editSnapshot.storedHrms();
             List<EctFormData.PatientForm> attachedForms = editSnapshot.forms();
             List<EFormData> attachedEForms = editSnapshot.eForms();
@@ -327,13 +329,15 @@
             pageContext.setAttribute("unavailableHrmSelection", editSnapshot.unavailableHrmSelection());
 
             pageContext.setAttribute("attachedDocuments", attachedDocuments);
+            pageContext.setAttribute("unavailableDocuments", editSnapshot.unavailableDocuments());
+            pageContext.setAttribute("unavailableEForms", editSnapshot.unavailableEForms());
             pageContext.setAttribute("attachedLabs", attachedLabs);
             pageContext.setAttribute("attachedForms", attachedForms);
             pageContext.setAttribute("attachedEForms", attachedEForms);
             pageContext.setAttribute("attachedHRMDocuments", attachedHRMDocuments);
             request.setAttribute(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE,
                 io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationAttachmentsNotIncluded.describe(
-                    storedForms, storedHRMDocuments, attachedForms, attachedHRMDocuments,
+                    editSnapshot.stored(), attachedDocuments, attachedEForms, attachedForms, attachedHRMDocuments,
                     io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request)));
 
         }
@@ -2750,6 +2754,9 @@ if (userAgent != null) {
                                                         </td>
                                                     </tr>
                                                 </c:forEach>
+                                                <c:set var="unavailableField" value="eFormNo"/>
+                                                <c:set var="unavailableRecords" value="${unavailableEForms}"/>
+                                                <%@ include file="/WEB-INF/jsp/encounter/oscarConsultationRequest/unavailableAttachmentRows.jspf" %>
                                             </table>
                                         </td>
                                     </tr>
@@ -2770,6 +2777,9 @@ if (userAgent != null) {
                                                         </td>
                                                     </tr>
                                                 </c:forEach>
+                                                <c:set var="unavailableField" value="docNo"/>
+                                                <c:set var="unavailableRecords" value="${unavailableDocuments}"/>
+                                                <%@ include file="/WEB-INF/jsp/encounter/oscarConsultationRequest/unavailableAttachmentRows.jspf" %>
                                             </table>
                                         </td>
                                     </tr>

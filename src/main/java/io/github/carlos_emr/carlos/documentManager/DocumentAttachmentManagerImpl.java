@@ -827,7 +827,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         try {
             pdfDocumentList.add(consultationFormPDFPath.toString());
             List<String> attachmentsNotIncluded = ConsultationAttachmentsNotIncluded.describe(consultationManager,
-                    loggedInInfo, Integer.parseInt(requestId), attachedForms, attachedHRMs, readerLocale);
+                    loggedInInfo, Integer.parseInt(requestId), attachedEDocs, attachedEForms, attachedForms, attachedHRMs, readerLocale);
             request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE, attachmentsNotIncluded);
             attachLabsNotIncludedNotice(labsNotIncluded, readerLocale, pdfDocumentList);
             attachAttachmentsNotIncludedNotice(attachmentsNotIncluded, readerLocale, pdfDocumentList);

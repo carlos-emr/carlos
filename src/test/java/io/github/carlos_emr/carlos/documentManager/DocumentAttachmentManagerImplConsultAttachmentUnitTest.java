@@ -287,6 +287,7 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
     @DisplayName("should reject an existing foreign attachment without partial mutation")
     void shouldRejectExistingForeignAttachment_withoutPartialMutation() {
         var foreign = new ConsultDocs(456, 555, "D", "999");
+        linkDocument(555, 124);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", 123)).thenReturn(true);
         when(consultDocsDao.findByRequestIdDocTypeForUpdate(456, "D")).thenReturn(List.of(foreign));
         assertThatThrownBy(() -> manager.attachToConsult(loggedInInfo, DocumentType.DOC,
@@ -504,8 +505,12 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
     }
 
     private void ownDocument(int id) {
+        linkDocument(id, 123);
+    }
+
+    private void linkDocument(int id, int patient) {
         var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
-        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 123, id));
+        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", patient, id));
         lenient().when(documents.findCtlDocsAndDocsByDocNo(id)).thenReturn(java.util.Collections.singletonList(
                 new Object[]{new io.github.carlos_emr.carlos.commn.model.Document(), link}));
     }
