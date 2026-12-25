@@ -27,8 +27,6 @@ import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
 import java.io.File;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -55,6 +53,7 @@ final class EFormPdfAssetUrlRewriter {
     private static final String LITERAL_IMAGE_MARKER = "${oscar_image_path}";
     private static final String ENCODED_IMAGE_MARKER = "$%7Boscar_image_path%7D";
     private static final String IMAGEFILE_QUERY = "imagefile=";
+    private static final String OPTIONAL_STAMPS_SCRIPT = "stamps.js";
 
     /**
      * Resource-bearing attributes rewritten by Stage 5. Clinical form-value attributes such as
@@ -394,26 +393,26 @@ final class EFormPdfAssetUrlRewriter {
         }
     }
 
+    /**
+     * Drops the optional {@code stamps.js} of the eForm folder when the clinic has none. Other
+     * scripts stay, also when their name or query contains those words.
+     */
     private static void pruneMissingStampsScript(Document document) {
-        List<Element> stampScripts = new ArrayList<>();
         for (Element script : document.select("script[src]")) {
             String src = script.attr("src");
-            if (src.toLowerCase(Locale.ROOT).contains("stamps.js")) {
-                stampScripts.add(script);
+            String name = EFormPdfPassiveViewProfile.extractScriptName(src);
+            boolean inEFormFolder = src.indexOf('/') < 0 || indexOfIgnoreCase(src, IMAGE_SERVLET_PATH + "?", 0) >= 0;
+            if (!inEFormFolder || !OPTIONAL_STAMPS_SCRIPT.equalsIgnoreCase(name)) {
+                continue;
             }
-        }
-        if (stampScripts.isEmpty()) {
-            return;
-        }
-        try {
-            File stampsFile = DisplayImage2Action.getImageFile("stamps.js");
-            if (stampsFile != null && !stampsFile.isFile()) {
-                for (Element script : stampScripts) {
+            try {
+                File stampsFile = DisplayImage2Action.getImageFile(name);
+                if (stampsFile != null && !stampsFile.isFile()) {
                     script.remove();
                 }
+            } catch (Exception _) {
+                // Directory absent or lookup unavailable — leave HTML untouched per specification.
             }
-        } catch (Exception _) {
-            // Directory absent or lookup unavailable — leave HTML untouched per specification.
         }
     }
 

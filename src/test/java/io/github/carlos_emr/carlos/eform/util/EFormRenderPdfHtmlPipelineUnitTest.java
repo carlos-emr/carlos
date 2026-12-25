@@ -575,6 +575,43 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 .doesNotContainPattern("<script[^>]*(?i:control|eform_floating_toolbar)[^>]*></script>");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "${oscar_image_path}drstamps.js",
+            "${oscar_image_path}totals.js&v=stamps.js",
+            "../eform/displayImage.do?imagefile=my-stamps.js",
+            "../share/javascript/totals.js?v=stamps.js"})
+    void shouldKeepScript_whenOnlyItsAddressMentionsStampsFile(String address, @TempDir Path images)
+            throws IOException {
+        for (String script : List.of("drstamps.js", "totals.js", "my-stamps.js")) {
+            Files.write(images.resolve(script), new byte[] {1});
+        }
+
+        Composed form = compose("<!DOCTYPE html><html><head><script id=\"own\" src=\"" + address
+                + "\"></script></head><body></body></html>", images);
+
+        assertThat(form.html()).contains("<script id=\"own\"");
+    }
+
+    @ParameterizedTest(name = "{0}, file present: {1}")
+    @CsvSource({
+            "${oscar_image_path}stamps.js, false",
+            "../eform/displayImage.do?imagefile=stamps.js, false",
+            "stamps.js, false",
+            "${oscar_image_path}stamps.js, true",
+            "stamps.js, true"})
+    void shouldKeepStampsScript_onlyWhenItsFileIsThere(String address, boolean present, @TempDir Path images)
+            throws IOException {
+        if (present) {
+            Files.write(images.resolve("stamps.js"), new byte[] {1});
+        }
+
+        Composed form = compose("<!DOCTYPE html><html><head><script id=\"stamps\" src=\"" + address
+                + "\"></script></head><body></body></html>", images);
+
+        assertThat(form.html().contains("<script id=\"stamps\"")).isEqualTo(present);
+    }
+
     @Test
     void shouldRemoveStampSignatureAndEmitMissingMarker_whenProviderStampAbsent(@TempDir Path tempDir) {
         String html = "<!DOCTYPE html><html><body>"

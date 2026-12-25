@@ -477,7 +477,8 @@ would mint preview/write state on a read-only path).
 mappings administrators create themselves). On a fresh install that tag 404s, and `Script` is a
 content-critical resource type — so the completeness gate blocked the PDF over an asset that is
 absent by design. `removeAbsentOptionalStamps` drops the tag only when the file is genuinely absent
-from the eForm image directory; if the directory cannot be read, the tag is left in place so the
+from the eForm image directory, and only that tag: `drstamps.js` or `totals.js?v=stamps.js` stays.
+If the directory cannot be read, the tag is left in place so the
 browser gate still reports the real failure rather than silently hiding it.
 
 ### Stored letters are decoded before they are spliced
