@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -61,6 +62,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -250,6 +252,14 @@ class ConsultationFormRequestJspIntegrationTest {
         }).assertOk().document();
     }
 
+    private static String selected(Document page, String select) {
+        Element list = page.getElementById(select);
+        assertThat(list).as(select).isNotNull();
+        // A browser shows, and posts, the first option of a list that marks none.
+        Element option = list.selectFirst("option[selected]");
+        return (option == null ? list.selectFirst("option") : option).val();
+    }
+
     @Test
     void shouldOpenTheRequestAndLinkTheSpecialist_whenTheSpecialistIsNotOnTheCareTeam() throws Exception {
         setting("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
@@ -319,5 +329,31 @@ class ConsultationFormRequestJspIntegrationTest {
 
         assertThat(clinicLetterhead(page())).containsExactly(
                 "2 Saved Street", "613-555-0200", "613-555-0201", "6135550201");
+    }
+
+    /** The preference to refer in the name of the chart's provider, as an OSCAR 19 import brings it. */
+    private static void referInTheNameOfTheChartsProvider() {
+        UserProperty preference = new UserProperty();
+        preference.setValue("2");
+        when(PREFERENCES.getProp(SIGNED_IN, UserProperty.DEFAULT_REF_PRACTITIONER)).thenReturn(preference);
+    }
+
+    /** 900009 is no longer active and -1 is the system's own entry: the list offers neither. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "900009", "-1"})
+    void shouldReferInTheSignedInProvidersName_whenTheChartsProviderCannotBeChosen(String chartProvider) throws Exception {
+        referInTheNameOfTheChartsProvider();
+        patient(chartProvider);
+
+        assertThat(selected(page(), "providerNoSelect")).isEqualTo(SIGNED_IN);
+    }
+
+    @Test
+    void shouldReferInTheChartsProvidersName_whenThatIsPreferred() throws Exception {
+        referInTheNameOfTheChartsProvider();
+        patient("900002");
+
+        assertThat(selected(page(), "providerNoSelect")).isEqualTo("900002");
     }
 }

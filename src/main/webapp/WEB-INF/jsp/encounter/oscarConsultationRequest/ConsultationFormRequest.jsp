@@ -2010,7 +2010,7 @@
         * set and select the default referring provider.
         * It is possible for this value to be different than the letterhead provider.
         * 1). or NULL:   use logged in provider
-        * 2). use MRP on patient file.
+        * 2). use MRP on patient file, or logged in provider when the file names no active one.
         */
         // providerNo is the logged in provider
         String referringProviderDefault = providerNo;
@@ -2021,7 +2021,14 @@
                 defaultValue = defaultReferringPractitioner.getValue();
             }
             if("2".equals(defaultValue)) {
-                referringProviderDefault = providerNoFromChart;
+                // Only a provider the list offers: with no option selected, the browser would pick
+                // and save whoever comes first.
+                for (Provider listed : prList) {
+                    if (!"-1".equals(listed.getProviderNo()) && listed.getProviderNo().equalsIgnoreCase(providerNoFromChart)) {
+                        referringProviderDefault = providerNoFromChart;
+                        break;
+                    }
+                }
             }
 
         }
