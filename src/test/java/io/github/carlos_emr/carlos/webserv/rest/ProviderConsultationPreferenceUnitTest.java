@@ -157,8 +157,10 @@ class ProviderConsultationPreferenceUnitTest extends CarlosUnitTestBase {
                 "Clinic", "https://example.invalid/" + "a".repeat(232)));
         var longSignature = new ProviderSettings();
         longSignature.setSignature("s".repeat(256));
+        var longDxCode = new ProviderSettings();
+        longDxCode.setDefaultDxCode("05320");
 
-        for (var settings : List.of(longLink, longSignature)) {
+        for (var settings : List.of(longLink, longSignature, longDxCode)) {
             settings.setConsultationTimePeriodWarning("6");
             assertThatThrownBy(() -> service.saveProviderSettings(settings, "999998"))
                     .isInstanceOfSatisfying(WebApplicationException.class,

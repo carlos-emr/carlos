@@ -971,17 +971,20 @@
                     </select>
                 </div>
             </div>
+            <%-- Only the Ontario bill form reads this default. maxlength: ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH. --%>
+            <% if (!CarlosProperties.getInstance().isBritishColumbiaBillingRegion()) { %>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.defaultBillingDxCode"/></div>
                 <div class="pref-value" style="display:flex; align-items:center; gap:8px;">
                     <input type="text" name="dxCode" id="dxCode"
                            value="<carlos:encode value='<%= providerPreference.getDefaultDxCode() != null ? providerPreference.getDefaultDxCode() : "" %>' context="htmlAttribute"/>"
-                           class="pref-input input-xs" maxlength="5">
+                           class="pref-input input-xs" maxlength="4">
                     <button type="button" class="pref-link" data-bs-toggle="modal" data-bs-target="#dxSearchModal">
                         <i class="fas fa-search"></i> <fmt:message key="provider.providerpreference.btn.search"/>
                     </button>
                 </div>
             </div>
+            <% } %>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.cppSingleLine"/></div>
                 <div class="pref-value">

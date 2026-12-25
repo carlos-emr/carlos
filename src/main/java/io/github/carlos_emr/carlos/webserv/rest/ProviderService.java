@@ -451,6 +451,10 @@ public class ProviderService extends AbstractServiceImpl {
             throw new WebApplicationException("The signature is longer than "
                     + ProviderExt.SIGNATURE_MAX_LENGTH + " characters", Response.Status.BAD_REQUEST);
         }
+        if (!ProviderPreference.defaultDxCodeFits(json.getDefaultDxCode())) {
+            throw new WebApplicationException("The default diagnostic code is longer than "
+                    + ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH + " characters", Response.Status.BAD_REQUEST);
+        }
         providerManager.updateProviderSettings(getLoggedInInfo(), providerNo, json);
         return RestResponse.successResponse(null);
     }

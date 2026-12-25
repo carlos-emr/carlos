@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -160,7 +161,9 @@ public final class ProviderPreferencesUIBean {
 
         // default billing dxCode
         temp = StringUtils.trimToNull(request.getParameter("dxCode"));
-        if (temp != null || (fullForm && request.getParameter("dxCode") != null)) {
+        if (!ProviderPreference.defaultDxCodeFits(temp)) {
+            validationErrors.add(LocaleUtils.getMessage(request, "provider.providerupdatepreference.error.dxCodeTooLong"));
+        } else if (temp != null || (fullForm && request.getParameter("dxCode") != null)) {
             providerPreference.setDefaultDxCode(temp);
         }
 

@@ -50,6 +50,13 @@ import io.github.carlos_emr.CarlosProperties;
 @Entity
 public class ProviderPreference extends AbstractModel<String> implements Serializable {
 
+    /**
+     * Capacity of the default diagnostic code column, in characters. Outside strict SQL mode the
+     * database drops the end of a longer code without an error, and what is left can be another valid
+     * code, so callers must refuse it.
+     */
+    public static final int DEFAULT_DX_CODE_MAX_LENGTH = 4;
+
     @Embeddable
     public static class QuickLink {
         /**
@@ -313,6 +320,11 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
 
     public void setDefaultDoNotDeleteBilling(int defaultDoNotDeleteBilling) {
         this.defaultDoNotDeleteBilling = defaultDoNotDeleteBilling;
+    }
+
+    /** Whether the column can hold the whole default diagnostic code. */
+    public static boolean defaultDxCodeFits(String code) {
+        return code == null || code.length() <= DEFAULT_DX_CODE_MAX_LENGTH;
     }
 
     public String getDefaultDxCode() {

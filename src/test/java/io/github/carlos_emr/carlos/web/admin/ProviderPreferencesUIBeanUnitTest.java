@@ -34,7 +34,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -270,6 +273,26 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
 
         assertThat(preference.getDefaultDxCode()).isEqualTo("250");
         assertThat(preference.getMyGroupNo()).isEqualTo("Group A");
+    }
+
+    /** Codes of the BC table: 05320 cut to the four characters that the column holds is another disease. */
+    @org.junit.jupiter.api.Test
+    void shouldRefuseDxCode_whenTheColumnCannotHoldIt() throws Exception {
+        preference.setDefaultDxCode("250");
+        request.addHeader("Accept-Language", "en");
+        request.setParameter("dxCode", "05320");
+
+        assertThatThrownBy(this::savePreferences).cause().isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("The default diagnostic code can have at most 4 characters");
+
+        assertThat(preference.getDefaultDxCode()).isEqualTo("250");
+        verify(preferenceDao, never()).merge(any());
+
+        request.setParameter("dxCode", " 0532 ");
+        savePreferences();
+
+        assertThat(preference.getDefaultDxCode()).isEqualTo("0532");
+        verify(preferenceDao).merge(preference);
     }
 
     /**
