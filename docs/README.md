@@ -114,7 +114,8 @@ records the staged persistence migration and module follow-ups.
 
 1. Read the main project context: [CLAUDE.md](../CLAUDE.md)
 2. Follow the branch and release policy: [Release Process](release-process.md).
-   Read the [2026.08 release notes](release-notes-2026.08.md) and
+   Read the [2026.08 release notes](release-notes-2026.08.md), the
+   [corrections from the review](release-2026.08-review-corrections.md) and the
    [startup encryption key guide](startup-encryption-key.md) before deploying.
 3. Review development guidelines: [DS Guideline](dsGuideline.md)
 4. Understand the test framework: [test/](test/)
