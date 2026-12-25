@@ -7,7 +7,7 @@ CARLOS EMR uses a two-layer approach to ensure all open browser windows and tabs
 | Layer | Detects | Mechanism |
 |-------|---------|-----------|
 | **Logout broadcast** | Manual logout, server-detected timeout | `logoutPage` renders the logout helper page, which sends BroadcastChannel + localStorage messages before continuing to `logout` |
-| **Session heartbeat** | Server restart, session destroyed, inactivity | Client polls `/status/SessionHeartbeat` every 60s; triggers logout on `{"valid":false}` or if no successful response within the inactivity limit |
+| **Session heartbeat** | Server restart, session destroyed, inactivity | Client polls `/status/SessionHeartbeat` every 60s; triggers logout on `{"valid":false}`, when it is sent on to the sign-out page, or if no successful response within the inactivity limit |
 
 Both layers trigger the same response: broadcast "logout" to all windows, then popups close and tabs redirect to login.
 
@@ -102,6 +102,9 @@ The script injected by `LogoutBroadcastFilter` does two things:
 - Polls `status/SessionHeartbeat?autoRefresh=true` every 60 seconds
 - On `{"valid": true}`: updates `lastSuccessfulHeartbeat` timestamp
 - On `{"valid": false}`: broadcasts logout to all windows
+- When the poll is sent on to `/logoutPage` (the session is past its inactivity limit): covers the page and
+  goes to `/logoutPage` itself, which broadcasts the logout and ends the session. The window is not closed
+  first: until that session has ended, the server turns the next sign-in away too
 - On network error: silently retries next cycle (no false logout)
 - If no successful response for longer than `INACTIVITY_LIMIT_MINS`: triggers logout (safety net)
 
@@ -130,9 +133,13 @@ The script sets `window.__carlosLogoutActive = true` at the start. If the script
 3. Same as manual logout from step 2 onward
 
 ### Inactivity Timeout (Heartbeat-Detected)
-1. User idle. Heartbeat polls every 60s. After server-side timeout fires, session is invalidated.
-2. Next heartbeat poll returns `{"valid": false}`
-3. That window calls `broadcastLogout()` -> all windows notified -> popups close, tabs redirect
+1. User idle. Heartbeat polls every 60s. Past the limit LoginFilter redirects the poll, like every other
+   request, to `/logoutPage`; the session is over its limit but not ended yet.
+2. The first window whose poll is redirected goes to `/logoutPage`, within a minute of the limit
+3. Same as manual logout from step 2 onward
+
+A session the container itself has ended answers `{"valid": false}`: that window calls
+`logout(true)` -> all windows notified -> popups close, tabs redirect
 
 ### Server Restart / Session Destroyed
 1. Server restarts. All sessions lost.

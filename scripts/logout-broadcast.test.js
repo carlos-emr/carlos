@@ -66,3 +66,32 @@ test('a storage logout is handled once without rebroadcasting', () => {
   assert.deepEqual(p.signals, []);
   assert.deepEqual(p.calls, ['Signed out', 'close']);
 });
+
+/** What fetch gives once it has followed a redirect: the page it ended on, and no JSON. */
+const redirectedTo = (address) => async () => ({ok: true, status: 200, redirected: true, url: 'https://clinic.invalid' + address,
+  json: async () => { throw new SyntaxError('Unexpected token <'); }});
+
+for (const address of ['/clinic/logoutPage', '/clinic/logoutPage?autoLogout=true&errorMessage=logged%20out']) {
+  test('a heartbeat sent on to ' + address + ' covers the page and ends the session there', async () => {
+    const p = page();
+    p.context.fetch = redirectedTo(address);
+    await p.heartbeat();
+    assert.deepEqual(p.calls, ['Signed out'], 'nothing is readable any more, and the window stays to end the session');
+    assert.equal(p.context.window.location.href, '/clinic/logoutPage');
+    assert.deepEqual(p.signals, [], 'that page tells the other windows, once it can end the session they would sign in over');
+
+    p.listeners.storage({key: 'carlos_logout_signal'});
+    p.context.window.location.href = 'kept';
+    await p.heartbeat();
+    assert.deepEqual([p.calls, p.context.window.location.href], [['Signed out'], 'kept'], 'it is left once');
+  });
+}
+
+test('a heartbeat sent on to another page says nothing about the session', async () => {
+  const p = page();
+  const warnings = [];
+  p.context.console = {warn: (...said) => warnings.push(said)};
+  p.context.fetch = redirectedTo('/clinic/maintenance');
+  await p.heartbeat();
+  assert.deepEqual([p.calls, p.context.window.location.href, warnings.length], [[], undefined, 1]);
+});

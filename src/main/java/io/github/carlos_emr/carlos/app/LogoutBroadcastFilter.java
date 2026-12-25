@@ -589,7 +589,7 @@ public class LogoutBroadcastFilter implements Filter {
     private String buildScript(String contextPath, Locale locale, String nonce) {
         String context = SafeEncode.forHtmlAttribute(contextPath);
         return "<script" + nonce + " src=\"" + context + "/share/javascript/logoutBroadcast.js\"" +
-                " integrity=\"sha384-yp+Z/iu4GBNAlqOVaVR0YmtF3XmCzX0kudpg7iSzwmkEYLvwWDtVLtXWETYScsPz\"" +
+                " integrity=\"sha384-ACddqkdG5JtNUkjV9wXK2EFeix+/wrHj1/axLccb/t8N+j/TY9mZNeDWEVJbBX7V\"" +
                 " data-context-path=\"" + context + "\" data-inactivity-minutes=\"" + getInactivityLimitMins() +
                 "\" data-logout-message=\"" + SafeEncode.forHtmlAttribute(getLoggedOutMessage(locale)) + "\"></script>";
     }
