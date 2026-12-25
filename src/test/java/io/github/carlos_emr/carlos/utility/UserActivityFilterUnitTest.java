@@ -32,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.springframework.mock.web.MockFilterChain;
@@ -144,10 +145,28 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY)).isEqualTo(recent);
     }
 
+    @ParameterizedTest(name = "{0}, Sec-Fetch-User {1}")
+    @CsvSource({"POST,", "GET,?1"})
+    @DisplayName("should count a status click and a click on another day in the old schedule, which ask for the page's own address")
+    void shouldRecordActivity_forWhatTheUserAsksTheSchedulePage(String method, String startedByUser) throws Exception {
+        MockHttpSession session = authenticatedSession();
+        long recent = System.currentTimeMillis() - 60_000L;
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, recent);
+        MockHttpServletRequest request = request("/provider/providercontrol", session);
+        request.setMethod(method);
+        if (startedByUser != null) {
+            request.addHeader("Sec-Fetch-User", startedByUser);
+        }
+
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat((Long) session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY)).isGreaterThan(recent);
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"/status/SessionHeartbeat", "/csrfguard", "/JavaScriptServlet",
             "/provider/ViewTabAlertsRefresh", "/provider/providercontrol",
-            "/library/jquery/jquery-3.7.1.min.js"})
+            "/library/jquery/jquery-3.7.1.min.js", "/css/topnav.css", "/provider/ViewSchedulePageJs"})
     @DisplayName("should not count polls, LoginFilter's timer-exempt paths or CSRF script requests as activity")
     void shouldNotRecordActivity_forBackgroundPaths(String path) throws Exception {
         MockHttpSession session = authenticatedSession();

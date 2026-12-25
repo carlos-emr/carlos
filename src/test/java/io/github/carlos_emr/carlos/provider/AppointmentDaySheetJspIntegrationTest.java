@@ -43,11 +43,16 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
+import io.github.carlos_emr.carlos.sec.LoginFilter;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.UserActivityFilter;
 import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
+import java.net.URI;
 import java.nio.file.Path;
 import java.sql.Date;
 import java.sql.Time;
@@ -73,6 +78,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -295,6 +304,74 @@ class AppointmentDaySheetJspIntegrationTest {
         assertThat(cellOf(page, 14).select("a[data-title-full] span").text()).isEqualTo(".");
         assertThat(tooltipOf(page, 14)).contains("9:00-9:29").doesNotContain("null");
         assertThat(cellOf(page, 16).text()).contains("FAKE-WALKIN");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"day of one provider, viewall, 0", "day of a group, viewall, 1", "week, weekView, true"})
+    @DisplayName("nothing that one automatic refresh loads counts as the user's activity")
+    void shouldLeaveBothInactivityTimersAlone_duringAnAutomaticRefresh(String view, String parameter, String value)
+            throws Exception {
+        visit(11, 501, patient(501, "Openchart"), "t", "09:00", "09:29");
+        List<String> refresh = new ArrayList<>(List.of("/carlos/provider/providercontrol?displaymode=day"));
+        refresh.addAll(filesOf(open(parameter, value)));
+        // What the filters around the page and its scripts add to it.
+        refresh.addAll(List.of("/carlos/csrfguard", "/carlos/share/javascript/logoutBroadcast.js",
+                "/carlos/provider/ViewTabAlertsRefresh?id=oscar_new_lab",
+                "/carlos/status/SessionHeartbeat?autoRefresh=true", "/carlos/library/fontawesome/webfonts/fa-solid-900.woff2"));
+        assertThat(refresh).contains("/carlos/provider/ViewSchedulePageJs")
+                .anyMatch(address -> address.startsWith("/carlos/css/topnav.css?v="))
+                .contains("/carlos/images/oscar_logo_small.png");
+
+        MockHttpSession session = new MockHttpSession();
+        session.setMaxInactiveInterval(7200);
+        session.setAttribute("user", VIEWER);
+        session.setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
+        java.util.Date signInTimer = new java.util.Date(System.currentTimeMillis() - 59 * 60_000L);
+        long activityTimer = signInTimer.getTime();
+        session.setAttribute("last_request_time", signInTimer);
+        session.setAttribute("LAST_USER_ACTIVITY", activityTimer);
+
+        List<String> counted = new ArrayList<>();
+        for (String address : refresh) {
+            assertThat(answerOfTheFilters(session, address)).as(address).isNull();
+            if (session.getAttribute("last_request_time") != signInTimer
+                    || !session.getAttribute("LAST_USER_ACTIVITY").equals(activityTimer)) {
+                counted.add(address);
+                session.setAttribute("last_request_time", signInTimer);
+                session.setAttribute("LAST_USER_ACTIVITY", activityTimer);
+            }
+        }
+        assertThat(counted).as("requests of the refresh that restarted a timer").isEmpty();
+
+        signInTimer.setTime(System.currentTimeMillis() - 61 * 60_000L);
+        assertThat(answerOfTheFilters(session, refresh.getFirst())).isEqualTo("/carlos/logoutPage");
+    }
+
+    /** The files the browser fetches for a page. */
+    private static List<String> filesOf(Document page) {
+        List<String> files = new ArrayList<>(page.select("link[href]").eachAttr("href"));
+        files.addAll(page.select("script[src], img[src], input[src]").eachAttr("src"));
+        files.removeIf(file -> !file.startsWith("/carlos/"));
+        return files;
+    }
+
+    /** Sends a request through both inactivity filters; the address it is redirected to, or null when it may pass. */
+    private static String answerOfTheFilters(MockHttpSession session, String address) throws Exception {
+        URI target = URI.create(address);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", target.getPath());
+        request.setContextPath("/carlos");
+        request.setSession(session);
+        for (String pair : target.getQuery() == null ? new String[0] : target.getQuery().split("&")) {
+            request.addParameter(pair.substring(0, pair.indexOf('=')), pair.substring(pair.indexOf('=') + 1));
+        }
+        AccountLivenessResolver accounts = mock(AccountLivenessResolver.class);
+        when(accounts.isLoginLive(42)).thenReturn(true);
+        LoginFilter signIn = new LoginFilter();
+        ReflectionTestUtils.invokeMethod(signIn, "setAccountLivenessResolver", accounts);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        signIn.doFilter(request, response, (next, answer) ->
+                new UserActivityFilter().doFilter(next, answer, new MockFilterChain()));
+        return response.getRedirectedUrl();
     }
 
     private static Document open(String parameter, String value) throws Exception {

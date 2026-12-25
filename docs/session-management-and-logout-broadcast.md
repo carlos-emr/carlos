@@ -31,6 +31,13 @@ INACTIVITY_LIMIT_MINS=60
 CARLOS has three independent session timeout mechanisms:
 
 1. **LoginFilter (application-level)**: Tracks `last_request_time` session attribute, compares against `INACTIVITY_LIMIT_MINS`. This is the primary inactivity timer.
+   A page that refreshes itself loads its files again each time, so style sheets, scripts, pictures and
+   fonts never move the timer, wherever they are. The old schedule's own address
+   (`/provider/providercontrol`) starts the timer of a new session, but its automatic refresh does not
+   move it. What the user asks of it does: what is posted to it (a status click, a change of group), and
+   a click on another day, which the browser marks with `Sec-Fetch-User: ?1`. Browsers send that header
+   over HTTPS and to localhost only, and Safari does not send it at all. There a click on another day
+   looks like a refresh, and somebody who does nothing else for the whole limit is signed out.
 
 2. **Container session timeout**: Configured in `web.xml` via `<session-timeout>`. Currently set to 120 minutes. Acts as a hard upper bound on session lifetime regardless of activity.
 
@@ -45,8 +52,8 @@ session alive. Its rules (issue #5305):
   only. Until #5305 it was mapped after `struts2-execute`, so it never saw a Struts action.
 - `autoRefresh=true` requests, the CSRFGuard script servlet (`/csrfguard`) and every path
   `LoginFilter` exempts from its own timer (`LoginFilter.isExemptFromInactivityTimer`: the
-  heartbeat, the tab-alert and message polls, the schedule's self-refresh, static assets, the
-  login and logout pages) are not user activity, so the two timers agree.
+  heartbeat, the tab-alert and message polls, the schedule's self-refresh, the files pages are
+  drawn with, the login and logout pages) are not user activity, so the two timers agree.
 - The timer starts at the session's first authenticated request of any kind, so a session that
   only ever polls still times out, and it never moves backwards.
 - It never creates a session and ignores anonymous and half-finished login sessions.

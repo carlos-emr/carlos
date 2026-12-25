@@ -368,8 +368,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   keyboard the arrow keys choose the provider whose time Enter books. Where the providers' slots have
   different lengths, a slot that starts between two times of the shared column is reached by showing its
   provider alone: choose their name.
-- **Background refreshes and your own clicks are told apart.** The legacy page's refresh and its
-  own navigation both load `/provider/providercontrol`, which the inactivity timer ignores. The
+- **Background refreshes and your own clicks are told apart.** The legacy page's refresh and a click
+  on another day both load `/provider/providercontrol`. The inactivity timer ignores the refresh and,
+  where the browser does not say that a person started the request, the click as well. The
   workspace's background refresh (`/schedule/workspace/poll`) is ignored the same way, so an idle
   session still times out, while the page and the ranges you ask for (`/schedule/workspace` and
   `/schedule/workspace/events`) count as activity. The refresh only starts the timer of a session that

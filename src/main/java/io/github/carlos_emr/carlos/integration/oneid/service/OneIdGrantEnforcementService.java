@@ -91,7 +91,7 @@ import java.util.regex.Pattern;
  *       {@code _oneid.use r}.</li>
  *   <li><strong>Genuine-activity idle advancement only</strong>: advances {@code idle_expires_at}
  *       atomically and monotonically only when {@code status = 'ACTIVE'} and neither
- *       {@code autoRefresh=true} nor {@link LoginFilter#isExemptFromInactivityTimer(String, String)}
+ *       {@code autoRefresh=true} nor {@link LoginFilter#isExemptFromInactivityTimer(HttpServletRequest, String, String)}
  *       applies.</li>
  * </ul>
  *
@@ -904,7 +904,7 @@ public class OneIdGrantEnforcementService {
         if ("true".equalsIgnoreCase(request.getParameter("autoRefresh"))) {
             return false;
         }
-        return !LoginFilter.isExemptFromInactivityTimer(request.getRequestURI(), request.getContextPath());
+        return !LoginFilter.isExemptFromInactivityTimer(request, request.getRequestURI(), request.getContextPath());
     }
 
     private static String normalizePath(HttpServletRequest request) {

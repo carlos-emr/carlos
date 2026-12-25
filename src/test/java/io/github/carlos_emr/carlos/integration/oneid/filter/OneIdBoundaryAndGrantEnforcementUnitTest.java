@@ -302,6 +302,20 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should take a click on another day of the old schedule for user activity, unlike the page's own refresh")
+    void shouldAdvanceIdleExpiry_forAClickOnAnotherDayOfTheSchedule() {
+        arrangeLiveDirectGrant("active-direct-handle");
+        MockHttpServletRequest click = clickWith("active-direct-handle");
+        click.setRequestURI("/carlos/provider/providercontrol");
+        click.addHeader("Sec-Fetch-User", "?1");
+
+        assertThat(enforcementService.enforceDirectPrimarySession(click, new MockHttpServletResponse()))
+                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
+
+        verify(grantDao).advanceIdleExpiryIfActive(eq(55L), any(Instant.class), eq(NOW));
+    }
+
+    @Test
     @DisplayName("should move the end of a direct session's idle time by the CARLOS inactivity limit, up to its fixed end")
     void shouldAdvanceIdleByTheCarlosLimit_forADirectSession() {
         String rawHandle = "active-direct-handle";

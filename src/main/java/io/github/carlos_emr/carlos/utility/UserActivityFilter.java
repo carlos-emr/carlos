@@ -110,7 +110,7 @@ public final class UserActivityFilter implements Filter {
     /**
      * Context-relative paths whose requests are never the user's own, beyond LoginFilter's
      * timer-exempt list: the CSRFGuard script servlet (mapped at {@code /csrfguard};
-     * {@code /JavaScriptServlet} is its pre-4.x name). The heartbeat is listed in both.
+     * {@code /JavaScriptServlet} is its pre-4.x name). The heartbeat and {@code /csrfguard} are listed in both.
      */
     private static final Set<String> NON_USER_ACTIVITY_PATHS =
             Set.of("/status/SessionHeartbeat", "/csrfguard", "/JavaScriptServlet");
@@ -244,7 +244,7 @@ public final class UserActivityFilter implements Filter {
         // two inactivity timers agree on encoded aliases such as /library/%6aquery/... (#5305).
         String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
         if (NON_USER_ACTIVITY_PATHS.contains(path)
-                || LoginFilter.isExemptFromInactivityTimer(
+                || LoginFilter.isExemptFromInactivityTimer(httpRequest,
                         contextPath + ContainerRequestPath.of(httpRequest), contextPath)) {
             return false;
         }
