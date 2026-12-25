@@ -141,6 +141,42 @@ class InboxManagerImplUnitTest {
     }
 
     @Test
+    void shouldSearchHospitalReportsInTheDatesAskedFor_onEveryPage() {
+        var from = java.sql.Date.valueOf("2026-01-01");
+        var to = java.sql.Date.valueOf("2026-12-31");
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        when(roles.getUserRoles("74")).thenReturn(List.of());
+        when(queues.getQueueDocLinks()).thenReturn(List.of());
+        var lab = new LabResultData("HL7");
+        lab.setSegmentID("42");
+        lab.setAcknowledgedStatus("N");
+        lab.dateTime = "2026-11-05 12:00:00";
+        lab.patientName = "FAKE-Synthetic";
+
+        for (int page : new int[] {0, 2, 3}) {
+            var query = new InboxManagerQuery();
+            query.setView(InboxManager.LABS);
+            query.setPage(page);
+            query.setStartDate(from);
+            query.setNewestDate(to);
+            int offset = Math.max(0, page - 1);
+            try (var spring = mockStatic(SpringUtils.class);
+                 var labs = mockConstruction(CommonLabResultData.class, (reader, context) -> when(
+                         reader.populateLabResultsData(user, "74", null, null, null, null, "N",
+                                 query.getScannedDocStatus(), true, offset, 20, false, null))
+                         .thenReturn(new java.util.ArrayList<>(List.of(lab))));
+                 var hrm = mockConstruction(HRMResultsData.class, (reader, context) ->
+                         when(reader.isPageOccupied()).thenReturn(offset < 2))) {
+                var response = manager.getInboxResults(user, query);
+
+                org.mockito.Mockito.verify(hrm.constructed().getFirst())
+                        .populateHRMdocumentsResultsData(user, "74", "N", to, from, true, offset, 20);
+                assertThat(response.isHospitalReportPageOccupied()).isEqualTo(offset < 2);
+            }
+        }
+    }
+
+    @Test
     void shouldHonorPriorityDenyAndActiveRoles_onNonDefaultDocumentQueues() {
         var query = new InboxManagerQuery();
         query.setView(InboxManager.DOCUMENTS);

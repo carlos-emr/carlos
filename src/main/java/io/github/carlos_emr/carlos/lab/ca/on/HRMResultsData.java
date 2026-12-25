@@ -287,6 +287,28 @@ public class HRMResultsData {
     }
 
     /**
+     * Counts the unsigned reports of one provider's inbox that the user may see: the rows
+     * {@link #populateHRMdocumentsResultsData} lists over all pages, without reading the report files.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated session context
+     * @param providerNo   String provider number, {@code "0"} (unassigned), or null/empty (any provider)
+     * @return int number of reports, each counted once
+     */
+    public static int countUnsigned(LoggedInInfo loggedInInfo, String providerNo) {
+        HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+        Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
+                HRMReportAccess.listFilter(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, false);
+        return (int) SpringUtils.getBean(HRMDocumentToProviderDao.class).findForInbox(
+                        normalizeProviderNo(providerNo), List.of(), null, null, null, 2, 0, false, null, null, null,
+                        inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, "N").superseded())
+                .stream()
+                .map(HRMDocumentToProvider::getHrmDocumentId)
+                .distinct()
+                .filter(report -> accessFilter.test(toDemoDao.findByHrmDocumentId(report)))
+                .count();
+    }
+
+    /**
      * Whether the page read last held any report, those the user may not see included. An empty list
      * from an occupied page is not the end of the inbox: the next page can hold reports they may see.
      *

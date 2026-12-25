@@ -32,7 +32,6 @@
 package io.github.carlos_emr.carlos.managers;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Enumeration;
@@ -40,6 +39,7 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Vector;
 
 import org.apache.logging.log4j.Logger;
@@ -77,6 +77,11 @@ public class InboxManagerImpl implements InboxManager {
     @Autowired
     private SecUserRoleDao secUserRoleDao;
 
+
+    @Override
+    public int countUnsignedHospitalReports(LoggedInInfo loggedInInfo) {
+        return HRMResultsData.countUnsigned(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -202,30 +207,13 @@ public class InboxManagerImpl implements InboxManager {
         }
         labdocs = validlabdocs;
 
-        // Find the oldest lab returned in labdocs, use that as the limit date for the HRM query
-        Date oldestLab = null;
-        Date newestLab = query.getNewestDate();
-
-        for (LabResultData result : labdocs) {
-            if (result.getDateObj() != null) {
-                if (oldestLab == null || oldestLab.compareTo(result.getDateObj()) > 0)
-                    oldestLab = result.getDateObj();
-                if (query.getNewestDate() != null && (newestLab == null || newestLab.compareTo(result.getDateObj()) < 0))
-                    newestLab = result.getDateObj();
-            }
-        }
-
+        // Hospital reports keep the dates of the search on every page. A range taken from the labs of one
+        // page would leave older reports out of it, and the offset of the next page would skip them.
         HRMResultsData hrmResult = new HRMResultsData();
-
-        Collection<LabResultData> hrmDocuments = hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProviderNo, ackStatus, newestLab, oldestLab, true, page, pageSize);
-        if (oldestLab == null) {
-            for (LabResultData hrmDocument : hrmDocuments) {
-                if (oldestLab == null || (hrmDocument.getDateObj() != null && oldestLab.compareTo(hrmDocument.getDateObj()) > 0))
-                    oldestLab = hrmDocument.getDateObj();
-            }
-        }
-
-        labdocs.addAll(hrmDocuments);
+        labdocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProviderNo, ackStatus,
+                query.getNewestDate(), startDate, true, page, pageSize));
+        Date oldestLab = labdocs.stream().map(LabResultData::getDateObj)
+                .filter(Objects::nonNull).min(Date::compareTo).orElse(null);
         Collections.sort(labdocs);
 
         HashMap<String, LabResultData> labMap = new HashMap<String, LabResultData>();
@@ -405,6 +393,7 @@ public class InboxManagerImpl implements InboxManager {
 
         InboxManagerResponse response = new InboxManagerResponse();
         response.setOmittedDocumentRows(omittedDocumentRows);
+        response.setHospitalReportPageOccupied(hrmResult.isPageOccupied());
         response.setPageNum(page);
         response.setDocType(docType);
         response.setPatientDocs(patientDocs);

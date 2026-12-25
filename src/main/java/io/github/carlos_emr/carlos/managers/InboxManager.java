@@ -43,6 +43,15 @@ public interface InboxManager {
     public static final String DOCUMENTS = "documents";
 
     public InboxManagerResponse getInboxResults(LoggedInInfo loggedInInfo, InboxManagerQuery query);
+
+    /**
+     * Counts the unsigned hospital reports in the current provider's inbox that the user may see, each
+     * report once however many versions it has.
+     *
+     * @param loggedInInfo LoggedInInfo current user
+     * @return int number of reports the inbox lists over all its pages
+     */
+    int countUnsignedHospitalReports(LoggedInInfo loggedInInfo);
 }
 
 
