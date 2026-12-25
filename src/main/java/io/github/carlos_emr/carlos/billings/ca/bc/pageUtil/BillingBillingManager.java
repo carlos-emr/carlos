@@ -103,10 +103,9 @@ public class BillingBillingManager implements Serializable {
         BillingmasterDAO masterDao = SpringUtils.getBean(BillingmasterDAO.class);
         List<Billingmaster> masters = masterDao.getBillingmasterByBillingNo(ConversionUtils.fromIntString(billing_no));
 
-        String billingCode = "";
-        String billingUnit = "";
-
         for (Billingmaster m : masters) {
+            String billingCode = "";
+            String billingUnit = "";
 
             if (billingType.equals("WCB")) {
                 WCB wcb = masterDao.getWcbByBillingNo(ConversionUtils.fromIntString(billing_no));

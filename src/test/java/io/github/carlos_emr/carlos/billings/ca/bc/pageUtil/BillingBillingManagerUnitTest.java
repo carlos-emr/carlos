@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -39,6 +40,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -108,5 +110,76 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
         assertThat(items).hasSize(1);
         assertThat(items.get(0).getLineNo()).isEqualTo(9002);
         assertThat(items.get(0).getBillingNo()).isEqualTo("202");
+    }
+
+    /** Older and imported bills hold several services under one bill number. */
+    @Test
+    void shouldGiveEachLineItsOwnService_whenABillHasSeveralLines() {
+        BillingmasterDAO billingmasterDao = registerBill("Pri");
+        when(billingmasterDao.getBillingmasterByBillingNo(202))
+                .thenReturn(List.of(line(9002, "00110", "1", "55.00"), line(9003, "00120", "2", "35.00")));
+
+        List<BillingBillingManager.BillingItem> items = new BillingBillingManager().getBillView("202");
+
+        assertThat(items).extracting("lineNo", "serviceCode", "description", "unit", "dispPrice", "dispLineTotal")
+                .containsExactly(
+                        tuple(9002, "00110", "FAKE CONSULTATION", 1.0, "55.00", "55.00"),
+                        tuple(9003, "00120", "FAKE COUNSELLING", 2.0, "17.50", "35.00"));
+    }
+
+    /** A WorkSafeBC bill is billed under the fee item of its form, whatever the claim line says. */
+    @Test
+    void shouldTakeTheFeeItemOfTheForm_forEveryLineOfAWorkSafeBill() {
+        BillingmasterDAO billingmasterDao = registerBill("WCB");
+        when(billingmasterDao.getBillingmasterByBillingNo(202))
+                .thenReturn(List.of(line(9002, "00100", "3", "55.00"), line(9003, "00120", "2", "35.00")));
+        WCB form = new WCB();
+        form.setW_feeitem("00110");
+        when(billingmasterDao.getWcbByBillingNo(202)).thenReturn(form);
+
+        List<BillingBillingManager.BillingItem> items = new BillingBillingManager().getBillView("202");
+
+        assertThat(items).extracting("serviceCode", "unit")
+                .containsExactly(tuple("00110", 1.0), tuple("00110", 1.0));
+    }
+
+    /** Bill 202 of the given type, and a fee schedule with 00110 and 00120. */
+    private BillingmasterDAO registerBill(String billingType) {
+        BillingDao billingDao = mock(BillingDao.class);
+        BillingmasterDAO billingmasterDao = mock(BillingmasterDAO.class);
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        GstSettingsService gstSettingsService = mock(GstSettingsService.class);
+        registerMock(BillingDao.class, billingDao);
+        registerMock(BillingmasterDAO.class, billingmasterDao);
+        registerMock(BillingServiceDao.class, billingServiceDao);
+        registerMock(GstSettingsService.class, gstSettingsService);
+        when(gstSettingsService.getCurrentPercent()).thenReturn(BigDecimal.ZERO);
+        Billing bill = new Billing();
+        bill.setBillingtype(billingType);
+        when(billingDao.find(Integer.valueOf(202))).thenReturn(bill);
+        BillingService consultation = service("00110", "FAKE CONSULTATION", "50.00");
+        BillingService counselling = service("00120", "FAKE COUNSELLING", "17.00");
+        when(billingServiceDao.findByServiceCode("00110")).thenReturn(List.of(consultation));
+        when(billingServiceDao.findByServiceCode("00120")).thenReturn(List.of(counselling));
+        return billingmasterDao;
+    }
+
+    private static BillingService service(String code, String description, String price) {
+        BillingService service = new BillingService();
+        service.setServiceCode(code);
+        service.setDescription(description);
+        service.setValue(price);
+        service.setGstFlag(false);
+        return service;
+    }
+
+    private static Billingmaster line(int number, String code, String unit, String amount) {
+        Billingmaster line = new Billingmaster();
+        line.setBillingmasterNo(number);
+        line.setBillingNo(202);
+        line.setBillingCode(code);
+        line.setBillingUnit(unit);
+        line.setBillAmount(amount);
+        return line;
     }
 }
