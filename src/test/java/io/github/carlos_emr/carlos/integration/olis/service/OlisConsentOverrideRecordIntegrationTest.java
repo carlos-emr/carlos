@@ -16,12 +16,15 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * What the stored records of consent decisions say about one clinician and one patient.
@@ -68,6 +71,47 @@ class OlisConsentOverrideRecordIntegrationTest extends CarlosTestBase {
             assertThat(stored.getPcoiOutcomeCode()).isEqualTo("CMS_NO_ANSWER");
             assertThat(stored.getCreatedAt()).isEqualTo(NOW);
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FHIR_R4,OVERRIDE_REPORTED", "HL7_SOAP,HL7_INLINE_OVERRIDE"})
+    @DisplayName("should end the override when the clinician refuses it afterwards")
+    void shouldForgetTheOverride_whenTheClinicianRefusesAfterwards(
+            OlisTransactionLog.Transport transport, String completed) {
+        record(PROVIDER, PATIENT, "CONTINUE", completed).setTransport(transport.name());
+        flushAndClear();
+        assertThat(isActive(transport)).isTrue();
+
+        record(PROVIDER, PATIENT, "REFUSE", "REFUSE");
+        flushAndClear();
+        assertThat(isActive(transport)).isFalse();
+        assertThat(isActive(null)).isFalse();
+
+        // Opening the consent window again does not bring the refused override back.
+        record(PROVIDER, PATIENT, "CONTINUE", "VIEWLET_LAUNCHED");
+        flushAndClear();
+        assertThat(isActive(transport)).isFalse();
+
+        record(PROVIDER, PATIENT, "CONTINUE", completed).setTransport(transport.name());
+        flushAndClear();
+        assertThat(isActive(transport)).as("a new override after the refusal").isTrue();
+    }
+
+    @Test
+    @DisplayName("should keep the override when a prompt is cancelled, or refused by or for someone else")
+    void shouldKeepTheOverride_whenNothingRefusesIt() {
+        record(PROVIDER, PATIENT, "REFUSE", "REFUSE");
+        record(PROVIDER, PATIENT, "CONTINUE", "OVERRIDE_REPORTED");
+        record(PROVIDER, PATIENT, "CANCEL", "CANCEL");
+        record("999997", PATIENT, "REFUSE", "REFUSE");
+        record(PROVIDER, PATIENT + 1, "REFUSE", "REFUSE");
+        flushAndClear();
+
+        assertThat(isActive(OlisTransactionLog.Transport.FHIR_R4)).isTrue();
+    }
+
+    private boolean isActive(OlisTransactionLog.Transport transport) {
+        return service.hasActiveConsentOverride(PROVIDER, PATIENT, transport, Duration.ofMinutes(60));
     }
 
     private void flushAndClear() {

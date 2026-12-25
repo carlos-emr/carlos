@@ -290,7 +290,8 @@ public class OlisConsentOverrideCoordinator {
 
     /**
      * Records a clinician's non-override decision ({@code REFUSE} or {@code CANCEL}) at a consent
-     * prompt in {@code olis_consent_override_log}.
+     * prompt in {@code olis_consent_override_log}. A refusal also ends an earlier override of this
+     * clinician for the patient.
      *
      * @param providerNo       String acting clinician provider number
      * @param demographicNo    int chart demographic ID

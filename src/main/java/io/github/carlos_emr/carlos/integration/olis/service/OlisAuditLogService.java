@@ -192,7 +192,8 @@ public class OlisAuditLogService {
      * Checks whether the acting clinician has a recent, server-recorded {@code CONTINUE} consent
      * override entry for the target patient in {@code olis_consent_override_log}. For FHIR R4
      * overrides, strictly requires {@code pcoiOutcomeCode = OVERRIDE_REPORTED} (merely launching
-     * the viewlet does not satisfy verification).
+     * the viewlet does not satisfy verification). A later {@code REFUSE} of the same clinician for the
+     * same patient ends the override.
      *
      * @param providerNo      String acting clinician provider number
      * @param demographicNo   Integer chart demographic ID

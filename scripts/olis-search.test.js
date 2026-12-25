@@ -68,7 +68,7 @@ function searchPage(answers = {}) {
         'olisFilterPractitioner', 'olisFilterLab', 'olisFilterPatient', 'olisResultTools', 'olisShownCount',
         'olisQueryForm', 'olisConsentPanel', 'olisConsentNotice', 'olisStatusBanner',
         'olisConsentContinueBtn', 'olisConsentRefuseBtn', 'olisConsentCancelBtn', 'olisPcoiFrameContainer',
-        'olisPcoiFrame', 'olisResultsContainer']) {
+        'olisPcoiFrame', 'olisResultsContainer', 'olisImportBtn', 'olisPrintPdfBtn']) {
         elements[id] = new FakeElement();
     }
     elements.olisPcoiFrame.contentWindow = {name: 'the consent window'};
@@ -419,4 +419,36 @@ test('has the texts in every language of the page', () => {
             assert.match(text ?? '', name === 'shown' ? /\{0\}.*\{1\}/ : /=[^"&<>]{3,}$/, `${language} ${key}`);
         }
     }
+});
+
+for (const [override, button, ended] of [[true, 'olisConsentRefuseBtn', true], [true, 'olisConsentCancelBtn', false],
+    [false, 'olisConsentRefuseBtn', false]]) {
+    test(`${button} ${ended ? 'ends' : 'leaves'} import and print of results ${override ? 'under an' : 'without'}`
+            + ' override', async () => {
+        const page = await pageWithViewletOpen(
+            {ok: true, finalOutcome: 'OVERRIDE_REPORTED', retrySearch: true, overrideGranted: override},
+            [{ok: true, reports: [HEMATOLOGY], resultHandle: 'FAKE-handle', blocked320: true}]);
+        await answer(page, {successes: SUCCESSES});
+        const disabled = () => [page.elements.olisImportBtn.disabled, page.elements.olisPrintPdfBtn.disabled];
+        assert.deepEqual(disabled(), [false, false]);
+
+        page.press(button);
+        await page.settled();
+
+        assert.deepEqual(disabled(), [ended, ended]);
+    });
+}
+
+test('a search that fails does not hide that the results still shown came under an override', async () => {
+    const page = await pageWithViewletOpen(
+        {ok: true, finalOutcome: 'OVERRIDE_REPORTED', retrySearch: true, overrideGranted: true},
+        [{ok: true, reports: [HEMATOLOGY], resultHandle: 'FAKE-handle', blocked320: true}, {ok: false}]);
+    await answer(page, {successes: SUCCESSES});
+    page.press('olisQueryForm');
+    await page.settled();
+
+    page.press('olisConsentRefuseBtn');
+    await page.settled();
+
+    assert.equal(page.elements.olisImportBtn.disabled, true);
 });

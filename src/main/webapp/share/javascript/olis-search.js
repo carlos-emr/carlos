@@ -691,7 +691,6 @@
             }
             var transportEl = el('olisTransport');
             state.lastTransport = transportEl ? transportEl.value : 'FHIR_R4';
-            state.overrideApplied = !!overrideApplied;
 
             var params = {
                 demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
@@ -725,6 +724,7 @@
 
                 state.lastFormat = data.format || (data.transport === 'HL7_SOAP' ? 'HL7' : 'FHIR');
                 state.lastResultHandle = data.resultHandle || '';
+                state.overrideApplied = !!overrideApplied;
                 state.lastTransactionLogId = data.transactionLogId ? String(data.transactionLogId) : '';
                 renderReports(data.reports || []);
 
@@ -865,6 +865,14 @@
                     }
                     if (consentPanel) {
                         consentPanel.classList.add('d-none');
+                    }
+                    // The server no longer files or prints what was found under the refused override.
+                    if (state.overrideApplied) {
+                        [importBtn, pdfBtn].forEach(function (button) {
+                            if (button) {
+                                button.disabled = true;
+                            }
+                        });
                     }
                     showStatus('info', 'Consent override refused and recorded.');
                 });

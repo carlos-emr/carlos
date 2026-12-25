@@ -112,6 +112,8 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
     /**
      * Returns the most recent server-recorded {@code CONTINUE} consent override entry for the given
      * clinician, patient, transport, and required outcome code within the active freshness window.
+     * An override that the clinician has since refused for this patient, over either transport, counts
+     * no longer. A cancelled prompt ends nothing.
      *
      * @param providerNo          String acting clinician provider number
      * @param demographicNo       Integer chart demographic ID
@@ -135,7 +137,10 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
                         + "WHERE c.providerNo = :providerNo "
                         + "AND c.demographicNo = :demographicNo "
                         + "AND c.decision = 'CONTINUE' "
-                        + "AND c.createdAt >= :since ");
+                        + "AND c.createdAt >= :since "
+                        + "AND NOT EXISTS (SELECT r.id FROM OlisConsentOverrideLog r "
+                        + "WHERE r.providerNo = c.providerNo AND r.demographicNo = c.demographicNo "
+                        + "AND r.decision = 'REFUSE' AND r.id > c.id) ");
         if (transport != null && !transport.isBlank()) {
             jpql.append("AND c.transport = :transport ");
         }
