@@ -129,6 +129,23 @@ public class LabResultData implements Comparable<LabResultData> {
 
     }
 
+    /**
+     * Stands in a list for a report whose data are missing or unreadable, so that the gap is visible.
+     *
+     * @param labType the report's lab type
+     * @return a row without details; the caller adds the report's number and routing status
+     */
+    public static LabResultData unavailable(String labType) {
+        LabResultData missing = new LabResultData(labType);
+        missing.label = "Lab report unavailable";
+        missing.description = "";
+        missing.patientName = "";
+        missing.dateTime = "";
+        missing.finalRes = false;
+        missing.setAttachmentUnavailable(true);
+        return missing;
+    }
+
     public String getLabPatientId() {
         return this.labPatientId;
     }

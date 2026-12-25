@@ -134,6 +134,14 @@ public interface ProviderLabRoutingDao extends AbstractDao<ProviderLabRoutingMod
     List<Object[]> findMdsResultResultDataByDemoId(String demographicNo);
 
     /**
+     * Returns the 12-column legacy MDS result projection of one lab, whichever chart it is in, if any.
+     *
+     * @param labNo Integer MDS lab identifier
+     * @return List&lt;Object[]&gt; one row, or an empty list when no provider routing names the lab
+     */
+    List<Object[]> findMdsResultResultDataByLabNo(Integer labNo);
+
+    /**
      * Returns 12-column legacy MDS result projections for a patient demographic ID and lab ID.
      *
      * @param demographicNo Integer patient demographic number

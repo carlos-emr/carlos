@@ -221,19 +221,18 @@ public class InboxManagerImpl implements InboxManager {
 
         int accessionNumCount = 0;
         for (LabResultData result : labdocs) {
-            if (startDate != null && startDate.after(result.getDateObj())) {
+            // A report without a readable date stays in the list: it may well belong to these dates.
+            Date reportDate = result.getDateObj();
+            if (startDate != null && reportDate != null && startDate.after(reportDate)) {
                 continue;
             }
 
-            if (endDate != null && endDate.before(result.getDateObj())) {
+            if (endDate != null && reportDate != null && endDate.before(reportDate)) {
                 continue;
             }
 
-            String segmentId = result.getSegmentID();
-            if (result.isDocument())
-                segmentId += "d";
-            else if (result.isHRM())
-                segmentId += "h";
+            // Every type numbers its own reports, so a number alone does not name one.
+            String segmentId = result.getSegmentID() + result.labType;
 
             labMap.put(segmentId, result);
             ArrayList<String> labNums = new ArrayList<String>();
@@ -423,7 +422,7 @@ public class InboxManagerImpl implements InboxManager {
         String sID = (data.segmentID).trim();
         for (int i = 0; i < doclabs.size(); i++) {
             LabResultData lrd = doclabs.get(i);
-            if (sID.equals((lrd.segmentID).trim()) && data.isDocument() == lrd.isDocument()) {
+            if (sID.equals((lrd.segmentID).trim()) && Objects.equals(data.labType, lrd.labType)) {
                 unique = false;
                 break;
             }

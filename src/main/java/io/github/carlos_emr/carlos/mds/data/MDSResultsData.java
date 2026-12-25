@@ -198,7 +198,8 @@ public class MDSResultsData {
                 lbData.labType = LabResultData.CML;
                 lbData.segmentID = "" + lpp.getId();
 
-                if (demographicNo == null && !providerNo.equals("0")) {
+                // A lab read by its number comes without a routing row.
+                if (demographicNo == null && !providerNo.equals("0") && o.length > 1) {
                     ProviderLabRoutingModel m = (ProviderLabRoutingModel) o[1];
                     lbData.acknowledgedStatus = m.getStatus();
                 } else {
@@ -443,8 +444,10 @@ public class MDSResultsData {
             ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
             List<Object[]> searchResult = null;
 
-            if (labNo != null && labNo.intValue() > 0 && demographicNo != null) {
-                searchResult = dao.findMdsResultResultDataByDemographicNoAndLabNo(Integer.parseInt(demographicNo), labNo);
+            if (labNo != null && labNo.intValue() > 0) {
+                searchResult = demographicNo == null
+                        ? dao.findMdsResultResultDataByLabNo(labNo)
+                        : dao.findMdsResultResultDataByDemographicNoAndLabNo(Integer.parseInt(demographicNo), labNo);
             } else {
                 if (demographicNo == null) {
                     searchResult = dao.findMdsResultResultDataByManyThings(status, providerNo, patientLastName, patientFirstName, patientHealthNumber);
@@ -465,7 +468,7 @@ public class MDSResultsData {
                 } catch (RuntimeException e) {
                     // One unreadable report must not hide the reports after it, nor its own absence.
                     logger.error("Could not read MDS lab, segment # {} ({})", LogSafe.sanitize(segmentId), e.getClass().getSimpleName());
-                    report = unavailableReport();
+                    report = LabResultData.unavailable(LabResultData.MDS);
                 }
                 report.segmentID = segmentId;
                 report.acknowledgedStatus = acknowledgedStatus;
@@ -493,7 +496,7 @@ public class MDSResultsData {
 
         if (mdsMSHdateTime == null) {
             // Every stored message has a date: this link has lost its message, so there is nothing to read.
-            return unavailableReport();
+            return LabResultData.unavailable(LabResultData.MDS);
         }
 
         LabResultData lData = new LabResultData(LabResultData.MDS);
@@ -559,15 +562,6 @@ public class MDSResultsData {
         lData.accessionNumber = accessionNum == null ? null : justGetAccessionNumber(accessionNum);
         lData.finalResultsCount = 100 - (versionStart < 0 ? 0 : Integer.parseInt(accessionNum.substring(versionStart)));
         return lData;
-    }
-
-    /** Stands in the list for a report whose data are missing or unreadable, so that the gap is visible. */
-    private static LabResultData unavailableReport() {
-        LabResultData missing = new LabResultData(LabResultData.MDS);
-        missing.label = "Lab report unavailable";
-        missing.description = "";
-        missing.setAttachmentUnavailable(true);
-        return missing;
     }
     //////
 

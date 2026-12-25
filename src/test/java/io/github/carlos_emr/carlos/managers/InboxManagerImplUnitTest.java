@@ -140,6 +140,54 @@ class InboxManagerImplUnitTest {
         }
     }
 
+    /** A new row looks its log reader up, so the lookup is stubbed for this moment. */
+    private static LabResultData labOf(String type, String number, boolean readable) {
+        try (var spring = mockStatic(SpringUtils.class)) {
+            var lab = readable ? new LabResultData(type) : LabResultData.unavailable(type);
+            lab.setSegmentID(number);
+            lab.setAcknowledgedStatus("N");
+            if (readable) lab.patientName = "FAKE-Synthetic";
+            return lab;
+        }
+    }
+
+    @Test
+    void shouldKeepLabsOfEveryType_whenTheyShareASegmentId() {
+        var hl7 = labOf("HL7", "42", true);
+        var mds = labOf("MDS", "42", true);
+        for (var lab : List.of(hl7, mds)) {
+            lab.dateTime = "2026-11-05 12:00:00";
+            lab.setDateObj(java.sql.Timestamp.valueOf("2026-11-05 12:00:00"));
+            lab.accessionNumber = "FAKE-1";
+        }
+
+        assertThat(listSince("2026-01-01", hl7, mds, hl7)).containsExactlyInAnyOrder(hl7, mds);
+    }
+
+    @Test
+    void shouldKeepALabWithoutDetails_whenDatesAreAskedFor() {
+        var unreadable = labOf("MDS", "43", false);
+
+        assertThat(listSince("2026-01-01", unreadable)).containsExactly(unreadable);
+    }
+
+    private List<LabResultData> listSince(String start, LabResultData... found) {
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        when(roles.getUserRoles("74")).thenReturn(List.of());
+        when(queues.getQueueDocLinks()).thenReturn(List.of());
+        var query = new InboxManagerQuery();
+        query.setView(InboxManager.LABS);
+        query.setStartDate(java.sql.Date.valueOf(start));
+        try (var spring = mockStatic(SpringUtils.class);
+             var labs = mockConstruction(CommonLabResultData.class, (reader, context) -> when(
+                     reader.populateLabResultsData(user, "74", null, null, null, null, "N",
+                             query.getScannedDocStatus(), true, 0, 20, false, null))
+                     .thenReturn(new java.util.ArrayList<>(List.of(found))));
+             var hrm = mockConstruction(HRMResultsData.class)) {
+            return manager.getInboxResults(user, query).getLabdocs();
+        }
+    }
+
     @Test
     void shouldSearchHospitalReportsInTheDatesAskedFor_onEveryPage() {
         var from = java.sql.Date.valueOf("2026-01-01");
@@ -147,11 +195,8 @@ class InboxManagerImplUnitTest {
         when(user.getLoggedInProviderNo()).thenReturn("74");
         when(roles.getUserRoles("74")).thenReturn(List.of());
         when(queues.getQueueDocLinks()).thenReturn(List.of());
-        var lab = new LabResultData("HL7");
-        lab.setSegmentID("42");
-        lab.setAcknowledgedStatus("N");
+        var lab = labOf("HL7", "42", true);
         lab.dateTime = "2026-11-05 12:00:00";
-        lab.patientName = "FAKE-Synthetic";
 
         for (int page : new int[] {0, 2, 3}) {
             var query = new InboxManagerQuery();

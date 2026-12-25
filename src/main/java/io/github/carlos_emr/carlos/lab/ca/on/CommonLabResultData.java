@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.utility.*;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -237,7 +238,8 @@ public class CommonLabResultData {
     /**
      * As above, additionally keeping only labs whose routing row changed at or after
      * {@code acknowledgedSince}; see {@link Hl7TextInfoDao#findLabAndDocsViaMagic}. Only the paged
-     * HL7 path takes the bound, which is the only path the Inbox Hub pages through.
+     * path, which the inbox pages use, takes this bound, the dates and {@code isAbnormal}. A page
+     * holds up to {@code pageSize} reports of each lab type the clinic has turned on.
      *
      * @param acknowledgedSince inclusive lower bound on the routing row's timestamp, or null for none
      */
@@ -281,7 +283,47 @@ public class CommonLabResultData {
             }
 
         }
+
+        List<LegacyLabInboxDao.Source> legacySources = isPaged ? LegacyLabInboxDao.Source.listed() : List.of();
+        if (!legacySources.isEmpty()) {
+            boolean patientSearch = !StringUtils.isAllEmpty(patientFirstName, patientLastName, patientHealthNumber);
+            boolean providerSearch = !StringUtils.isEmpty(providerNo) && !"-1".equals(providerNo);
+            String abnormalStatus = isAbnormal == null ? "all" : isAbnormal ? "abnormalOnly" : "normalOnly";
+            var filter = new InboxCategoryDao.Filter(patientLastName, patientFirstName, patientHealthNumber, patientSearch,
+                    providerSearch, providerNo, "U".equals(status) ? "" : status, abnormalStatus,
+                    ConversionUtils.toDateString(startDate), ConversionUtils.toDateString(endDate),
+                    SpringUtils.getBean(InboxDateSearchTypeResolver.class).resolve());
+            // As for HL7 labs: a search for one patient, or for labs of no provider, names no status.
+            boolean showStatus = demographicNo == null && !NOT_ASSIGNED_PROVIDER_NO.equals(providerNo);
+            LegacyLabInboxDao legacyLabs = SpringUtils.getBean(LegacyLabInboxDao.class);
+            for (LegacyLabInboxDao.Source source : legacySources) {
+                for (LegacyLabInboxDao.Row row : legacyLabs.findPage(source, filter, demographicNo, acknowledgedSince,
+                        page == null ? 0 : page, pageSize == null ? 20 : pageSize)) {
+                    LabResultData lab = readInboxLab(source.labType(), row);
+                    lab.acknowledgedStatus = showStatus ? row.status() : "U";
+                    labs.add(lab);
+                }
+            }
+        }
         return labs;
+    }
+
+    /** Reads the details of one inbox row; a report that cannot be read keeps its place in the list. */
+    private LabResultData readInboxLab(String labType, LegacyLabInboxDao.Row row) {
+        LabResultData lab = getLab(new LabIdAndType(row.labNo(), labType));
+        if (lab == null) {
+            lab = LabResultData.unavailable(labType);
+            lab.segmentID = String.valueOf(row.labNo());
+        }
+        lab.abn = row.abnormal();
+        if (row.abnormal()) {
+            // The value of an abnormal HL7 lab, which the lists show; these types have no such value.
+            lab.resultStatus = "A";
+        }
+        if (row.received() != null) {
+            lab.dateTime = ConversionUtils.toTimestampString(row.received());
+        }
+        return lab;
     }
 
     public ArrayList<LabResultData> populateLabResultsData(LoggedInInfo loggedInInfo, String providerNo, String demographicNo, String patientFirstName, String patientLastName, String patientHealthNumber, String ackStatus, String docScanStatus, boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal) {
