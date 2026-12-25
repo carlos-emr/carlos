@@ -1,15 +1,17 @@
 version = 1
 
-# Repository settings and AI instructions written for CARLOS in 2026. This file records them so
-# that .github/, which only the repository owner edits, does not have to change. The two other
-# entries are JSON and a generated lock file. src/, docs/, scripts/ and database/mysql/ have
+# Repository settings, CI/tooling definitions, and AI instructions written for CARLOS in 2026.
+# This file records them so that .github/, which only the repository owner edits, does not have to
+# change, and JSON/checksum/lock files stay valid. src/, docs/, scripts/ and database/mysql/ have
 # their own REUSE.toml. Not listed: .github/agents/, which reuses text from guides written in
 # 2025, before CARLOS. Other files that are not listed here have not been reviewed.
 [[annotations]]
 path = [
   ".claude/hooks/test-sql-safety-fixtures.json",
-  "codeql/customizations/codeql-pack.lock.yml",
   ".github/actionlint.yaml",
+  ".github/actions/dev-container/action.yml",
+  ".github/codeql/codeql-config.yml",
+  ".github/codeql/extensions/carlos-java-models/models/legacy-jdbc-sql-sanitizers.yml",
   ".github/codeql/extensions/carlos-java-models/models/owasp-encoder-sanitizers.yml",
   ".github/codeql/extensions/carlos-java-models/models/path-validation-sanitizers.yml",
   ".github/codeql/extensions/carlos-java-models/qlpack.yml",
@@ -18,13 +20,168 @@ path = [
   ".github/instructions/database-rules.instructions.md",
   ".github/instructions/jsp-security.instructions.md",
   ".github/instructions/test-rules.instructions.md",
+  ".github/pmd/carlos-ruleset.xml",
+  ".github/release-build/Dockerfile",
   ".github/release.yml",
+  ".github/spotbugs/spotbugs-exclude.xml",
+  ".github/workflows/bdd-test-naming.yml",
+  ".github/workflows/ci-validation.yml",
   ".github/workflows/db-schema-verify.yml",
+  ".github/workflows/i18n-validation-workflow.yml",
   ".github/workflows/jrxml-converter-tests.yml",
   ".github/workflows/opencode-notice.yml",
   ".github/workflows/opencode-report.yml",
   ".github/workflows/opencode-validation.yml",
+  ".github/workflows/opencode.yml",
+  ".github/workflows/pmd.yml",
+  ".github/workflows/pr-quality-diagnostics.yml",
+  ".github/workflows/pr-type-labels.yml",
   ".github/workflows/publish-release.yml",
+  ".github/workflows/script-regressions.yml",
+  ".github/workflows/semgrep.yml",
+  ".github/workflows/spotbugs.yml",
+  ".mvn/checksums/checksums.sha512",
+  "codeql/customizations/codeql-pack.lock.yml",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The repository owner maintains these CI files. Apply the later GPL version here
+# so that changing the licence leaves the workflow files and Maven settings intact.
+[[annotations]]
+path = [
+  ".github/report-font-maven-settings.xml",
+  ".github/workflows/cds-change-detection.yml",
+  ".github/workflows/cds-export-installed.yml",
+  ".github/workflows/cds-export-performance.yml",
+  ".github/workflows/cds-export-resources.yml",
+  ".github/workflows/cds-import-native.yml",
+  ".github/workflows/cds-import-performance.yml",
+  ".github/workflows/cds-transfer.yml",
+  ".github/workflows/cleanroom-pr-verify.yml",
+  ".github/workflows/deb-packages.yml",
+  ".github/workflows/debian-python-tests.yml",
+  ".github/workflows/package-smoke.yml",
+  ".github/workflows/release-verification.yml",
+  ".github/workflows/waf-policy.yml",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Debian packaging metadata, debhelper/systemd units, AppArmor profile, lock/checksum/pin files,
+# and JSON manifests written for CARLOS in 2026 (matching debian/copyright `Files: debian/*`,
+# AGPL-3.0-or-later). Recorded here rather than inline so debhelper/control/changelog/JSON/pin
+# syntax stays untouched. The Chromium build files have their own entry below.
+[[annotations]]
+path = [
+  "debian/.gitignore",
+  "debian/README.source",
+  "debian/assets/apparmor/carlos-emr-chromium",
+  "debian/assets/o19-manifest/o19_preflight.json",
+  "debian/assets/o19-manifest/o19map_props.json",
+  "debian/assets/o19-manifest/o19map_schema.json",
+  "debian/assets/o19-manifest/stock-eform-assets.json",
+  "debian/assets/skel/renderer.env",
+  "debian/assets/tests/requirements.txt",
+  "debian/carlos-ctl.pin",
+  "debian/carlos-emr-drugref.README.Debian",
+  "debian/carlos-emr-drugref.lintian-overrides",
+  "debian/carlos-emr-drugref.postinst",
+  "debian/carlos-emr-drugref.postrm",
+  "debian/carlos-emr.README.Debian",
+  "debian/carlos-emr.carlos-emr-backup-verify.service",
+  "debian/carlos-emr.carlos-emr-backup-verify.timer",
+  "debian/carlos-emr.carlos-emr-backup.service",
+  "debian/carlos-emr.carlos-emr-backup.timer",
+  "debian/carlos-emr.carlos-emr-cert-renew.service",
+  "debian/carlos-emr.carlos-emr-cert-renew.timer",
+  "debian/carlos-emr.carlos-emr-provision.service",
+  "debian/carlos-emr.carlos-emr.service",
+  "debian/carlos-emr.config",
+  "debian/carlos-emr.lintian-overrides",
+  "debian/carlos-emr.postinst",
+  "debian/carlos-emr.postrm",
+  "debian/carlos-emr.preinst",
+  "debian/carlos-emr.prerm",
+  "debian/carlos-emr.templates",
+  "debian/carlos-emr.triggers",
+  "debian/changelog",
+  "debian/control",
+  "debian/drugref-dependencies-lock.json",
+  "debian/drugref-maven-checksums/checksums.sha512",
+  "debian/drugref.pin",
+  "debian/source/format",
+  "debian/source/options",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# These two files pin and fetch Chromium. The browser retains its upstream licences.
+[[annotations]]
+path = ["debian/chromium.pin", "debian/fetch-chromium.sh"]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Magenta Health (and pre-fork Jan 2026 and earlier) JSON configs, sealed lockfiles, and
+# write-protected .github files. Recorded here so JSON stays valid, clean-room seals on
+# dependencies-lock.json and package.json stay intact, and .github/ stays untouched.
+[[annotations]]
+path = "dependencies-lock.json"
+SPDX-FileCopyrightText = [
+  "2024 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ".vscode/launch.json"
+SPDX-FileCopyrightText = "2025 Magenta Health"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+  ".github/ISSUE_TEMPLATE/bug_report.yml",
+  ".github/ISSUE_TEMPLATE/config.yml",
+  ".github/ISSUE_TEMPLATE/dependency_update.yml",
+  ".github/ISSUE_TEMPLATE/documentation.yml",
+  ".github/ISSUE_TEMPLATE/feature_request.yml",
+  ".github/ISSUE_TEMPLATE/performance.yml",
+  ".github/ISSUE_TEMPLATE/regression.yml",
+  ".github/copilot-instructions.md",
+  ".github/workflows/dependency-submission.yml",
+  ".github/workflows/maven-project.yml",
+  "package-lock.json",
+  "package.json",
+]
+SPDX-FileCopyrightText = [
+  "2025 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+  ".claude/settings.json",
+  ".github/workflows/container-images.yml",
+  ".github/workflows/sonarcloud.yml",
+  ".mcp.json",
+]
+SPDX-FileCopyrightText = [
+  "2026 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Synthetic devcontainer demo lab PDFs documented in .devcontainer/db/db_data/README.md.
+# Deliberately excludes the 4 other PDFs in .devcontainer/db/db_data/documents/
+# (AMEND-LIFELABS__TEST_LabReport.pdf, TEST__FEP_LabReport.pdf, TEST__TEST6_LabReport.pdf,
+# TESTPAT-FN-ONE__TESTPAT-LN-REFERRAL_LabReport.pdf), which reproduce third-party proprietary
+# report layouts, logos, accreditation marks, and signatures not covered by this notice.
+[[annotations]]
+path = [
+  ".devcontainer/db/db_data/documents/PATIENQ_TEST_FAKE_LabReport.pdf",
+  ".devcontainer/db/db_data/documents/TEST_PATIENT_LabReport.pdf",
+]
+SPDX-FileCopyrightText = "2025 Magenta Health"
+SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -133,6 +133,36 @@ class EctDisplayPrevention2ActionUnitTest {
                 .isInstanceOf(io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException.class);
     }
 
+    @Test
+    @DisplayName("should collect aliased and direct prevention records without extra database reads")
+    void shouldCollectBatchedRecords_forDirectAndAliasedTypes() {
+        assertThat(EctDisplayPrevention2Action.recordsForType(null, Map.of("Flu", List.of(history("1", null))))).isEmpty();
+        assertThat(EctDisplayPrevention2Action.recordsForType("Flu", Map.of())).isEmpty();
+
+        Map<String, Object> fluRow = history("10", new java.util.Date(1_000L));
+        Map<String, Object> infRow = history("20", new java.util.Date(2_000L));
+        Map<String, Object> papRow = history("30", new java.util.Date(3_000L));
+
+        Map<String, List<Map<String, Object>>> byType = new HashMap<>();
+        byType.put("Flu", List.of(fluRow));
+        byType.put("Inf", List.of(infRow));
+        byType.put("PAP", List.of(papRow));
+        byType.put("Empty", List.of());
+
+        assertThat(EctDisplayPrevention2Action.recordsForType("PAP", byType)).containsExactly(papRow);
+        assertThat(EctDisplayPrevention2Action.recordsForType("Flu", byType)).containsExactlyInAnyOrder(fluRow, infRow);
+        assertThat(EctDisplayPrevention2Action.recordsForType("Flu", Map.of("Flu", List.of(), "Inf", List.of()))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should parse comma-separated hidden prevention names matching PreventionManager split rules")
+    void shouldParseHiddenPreventionNames_handlingWhitespaceAndEmptyEntries() {
+        assertThat(EctDisplayPrevention2Action.parseHiddenPreventionNames(null)).isEmpty();
+        assertThat(EctDisplayPrevention2Action.parseHiddenPreventionNames("")).isEmpty();
+        assertThat(EctDisplayPrevention2Action.parseHiddenPreventionNames(
+                "Flu , \tPAP\n, \u000B\fHepB\r , , Td")).containsExactlyInAnyOrder("Flu", "PAP", "HepB", "Td");
+    }
+
     @Nested
     @DisplayName("form URL")
     class FormUrl {
@@ -392,6 +422,33 @@ class EctDisplayPrevention2ActionUnitTest {
             assertThat(panel.getItem(0).getLinkTitle()).contains("Timing requires review");
         }
 
+        @Test
+        @DisplayName("should pass preloaded demographic and hidden prevention predicate to PreventionDisplayConfig")
+        void shouldUseBatchedDemographicAndHiddenPredicate_whenManagersReturnPatientAndConfig() throws Exception {
+            preloadedDemographic = new io.github.carlos_emr.carlos.commn.model.Demographic();
+            preloadedDemographic.setDemographicNo(42);
+            customHiddenItems = "PAP, HepAB";
+            var panel = render(true, mock(CVCMappingDao.class));
+            assertThat(panel.numItems()).isEqualTo(1);
+            assertThat(panel.getItem(0).getTitle()).endsWith("Flu");
+        }
+
+        @Test
+        @DisplayName("should tolerate null prevention list and records with non-string types")
+        void shouldTolerateNullOrNonStringPreventionTypes_whenBatchLoadingPreventions() throws Exception {
+            returnNullPreventions = true;
+            assertThat(render(true, mock(CVCMappingDao.class), List.of(), false).numItems()).isEqualTo(3);
+
+            returnNullPreventions = false;
+            Map<String, Object> nonStringType = history("999", null);
+            nonStringType.put("type", Integer.valueOf(123));
+            assertThat(render(true, mock(CVCMappingDao.class), List.of(nonStringType), false).numItems()).isEqualTo(3);
+        }
+
+        private io.github.carlos_emr.carlos.commn.model.Demographic preloadedDemographic;
+        private String customHiddenItems;
+        private boolean returnNullPreventions;
+
         /** Makes the PAP read fail with this exception instead. */
         private RuntimeException papFailure;
 
@@ -435,33 +492,58 @@ class EctDisplayPrevention2ActionUnitTest {
                         flu, configured("PAP", null), configured("HepAB", "SCT1"))));
                 when(config.display(any(), any(), eq("42"), anyInt()))
                         .thenAnswer(call -> !hideFlu || call.getArgument(1) != flu);
+                when(config.display(any(), eq(preloadedDemographic), anyInt(), any()))
+                        .thenAnswer(call -> {
+                            @SuppressWarnings("unchecked")
+                            Map<String, String> itemMap = call.getArgument(0);
+                            @SuppressWarnings("unchecked")
+                            java.util.function.Predicate<String> hidden = call.getArgument(3);
+                            return !hidden.test(itemMap.get("name"));
+                        });
 
                 spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 spring.when(() -> SpringUtils.getBean(PreventionDS.class)).thenReturn(mock(PreventionDS.class));
+                if (preloadedDemographic != null) {
+                    var demoManager = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+                    when(demoManager.getDemographic(loggedInInfo, "42")).thenReturn(preloadedDemographic);
+                    spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class))
+                            .thenReturn(demoManager);
+                }
+                if (customHiddenItems != null) {
+                    var prevManager = mock(io.github.carlos_emr.carlos.managers.PreventionManager.class);
+                    when(prevManager.getCustomPreventionItems()).thenReturn(customHiddenItems);
+                    spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class))
+                            .thenReturn(prevManager);
+                }
                 servlet.when(ServletActionContext::getRequest).thenReturn(request);
                 display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
                 data.when(() -> PreventionData.getPrevention(loggedInInfo, 42)).thenReturn(prevention);
-                data.when(() -> PreventionData.getPreventionData(eq(loggedInInfo), anyString(), eq(42)))
-                        .thenReturn(new ArrayList<>());
-                data.when(() -> PreventionData.getPreventionData(loggedInInfo, "Flu", 42))
-                        .thenReturn(new ArrayList<>(fluHistory));
+                ArrayList<Map<String, Object>> combined = new ArrayList<>();
+                for (Map<String, Object> row : fluHistory) {
+                    Map<String, Object> copy = new HashMap<>(row);
+                    copy.putIfAbsent("type", "Flu");
+                    combined.add(copy);
+                }
                 if (undatedPap) {
                     Map<String, Object> pap = history("918", null);
+                    pap.put("type", "PAP");
                     pap.put("refused", "0");
-                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, "PAP", 42))
-                            .thenReturn(new ArrayList<>(List.of(pap)));
+                    combined.add(pap);
                     data.when(() -> PreventionData.getPreventionKeyValues("918")).thenReturn(new HashMap<>());
                 }
                 var extensions = new HashMap<String, String>();
                 if (fluResult != null) extensions.put("result", fluResult);
                 data.when(() -> PreventionData.getPreventionKeyValues("917")).thenReturn(extensions);
                 if (unavailablePap) {
-                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, "PAP", 42))
+                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42))
                             .thenThrow(new io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException(
                                     new java.io.IOException("synthetic source failure")));
-                }
-                if (papFailure != null) {
-                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, "PAP", 42)).thenThrow(papFailure);
+                } else if (papFailure != null) {
+                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42)).thenThrow(papFailure);
+                } else if (returnNullPreventions) {
+                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42)).thenReturn(null);
+                } else {
+                    data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42)).thenReturn(combined);
                 }
 
                 EctDisplayPrevention2Action action = spy(new EctDisplayPrevention2Action(cvcMappingDao));

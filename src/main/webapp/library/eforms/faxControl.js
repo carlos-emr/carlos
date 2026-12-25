@@ -1,4 +1,5 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* Legacy eForms set otherFaxInput from ready/onload handlers, often before the toolbar arrives. */
 (function () {
     'use strict';

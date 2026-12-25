@@ -150,8 +150,8 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         search();
 
         verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, true);
-        verify(customFields).find((Object) Integer.valueOf(6));
-        verify(customFields).find((Object) Integer.valueOf(8));
+        verify(customFields).findByDemographicNos(argThat(requested ->
+                requested.size() == 2 && requested.contains(6) && requested.contains(8) && !requested.contains(7)));
         verify(customFields, never()).find((Object) Integer.valueOf(7));
         verify(appointments).findNextAppointmentDates(argThat(requested ->
                 requested.size() == 2 && requested.contains(6) && requested.contains(8)));
@@ -168,7 +168,8 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
                 .containsEntry("phone", "PHONE-LOCKED-SEVEN")
                 .containsEntry("address", "ADDRESS-LOCKED-SEVEN")
                 .containsEntry("value", "7");
-        verify(customFields).find((Object) Integer.valueOf(7));
+        verify(customFields).findByDemographicNos(argThat(requested ->
+                requested.size() == 3 && requested.contains(6) && requested.contains(7) && requested.contains(8)));
     }
 
     @Test
@@ -225,5 +226,51 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
             assertThat(ids(search())).containsExactly("6", "8");
             verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, false);
         }
+    }
+
+    @Test
+    void shouldAllowOutOfDomainSearch_whenRequestedWithProgramsEnabled() throws Exception {
+        var properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
+        org.mockito.Mockito.doReturn(true).when(properties).isProgramsEnabled();
+        try (var settings = org.mockito.Mockito.mockStatic(CarlosProperties.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            request.setParameter("outofdomain", "true");
+            when(demographics.searchDemographicByName("FAKE", 100, 0, PROVIDER, true)).thenReturn(openLockedOpen());
+            lockPatientSeven();
+
+            assertThat(ids(search())).containsExactly("6", "8");
+            verify(demographics).searchDemographicByName("FAKE", 100, 0, PROVIDER, true);
+        }
+    }
+
+    @Test
+    void shouldBatchLoadCustomProvidersAndHandleNullCustEntries_whenWorkflowEnhanceIsActive() throws Exception {
+        stubEverySearch(openLockedOpen());
+        var custWithTeam = new io.github.carlos_emr.carlos.commn.model.DemographicCust();
+        custWithTeam.setId(6);
+        custWithTeam.setNurse("1001");
+        custWithTeam.setResident("1002");
+        custWithTeam.setMidwife("1003");
+        var custBlankTeam = new io.github.carlos_emr.carlos.commn.model.DemographicCust();
+        custBlankTeam.setId(7);
+        custBlankTeam.setNurse(" ");
+        custBlankTeam.setResident(null);
+        custBlankTeam.setMidwife("");
+        java.util.Map<Integer, io.github.carlos_emr.carlos.commn.model.DemographicCust> dcMap = new java.util.HashMap<>();
+        dcMap.put(6, custWithTeam);
+        dcMap.put(7, custBlankTeam);
+        dcMap.put(8, null);
+        when(customFields.findByDemographicNos(anyCollection())).thenReturn(dcMap);
+
+        assertThat(ids(search())).containsExactly("6", "7", "8");
+    }
+
+    @Test
+    void shouldHandleNullCustomFieldMap_whenWorkflowEnhanceIsDisabled() throws Exception {
+        stubEverySearch(openLockedOpen());
+        when(customFields.findByDemographicNos(anyCollection())).thenReturn(null);
+        CarlosProperties.getInstance().setProperty("workflow_enhance", "false");
+
+        assertThat(ids(search())).containsExactly("6", "7", "8");
     }
 }

@@ -1,3 +1,29 @@
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (c) 2025. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+-->
+
 # CARLOS EMR Modern Test Framework - Complete Documentation
 
 ## Executive Summary
@@ -71,8 +97,8 @@ workspace/
         │               │   └── TicklerManagerUnitTest.java
         │               └── TicklerUnitTestBase.java
         └── resources/
-            ├── test-context-*.xml           # Spring contexts (full, complete, mock-security)
-            ├── test-applicationContext*.xml # Narrower / legacy contexts
+            ├── test-context-*.xml           # Spring contexts (full, mock-security, domain contexts)
+            ├── test-*-context.xml           # Focused domain contexts
             ├── test.properties              # @TestPropertySource values
             └── log4j2.xml                   # Test logging config
 ```
@@ -239,17 +265,9 @@ decided by `packagesToScan` in whichever context it loads — not by a
 </bean>
 ```
 
-Narrower contexts (`test-context-complete.xml`,
-`test-applicationContext-working.xml`) scan a shortlist of model packages and
-name the unit `testPersistenceUnit` — which is the name to use when injecting
-the `EntityManager`:
-
-```java
-@PersistenceContext(unitName = "testPersistenceUnit")
-private EntityManager entityManager;
-```
-
-An entity in a package the loaded context does not scan fails at runtime as
+Focused domain contexts (`test-*-context.xml`, `test-context-*.xml`) import
+`test-context-full.xml` or configure narrower scans for specific tests. An
+entity in a package the loaded context does not scan fails at runtime as
 "Unknown entity", not at startup. If a test sees that, widen `packagesToScan`
 in the context it uses rather than adding a mapping file.
 

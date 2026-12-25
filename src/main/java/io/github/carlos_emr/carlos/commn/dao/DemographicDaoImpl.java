@@ -2956,20 +2956,23 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             fieldname = "d.hin";
         }
 
+        String lastNamePredicate = "";
         if (searchRequest.getMode() == SEARCHMODE.Name) {
             if (searchRequest.getKeyword().indexOf(",") == -1) {
-                fieldname = "lower(d.last_name)";
+                fieldname = "d.last_name";
             } else if (searchRequest.getKeyword().indexOf(",") == (searchRequest.getKeyword().length() - 1)) {
-                fieldname = "lower(d.last_name)";
+                fieldname = "d.last_name";
                 params.put(PARAM_KEYWORD,
                     searchRequest.getKeyword().substring(0, searchRequest.getKeyword().length() - 1).trim());
             } else if (searchRequest.getKeyword().indexOf(",") == 0) {
-                fieldname = "lower(d.first_name)";
+                fieldname = "d.first_name";
                 params.put(PARAM_KEYWORD, searchRequest.getKeyword().substring(1).trim());
             } else {
-                params.put("extraKeyword", searchRequest.getKeyword().split(",")[0].trim());
-                params.put(PARAM_KEYWORD, searchRequest.getKeyword().split(",")[1].trim());
-                fieldname = "lower(d.last_name) " + regularexp + " :extraKeyword" + " and lower(d.first_name) ";
+                String[] names = searchRequest.getKeyword().split(",", 3);
+                params.put("extraKeyword", names[0].trim());
+                params.put(PARAM_KEYWORD, names[1].trim());
+                lastNamePredicate = keywordPredicate("d.last_name", regularexp, "extraKeyword", params) + " and ";
+                fieldname = "d.first_name";
             }
         }
 
@@ -3020,7 +3023,40 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         orderBy = "count(*)".equals(select) ? "" : " ORDER BY " + orderBy + ",d.demographic_no asc";
         return "select " + select
             + " from demographic d left join provider p on d.provider_no = p.provider_no left join demographic_merged dm on d.demographic_no = dm.demographic_no where "
-            + fieldname + " " + regularexp + " :keyword " + ptstatusexp + domainRestriction + orderBy;
+            + lastNamePredicate + keywordPredicate(fieldname, regularexp, PARAM_KEYWORD, params)
+            + ptstatusexp + domainRestriction + orderBy;
+    }
+
+    /**
+     * Use LIKE for the index range only. MariaDB's accent-insensitive collations can
+     * match É for E in LIKE, so REGEXP must still decide which rows qualify.
+     */
+    private static String keywordPredicate(String field, String operator, String parameter, Map<String, Object> params) {
+        String predicate = field + " " + operator + " :" + parameter;
+        if ("regexp".equals(operator) && params.get(parameter) instanceof String pattern && isAnchoredLiteralRegex(pattern)) {
+            String prefix = parameter + "Prefix";
+            params.put(prefix, pattern.substring(1) + "%");
+            return field + " like :" + prefix + " and " + predicate;
+        }
+        return predicate;
+    }
+
+    static boolean isAnchoredLiteralRegex(String pattern) {
+        if (pattern == null || pattern.length() < 2 || pattern.charAt(0) != '^') {
+            return false;
+        }
+        for (int i = 1; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            switch (c) {
+                case '.', '*', '+', '?', '[', ']', '(', ')', '{', '}', '|', '\\', '$', '^', '%', '_' -> {
+                    return false;
+                }
+                default -> {
+                    // literal character
+                }
+            }
+        }
+        return true;
     }
 
     @Override
