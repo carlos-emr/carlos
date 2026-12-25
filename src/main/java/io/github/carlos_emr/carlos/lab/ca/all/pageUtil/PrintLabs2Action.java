@@ -86,10 +86,12 @@ public class PrintLabs2Action extends ActionSupport {
             return NONE;
         }
         // Resolve the real owner before logging, parsing HL7, setting PDF headers or creating files.
-        LabPatientAccess.requireLab(securityInfoManager, SpringUtils.getBean(PatientLabRoutingDao.class),
+        PatientLabRoutingDao routings = SpringUtils.getBean(PatientLabRoutingDao.class);
+        LabPatientAccess.requireLab(securityInfoManager, routings,
                 LoggedInInfo.getLoggedInInfoFromSession(request), labNo, "HL7");
 
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_HL7_LAB, segmentID, request.getRemoteAddr(), "");
+        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_HL7_LAB, segmentID, request.getRemoteAddr(),
+                LabPatientAccess.auditPatient(routings, labNo, "HL7"));
 
         try {
             response.setHeader("Cache-Control", "no-store");

@@ -186,7 +186,7 @@ public class BulkPatientDashboard2Action extends ActionSupport {
             );
             if (drId != null) {
                 addedPatientIds.add(patientId);
-                LogAction.addLog(providerNo, LogConst.ADD, "DX", drId.toString(), ip, "");
+                LogAction.addLog(providerNo, LogConst.ADD, "DX", drId.toString(), ip, Integer.toString(patientId));
             }
         }
 

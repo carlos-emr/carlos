@@ -131,7 +131,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
 
         String ip = request.getRemoteAddr();
         String contentId = String.valueOf(research.getId());
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, "DX", contentId, ip, "");
+        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, "DX", contentId, ip, demographicNo);
 
 
         response.sendRedirect(forward.toString());
