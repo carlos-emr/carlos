@@ -64,6 +64,31 @@ public class SmartIdTokenIssuer {
     }
 
     /**
+     * Refuses the request while no identity token could be signed, so that a launch does not fail only at
+     * its last step.
+     *
+     * @throws SmartProtocolException 503 when there is no signing key or it cannot be read
+     */
+    public void requireSigningKey() {
+        readPrivateKey(currentKey());
+    }
+
+    private SmartSigningKey currentKey() {
+        return signingKeyDao.findPrimaryActiveKey()
+                .orElseThrow(() -> new SmartProtocolException(
+                        503, "temporarily_unavailable", "No active SMART signing key configured"));
+    }
+
+    private JWK readPrivateKey(SmartSigningKey key) {
+        try {
+            return envelopeService.decryptPrivateJwk(key);
+        } catch (IllegalStateException unreadable) {
+            throw new SmartProtocolException(
+                    503, "temporarily_unavailable", "The SMART signing key cannot be read");
+        }
+    }
+
+    /**
      * Signs an OIDC {@code id_token} carrying {@code iss}, {@code sub}, {@code aud}, {@code iat},
      * {@code exp}, {@code jti}, and {@code fhirUser}.
      *
@@ -80,10 +105,8 @@ public class SmartIdTokenIssuer {
             String providerNo,
             Instant issuedAt,
             Instant expiresAt) {
-        SmartSigningKey activeKey = signingKeyDao.findPrimaryActiveKey()
-                .orElseThrow(() -> new SmartProtocolException(
-                        503, "temporarily_unavailable", "No active SMART signing key configured"));
-        JWK privateJwk = envelopeService.decryptPrivateJwk(activeKey);
+        SmartSigningKey activeKey = currentKey();
+        JWK privateJwk = readPrivateKey(activeKey);
 
         JWSAlgorithm alg;
         JWSSigner signer;

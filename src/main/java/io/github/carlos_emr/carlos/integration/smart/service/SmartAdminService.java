@@ -198,6 +198,47 @@ public class SmartAdminService {
         return (value == null || value.isBlank()) ? null : value.trim();
     }
 
+    /** Tells whether CARLOS has a key to sign identity tokens with. */
+    @Transactional(readOnly = true)
+    public boolean hasSigningKey() {
+        return signingKeyDao.findPrimaryActiveKey().isPresent();
+    }
+
+    /** Lists the server's signing keys, newest first, after checking {@code _admin.smart r}. */
+    @Transactional(readOnly = true)
+    public List<SmartSigningKey> listSigningKeys(LoggedInInfo admin) {
+        requireAdmin(admin, "r");
+        return signingKeyDao.findActiveKeys();
+    }
+
+    /**
+     * Makes, without storing it, the key that switching SMART on needs. The caller has checked
+     * {@code _admin.ereferral w}, the right to switch SMART on: without this key that switch would
+     * leave every application that signs clinicians in with an error, so {@code _admin.smart} is not
+     * asked for. Replacing a key later does need it.
+     *
+     * @throws IllegalStateException when this server cannot encrypt the private key
+     */
+    public SmartSigningKey generateFirstSigningKey(String actor) {
+        return envelopeService.generateSigningKey(null, actor, clock.instant());
+    }
+
+    /**
+     * Stores the key made by {@link #generateFirstSigningKey}, unless another one was stored in the
+     * meantime. Call it while holding the lock on the settings row, so that two saves cannot both store one.
+     */
+    @Transactional
+    public void storeFirstSigningKey(SmartSigningKey key) {
+        if (hasSigningKey()) {
+            return;
+        }
+        signingKeyDao.persist(key);
+        if (auditService != null) {
+            auditService.record(key.getLastUpdateUser(), null, "SMART_SIGNING_KEY_CREATED",
+                    "ADMIN", null, "SUCCESS", null, null);
+        }
+    }
+
     /**
      * Generates and activates a new server JWK signing key
      * ({@link SmartKeyEnvelopeService#SIGNING_ALGORITHMS}).

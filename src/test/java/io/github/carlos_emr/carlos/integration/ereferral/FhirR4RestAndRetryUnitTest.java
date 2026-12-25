@@ -551,6 +551,7 @@ class FhirR4RestAndRetryUnitTest {
                     sec, onAvail, cfgDao, msgLogDao,
                     mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class),
                     new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator(),
+                    mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService.class),
                     null, fixedClock);
             saveAction.setPccgEndpointUrl("http://insecure.example.test/pccg");
             saveAction.execute();

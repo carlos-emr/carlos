@@ -60,6 +60,33 @@
         </tbody>
     </table>
 
+    <h2 class="h5"><fmt:message key="smart.admin.key.title"/></h2>
+    <c:choose>
+        <c:when test="${empty smartSigningKeys}">
+            <p id="smartNoSigningKey" class="alert alert-warning"><fmt:message key="smart.admin.key.none"/></p>
+        </c:when>
+        <c:otherwise>
+            <table id="smartSigningKeys" class="table table-sm table-striped mb-4">
+                <thead>
+                <tr>
+                    <th scope="col"><fmt:message key="smart.admin.key.kid"/></th>
+                    <th scope="col"><fmt:message key="smart.admin.key.algorithm"/></th>
+                    <th scope="col"><fmt:message key="smart.admin.key.created"/></th>
+                </tr>
+                </thead>
+                <tbody>
+                <c:forEach items="${smartSigningKeys}" var="signingKey">
+                    <tr>
+                        <td><carlos:encode value="${signingKey.kid}"/></td>
+                        <td><carlos:encode value="${signingKey.algorithm}"/></td>
+                        <td><carlos:encode value="${signingKey.created}"/></td>
+                    </tr>
+                </c:forEach>
+                </tbody>
+            </table>
+        </c:otherwise>
+    </c:choose>
+
     <c:if test="${canWriteSmart}">
         <form method="post" action="<c:url value='/admin/smart/saveClient'/>" class="card card-body mb-4">
             <h2 class="h5"><fmt:message key="smart.admin.register.title"/></h2>
@@ -109,7 +136,7 @@
                     <option value="RS384">RS384</option>
                     <option value="ES384">ES384</option>
                 </select>
-                <button type="submit" class="btn btn-outline-secondary"><fmt:message key="smart.admin.btn.rotateKey"/></button>
+                <button type="submit" class="btn btn-outline-secondary"><fmt:message key="${empty smartSigningKeys ? 'smart.admin.btn.createKey' : 'smart.admin.btn.rotateKey'}"/></button>
             </form>
             <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>">
                 <button type="submit" class="btn btn-outline-danger"><fmt:message key="smart.admin.btn.revokeGrants"/></button>

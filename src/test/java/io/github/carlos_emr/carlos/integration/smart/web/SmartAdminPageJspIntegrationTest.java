@@ -18,6 +18,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -63,6 +64,34 @@ class SmartAdminPageJspIntegrationTest {
         assertThat(html.select("label[for=keyAlgorithm]").text()).isEqualTo(text(locale, "smart.admin.label.keyAlgorithm"));
         assertThat(html.select("form[action$=/admin/smart/rotateKey] button").text()).doesNotContain("ES384");
         assertThat(html.text()).doesNotContain("???");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should say that applications cannot sign clinicians in while there is no key")
+    void shouldWarn_whenNoSigningKeyExists(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        Document without = page(locale, request -> request.setAttribute("smartSigningKeys", List.of()));
+
+        assertThat(without.select("#smartNoSigningKey.alert-warning").text())
+                .isEqualTo(text(locale, "smart.admin.key.none"));
+        assertThat(without.select("form[action$=/admin/smart/rotateKey] button").text())
+                .isEqualTo(text(locale, "smart.admin.btn.createKey"));
+        assertThat(without.text()).doesNotContain("???");
+    }
+
+    @Test
+    @DisplayName("should show the key in use, its signature type and when it was created")
+    void shouldShowKeyInUse_withTypeAndDate() throws Exception {
+        Document html = page(Locale.ENGLISH, request -> request.setAttribute("smartSigningKeys", List.of(
+                new SmartSigningKeyDto("FAKE-key-<1>", "RS256", "2026-12-24 07:05"))));
+
+        assertThat(html.select("#smartSigningKeys tbody td").eachText())
+                .startsWith("FAKE-key-<1>", "RS256", "2026-12-24 07:05");
+        assertThat(html.select("#smartNoSigningKey")).isEmpty();
+        assertThat(html.select("form[action$=/admin/smart/rotateKey] button").text())
+                .isEqualTo(text(Locale.ENGLISH, "smart.admin.btn.rotateKey"));
     }
 
     private static Document page(Locale locale, JspRenderServer.RequestSetup setup) throws Exception {

@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,11 +30,15 @@ import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessag
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartCredentialVaultDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartCredentialVaultEntry;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -89,6 +94,7 @@ class EReferralSettingsUnitTest {
     private EReferralMessageLogDao messageLogDao;
     private SmartCredentialVaultDao vaultDao;
     private SmartAuditService auditService;
+    private SmartSigningKeyDao signingKeyDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -113,6 +119,12 @@ class EReferralSettingsUnitTest {
             return null;
         }).when(vaultDao).persist(any());
         auditService = mock(SmartAuditService.class);
+        signingKeyDao = mock(SmartSigningKeyDao.class);
+        doAnswer(call -> {
+            when(signingKeyDao.findPrimaryActiveKey()).thenReturn(Optional.of(call.getArgument(0)));
+            when(signingKeyDao.findActiveKeys()).thenReturn(List.of(call.<SmartSigningKey>getArgument(0)));
+            return null;
+        }).when(signingKeyDao).persist(any());
     }
 
     @Test
@@ -327,6 +339,49 @@ class EReferralSettingsUnitTest {
         assertThat(delivery.attemptRedelivery(due).delivered()).as("delivery agrees").isEqualTo(queued == 1);
     }
 
+    @Test
+    @DisplayName("should create the key for identity tokens when SMART is switched on, and only then")
+    void shouldCreateSigningKey_whenSmartIsSwitchedOn() throws Exception {
+        save(action -> action.setEnabled(true));
+        verify(signingKeyDao, never()).persist(any());
+
+        save(action -> {
+            action.setEnabled(true);
+            action.setSmartEnabled(true);
+        });
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        SmartSigningKey key = signingKeyDao.findPrimaryActiveKey().orElseThrow();
+        assertThat(key.getAlgorithm()).isEqualTo("RS256");
+        assertThat(key.isActive()).isTrue();
+        assertThat(key.getLastUpdateUser()).isEqualTo("999998");
+        assertThat(envelope.decryptPrivateJwk(key).isPrivate()).isTrue();
+        verify(auditService).record(eq("999998"), isNull(), eq("SMART_SIGNING_KEY_CREATED"),
+                any(), any(), eq("SUCCESS"), any(), isNull());
+
+        save(action -> {
+            action.setEnabled(true);
+            action.setSmartEnabled(true);
+        });
+
+        verify(signingKeyDao, times(1)).persist(any());
+    }
+
+    @Test
+    @DisplayName("should not switch SMART on when its key cannot be stored")
+    void shouldRefuseSmart_whenSigningKeyCannotBeEncrypted() throws Exception {
+        SmartKeyEnvelopeService withoutKey = mock(SmartKeyEnvelopeService.class);
+        when(withoutKey.generateSigningKey(any(), any(), any())).thenThrow(new IllegalStateException("FAKE"));
+
+        assertRefused(save(withoutKey, action -> {
+            action.setEnabled(true);
+            action.setSmartEnabled(true);
+        }), "smartEnabled", "ereferral.admin.error.signingKeyNotStored");
+
+        assertThat(saved.get()).isNull();
+        verify(signingKeyDao, never()).persist(any());
+    }
+
     private static boolean isQueued(EReferralMessageLog row) {
         return EReferralMessageLog.OUTCOME_RETRY_PENDING.equals(row.getOutcome()) && row.getNextRetryAt() != null;
     }
@@ -370,7 +425,10 @@ class EReferralSettingsUnitTest {
             throws Exception {
         var action = new SaveEReferralSettings2Action(security, availability, configDao, messageLogDao,
                 new EReferralPartnerCredentialService(vaultDao, envelopeService, clock),
-                new SmartOriginValidator(), auditService, clock);
+                new SmartOriginValidator(),
+                new SmartAdminService(new SmartFeatureAvailability(() -> "ON"), mock(SmartClientDao.class), signingKeyDao,
+                        envelopeService, null, security, auditService, clock),
+                auditService, clock);
         entries.accept(action);
         return run(action, "POST", "/admin/ereferral/saveSettings");
     }

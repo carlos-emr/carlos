@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -15,9 +16,18 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import javax.crypto.spec.SecretKeySpec;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -60,6 +70,25 @@ class SmartAdminActionsUnitTest {
     @AfterEach
     void clearActionContext() {
         ActionContext.clear();
+    }
+
+    @Test
+    @DisplayName("should hand the page the keys without their private part")
+    void shouldShowSigningKeys_withoutPrivatePart() throws Exception {
+        SmartKeyEnvelopeService envelopes = new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES"));
+        SmartSigningKeyDao keys = mock(SmartSigningKeyDao.class);
+        SmartSigningKey key = envelopes.generateSigningKey("ES384", "999998", Instant.parse("2026-12-24T12:05:00Z"));
+        when(keys.findActiveKeys()).thenReturn(List.of(key));
+        SmartAdminService real = new SmartAdminService(
+                ontario, mock(SmartClientDao.class), keys, envelopes, null, security, null, null);
+        request.setMethod("GET");
+
+        assertThat(new ViewSmartClients2Action(security, ontario, real).execute()).isEqualTo("success");
+
+        assertThat(request.getAttribute("smartSigningKeys")).asInstanceOf(LIST).singleElement()
+                .hasToString("SmartSigningKeyDto[kid=" + key.getKid() + ", algorithm=ES384, created="
+                        + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+                                .format(key.getCreatedAt()) + "]");
     }
 
     @Test

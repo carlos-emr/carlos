@@ -54,8 +54,11 @@
             <label class="form-check-label" for="enabled"><fmt:message key="ereferral.admin.flag.enabled"/></label>
         </div>
         <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" id="smartEnabled" name="smartEnabled" value="true" <c:if test="${ereferralConfig.smartEnabled}">checked</c:if>>
+            <input class="form-check-input${empty ereferralSettingsErrors.smartEnabled ? '' : ' is-invalid'}" type="checkbox" id="smartEnabled" name="smartEnabled" value="true" <c:if test="${ereferralConfig.smartEnabled}">checked</c:if> aria-invalid="${not empty ereferralSettingsErrors.smartEnabled}" aria-describedby="smartEnabledError">
             <label class="form-check-label" for="smartEnabled"><fmt:message key="ereferral.admin.flag.smartEnabled"/></label>
+            <c:if test="${not empty ereferralSettingsErrors.smartEnabled}">
+                <div class="invalid-feedback d-block" id="smartEnabledError"><fmt:message key="${ereferralSettingsErrors.smartEnabled}"/></div>
+            </c:if>
         </div>
         <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="directMessagingEnabled" name="directMessagingEnabled" value="true" <c:if test="${ereferralConfig.directMessagingEnabled}">checked</c:if>>

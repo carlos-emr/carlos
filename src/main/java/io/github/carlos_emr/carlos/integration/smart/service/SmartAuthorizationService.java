@@ -439,6 +439,10 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(401, "login_required", "Clinician account is no longer active");
         }
 
+        if (asksForIdToken(canonicalScope)) {
+            idTokenIssuer.requireSigningKey();
+        }
+
         String handle = SmartSecretHasher.generateOpaqueToken();
         PendingConsent staged = new PendingConsent(
                 handle,
@@ -754,6 +758,9 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Bound session lifetime exhausted");
         }
 
+        // Signed before the code is used up: a signing problem must not cost the clinician the launch.
+        String idToken = issueIdToken(auth, auth.getGrantedScopes(), fhirBaseUrl, now, accessExp);
+
         int claimed = replayProtectionService.consumeCodeAtomically(auth.getId(), now);
         if (claimed != 1) {
             revokeEntireGrant(auth, "AUTH_CODE_REPLAY", now);
@@ -784,7 +791,7 @@ public class SmartAuthorizationService {
 
         recordAudit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_ISSUED",
                 client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
-        return buildTokenResponse(auth, fhirBaseUrl, rawAccessToken, rawRefreshToken, now, accessExp);
+        return buildTokenResponse(auth, idToken, rawAccessToken, rawRefreshToken, now, accessExp);
     }
 
     private Map<String, Object> handleRefreshTokenGrant(
@@ -837,14 +844,16 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Clinician account is no longer active");
         }
 
+        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
+        Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
+        String idToken = issueIdToken(prior, effectiveScopes, fhirBaseUrl, now, accessExp);
+
         int rotated = replayProtectionService.consumeRefreshAtomically(prior.getId(), now);
         if (rotated != 1) {
             revokeEntireGrant(prior, "REFRESH_TOKEN_REUSE", now);
             throw new SmartProtocolException(400, ERR_INVALID_GRANT, "Refresh token already rotated");
         }
 
-        long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, 3600);
-        Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
         String newAccessToken = SmartSecretHasher.generateOpaqueToken();
         String newRefreshToken = SmartSecretHasher.generateOpaqueToken();
 
@@ -886,7 +895,7 @@ public class SmartAuthorizationService {
 
         recordAudit(prior.getProviderNo(), prior.getDemographicNo(), "SMART_REFRESH_ROTATED",
                 client.getClientId(), OUTCOME_SUCCESS, correlationId, null);
-        return buildTokenResponse(next, fhirBaseUrl, newAccessToken, newRefreshToken, now, accessExp);
+        return buildTokenResponse(next, idToken, newAccessToken, newRefreshToken, now, accessExp);
     }
 
     private SmartClient authenticateClient(TokenRequest request, String tokenEndpoint) {
@@ -949,9 +958,21 @@ public class SmartAuthorizationService {
         return providerNo == null || providerNo.isBlank() || accountLivenessResolver.isProviderLive(providerNo);
     }
 
+    private static boolean asksForIdToken(String scopes) {
+        return SmartScopeParser.containsScope(scopes, "openid") && SmartScopeParser.containsScope(scopes, "fhirUser");
+    }
+
+    /** The signed identity token, or null when these scopes do not ask for one. */
+    private String issueIdToken(
+            SmartAuthorization auth, String scopes, String fhirBaseUrl, Instant now, Instant accessExp) {
+        return asksForIdToken(scopes)
+                ? idTokenIssuer.issueIdToken(fhirBaseUrl, auth.getClientId(), auth.getProviderNo(), now, accessExp)
+                : null;
+    }
+
     private Map<String, Object> buildTokenResponse(
             SmartAuthorization auth,
-            String fhirBaseUrl,
+            String idToken,
             String rawAccessToken,
             String rawRefreshToken,
             Instant now,
@@ -964,10 +985,8 @@ public class SmartAuthorizationService {
         if (rawRefreshToken != null) {
             resp.put("refresh_token", rawRefreshToken);
         }
-        if (SmartScopeParser.containsScope(auth.getGrantedScopes(), "openid")
-                && SmartScopeParser.containsScope(auth.getGrantedScopes(), "fhirUser")) {
-            resp.put("id_token", idTokenIssuer.issueIdToken(
-                    fhirBaseUrl, auth.getClientId(), auth.getProviderNo(), now, accessExp));
+        if (idToken != null) {
+            resp.put("id_token", idToken);
         }
         if (auth.getDemographicNo() != null) {
             resp.put("patient", String.valueOf(auth.getDemographicNo()));

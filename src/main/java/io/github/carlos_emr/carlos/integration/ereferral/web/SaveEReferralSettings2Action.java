@@ -30,7 +30,9 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -73,6 +75,7 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     private final transient EReferralMessageLogDao messageLogDao;
     private final transient EReferralPartnerCredentialService credentialService;
     private final transient SmartOriginValidator originValidator;
+    private final transient SmartAdminService adminService;
     private final transient SmartAuditService auditService;
     private final transient Clock clock;
     private transient TransactionTemplate transactionTemplate;
@@ -96,6 +99,7 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             EReferralMessageLogDao messageLogDao,
             EReferralPartnerCredentialService credentialService,
             SmartOriginValidator originValidator,
+            SmartAdminService adminService,
             SmartAuditService auditService,
             @Qualifier("smartClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
@@ -104,6 +108,7 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
         this.credentialService = Objects.requireNonNull(credentialService, "credentialService");
         this.originValidator = originValidator != null ? originValidator : new SmartOriginValidator();
+        this.adminService = Objects.requireNonNull(adminService, "adminService");
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
         PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
@@ -220,12 +225,20 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         } else if (directMessagingEnabled && !credentialService.isStored()) {
             refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
         }
+        String actor = loggedInInfo.getLoggedInProviderNo();
+        SmartSigningKey firstSigningKey = null;
+        if (refused.isEmpty() && smartEnabled && !adminService.hasSigningKey()) {
+            try {
+                firstSigningKey = adminService.generateFirstSigningKey(actor);
+            } catch (IllegalStateException noUsableKey) {
+                refused.put("smartEnabled", "ereferral.admin.error.signingKeyNotStored");
+            }
+        }
         if (!refused.isEmpty()) {
             return showAgain(request, response, refused);
         }
 
-        String actor = loggedInInfo.getLoggedInProviderNo();
-        persistSettingsAtomically(actor, normalizedAllowedOrigins, sealedCredential);
+        persistSettingsAtomically(actor, normalizedAllowedOrigins, sealedCredential, firstSigningKey);
 
         if (auditService != null) {
             if (sealedCredential != null) {
@@ -269,7 +282,7 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     }
 
     private void persistSettingsAtomically(
-            String actor, String normalizedAllowedOrigins, String sealedCredential) {
+            String actor, String normalizedAllowedOrigins, String sealedCredential, SmartSigningKey firstSigningKey) {
         Runnable saveWork = () -> {
             Optional<SmartPlatformConfig> existing = configDao.findSingletonForUpdate();
             if (existing.isEmpty()) {
@@ -287,6 +300,9 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             configDao.merge(config);
             if (sealedCredential != null) {
                 credentialService.store(sealedCredential, actor);
+            }
+            if (firstSigningKey != null) {
+                adminService.storeFirstSigningKey(firstSigningKey);
             }
         };
         if (transactionTemplate != null) {
