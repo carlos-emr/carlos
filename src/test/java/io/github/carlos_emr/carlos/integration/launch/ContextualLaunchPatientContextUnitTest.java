@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +50,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
@@ -166,7 +171,26 @@ class ContextualLaunchPatientContextUnitTest {
         assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.UNAVAILABLE);
         assertThat(result.errorCategory()).isEqualTo("PATIENT_CONTEXT_INCOMPLETE");
         assertThat(result.missingItems()).containsExactly("HEALTH_CARD_NUMBER");
-        assertThat(contextService.events()).isEmpty();
+        assertThat(contextService.events()).containsExactly("Patient-close " + FIRST_CARD);
+        verify(ehrLaunchService, never()).createEhrLaunch(any(), eq(SECOND_PATIENT), any(), any(), anyLong(), anyString());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "BC", "NS"})
+    @DisplayName("should not send a number as an Ontario one when the card type is not Ontario")
+    void shouldNotSendNumber_whenCardIsNotFromOntario(String cardType) {
+        launch(FIRST_PATIENT);
+        contextService.restart();
+        Demographic otherCard = patient(SECOND_PATIENT, SECOND_CARD);
+        otherCard.setHcType(cardType);
+        when(demographicDao.getDemographicById(SECOND_PATIENT)).thenReturn(otherCard);
+
+        ContextualLaunchResult result = launch(SECOND_PATIENT);
+
+        assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.UNAVAILABLE);
+        assertThat(result.missingItems()).containsExactly("HEALTH_CARD_NUMBER");
+        assertThat(contextService.events()).containsExactly("Patient-close " + FIRST_CARD);
     }
 
     @Test
@@ -260,6 +284,7 @@ class ContextualLaunchPatientContextUnitTest {
     private static Demographic patient(int demographicNo, String healthCardNumber) {
         Demographic patient = new Demographic();
         patient.setDemographicNo(demographicNo);
+        patient.setHcType("ON");
         patient.setHin(healthCardNumber);
         patient.setFirstName("FAKE-Patient");
         patient.setLastName("FAKE-Record");

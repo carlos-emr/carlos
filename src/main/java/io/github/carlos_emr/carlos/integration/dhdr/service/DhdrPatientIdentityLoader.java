@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.service;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrPatientIdentity;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrGenders;
 import org.springframework.context.annotation.Lazy;
@@ -36,7 +37,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Reads who a patient is from the EMR's own record, in the five items DHDR works with
@@ -53,8 +53,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Lazy
 @Transactional(readOnly = true)
 public class DhdrPatientIdentityLoader {
-
-    private static final String ONTARIO_CARD_TYPE = "ON";
 
     private final DemographicDao demographicDao;
 
@@ -87,19 +85,9 @@ public class DhdrPatientIdentityLoader {
         return new DhdrPatientIdentity(
                 givenNames,
                 demographic.getLastName(),
-                ontarioHealthCardNumber(demographic),
+                OntarioHealthCards.numberOf(demographic),
                 DhdrGenders.fhirCode(demographic.getSex()),
                 birthDate(demographic));
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String ontarioHealthCardNumber(Demographic demographic) {
-        String cardType = demographic.getHcType();
-        if (cardType == null || !ONTARIO_CARD_TYPE.equalsIgnoreCase(cardType.trim())) {
-            return null;
-        }
-        return DhdrPatientIdentity.ontarioHealthCardDigits(demographic.getHin());
     }
 
     /** The record keeps the date in three text columns; any of them can be empty or unusable. */

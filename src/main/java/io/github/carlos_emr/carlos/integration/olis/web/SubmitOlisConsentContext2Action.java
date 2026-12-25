@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.cms.dto.CmsUserContext;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsEndpointResolver;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
 import io.github.carlos_emr.carlos.integration.cms.support.CmsResourceIds;
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
@@ -44,6 +45,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforceme
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextResolver;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -60,6 +62,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -232,17 +235,6 @@ public class SubmitOlisConsentContext2Action extends ActionSupport {
             return NONE;
         }
 
-        Demographic patient = demographicDao.getDemographicById(demographicNo);
-        CmsPatientContext patientContext = buildPatientContext(patient, demographicNo, providerNo);
-        if (patientContext == null || !patientContext.missingItems().isEmpty()) {
-            consentCoordinator.recordProgress(decision, "PATIENT_CONTEXT_INCOMPLETE");
-            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
-                    Map.of("ok", false,
-                            "errorCode", "PATIENT_CONTEXT_INCOMPLETE",
-                            "message", "Patient chart is missing required demographics for CMS consent context."));
-            return NONE;
-        }
-
         Duration wholeCall = Duration.ofSeconds(
                 Math.max(1L, (long) config.getConnectTimeoutSeconds() + config.getReadTimeoutSeconds()));
         Instant now = clock.instant();
@@ -259,6 +251,20 @@ public class SubmitOlisConsentContext2Action extends ActionSupport {
                 cmsEndpoint,
                 now.plus(wholeCall.multipliedBy(4L)),
                 0);
+
+        Demographic patient = demographicDao.getDemographicById(demographicNo);
+        CmsPatientContext patientContext = buildPatientContext(patient, demographicNo, providerNo);
+        if (patientContext == null || !patientContext.missingItems().isEmpty()) {
+            consentCoordinator.recordProgress(decision, "PATIENT_CONTEXT_INCOMPLETE");
+            consentCoordinator.closeEarlierPatient(scope, userContext);
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                    Map.of("ok", false,
+                            "errorCode", "PATIENT_CONTEXT_INCOMPLETE",
+                            "message", patientContext == null
+                                    ? LocaleUtils.getMessage(request, "olis.search.noChart")
+                                    : missingItemsMessage(request, patientContext)));
+            return NONE;
+        }
 
         OlisConsentOverrideCoordinator.PcoiSessionLaunchResult launchResult =
                 consentCoordinator.initiateFhirPcoiOverride(
@@ -316,7 +322,7 @@ public class SubmitOlisConsentContext2Action extends ActionSupport {
             return null;
         }
         String resourceId = CmsResourceIds.of("patient", demographicNo + ":" + (providerNo == null ? "" : providerNo));
-        String hin = normalizeTenDigitHin(patient.getHin());
+        String hin = OntarioHealthCards.numberOf(patient);
         List<String> given = new ArrayList<>();
         if (patient.getFirstName() != null && !patient.getFirstName().isBlank()) {
             given.add(patient.getFirstName().trim());
@@ -327,12 +333,11 @@ public class SubmitOlisConsentContext2Action extends ActionSupport {
         return new CmsPatientContext(resourceId, hin, given, family, gender, birthDate);
     }
 
-    private static String normalizeTenDigitHin(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        String digits = raw.replaceAll("[^0-9]", "");
-        return digits.length() >= 10 ? digits.substring(0, 10) : null;
+    private static String missingItemsMessage(HttpServletRequest request, CmsPatientContext patientContext) {
+        return LocaleUtils.getMessage(request, "olis.search.consent.patientIncomplete") + " "
+                + patientContext.missingItems().stream()
+                        .map(item -> LocaleUtils.getMessage(request, "smart.launch.patient.item." + item.name()))
+                        .collect(Collectors.joining("; "));
     }
 
     private static String mapFhirGender(String sex) {

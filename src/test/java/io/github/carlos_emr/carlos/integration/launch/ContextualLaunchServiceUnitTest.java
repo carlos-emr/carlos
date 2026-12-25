@@ -401,6 +401,7 @@ class ContextualLaunchServiceUnitTest {
     private static Demographic fakeDemographic(int id, String hin) {
         Demographic d = new Demographic();
         d.setDemographicNo(id);
+        d.setHcType("ON");
         d.setHin(hin);
         d.setFirstName("FAKE-Patient");
         d.setLastName("FAKE-Record");

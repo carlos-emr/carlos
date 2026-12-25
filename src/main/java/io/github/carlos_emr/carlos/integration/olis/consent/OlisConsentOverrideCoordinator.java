@@ -220,6 +220,20 @@ public class OlisConsentOverrideCoordinator {
         }
     }
 
+    /**
+     * Closes the patient still open in the context service when the consent step of another patient
+     * cannot start, because Ontario Health must not go on showing a patient the clinician has left.
+     *
+     * @param scope       CmsCallScope grant-bound CMS call scope
+     * @param userContext CmsUserContext clinician context
+     */
+    public void closeEarlierPatient(CmsCallScope scope, CmsUserContext userContext) {
+        CmsEventResult userResult = contextManagementService.establishUserContext(scope, userContext);
+        if (userResult.isAcknowledged() && userResult.hubTopic() != null) {
+            contextManagementService.closeOpenPatient(scope, userResult.hubTopic(), CmsAttempts.STANDARD);
+        }
+    }
+
     private PcoiSessionLaunchResult openViewletForPatient(
             CmsCallScope scope,
             String hubTopic,

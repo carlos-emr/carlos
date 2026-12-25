@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsEndpointResolver;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -189,6 +191,27 @@ class OlisConsentDecisionAuditUnitTest {
         assertThat(harness.events()).isEmpty();
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "BC"})
+    @DisplayName("should not send a number as an Ontario one, and close the earlier patient, when the card is not from Ontario")
+    void shouldNotSendNumber_whenCardIsNotFromOntario(String cardType) throws Exception {
+        contextService.patientOpen(ContextServiceHarness.scope("_ereferral"), ContextServiceHarness.TOPIC,
+                ContextServiceHarness.patient("launched", "9999999902"), 1002, CmsAttempts.STANDARD);
+        harness.restart();
+        Demographic otherCard = patient();
+        otherCard.setHcType(cardType);
+        when(patients.getDemographicById(1001)).thenReturn(otherCard);
+
+        openConsentStep();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("PATIENT_CONTEXT_INCOMPLETE", "Ontario health card number")
+                .doesNotContain("9999999901");
+        assertThatTheDecisionIsRecorded("PATIENT_CONTEXT_INCOMPLETE");
+        assertThat(harness.events()).containsExactly("Patient-close 9999999902");
+    }
+
     @Test
     @DisplayName("should ask for the reason and start nothing when it is missing")
     void shouldStartNothing_whenTheReasonIsMissing() throws Exception {
@@ -241,6 +264,7 @@ class OlisConsentDecisionAuditUnitTest {
         patient.setDemographicNo(1001);
         patient.setLastName("FAKE-Record");
         patient.setFirstName("FAKE-Patient");
+        patient.setHcType("ON");
         patient.setHin("9999999901");
         patient.setSex("F");
         patient.setYearOfBirth("1984");

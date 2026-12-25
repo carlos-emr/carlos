@@ -22,11 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.dto;
 
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Who a patient is, in the five items DHDR03.02 compares: the EMR's record of the patient, or the
@@ -67,8 +66,6 @@ public record DhdrPatientIdentity(
         BIRTH_DATE
     }
 
-    private static final Pattern ONTARIO_HEALTH_CARD = Pattern.compile("^(\\d{10})[A-Za-z]{0,2}$");
-
     /** Drops blank given names and copies the list. */
     public DhdrPatientIdentity {
         List<String> names = new ArrayList<>();
@@ -93,11 +90,7 @@ public record DhdrPatientIdentity(
      * @return String the ten digits, or {@code null} when the text is not such a number
      */
     public static String ontarioHealthCardDigits(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        Matcher matcher = ONTARIO_HEALTH_CARD.matcher(raw.replaceAll("[\\s-]", ""));
-        return matcher.matches() ? matcher.group(1) : null;
+        return OntarioHealthCards.digits(raw);
     }
 
     /**

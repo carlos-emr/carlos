@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.integration.cms.service.CmsEndpointResolver;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
 import io.github.carlos_emr.carlos.integration.cms.service.ContextManagementService;
 import io.github.carlos_emr.carlos.integration.cms.support.CmsResourceIds;
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
@@ -500,6 +502,7 @@ public class ContextualLaunchService {
     /**
      * Builds a CMS-compliant {@link CmsPatientContext} from a CARLOS {@link Demographic} using the
      * 10-digit Ontario HIN (OID {@value #ONTARIO_HIN_OID}) and a hashed non-sequential resource id.
+     * A number whose card type is not Ontario counts as missing.
      *
      * @param demographic Demographic CARLOS patient record
      * @return CmsPatientContext validated patient context
@@ -507,7 +510,6 @@ public class ContextualLaunchService {
     public static CmsPatientContext buildCmsPatientContext(Demographic demographic) {
         Objects.requireNonNull(demographic, "demographic");
         String resourceId = CmsResourceIds.of("patient", String.valueOf(demographic.getDemographicNo()));
-        String rawHin = demographic.getHin() == null ? null : demographic.getHin().replaceAll("[^0-9]", "");
         List<String> givenNames = demographic.getFirstName() != null && !demographic.getFirstName().isBlank()
                 ? List.of(demographic.getFirstName().trim())
                 : List.of();
@@ -515,7 +517,7 @@ public class ContextualLaunchService {
         LocalDate birthDate = extractBirthDate(demographic);
         return new CmsPatientContext(
                 resourceId,
-                rawHin,
+                OntarioHealthCards.numberOf(demographic),
                 givenNames,
                 demographic.getLastName(),
                 gender,
@@ -607,6 +609,8 @@ public class ContextualLaunchService {
         }
         CmsPatientContext patientCtx = buildCmsPatientContext(demographic);
         if (!patientCtx.missingItems().isEmpty()) {
+            // This patient cannot take the place of the one of an earlier launch, who must not stay open.
+            contextManagementService.closeOpenPatient(scope, hubTopic, CmsAttempts.STANDARD);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "FAILED",
                     correlationId, ContextualLaunchResult.PATIENT_CONTEXT_INCOMPLETE);
             return new CmsContextOutcome(null, ContextualLaunchResult.patientContextIncomplete(

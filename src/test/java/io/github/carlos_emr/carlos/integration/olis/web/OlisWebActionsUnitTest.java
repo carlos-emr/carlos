@@ -1730,6 +1730,7 @@ class OlisWebActionsUnitTest {
         demo.setDemographicNo(1001);
         demo.setLastName("FAKE-CONSENT");
         demo.setFirstName("FAKE-PT");
+        demo.setHcType("ON");
         demo.setHin("9999999901");
         demo.setSex("F");
         demo.setYearOfBirth("1984");
