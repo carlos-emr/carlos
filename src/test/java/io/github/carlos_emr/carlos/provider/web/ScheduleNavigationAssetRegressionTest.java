@@ -415,27 +415,45 @@ class ScheduleNavigationAssetRegressionTest {
     }
 
     @Test
-    @DisplayName("should validate scheduleView=legacy curProvider zoom against ScheduleResourceResolver")
-    void shouldValidateLegacyZoomCurProvider_withScheduleResourceResolver() throws IOException {
-        String appointmentProviderDay = Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8);
-        String normalized = normalizeWhitespace(appointmentProviderDay);
+    @DisplayName("the legacy sheet resolves the week or zoom before selecting a date and a saved provider")
+    void shouldResolveLegacyProvider_beforeAdjustingWeekAndApplyingSavedView() throws IOException {
+        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
 
-        assertThat(normalized)
-                .contains("boolean isLegacyZoomRequest = ScheduleViewRoute.LEGACY.equals("
-                        + " request.getParameter(ScheduleViewRoute.VIEW_PARAMETER))"
-                        + " && view == 1"
-                        + " && request.getParameter(\"curProvider\") != null"
-                        + " && !request.getParameter(\"curProvider\").isBlank();")
-                .contains("legacyZoom = legacyZoomResolver.resolveLegacyZoom("
-                        + " loggedInInfo1, mygroupno, selectedSite, bMultisites, isMobileOptimized,"
-                        + " request.getParameter(\"curProvider\")).orElse(null);")
-                .contains("if (legacyZoom == null) {")
-                .contains("view = 0;");
+        assertThat(day).containsSubsequence(
+                "if (ScheduleViewRoute.legacyRequested(request) && (isWeekView || view == 1))",
+                "legacyZoom = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,"
+                        + " isMobileOptimized, request.getParameter(\"curProvider\"), isWeekView ? provNum : null)",
+                "if (isWeekView || legacyZoom == null) { view = 0;",
+                "if (legacyZoom == null) { isWeekView = false;",
+                "cal.add(Calendar.DATE,",
+                "if (legacyZoom != null && !isWeekView) { numProvider = 1;",
+                "curProvider_no = new String[]{legacyZoom.providerNo()};",
+                "curProviderName = new String[]{legacyZoom.name()};",
+                "else if (mygroupno != null && providerBean.get(mygroupno) != null)",
+                "if (isWeekView && legacyZoom != null && !Arrays.asList(curProvider_no).contains(provNum))",
+                "curProvider_no[numProvider] = legacyZoom.providerNo();",
+                "curProviderName[numProvider] = legacyZoom.name();",
+                "numProvider++;");
+    }
 
-        int legacyZoomBranch = appointmentProviderDay.indexOf("if (legacyZoom != null)");
-        int singleProviderBranch = appointmentProviderDay.indexOf("else if (mygroupno != null && providerBean.get(mygroupno) != null)");
-        assertThat(legacyZoomBranch).isGreaterThan(0);
-        assertThat(singleProviderBranch).isGreaterThan(legacyZoomBranch);
+    @Test
+    @DisplayName("legacy zoom and week navigation keep the explicit route so each date rechecks the provider")
+    void shouldPreserveResolvedLegacyView_whenChangingDatesOrUpdatingStatus() throws IOException {
+        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+        assertThat(day).containsSubsequence(
+                "String viewString = view == 0 ? \"&view=0\" : \"&view=1\" + curProviderString + curProviderNameString;",
+                "if (legacyZoom != null) {",
+                "viewString += \"&scheduleView=legacy\";",
+                "(day-7):(day-1)%><%=viewString%>",
+                "String calendarView = legacyZoom == null ? \"&view=0\" : viewString;",
+                "(day+7):(day+1)%><%=viewString%>",
+                "<%=viewString.substring(1)%>");
+        assertThat(Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8))
+                .containsSubsequence("qsParm['scheduleView'] === 'legacy'", "destination += '&scheduleView=legacy';");
+        assertThat(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP.resolveSibling("provideraddstatus.jsp"),
+                StandardCharsets.UTF_8))
+                .containsSubsequence("\"legacy\".equals(request.getParameter(\"scheduleView\"))",
+                        "displaypage += \"&scheduleView=legacy\";");
     }
 
     private static int countOccurrences(String haystack, String needle) {

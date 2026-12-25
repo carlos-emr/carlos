@@ -752,11 +752,38 @@ class ScheduleResourceResolverUnitTest {
         @Test
         @DisplayName("should resolve an authorized provider even when a different single provider is saved")
         void shouldResolveAuthorizedProvider_whenSingleProviderSaved() {
-            var resolved = resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER);
+            var resolved = resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER, null);
 
             assertThat(resolved).isPresent();
             assertThat(resolved.get().providerNo()).isEqualTo(OTHER);
             assertThat(resolved.get().name()).isEqualTo("FAKE-Other FAKE-Nurse");
+        }
+
+        @Test
+        @DisplayName("the selected week wins over the previous day zoom and the saved provider")
+        void shouldUseWeekProvider_whenDayZoomIsStillPresent() {
+            assertThat(resolver.resolveLegacyZoom(info, SELF, null, false, false, OTHER, THIRD))
+                    .get().extracting(ScheduleResource::providerNo).isEqualTo(THIRD);
+            // The next week's link carries provider_no alone.
+            assertThat(resolver.resolveLegacyZoom(info, SELF, null, false, false, null, THIRD))
+                    .get().extracting(ScheduleResource::providerNo).isEqualTo(THIRD);
+        }
+
+        @Test
+        @DisplayName("a refused week never falls through to an allowed day zoom")
+        void shouldRejectWeek_whenOnlyTheDayProviderIsAllowed() {
+            restrict(THIRD);
+
+            assertThat(resolver.resolveLegacyZoom(info, SELF, null, false, false, OTHER, THIRD)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, SELF, null, false, false, THIRD, OTHER))
+                    .get().extracting(ScheduleResource::providerNo).isEqualTo(OTHER);
+        }
+
+        @Test
+        @DisplayName("a login without a saved group can open an authorized day or week")
+        void shouldUseDefaultGroup_whenSavedGroupIsMissing() {
+            assertThat(resolver.resolveLegacyZoom(info, null, null, false, false, OTHER, null)).isPresent();
+            assertThat(resolver.resolveLegacyZoom(info, " ", null, false, false, null, OTHER)).isPresent();
         }
 
         @Test
@@ -766,7 +793,7 @@ class ScheduleResourceResolverUnitTest {
             restriction.setMyGroupNo(OTHER);
             when(restrictionDao.findByProviderNo(SELF)).thenReturn(List.of(restriction));
 
-            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER, null)).isEmpty();
         }
 
         @Test
@@ -774,8 +801,8 @@ class ScheduleResourceResolverUnitTest {
         void shouldReturnEmpty_whenOutsideTeamUnderTeamScheduleOnly() {
             grant(security, "_team_schedule_only", "r");
 
-            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER)).isEmpty();
-            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, SELF)).isPresent();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER, null)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, SELF, null)).isPresent();
         }
 
         @Test
@@ -785,17 +812,17 @@ class ScheduleResourceResolverUnitTest {
             when(siteDao.getProviderNoBySiteLocation("FAKE Clinic")).thenReturn(List.of(SELF));
             when(siteDao.getGroupBySiteLocation("FAKE Clinic")).thenReturn(List.of());
 
-            assertThat(resolver.resolveLegacyZoom(info, THIRD, "FAKE Clinic", true, false, OTHER)).isEmpty();
-            assertThat(resolver.resolveLegacyZoom(info, THIRD, "FAKE Clinic", true, false, SELF)).isPresent();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, "FAKE Clinic", true, false, OTHER, null)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, "FAKE Clinic", true, false, SELF, null)).isPresent();
         }
 
         @Test
         @DisplayName("should return empty for null, blank, or unknown provider numbers")
         void shouldReturnEmpty_whenProviderBlankOrUnknown() {
-            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, null)).isEmpty();
-            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, "   ")).isEmpty();
-            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, "FAKE-unknown")).isEmpty();
-            assertThat(resolver.resolveLegacyZoom(null, THIRD, null, false, false, OTHER)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, null, null)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, "   ", null)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, "FAKE-unknown", null)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(null, THIRD, null, false, false, OTHER, null)).isEmpty();
         }
     }
 

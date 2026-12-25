@@ -175,6 +175,7 @@ function initializeQSArray() {
     qsParm['month'] = null;
     qsParm['day'] = null;
     qsParm['view'] = null;
+    qsParm['scheduleView'] = null;
     qsParm['curProvider'] = null;
     qsParm['curProviderName'] = null;
     qsParm['displaymode'] = null;
@@ -282,6 +283,9 @@ function getLocation(id, multiplier) {
         + '&dboperation=' + encodeURIComponent(qsParm['dboperation'] || 'searchappointmentday')
         + '&viewall=' + encodeURIComponent(qsParm['viewall'] || '0');
 
+    if (qsParm['scheduleView'] === 'legacy' && (qsParm['view'] === '1' || qsParm['weekView'] === 'true')) {
+        destination += '&scheduleView=legacy';
+    }
     if (qsParm['curProvider']) {
         destination += '&curProvider=' + encodeURIComponent(qsParm['curProvider']);
     }

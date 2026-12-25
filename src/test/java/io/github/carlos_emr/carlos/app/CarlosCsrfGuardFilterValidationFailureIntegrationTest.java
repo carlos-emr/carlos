@@ -15,11 +15,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.apache.logging.log4j.Level;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -90,9 +93,15 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
         }
     }
 
-    @Test
+    static Stream<RuntimeException> tokenServiceFailures() {
+        return Stream.of(new IllegalStateException("FAKE token service unavailable"),
+                new IllegalArgumentException("FAKE invalid token configuration"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tokenServiceFailures")
     @DisplayName("should reject with 503 and log an error when token generation fails on an active session")
-    void shouldRejectWithServiceUnavailable_whenTokenGenerationFailsOnActiveSession() throws Exception {
+    void shouldRejectWithServiceUnavailable_whenTokenGenerationFailsOnActiveSession(RuntimeException failure) throws Exception {
         try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration();
              LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
             MockHttpServletRequest request = scheduleRequest("GET");
@@ -100,7 +109,6 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             CsrfGuard guard = spy(fixture.guard());
             var tokens = spy(fixture.guard().getTokenService());
             var sessionKey = fixture.guard().getLogicalSessionExtractor().extract(request).getKey();
-            var failure = new IllegalStateException("FAKE token service failure");
             var reached = new AtomicBoolean();
             doReturn(tokens).when(guard).getTokenService();
             doThrow(failure).when(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());

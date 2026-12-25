@@ -319,6 +319,23 @@
     if (provNum == null || provNum.isBlank()) {
         isWeekView = false;
     }
+    boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
+    ScheduleResourceResolver.ScheduleResource legacyZoom = null;
+    if (ScheduleViewRoute.legacyRequested(request) && (isWeekView || view == 1)) {
+        ScheduleResourceResolver resolver = SpringUtils.getBean(ScheduleResourceResolver.class);
+        if (resolver != null) {
+            legacyZoom = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,
+                    isMobileOptimized, request.getParameter("curProvider"), isWeekView ? provNum : null).orElse(null);
+        }
+        // Weeks use provider_no. Discard a previous day's zoom, including on subsequent links.
+        if (isWeekView || legacyZoom == null) {
+            view = 0;
+        }
+        // Fall back to the ordinary day before adjusting its date to the start of a week.
+        if (legacyZoom == null) {
+            isWeekView = false;
+        }
+    }
     int nProvider;
 
     GregorianCalendar cal = new GregorianCalendar();
@@ -447,7 +464,6 @@
 
         <!-- Determine which stylesheet to use: mobile-optimized or regular -->
         <%
-            boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
             if (isMobileOptimized) {
         %>
         <meta name="viewport"
@@ -521,12 +537,17 @@
                 self.location.href = "<%= request.getContextPath() %>/schedule/FlipView?originalpage=<%= request.getContextPath() %>/provider/providercontrol&startDate=<%=year+"-"+month+"-"+day%>" + "&provider_no=" + s;
             }
 
+            function legacyViewSuffix() {
+                return new URLSearchParams(window.location.search).get('scheduleView') === 'legacy'
+                    ? '&scheduleView=legacy' : '';
+            }
+
             function goWeekView(s) {
-                self.location.href = "<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=month%>&day=<%=day%>&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1&weekView=true&provider_no=" + s;
+                self.location.href = "<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=month%>&day=<%=day%>&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1&weekView=true&provider_no=" + encodeURIComponent(s) + legacyViewSuffix();
             }
 
             function goZoomView(s, n) {
-                self.location.href = "<%= request.getContextPath() %>/provider/providercontrol?year=<%=strYear%>&month=<%=strMonth%>&day=<%=strDay%>&view=1&curProvider=" + s + "&curProviderName=" + encodeURIComponent(n) + "&displaymode=day&dboperation=searchappointmentday";
+                self.location.href = "<%= request.getContextPath() %>/provider/providercontrol?year=<%=strYear%>&month=<%=strMonth%>&day=<%=strDay%>&view=1&curProvider=" + encodeURIComponent(s) + "&curProviderName=" + encodeURIComponent(n) + "&displaymode=day&dboperation=searchappointmentday" + legacyViewSuffix();
             }
 
             function findProvider(p, m, d) {
@@ -690,27 +711,7 @@
             }
         }
 
-        boolean isLegacyZoomRequest = ScheduleViewRoute.LEGACY.equals(
-                request.getParameter(ScheduleViewRoute.VIEW_PARAMETER))
-                && view == 1
-                && request.getParameter("curProvider") != null
-                && !request.getParameter("curProvider").isBlank();
-        ScheduleResourceResolver.ScheduleResource legacyZoom = null;
-        if (isLegacyZoomRequest) {
-            ScheduleResourceResolver legacyZoomResolver = SpringUtils.getBean(ScheduleResourceResolver.class);
-            if (legacyZoomResolver != null) {
-                legacyZoom = legacyZoomResolver.resolveLegacyZoom(
-                        loggedInInfo1, mygroupno, selectedSite, bMultisites, isMobileOptimized,
-                        request.getParameter("curProvider")).orElse(null);
-            }
-            if (legacyZoom == null) {
-                // Unauthorized or unknown curProvider on scheduleView=legacy: do not fall through to
-                // the unchecked single-view branch below.
-                view = 0;
-            }
-        }
-
-        if (legacyZoom != null) {
+        if (legacyZoom != null && !isWeekView) {
             numProvider = 1;
             curProvider_no = new String[]{legacyZoom.providerNo()};
             curProviderName = new String[]{legacyZoom.name()};
@@ -826,6 +827,16 @@
             }
         }
 
+        // The week picker still offers the saved day columns. Include the authorized week
+        // provider when it is outside that list so the week loop can select it by provider_no.
+        if (isWeekView && legacyZoom != null && !Arrays.asList(curProvider_no).contains(provNum)) {
+            curProvider_no = Arrays.copyOf(curProvider_no, numProvider + 1);
+            curProviderName = Arrays.copyOf(curProviderName, numProvider + 1);
+            curProvider_no[numProvider] = legacyZoom.providerNo();
+            curProviderName[numProvider] = legacyZoom.name();
+            numProvider++;
+        }
+
         //the view parameter controls how much information is displayed for each appointment such as the name and the E | M | R links. It is normally set in the URL parameter
         //an edge case has been identified where there's likely room to show more data, but because view is set to 0, it's not.
         //author did not feel confident that he could update all references correctly, without introducing regression.
@@ -836,6 +847,10 @@
         String curProviderString = request.getParameter("curProvider") != null ? "&curProvider=" + SafeEncode.forUriComponent(request.getParameter("curProvider")) : "";
         String curProviderNameString = request.getParameter("curProviderName") != null ? "&curProviderName=" + URLEncoder.encode(request.getParameter("curProviderName"), StandardCharsets.UTF_8) : "";
         String viewString = view == 0 ? "&view=0" : "&view=1" + curProviderString + curProviderNameString;
+        if (legacyZoom != null) {
+            // Recheck the chosen provider on each date, even if a different single provider is saved.
+            viewString += "&scheduleView=legacy";
+        }
 
         //Edge case: If the 'displaymode' is set to 'day' and 'viewall' is not equal to 1, then 'view' will be set to 1 to display all links.
         //This is believe to be a situation where there's only a single clinician displayed, so there should be enough space to display all of the data
@@ -1214,7 +1229,8 @@
                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewPrevDay"/>"></span>
                 </a>
                 <%
-                    String calendarUrl = request.getContextPath() + "/share/CalendarPopup?urlfrom=" + request.getContextPath() + "/provider/providercontrol" + "&year=" + strYear + "&month=" + strMonth + "&param=" + URLEncoder.encode("&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewall, "UTF-8");
+                    String calendarView = legacyZoom == null ? "&view=0" : viewString;
+                    String calendarUrl = request.getContextPath() + "/share/CalendarPopup?urlfrom=" + request.getContextPath() + "/provider/providercontrol" + "&year=" + strYear + "&month=" + strMonth + "&param=" + URLEncoder.encode(calendarView + "&displaymode=day&dboperation=searchappointmentday&viewall=" + viewall, "UTF-8");
 
                     if (isWeekView) {
                         calendarUrl += URLEncoder.encode("&weekView=true&provider_no=" + provNum, "UTF-8");
