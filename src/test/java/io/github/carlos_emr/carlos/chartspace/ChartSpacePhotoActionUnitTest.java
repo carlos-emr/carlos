@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -100,6 +102,7 @@ class ChartSpacePhotoActionUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(true);
         when(caseManagement.isClientInProgramDomain("999998", "2")).thenReturn(true);
         persister = mock(ChartSpacePhotoPersister.class);
+        when(persister.patientExists(any(), anyInt())).thenReturn(true);
         action = new ChartSpacePhotoAction(new ChartSpaceRequestValidator(security, caseManagement), security, persister);
         upload = temp.resolve("upload_FAKE.tmp").toFile();
         Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
@@ -178,7 +181,7 @@ class ChartSpacePhotoActionUnitTest {
         submit("invalid");
 
         assertThat(response.getStatus()).isEqualTo(409);
-        verifyNoInteractions(persister);
+        verify(persister, never()).save(any(), anyInt(), any());
     }
 
     @Test
@@ -248,6 +251,54 @@ class ChartSpacePhotoActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(response.getContentAsString()).isEmpty();
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should answer 422 when the photo's metadata cannot be removed, filing nothing")
+    void shouldAnswerUnprocessable_whenMetadataCannotBeRemoved() throws Exception {
+        when(persister.save(any(), anyInt(), any())).thenThrow(new ChartSpacePhotoPersister.MetadataNotRemovedException(
+                ChartSpacePhotoPersister.ImageKind.JPEG, new IllegalStateException("FAKE")));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getContentAsString()).isEmpty();
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should refuse an unauthorized caller the same way whether or not the patient exists")
+    void shouldRefuseUnauthorized_beforeCheckingThePatientExists() {
+        when(security.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(false);
+        when(persister.patientExists(any(), anyInt())).thenReturn(false);
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(persister);
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should answer 404 for a patient number no chart has, filing nothing")
+    void shouldAnswerNotFound_whenThePatientDoesNotExist() throws Exception {
+        when(persister.patientExists(info, 2)).thenReturn(false);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        verify(persister, never()).save(any(), anyInt(), any());
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should answer 413 for a photo over the size limit, filing nothing")
+    void shouldAnswerTooLarge_whenThePhotoIsOverTheLimit() throws Exception {
+        Files.write(upload.toPath(), new byte[ChartSpacePhotoPersister.MAX_BYTES + 1]);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(413);
+        verifyNoInteractions(persister);
         assertThat(upload).doesNotExist();
     }
 }

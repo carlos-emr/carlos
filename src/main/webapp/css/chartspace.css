@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -179,11 +180,15 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 
 .cs-layout {
   display: grid;
-  grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr) minmax(0, var(--cs-right-w));
+  grid-template-columns: minmax(0, var(--cs-left-track)) minmax(0, 1fr) minmax(0, var(--cs-right-track));
   grid-template-areas: "left main right"; gap: var(--cs-gap); align-items: start;
   padding: 0 var(--cs-page-pad-x) var(--cs-gap);
 }
 .cs-layout > * { min-width: 0; }
+/* A side column is never narrower than 8rem, whatever percentage the layout sets: at 10% of a small
+   window it would be about 70px, too narrow for its boxes' rows, and their contents pushed the page
+   wider than the screen. Below 640px the columns stack (below). */
+.cs-layout { --cs-left-track: max(8rem, var(--cs-left-w)); --cs-right-track: max(8rem, var(--cs-right-w)); }
 /* Cardiology's right column holds the cardiac test results, whose lines are long: wider side
    columns, so a narrower centre (the page's data-preset, chartSpace.jsp). */
 .cs-page[data-preset="cardiology"] { --cs-left-w: 22%; --cs-right-w: 26%; }
@@ -191,9 +196,9 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-main { grid-area: main; }
 .cs-side-right { grid-area: right; }
 /* A layout with nothing shown in a side column (Eye care has one sidebar) gives its width to main. */
-.cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cs-right-w)); grid-template-areas: "main right"; }
+.cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cs-right-track)); grid-template-areas: "main right"; }
 .cs-layout[data-empty-left="true"] .cs-side-left { display: none; }
-.cs-layout[data-empty-right="true"] { grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr); grid-template-areas: "left main"; }
+.cs-layout[data-empty-right="true"] { grid-template-columns: minmax(0, var(--cs-left-track)) minmax(0, 1fr); grid-template-areas: "left main"; }
 .cs-layout[data-empty-right="true"] .cs-side-right { display: none; }
 .cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
 /* Three columns at every width, as on the legacy encounter page. Only a phone stacks them, with the
@@ -280,6 +285,15 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; }
 .cs-allergy-reaction { flex: 0 1 auto; color: var(--cs-muted); }
 .cs-row-date, .cs-allergy-date, .cs-prev-date, .cs-row-value, .cs-prev-symbol { flex: none; }
+/* A medication's preference dates (start and end) can be wider than a whole sidebar row. When the
+   row is too narrow for both, the dates give way first, ending in "...", down to half the row (or
+   8em, if less); only then does the medication's text. The row's tooltip has the dates in full.
+   Their flex basis is 0, so they never take width from the text by shrinking: while text and the
+   dates' minimum fit, the text keeps its whole width and the dates grow into the rest (all of it,
+   by their grow factor), right-aligned as other rows' dates are; only when even that minimum does
+   not fit does the text shrink. A shrink factor cannot promise this: any share of a shortfall, even
+   a fraction of a pixel, cuts the text's last word to "...". */
+.cs-block-body > ul > li > .cs-med-dates { flex: 1000000 1 0; min-width: min(50%, 8em); text-align: right; }
 
 /* A closed box keeps each row to name, value and date, as the legacy boxes do. The status words
    (Abnormal, Overdue, Long-term, severity...) stay in the page for screen readers and show as
@@ -369,9 +383,15 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-chip {
   border: 1px solid var(--cs-border); border-left: .25rem solid var(--cs-chip-side, var(--cs-border)); border-radius: 3px;
   padding: 0 .375rem; line-height: 1.35; color: var(--cs-muted); background: var(--cs-bg); white-space: nowrap;
+  /* A long name ("Decision Support Alerts") in a narrow column is cut short, not wider than the column. */
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
 }
 .cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .7; }
 .cs-chip.has-data { --cs-chip-side: var(--cs-warn); color: var(--cs-fg); }
+/* A box in More boxes whose data could not be loaded: never styled as an empty one, and marked as a
+   box's own error state is (a warning sign, bold), not red, which in the chart means abnormal. */
+.cs-chip.has-error { border-style: solid; font-style: normal; font-weight: 600; opacity: 1; --cs-chip-side: var(--cs-fg); color: var(--cs-fg); }
+.cs-chip-error { margin-left: .25rem; }
 .cs-chip-n { margin-left: .25rem; padding: 0 .25rem; border-radius: 999px; background: var(--cs-warn); color: var(--cs-warn-fg); font-size: .9em; font-weight: 700; }
 .cs-hidden-panel {
   position: absolute; z-index: 35; top: 100%; right: 0; width: max(100%, var(--cs-expanded-w));

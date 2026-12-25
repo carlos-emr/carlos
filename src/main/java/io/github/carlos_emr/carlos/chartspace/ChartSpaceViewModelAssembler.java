@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -124,10 +125,16 @@ public class ChartSpaceViewModelAssembler {
 
     private ChartSpaceViewModel.Layout layout(LoggedInInfo viewer, EchartDisplayPreferences display,
                                               ChartSpaceLayoutService.Resolved resolved, Locale locale) throws JsonProcessingException {
+        // Read with the layout itself (one snapshot), never looked up again here: a version read later
+        // could belong to a layout another window saved since, and the page's next save would then
+        // pass the stale-save check and overwrite that newer layout.
+        var versions = resolved.versions();
         return new ChartSpaceViewModel.Layout(ChartSpaceLayoutValidator.toJson(resolved.layout()), catalogue(locale),
                 resolved.preset().labelKey(), resolved.preset().id(), resolved.source().name(), resolved.customised(),
                 security.hasPrivilege(viewer, "_pref", "w", null), security.hasPrivilege(viewer, "_admin", "w", null),
-                display.chartSpaceExpandOnHover(), resolved.unavailable());
+                display.chartSpaceExpandOnHover(), resolved.unavailable(),
+                // The versions a write sends back (basedOn), so it never replaces a layout another window saved.
+                versions.provider(), versions.clinic());
     }
 
     private static boolean oceanConfigured() {
