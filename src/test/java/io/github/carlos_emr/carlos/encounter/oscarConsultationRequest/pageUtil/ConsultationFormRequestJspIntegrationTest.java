@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
 import java.sql.Date;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -355,5 +356,35 @@ class ConsultationFormRequestJspIntegrationTest {
         patient("900002");
 
         assertThat(selected(page(), "providerNoSelect")).isEqualTo("900002");
+    }
+
+    @Test
+    void shouldShowTheStoredReferralDate_whenTheDateIsLocked() throws Exception {
+        setting("CONSULTATION_LOCK_REFERRAL_DATE", "true");
+        savedRequest();
+
+        Element date = page().getElementById("referalDate");
+
+        assertThat(date.val()).isEqualTo("2026-03-04");
+        assertThat(date.hasAttr("readonly")).isTrue();
+    }
+
+    @Test
+    void shouldInventNoReferralDate_whenALockedRequestHasNone() throws Exception {
+        setting("CONSULTATION_LOCK_REFERRAL_DATE", "true");
+        savedRequest().setReferralDate(null);
+
+        assertThat(page().getElementById("referalDate").val()).isEmpty();
+    }
+
+    @Test
+    void shouldDateANewReferralToday_whenTheDateIsLocked() throws Exception {
+        setting("CONSULTATION_LOCK_REFERRAL_DATE", "true");
+        LocalDate before = LocalDate.now();
+
+        Element date = page().getElementById("referalDate");
+
+        assertThat(LocalDate.parse(date.val())).isBetween(before, LocalDate.now());
+        assertThat(date.hasAttr("readonly")).isTrue();
     }
 }

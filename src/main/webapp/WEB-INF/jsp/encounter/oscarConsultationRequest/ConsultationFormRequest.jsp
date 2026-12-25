@@ -3026,10 +3026,13 @@ if (userAgent != null) {
 
                                             <td class="consult-form-value">
                                                 <%
-                                                    String refDateFormattedLocked = year + "-" + (mon.length() == 1 ? "0" + mon : mon) + "-" + (day.length() == 1 ? "0" + day : day);
+                                                    // Locked means the day the referral was made: a saved request keeps its own.
+                                                    String refDateFormattedLocked = requestId != null
+                                                            ? (thisForm.getReferalDate() != null ? thisForm.getReferalDate().replace("/", "-") : "")
+                                                            : year + "-" + (mon.length() == 1 ? "0" + mon : mon) + "-" + (day.length() == 1 ? "0" + day : day);
                                                 %>
                                                 <input type="date" class="form-control form-control-sm" id="referalDate" name="referalDate" readonly
-                                                           value="<%=refDateFormattedLocked%>"/>
+                                                           value="<carlos:encode value='<%= refDateFormattedLocked %>' context="htmlAttribute"/>"/>
                                             </td>
 
                                         </oscar:oscarPropertiesCheck>

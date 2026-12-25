@@ -478,8 +478,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         Date date = null;
 
         // By default, the referral date will not have a value on edit, so we need to make sure
-        // that the newly inputted date is parsed, or pulled from the previous date value
-        if (StringUtils.isNotBlank(this.getReferalDate())) {
+        // that the newly inputted date is parsed, or pulled from the previous date value.
+        // A clinic that locks the date keeps the day the referral was made, whatever is posted.
+        if (StringUtils.isNotBlank(this.getReferalDate())
+                && !CarlosProperties.getInstance().isPropertyActive("CONSULTATION_LOCK_REFERRAL_DATE")) {
             date = DateUtils.parseDateStrictly(this.getReferalDate(), format);
         } else {
             date = consult.getReferralDate();

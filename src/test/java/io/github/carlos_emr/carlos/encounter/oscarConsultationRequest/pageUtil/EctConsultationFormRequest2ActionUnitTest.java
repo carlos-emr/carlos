@@ -94,6 +94,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -1041,6 +1042,27 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(consultationRequestDao).merge(existing);
         assertThat(existing.getProviderNo()).isEqualTo("900002");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 2026-03-04", "false, 2026-12-24"})
+    @DisplayName("keeps the referral date on update when the clinic locks it")
+    void shouldKeepTheReferralDate_onlyWhenItIsLocked(String locked, String expected) throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setReferralDate(java.sql.Date.valueOf("2026-03-04"));
+        openEditForm(existing);
+        action.setReferalDate("2026-12-24");
+        CarlosProperties properties = CarlosProperties.getInstance();
+        Object before = properties.setProperty("CONSULTATION_LOCK_REFERRAL_DATE", locked);
+        try {
+            action.execute();
+        } finally {
+            if (before == null) properties.remove("CONSULTATION_LOCK_REFERRAL_DATE");
+            else properties.put("CONSULTATION_LOCK_REFERRAL_DATE", before);
+        }
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getReferralDate()).isEqualToIgnoringHours(expected);
     }
 
     /**
