@@ -339,7 +339,7 @@
         <br>
         <div id="OTHER" class="d-none">
             <fmt:message key="lab.ca.all.testUploader.pleaseSpecifyTheOtherLabType"/>:<br>
-            <input type="text" id="otherType">
+            <input type="text" name="otherType" id="otherType">
         </div>
 
         <br>

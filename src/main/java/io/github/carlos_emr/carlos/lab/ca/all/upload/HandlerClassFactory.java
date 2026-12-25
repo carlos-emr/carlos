@@ -50,11 +50,13 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 
 import java.io.InputStream;
 import java.util.List;
+import java.util.Objects;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 public final class HandlerClassFactory {
 
     private static final Logger logger = MiscUtils.getLogger();
+    private static final String MESSAGE_CONFIG = "io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml";
 
     private HandlerClassFactory() {
         // don't instantiate
@@ -79,7 +81,7 @@ public final class HandlerClassFactory {
         if ("ExcellerisON".equals(type)) {
             return new ExcellerisOntarioHandler();
         }
-        try (InputStream is = HandlerClassFactory.class.getClassLoader().getResourceAsStream("io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml")) {
+        try (InputStream is = HandlerClassFactory.class.getClassLoader().getResourceAsStream(MESSAGE_CONFIG)) {
             logger.info("HandlerClassFactory.getHandler: Loading config from io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml, stream is: {}", is != null ? "valid" : "null");
 
             XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
@@ -122,6 +124,21 @@ public final class HandlerClassFactory {
                 logger.error("HandlerClassFactory.getHandler: Could not create message handler: {}, Using default message handler instead", LogSafe.sanitize(msgHandler), e);
                 return (new DefaultHandler());
             }
+        }
+    }
+
+    /**
+     * Lists the lab types that have a reader of their own in message_config.xml.
+     *
+     * @return the configured names; empty when the configuration cannot be read
+     */
+    public static List<String> configuredTypes() {
+        try (InputStream config = HandlerClassFactory.class.getClassLoader().getResourceAsStream(MESSAGE_CONFIG)) {
+            return XmlUtils.createSecureXmlTreeParser().parse(config).getRootElement().getChildren().stream()
+                    .map(handler -> handler.getAttributeValue("name")).filter(Objects::nonNull).toList();
+        } catch (Exception e) {
+            logger.error("Could not read the configured lab types", e);
+            return List.of();
         }
     }
 

@@ -53,6 +53,7 @@ import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -132,6 +133,18 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             return INPUT;
         }
 
+        HttpServletRequest upload = ServletActionContext.getRequest();
+        String fileType = getFileType(upload);
+        if (isTypedByHand(upload)) {
+            Optional<String> known = findKnownType(fileType);
+            if (known.isEmpty()) {
+                addActionError(ResourceBundle.getBundle("oscarResources", upload.getLocale())
+                        .getString("lab.ca.all.testUploader.unknownOtherLabType"));
+                return INPUT;
+            }
+            fileType = known.get();
+        }
+
         String reference = UUID.randomUUID().toString();
         response.setHeader(UPLOAD_REFERENCE_HEADER, reference);
         Map<String, FileStatus> filesStatusMap = new HashMap<>();
@@ -139,8 +152,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         try (var _ = CloseableThreadContext.put(UPLOAD_LOG_CONTEXT, reference)) {
             for (int i = 0; i < importFiles.size(); i++) {
                 String fileName = importFilesFileName.get(i);
-                FileStatus status = processUploadedFile(loggedInInfo, importFiles.get(i), fileName,
-                        importFilesContentType.get(i));
+                FileStatus status = processUploadedFile(loggedInInfo, importFiles.get(i), fileName, fileType);
                 filesStatusMap.put(fileName, status);
                 if (status == FileStatus.EXISTS) {
                     firstUploadNote(importFiles.get(i)).ifPresent(note -> firstUploadNotes.put(fileName, note));
@@ -160,7 +172,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         }
     }
 
-    private FileStatus processUploadedFile(LoggedInInfo loggedInInfo, File file, String fileName, String contentType) {
+    private FileStatus processUploadedFile(LoggedInInfo loggedInInfo, File file, String fileName, String fileType) {
         // Convert File to InputStream and process
         try (InputStream inputStream = PathValidationUtils.openValidatedUploadInputStream(file)) {
             String filePath = Utilities.saveFile(inputStream, fileName);
@@ -169,7 +181,7 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
                 return FileStatus.FAILED;
             }
             // Continue with your existing processing logic
-            return processFile(loggedInInfo, ServletActionContext.getRequest(), filePath, getFileType(ServletActionContext.getRequest()));
+            return processFile(loggedInInfo, ServletActionContext.getRequest(), filePath, fileType);
         } catch (IOException | SecurityException e) {
             // SecurityException covers PathValidationUtils rejecting a misconfigured DOCUMENT_DIR or a
             // bad saved path; fail just this file (like an IOException) instead of aborting the batch.
@@ -213,6 +225,24 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         }
 
         return null;
+    }
+
+    /** Whether the lab type comes from the box under "Other" instead of the list. */
+    private static boolean isTypedByHand(HttpServletRequest request) {
+        String listed = request.getParameter("type");
+        return (listed == null || listed.equals("OTHER")) && request.getParameter("otherType") != null;
+    }
+
+    /**
+     * Finds the lab type staff typed, in any letter case. An unknown one would be read by the general
+     * reader, and the wrong reading would then keep the file from being uploaded under its right type.
+     * Listed types without a reader of their own are known: the general reader is meant for them.
+     */
+    private static Optional<String> findKnownType(String typed) {
+        String wanted = typed.trim();
+        return Stream.concat(Arrays.stream(LabType.values()).map(LabType::name),
+                        HandlerClassFactory.configuredTypes().stream())
+                .filter(known -> String.CASE_INSENSITIVE_ORDER.compare(known, wanted) == 0).findFirst();
     }
 
     private FileStatus processFile(LoggedInInfo loggedInInfo, HttpServletRequest request, String filePath, String fileType) {
