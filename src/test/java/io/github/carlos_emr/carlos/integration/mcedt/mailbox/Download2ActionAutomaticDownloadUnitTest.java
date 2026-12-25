@@ -194,6 +194,42 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         assertThat(inboxFiles()).containsExactly("FAKE1.txt");
     }
 
+    /** Ministry names have a month but no year, so a name can come back. */
+    @Test
+    void shouldKeepEveryFile_whenTheMinistryUsesANameAgain() throws Exception {
+        Files.writeString(inbox.resolve("PL999999.001"), "FAKE report of last year");
+        mailboxes.get(FIRST_NUMBER).holds(201, 200).named("PL999999.001");
+
+        Page last = openAndDownloadAll();
+
+        assertThat(inbox.resolve("PL999999.001")).hasContent("FAKE report of last year");
+        assertThat(inbox.resolve("PL999999.001-2")).hasContent("FAKE content of 200");
+        assertThat(inbox.resolve("PL999999.001-3")).hasContent("FAKE content of 201");
+        assertThat(last.errors()).isEmpty();
+        assertThat(last.messages()).hasSize(2).allSatisfy(message -> assertThat(message).contains("PL999999.001"));
+        assertThat(last.messages().get(0)).contains("PL999999.001-2");
+        assertThat(last.messages().get(1)).contains("PL999999.001-3");
+
+        assertThat(openAndDownloadAll().messages()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheInboxFile_whenAChosenFileHasItsName() throws Exception {
+        Files.writeString(inbox.resolve("PL999999.001"), "FAKE report of last year");
+        mailboxes.get(FIRST_NUMBER).holds(200).named("PL999999.001");
+        Map<String, String> chosen = Map.of("method", "userDownload", "resourceId", "200");
+
+        Page first = submit(chosen);
+        // The same file again is no other file: it keeps the name it was given.
+        submit(chosen);
+
+        assertThat(first.errors()).isEmpty();
+        assertThat(String.join("\n", first.messages())).contains("PL999999.001-2");
+        assertThat(inboxFiles()).containsExactly("PL999999.001", "PL999999.001-2");
+        assertThat(inbox.resolve("PL999999.001")).hasContent("FAKE report of last year");
+        assertThat(inbox.resolve("PL999999.001-2")).hasContent("FAKE content of 200");
+    }
+
     /** What one answer of the action put on the page, and the file the page will ask for next. */
     private record Page(List<String> errors, List<String> messages, String next) { }
 
@@ -254,6 +290,7 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         private int failingPage;
         private int fileWithoutContent;
         private String refusal;
+        private String name = "FAKE%d.txt";
 
         Mailbox() throws Exception {
             when(delegate.getTypeList()).thenReturn(new TypeListResult());
@@ -275,6 +312,10 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         Mailbox withoutContent(int id) {
             fileWithoutContent = id;
             return this;
+        }
+
+        void named(String onlyName) {
+            name = onlyName;
         }
 
         void refuses(String reason) {
@@ -301,7 +342,7 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
                 var row = new DetailData();
                 row.setResourceID(BigInteger.valueOf(id));
                 row.setResourceType("ER");
-                row.setDescription("FAKE" + id + ".txt");
+                row.setDescription(name.formatted(id));
                 row.setStatus(ResourceStatus.DOWNLOADABLE);
                 reply.getData().add(row);
             });
@@ -316,7 +357,7 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
                 }
                 var file = new DownloadData();
                 file.setResourceID(id);
-                file.setDescription("FAKE" + id + ".txt");
+                file.setDescription(name.formatted(id));
                 file.setContent(("FAKE content of " + id).getBytes(StandardCharsets.UTF_8));
                 reply.getData().add(file);
             }

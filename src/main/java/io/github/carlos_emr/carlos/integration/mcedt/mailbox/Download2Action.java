@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
 
 import java.io.File;
+import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,10 +43,10 @@ import java.util.TreeMap;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -74,6 +75,7 @@ public class Download2Action extends ActionSupport {
      * is shown, so only the last one can be read.
      */
     private static final String SESSION_KEY_AUTO_ERRORS = "mcedtAutoDownloadErrors";
+    private static final String SESSION_KEY_AUTO_NOTICES = "mcedtAutoDownloadNotices";
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -125,8 +127,10 @@ public class Download2Action extends ActionSupport {
                 files.addAll(newFiles(serviceId));
             } catch (Exception e) {
                 logger.error("Unable to list the MCEDT files of billing number {}", LogSafe.sanitize(serviceId), e);
-                showUntilFinished(getText("resourceAction.getResourceList.serviceFault",
-                        new String[]{serviceId, McedtMessageCreator.exceptionToString(e)}));
+                String error = getText("resourceAction.getResourceList.serviceFault",
+                        new String[]{serviceId, McedtMessageCreator.exceptionToString(e)});
+                addActionError(error);
+                showUntilFinished(SESSION_KEY_AUTO_ERRORS, error);
             }
         }
         this.setData(files);
@@ -200,12 +204,11 @@ public class Download2Action extends ActionSupport {
         return waiting;
     }
 
-    /** Shows an error on this page and on every later page of this automatic download. */
-    private void showUntilFinished(String error) {
-        addActionError(error);
-        ArrayList<String> errors = shownUntilFinished(SESSION_KEY_AUTO_ERRORS);
-        errors.add(error);
-        request.getSession().setAttribute(SESSION_KEY_AUTO_ERRORS, errors); // nosemgrep: tainted-session-from-http-request -- text from the message bundle and the EDT service response
+    /** Shows a text again on every later page of this automatic download. */
+    private void showUntilFinished(String key, String text) {
+        ArrayList<String> texts = shownUntilFinished(key);
+        texts.add(text);
+        request.getSession().setAttribute(key, texts); // nosemgrep: tainted-session-from-http-request -- text from the message bundle and the EDT service response
     }
 
     private ArrayList<String> shownUntilFinished(String key) {
@@ -221,6 +224,7 @@ public class Download2Action extends ActionSupport {
         ActionUtils.removeResourceList(request);
         request.getSession().removeAttribute("resourceID");
         request.getSession().removeAttribute(SESSION_KEY_AUTO_ERRORS);
+        request.getSession().removeAttribute(SESSION_KEY_AUTO_NOTICES);
     }
 
     private TypeListResult getTypeList(HttpServletRequest request, EDTDelegate delegate) {
@@ -253,8 +257,6 @@ public class Download2Action extends ActionSupport {
         return typeDesc;
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String download() throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         Collections.sort(ids);
@@ -264,6 +266,7 @@ public class Download2Action extends ActionSupport {
         }
 
         shownUntilFinished(SESSION_KEY_AUTO_ERRORS).forEach(this::addActionError);
+        shownUntilFinished(SESSION_KEY_AUTO_NOTICES).forEach(this::addActionMessage);
         List<DetailDataCustom> resourceList = ActionUtils.getResourceList(request);
         DetailDataCustom requested = resourceList == null ? null : resourceList.stream()
                 .filter(resource -> resource.getResourceID().equals(ids.getFirst())).findFirst().orElse(null);
@@ -281,24 +284,15 @@ public class Download2Action extends ActionSupport {
             DownloadResult downloadResult = delegate.download(ids);
 
             //----------start to save file
-            File inboxDir = PathValidationUtils.validateConfiguredDirectory(
-                    CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
             boolean received = false;
             for (DownloadData d : downloadResult.getData()) {
                 if (d.getContent() == null) continue;
-                // Keep the ministry filename EXACTLY as delivered (bare description). Ontario MOH
-                // consumers parse it positionally — OnMohLReport2Action selects its stylesheet
-                // on substring(2,4)=="OU", BillingDocumentErrorReportUpload2Action dispatches on
-                // startsWith("L") — so a <resourceID>_ prefix silently breaks both, and userDownload()
-                // writes the bare name anyway (one resource under two names). validatePath re-confines
-                // the name to inboxDir and strips traversal.
-                File document = PathValidationUtils.validatePath(d.getDescription(), inboxDir);
-                byte[] inputBytes = d.getContent();
-
-
-                FileUtils.writeByteArrayToFile(document, inputBytes);
+                String notice = saveInInbox(d);
+                if (notice != null) {
+                    addActionMessage(notice);
+                    showUntilFinished(SESSION_KEY_AUTO_NOTICES, notice);
+                }
                 received |= requested.getResourceID().equals(d.getResourceID());
-
             }
             //----------end of saving file
             if (!received) {
@@ -336,6 +330,25 @@ public class Download2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    /**
+     * Saves a ministry file in the inbox. Returns what the user has to know when the inbox already held
+     * a different file of that name, otherwise {@code null}.
+     */
+    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
+    private String saveInInbox(DownloadData file) throws IOException {
+        File inboxDir = PathValidationUtils.validateConfiguredDirectory(
+                CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
+        // Keep the ministry filename as delivered (bare description). Ontario MOH consumers parse it
+        // positionally — OnMohLReport2Action selects its stylesheet on substring(2,4)=="OU",
+        // BillingDocumentErrorReportUpload2Action dispatches on startsWith("L") — so a <resourceID>_
+        // prefix silently breaks both. validatePath re-confines the name to inboxDir and strips traversal.
+        String name = PathValidationUtils.validatePath(file.getDescription(), inboxDir).getName();
+        String saved = MohFileStore.storeDownload(file.getContent(), name, inboxDir);
+        return saved.equals(name) ? null
+                : getText("resourceAction.download.nameTaken", new String[]{name, saved});
+    }
+
     static List<BigInteger> getResourceIds(HttpServletRequest request) {
         return io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request);
     }
@@ -345,8 +358,6 @@ public class Download2Action extends ActionSupport {
         return "cancel";
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String userDownload() throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         Collections.sort(ids);
@@ -362,14 +373,11 @@ public class Download2Action extends ActionSupport {
             downloadResult = delegate.download(ids);
 
             //----------start to save file
-            File inboxDir = PathValidationUtils.validateConfiguredDirectory(
-                    CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
             for (DownloadData d : downloadResult.getData()) {
-                File document = PathValidationUtils.validatePath(d.getDescription(), inboxDir);
-                byte[] inputBytes = d.getContent();
-
-                FileUtils.writeByteArrayToFile(document, inputBytes);
-
+                String notice = saveInInbox(d);
+                if (notice != null) {
+                    addActionMessage(notice);
+                }
             }
             //----------end of saving file
             addActionMessage(getText("resourceAction.submit.success", new String[]{McedtMessageCreator.downloadResultToString(downloadResult)}));
