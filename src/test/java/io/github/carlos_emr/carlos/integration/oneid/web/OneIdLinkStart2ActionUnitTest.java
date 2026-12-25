@@ -157,6 +157,18 @@ class OneIdLinkStart2ActionUnitTest extends CarlosUnitTestBase {
                 eq(SECURITY_NO), eq(SECURITY_NO), isNull(), eq(REMOTE_IP), isNull(), anyString());
     }
 
+    @Test
+    @DisplayName("should send the user to the administrator when the stored authenticator cannot be read")
+    void shouldSendTheUserToTheAdministrator_whenTheStoredAuthenticatorCannotBeRead() throws Exception {
+        setProperty(MfaManager.MFA_ENABLE_PROPERTY, "true");
+        login.setUsingMfa(Boolean.TRUE);
+        login.setMfaSecret("FAKE-sealed-with-another-key");
+        when(mfaManager.getMfaSecret(login)).thenThrow(new javax.crypto.AEADBadTagException("Tag mismatch"));
+
+        assertThat(post(PASSWORD).getHeader("Location")).contains("=MFA_SECRET_UNREADABLE");
+        verifyNoInteractions(flow);
+    }
+
     private MockHttpServletResponse post(String password) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/linkStart");
         request.setContextPath("/carlos");

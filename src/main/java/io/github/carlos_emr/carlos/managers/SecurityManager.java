@@ -101,9 +101,11 @@ public class SecurityManager {
      * @param actor LoggedInInfo the user completing enrollment
      * @param verified Security the login copy verified during sign-in
      * @param encryptedSecret String the encrypted secret staged for this setup
-     * @throws IllegalStateException if the login changed or already has an MFA secret
+     * @throws MfaEnrollmentRefusedException if the login changed or already has an MFA secret
      */
-    @org.springframework.transaction.annotation.Transactional
+    // The refusal comes before anything is written, so a caller's own transaction can still save what
+    // it records about the refusal.
+    @org.springframework.transaction.annotation.Transactional(noRollbackFor = MfaEnrollmentRefusedException.class)
     public void enrollMfaSecretIfUnregistered(LoggedInInfo actor, Security verified, String encryptedSecret) {
         if (encryptedSecret == null || encryptedSecret.isEmpty()) {
             throw new IllegalArgumentException("An MFA enrollment needs a secret");
@@ -111,12 +113,21 @@ public class SecurityManager {
         String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
         Security current = securityDao.findForUpdate(verified.getId());
         if (current == null || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)) {
-            throw new IllegalStateException("Login credentials changed before the MFA update");
+            throw new MfaEnrollmentRefusedException("Login credentials changed before the MFA update");
         }
         if (!current.isMfaRegistrationNeeded()) {
-            throw new IllegalStateException("Login already completed MFA enrollment");
+            throw new MfaEnrollmentRefusedException("Login already completed MFA enrollment");
         }
         storeMfaSecret(actor, current, encryptedSecret);
+    }
+
+    /** A first MFA enrollment that was refused before anything was written. */
+    public static final class MfaEnrollmentRefusedException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        MfaEnrollmentRefusedException(String message) {
+            super(message);
+        }
     }
 
     private void storeMfaSecret(LoggedInInfo actor, Security current, String encryptedSecret) {

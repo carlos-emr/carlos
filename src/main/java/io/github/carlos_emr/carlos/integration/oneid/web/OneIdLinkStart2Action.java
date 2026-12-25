@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditSer
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -185,7 +187,16 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
             return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
         }
         if (mfa != null && MfaManager.isOscarMfaEnabled() && Boolean.TRUE.equals(security.isUsingMfa())) {
-            String secret = mfa.getMfaSecret(security);
+            String secret;
+            try {
+                secret = mfa.getMfaSecret(security);
+            } catch (Exception e) {
+                // Stored with an encryption key this server no longer has, or damaged: no code can
+                // be checked, and only an administrator's MFA reset helps.
+                MiscUtils.getLogger().warn("ONE ID link start: the stored MFA secret could not be read: {}",
+                        e.getClass().getSimpleName());
+                return refuseProof(req, resp, security, remoteIp, OneIdDirectLoginService.MFA_SECRET_UNREADABLE);
+            }
             io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt attempt =
                     NativeLocalAuthBridge.verifyTotpWithReplayGuard(secDao, security, secret, mfaCode, now);
             if (attempt == io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.BLOCKED) {

@@ -15,12 +15,14 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
+import io.github.carlos_emr.carlos.login.LoginList;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.MfaManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -28,14 +30,18 @@ import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.apache.commons.codec.binary.Base32;
+import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -57,15 +63,29 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -107,16 +127,22 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
     private final OneIdSecurityAuditService auditService = mock(OneIdSecurityAuditService.class);
     private final Map<String, Object> previousProperties = new HashMap<>();
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/directChallenge");
+    private final SecUserRoleDao roles = mock(SecUserRoleDao.class);
     private OneIdProfileConfig config;
     private OneIdRegistrationProfile profile;
-    private SecurityManager securityManager;
+    private CountingSecurityManager securityManager;
     private OneIdDirectLoginService service;
     private Integer securityNo;
+    private Runnable beforeSavingTheAuthenticator = () -> { };
 
     @BeforeEach
     void stageADirectSignIn() throws Exception {
         setProperty(MfaManager.MFA_ENABLE_PROPERTY, "true");
         setProperty("mandatory_password_reset", "true");
+        setProperty("login_lock", "false");
+        setProperty("login_local_ip", "");
+        setProperty("login_max_failed_times", "3");
+        setProperty("login_max_duration", "10");
         setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, EncryptionUtils.generateSecretKey());
         EncryptionUtils.prepareSecretKeySpec();
 
@@ -129,9 +155,14 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         when(auditService.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn("ONEID-FEDCBA9876543210");
-        securityManager = transactionalBean(SecurityManager.class);
-        MfaManager mfaManager = new MfaManagerImpl(securityDao, securityManager);
-        SecUserRoleDao roles = mock(SecUserRoleDao.class);
+        securityManager = transactionalBean(CountingSecurityManager.class);
+        MfaManager mfaManager = new MfaManagerImpl(securityDao, securityManager) {
+            @Override
+            public void saveMfaSecret(LoggedInInfo user, Security login, String secret) throws Exception {
+                beforeSavingTheAuthenticator.run();
+                super.saveMfaSecret(user, login, secret);
+            }
+        };
         when(roles.getUserRoles(PROVIDER_NO)).thenReturn(List.of(new SecUserRole("doctor", PROVIDER_NO)));
         SecurityInfoManager privileges = mock(SecurityInfoManager.class);
         when(privileges.hasPrivilegeReadOnly(any(), anyString(), anyString(), any())).thenReturn(true);
@@ -174,6 +205,7 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
             }
         });
         EncryptionUtils.prepareSecretKeySpec();
+        LoginList.getLoginListInstance().remove(REMOTE_IP);
     }
 
     @Test
@@ -242,6 +274,102 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         assertThat(saved.recentMfaFailures(System.currentTimeMillis())).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("should send the user to the administrator, and offer no new set-up, when the stored authenticator cannot be read")
+    void shouldSendTheUserToTheAdministrator_whenTheStoredAuthenticatorCannotBeRead() throws Exception {
+        changeLogin(login -> login.setMfaSecret(encrypted(TOTP_SECRET)));
+        String stored = storedLogin().getMfaSecret();
+        // The server's encryption key was replaced after the authenticator was set up.
+        setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, EncryptionUtils.generateSecretKey());
+        EncryptionUtils.prepareSecretKeySpec();
+
+        OneIdDirectLoginService.ChallengeViewState page =
+                service.inspectPendingChallenge(request, config, profile, REMOTE_IP);
+        assertThat(page.requiresMfaEnrollment()).as("a new authenticator is offered").isFalse();
+        assertThat(page.valid()).isFalse();
+        assertThat(page.reasonCode()).isEqualTo("MFA_SECRET_UNREADABLE");
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome = submit(proof(CURRENT_PASSWORD, null, code()));
+        assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+        assertThat(outcome.reasonCode()).isEqualTo("MFA_SECRET_UNREADABLE");
+        assertThat(outcome.supportRef()).isNotBlank();
+        assertThat(storedLogin().getMfaSecret()).isEqualTo(stored);
+    }
+
+    @Test
+    @DisplayName("should end the return from ONE ID with a reference and an audit row when the stored authenticator cannot be read")
+    void shouldRefuseTheReturnFromOneId_whenTheStoredAuthenticatorCannotBeRead() throws Exception {
+        OneIdTokenCleanupService tokenCleanup = mock(OneIdTokenCleanupService.class);
+        assertThat(returnFromOneId(tokenCleanup).status()).as("a login that has no authenticator yet")
+                .isEqualTo(OneIdDirectLoginService.OutcomeStatus.CHALLENGE_REQUIRED);
+        changeLogin(login -> login.setMfaSecret(encrypted(TOTP_SECRET)));
+        assertThat(returnFromOneId(tokenCleanup).status()).as("a login whose authenticator can be read")
+                .isEqualTo(OneIdDirectLoginService.OutcomeStatus.CHALLENGE_REQUIRED);
+        long waiting = waitingSignIns();
+        // The server's encryption key was replaced after the authenticator was set up.
+        setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, EncryptionUtils.generateSecretKey());
+        EncryptionUtils.prepareSecretKeySpec();
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome = returnFromOneId(tokenCleanup);
+
+        assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+        assertThat(outcome.reasonCode()).isEqualTo("MFA_SECRET_UNREADABLE");
+        assertThat(outcome.supportRef()).isEqualTo("ONEID-FEDCBA9876543210");
+        verify(auditService).record(eq(DEPLOYMENT), eq("ONEID_DIRECT_MFA_UNREADABLE"), eq("DENIED"),
+                eq("MFA_SECRET_UNREADABLE"), eq(securityNo), isNull(), isNull(), eq(REMOTE_IP), isNull(), any());
+        assertThat(waitingSignIns()).as("no sign-in is left waiting for the local proof").isEqualTo(waiting);
+        verify(tokenCleanup).quarantineTokens(eq(DEPLOYMENT), isNull(), eq(securityNo), eq(1L), eq(profile), any(),
+                eq(false), any());
+    }
+
+    /** The user comes back from ONE ID, in a browser session of its own, with one organisation. */
+    private OneIdDirectLoginService.DirectLoginOutcome returnFromOneId(OneIdTokenCleanupService tokenCleanup) {
+        OneIdUaoService organisations = mock(OneIdUaoService.class);
+        when(organisations.resolveInitialUao(any(), any(), any(), any())).thenReturn(new OneIdUaoService.ResolutionResult(
+                OneIdUaoService.ResolutionStatus.RESOLVED,
+                new OneIdUaoService.UaoOption("2.16.840.1:FAKE-CLINIC", "FAKE Clinic", "LOCAL", true), List.of(), null));
+        SecurityInfoManager privileges = mock(SecurityInfoManager.class);
+        when(privileges.hasPrivilegeReadOnly(any(), anyString(), anyString(), any())).thenReturn(true);
+        OneIdDirectLoginService callback = transactional(new OneIdDirectLoginService(
+                linkDao, epochDao, grantDao, cleanupDao, tokenCleanup, organisations, new OneIdRateLimiter(),
+                auditService, securityDao, providerDao, roles, securityManager, privileges,
+                new MfaManagerImpl(securityDao, securityManager), mock(PrimarySessionCompletionService.class),
+                mock(AccountAccessRevocationService.class), (provider, action, content, contentId, ip, data) -> { },
+                () -> false, Clock.fixed(NOW, ZoneOffset.UTC)));
+        return callback.stageDirectLoginChallenge(
+                new MockHttpServletRequest("GET", "/carlos/oneId/callback"), config, profile,
+                new OneIdVerifiedTokens(
+                        OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid"),
+                        OneIdExactBytes.toUtf8Bytes("synthetic-direct-subject"),
+                        "a1b2c3d4", OneIdExactBytes.toUtf8Bytes("synthetic-sid"), "oneid", null, List.of(),
+                        NOW, NOW, NOW.plusSeconds(600), NOW.plusSeconds(600), NOW.plusSeconds(600),
+                        "synthetic-jti", null, null, "synthetic-id-token", "synthetic-access-token", null,
+                        Set.of("openid")),
+                REMOTE_IP);
+    }
+
+    private long waitingSignIns() {
+        return inTransaction(() -> entityManager.createQuery(
+                        "SELECT COUNT(g) FROM OneIdBrowserGrant g WHERE g.securityNo = :securityNo", Long.class)
+                .setParameter("securityNo", securityNo).getSingleResult());
+    }
+
+    @Test
+    @DisplayName("should say that the set-up failed when another window finished it first")
+    void shouldRefuseTheSetUp_whenAnotherWindowFinishedItFirst() {
+        request.getSession().setAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET, TOTP_SECRET);
+        String otherWindow = encrypted("234567ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        beforeSavingTheAuthenticator = () -> inOtherTransaction(() -> entityManager
+                .createQuery("UPDATE Security s SET s.mfaSecret = :secret WHERE s.id = :securityNo")
+                .setParameter("secret", otherWindow).setParameter("securityNo", securityNo).executeUpdate());
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome = submit(proof(CURRENT_PASSWORD, null, currentCode()));
+
+        assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+        assertThat(outcome.reasonCode()).isEqualTo("MFA_ENROLLMENT_FAILED");
+        assertThat(storedLogin().getMfaSecret()).as("the finished set-up stays").isEqualTo(otherWindow);
+    }
+
     private OneIdDirectLoginService.DirectLoginOutcome submit(OneIdDirectLoginService.ChallengeSubmission proof) {
         return service.submitLocalProof(request, new MockHttpServletResponse(), config, profile, proof, REMOTE_IP);
     }
@@ -258,6 +386,14 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         byte[] hash = mac.doFinal(ByteBuffer.allocate(Long.BYTES).putLong(NOW.getEpochSecond() / 30).array());
         int truncated = ByteBuffer.wrap(hash, hash[hash.length - 1] & 0x0F, Integer.BYTES).getInt() & 0x7FFFFFFF;
         return String.format(Locale.ROOT, "%06d", truncated % 1_000_000);
+    }
+
+    private static String currentCode() {
+        try {
+            return code();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private Integer persistLinkedLogin() {
@@ -348,12 +484,20 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
     }
 
     private void setProperty(String name, String value) {
-        previousProperties.put(name, CarlosProperties.getInstance().get(name));
+        if (!previousProperties.containsKey(name)) {
+            previousProperties.put(name, CarlosProperties.getInstance().get(name));
+        }
         CarlosProperties.getInstance().setProperty(name, value);
     }
 
     private <T> T inTransaction(java.util.function.Supplier<T> work) {
         return new TransactionTemplate(transactionManager).execute(status -> work.get());
+    }
+
+    private <T> T inOtherTransaction(java.util.function.Supplier<T> work) {
+        TransactionTemplate other = new TransactionTemplate(transactionManager);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return other.execute(status -> work.get());
     }
 
     /** Creates a bean the test context does not define, with its dependencies and its transactions. */
@@ -371,6 +515,33 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         proxy.addAdvice(new TransactionInterceptor(
                 new RepeatableReadByDefault(transactionManager), new AnnotationTransactionAttributeSource()));
         return (T) proxy.getProxy();
+    }
+
+    /** Counts the password checks and holds them back for a moment, until as many as expected run together. */
+    public static class CountingSecurityManager extends SecurityManager {
+        private final AtomicInteger checked = new AtomicInteger();
+        private volatile CountDownLatch together = new CountDownLatch(0);
+
+        public void holdUntilTogether(int checks) {
+            checked.set(0);
+            together = new CountDownLatch(checks);
+        }
+
+        public int checkedPasswords() {
+            return checked.get();
+        }
+
+        @Override
+        public boolean matchesPassword(CharSequence rawPassword, String encodedPassword) {
+            checked.incrementAndGet();
+            together.countDown();
+            try {
+                together.await(300, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return super.matchesPassword(rawPassword, encodedPassword);
+        }
     }
 
     @FunctionalInterface

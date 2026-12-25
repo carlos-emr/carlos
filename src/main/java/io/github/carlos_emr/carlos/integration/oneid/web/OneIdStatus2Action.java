@@ -67,6 +67,7 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
             Map.entry("PROVIDER_INACTIVE", "oneid.status.accountInactive"),
             Map.entry("MFA_ENROLLMENT_REQUIRED", "oneid.status.mfaEnrollmentRequired"),
             Map.entry("MFA_ENROLLMENT_FAILED", "oneid.status.mfaEnrollmentRequired"),
+            Map.entry("MFA_SECRET_UNREADABLE", "oneid.status.mfaSecretUnreadable"),
             Map.entry("REAUTH_REQUIRED", "oneid.status.reauthRequired"),
             // A forced password reset was saved during Direct ONE ID sign-in, which then ends.
             Map.entry("PASSWORD_UPDATED", "login.passwordUpdatedLoginAgain"),

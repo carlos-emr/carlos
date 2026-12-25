@@ -131,6 +131,12 @@ public class OneIdDirectLoginService {
     /** Grant status awaiting UAO selection after local proof succeeded. */
     public static final String GRANT_STATUS_PENDING_UAO = "PENDING_UAO";
 
+    /**
+     * Reason code: an MFA secret is stored for the login but cannot be read. Only an administrator's
+     * MFA reset helps, so no code is asked for and no new authenticator is offered.
+     */
+    public static final String MFA_SECRET_UNREADABLE = "MFA_SECRET_UNREADABLE";
+
     /** Pre-auth challenge session TTL in seconds. */
     public static final int PRE_AUTH_CHALLENGE_TTL_SECONDS = 300;
 
@@ -433,6 +439,16 @@ public class OneIdDirectLoginService {
             return new DirectLoginOutcome(OutcomeStatus.DENIED, null, eligibilityFailure, ref);
         }
 
+        if (hasUnreadableMfaSecret(findSecurity(link.getSecurityNo()))) {
+            // Told here, on the way back from ONE ID: the page with the local proof only reads, so it
+            // could neither end the sign-in nor leave an audit row and a reference for the user.
+            quarantineRejected(deploymentId, link.getSecurityNo(), config, profile, tokens);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_MFA_UNREADABLE", "DENIED",
+                    MFA_SECRET_UNREADABLE, link.getSecurityNo(), null, null, remoteIp, null,
+                    "stored MFA secret could not be read; an administrator must reset it");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, MFA_SECRET_UNREADABLE, ref);
+        }
+
         // Pre-validate UAO / federation entitlements so 0 active UAOs or invalid entitlements fail early.
         // A sign-in never asks for the gateway's token: the user is not known until ONE ID has
         // answered, so the request cannot name the organisation, and a request for a health
@@ -567,6 +583,9 @@ public class OneIdDirectLoginService {
             return new ChallengeViewState(false, "", false, false, false, null, false, false, false, 0, "ACCOUNT_CHANGED");
         }
         ProofRequirements reqs = computeProofRequirements(security, profile, ctx.grant(), remoteIp, clock.instant());
+        if (reqs.mfaUnreadable()) {
+            return new ChallengeViewState(false, "", false, false, false, null, false, false, false, 0, MFA_SECRET_UNREADABLE);
+        }
         HttpSession preAuthSession = request.getSession(false);
         String qrImageData = null;
         if (reqs.mfaEnrollment() && preAuthSession != null) {
@@ -643,6 +662,13 @@ public class OneIdDirectLoginService {
 
         Security security = findSecurity(grant.getSecurityNo());
         ProofRequirements reqs = computeProofRequirements(security, profile, grant, remoteIp, now);
+        if (reqs.mfaUnreadable()) {
+            revokePendingGrant(grant, preAuthSession, now);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_MFA_UNREADABLE", "DENIED",
+                    MFA_SECRET_UNREADABLE, security.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "stored MFA secret could not be read; an administrator must reset it");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, MFA_SECRET_UNREADABLE, ref);
+        }
 
         // 1. AUA acceptance check (matches native login AUA policy).
         if (reqs.auaRequired() && !submission.auaAccepted()) {
@@ -1163,14 +1189,29 @@ public class OneIdDirectLoginService {
         String mfaSecret = mfaRequired ? readMfaSecretFailClosed(security) : null;
         boolean mfaEnrolled = mfaRequired && mfaSecret != null && !mfaSecret.isBlank();
         boolean mfaCode = mfaRequired && mfaEnrolled;
-        boolean mfaEnrollment = mfaRequired && !mfaEnrolled;
+        // A secret that is stored but cannot be read (the encryption key was replaced, or the value is
+        // damaged) is not a missing one: a new set-up would be refused when it is saved, because the
+        // login already has a secret, so none is offered.
+        boolean mfaUnreadable = mfaRequired && !mfaEnrolled && !security.isMfaRegistrationNeeded();
+        boolean mfaEnrollment = mfaRequired && !mfaEnrolled && !mfaUnreadable;
         boolean pin = NativeLocalAuthBridge.requiresPin(security, remoteIp);
         boolean freshPhishingResistant = OneIdStepUpService.evaluateFreshAuthEvidence(profile, grant, now);
         // Require local password on shared/unclassified workstations whenever neither MFA nor PIN
         // applies unless registration explicitly attests fresh phishing-resistant auth_time+acr+amr.
         boolean localPassword = !forcedReset && !mfaCode && !pin && !freshPhishingResistant;
         boolean auaRequired = auaRequiredSupplier.getAsBoolean();
-        return new ProofRequirements(forcedReset, mfaCode, mfaEnrollment, pin, localPassword, auaRequired);
+        return new ProofRequirements(
+                forcedReset, mfaCode, mfaEnrollment, mfaUnreadable, pin, localPassword, auaRequired);
+    }
+
+    /** Tells a stored MFA secret that cannot be read from one that was never set up. */
+    private boolean hasUnreadableMfaSecret(Security security) {
+        if (!MfaManager.isOscarMfaEnabled() || !Boolean.TRUE.equals(security.isUsingMfa())
+                || security.isMfaRegistrationNeeded()) {
+            return false;
+        }
+        String secret = readMfaSecretFailClosed(security);
+        return secret == null || secret.isBlank();
     }
 
     private String readMfaSecretFailClosed(Security security) {
@@ -1282,6 +1323,7 @@ public class OneIdDirectLoginService {
             boolean forcedReset,
             boolean mfaCode,
             boolean mfaEnrollment,
+            boolean mfaUnreadable,
             boolean pin,
             boolean localPassword,
             boolean auaRequired) {
