@@ -593,6 +593,76 @@ class DhdrSearchServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should keep the events sent with a consent block, follow the pages and stay blocked")
+    void shouldCollectUnblockedEvents_afterConsentBlock() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200,
+                withConsentBlock(page(NEXT, "FAKE-Tester", "2026-11-01", "2026-11-02")));
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withConsentBlock(page(null, "FAKE-Tester", "2026-12-01")));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.CONSENT_BLOCKED);
+        assertThat(result.events()).extracting(event -> event.dispensed().display())
+                .containsExactly("2026-12-01", "2026-11-02", "2026-11-01");
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.NONE);
+        assertThat(result.printToken()).isEqualTo("token-1");
+        // The decision on the block is recorded against the search row that reported it.
+        assertThat(result.transactionId()).isEqualTo(100L);
+        assertThat(result.supportRef()).isEqualTo("SR-100");
+        loggedRows(2);
+    }
+
+    @Test
+    @DisplayName("should name the page that reported the block when an earlier page did not")
+    void shouldReferToBlockedPage_whenBlockComesLater() {
+        replyPage(NEXT, "FAKE-Tester", "2026-11-01");
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withConsentBlock(page(null, "FAKE-Tester", "2026-12-01")));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.CONSENT_BLOCKED);
+        assertThat(result.events()).hasSize(2);
+        assertThat(result.transactionId()).isEqualTo(101L);
+        assertThat(result.supportRef()).isEqualTo("SR-101");
+    }
+
+    @Test
+    @DisplayName("should apply the event limit to the events sent with a consent block")
+    void shouldTruncateBlockedResult_atEventLimit() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200,
+                withConsentBlock(page(NEXT, "FAKE-Tester", "2026-11-01", "2026-11-02", "2026-11-03")));
+
+        DhdrSearchResult result = service.search(request, "999998",
+                DhdrAvailability.available(settings(2, 240)), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.CONSENT_BLOCKED);
+        assertThat(result.events()).hasSize(2);
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.EVENT_LIMIT);
+        loggedRows(1);
+    }
+
+    @Test
+    @DisplayName("should stay blocked and partial when a page after the block fails")
+    void shouldStayBlocked_whenLaterPageFails() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withConsentBlock(page(NEXT, "FAKE-Tester", "2026-11-01")));
+        reply(DhdrGatewayExchange.Kind.HTTP_ERROR, 503, null);
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.CONSENT_BLOCKED);
+        assertThat(result.events()).hasSize(1);
+        assertThat(result.truncation()).isEqualTo(DhdrSearchResult.Truncation.PAGE_FAILED);
+        assertThat(result.transactionId()).isEqualTo(100L);
+    }
+
+    /** The page with the entry added that says the patient has blocked some records. */
+    private static String withConsentBlock(String page) {
+        return page.replace("\"entry\":[", """
+            "entry":[{"resource":{"resourceType":"OperationOutcome","issue":[{"severity":"warning","code":"suppressed",
+              "details":{"coding":[{"code":"CONSENT_EXISTS"}]}}]}},""");
+    }
+
+    @Test
     @DisplayName("should report a reply that is not readable FHIR")
     void shouldReturnUnreadable_forGarbageBody() {
         reply(DhdrGatewayExchange.Kind.SUCCESS, 200, "<html>FAKE</html>");

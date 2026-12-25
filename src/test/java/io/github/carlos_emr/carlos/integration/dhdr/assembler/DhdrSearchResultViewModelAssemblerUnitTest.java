@@ -336,6 +336,34 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("should show the events sent with a consent block as partial, beside the CARLOS medicines")
+    void shouldShowUnblockedEvents_withConsentBlock() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.of(CHART));
+        DhdrOutcomeIssue block = new DhdrOutcomeIssue(DhdrOutcomeIssue.Kind.CONSENT_BLOCK, "warning",
+                "suppressed", "CONSENT_EXISTS", "FAKE text from DHDR");
+        DhdrSearchResult result = result(DhdrSearchOutcome.CONSENT_BLOCKED,
+                List.of(drug("FAKE-shown", null, TODAY), withStatus("FAKE-reversed", DispenseStatus.REVERSED, false)),
+                List.of(block), Truncation.NONE, false, 77L);
+
+        DhdrSearchResultViewModel view = assemble(result);
+
+        verify(medicationLoader).load(DEMO);
+        assertThat(view.notices()).extracting(DhdrNotice::kind)
+                .containsExactly("CONSENT_BLOCKED", "BLOCKED_PARTIAL", "NOT_COMPLETED");
+        assertThat(view.notices().get(0).text()).isEqualTo(DhdrMessages.CONSENT_BLOCKED);
+        assertThat(view.notices().get(1).text()).isEqualTo("Partial results: some records are blocked by the patient "
+                + "and are not shown. Events shown: 2.");
+        assertThat(view.notices().get(1).level()).isEqualTo(DhdrNotice.WARNING);
+        assertThat(view.drugEvents()).hasSize(2);
+        assertThat(view.consentBlocked()).isTrue();
+        for (Locale locale : List.of(Locale.FRENCH, Locale.of("es"), Locale.of("pl"), Locale.of("pt", "BR"))) {
+            assertThat(assembler.assemble(result, DEMO, ResourceBundle.getBundle("oscarResources", locale),
+                    ZoneOffset.UTC, TODAY).notices().get(1).text()).as("%s", locale)
+                    .contains("2").doesNotContain("{0}", "dhdr.history.", "Partial results");
+        }
+    }
+
+    @Test
     @DisplayName("should keep the CARLOS identity but read no CARLOS medicines when the search was not answered")
     void shouldLoadOnlyIdentity_whenSearchFailed() {
         when(identityLoader.load(DEMO)).thenReturn(Optional.of(new DhdrPatientIdentity(List.of("FAKEJANE"),

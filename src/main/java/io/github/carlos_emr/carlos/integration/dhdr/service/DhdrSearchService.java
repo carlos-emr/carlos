@@ -424,17 +424,25 @@ public class DhdrSearchService {
             if (reading.page() != null) {
                 issues.addAll(reading.page().issues());
             }
+            // A consent block withholds some records or all of them, so the page that reports it may
+            // hold events and lead to more. Its first report is the row a decision is recorded for.
+            boolean firstBlock = outcome == DhdrSearchOutcome.CONSENT_BLOCKED && decided == null;
             // A page whose records could not be read is still an answer: another page may hold events.
             boolean answered = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS
+                    || outcome == DhdrSearchOutcome.CONSENT_BLOCKED
                     || (outcome == DhdrSearchOutcome.UNREADABLE_RESPONSE && reading.page().readable());
-            if (!followingPage || !answered) {
-                // The first call decides the outcome; a later call does only when it ends the search.
+            if (!followingPage || !answered || firstBlock) {
+                // The first call decides the outcome; a later call does only when it ends the search
+                // or reports the consent block.
                 httpStatus = exchange.httpStatus();
                 supportRef = receipt.supportRef();
                 reasonCode = answered ? null : reading.emrMessage();
-                if (!followingPage || outcome == DhdrSearchOutcome.CONSENT_BLOCKED) {
+                if (!followingPage || firstBlock) {
                     transactionId = receipt.transactionId();
                 }
+            }
+            if (firstBlock) {
+                decided = outcome;
             }
             if (answered) {
                 unreadEntries += reading.page().unreadEntries();
@@ -446,12 +454,8 @@ public class DhdrSearchService {
                 }
                 return false;
             }
-            if (outcome == DhdrSearchOutcome.CONSENT_BLOCKED || !followingPage) {
+            if (!followingPage) {
                 decided = outcome;
-                if (outcome == DhdrSearchOutcome.CONSENT_BLOCKED) {
-                    unreadEntries += reading.page().unreadEntries();
-                    events.addAll(reading.page().events());
-                }
                 return true;
             }
             // A later page failed: what the earlier pages returned is shown, labelled partial.

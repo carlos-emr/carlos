@@ -369,4 +369,24 @@ class DhdrHistoryPdfComposerUnitTest {
             reader.close();
         }
     }
+
+    @Test
+    @DisplayName("should repeat at the count that records blocked by the patient are missing")
+    void shouldRepeatBlockedNotice_atTheCount() throws Exception {
+        DhdrHistoryPdfComposer composer = new DhdrHistoryPdfComposer(() -> "FAKE clinic confidentiality statement");
+        List<DhdrNotice> notices = List.of(
+                new DhdrNotice("CONSENT_BLOCKED", DhdrNotice.WARNING, "FAKE access blocked.", "", "", "",
+                        "2026-12-08 10:00", List.of(), List.of()),
+                new DhdrNotice("BLOCKED_PARTIAL", DhdrNotice.WARNING, "FAKE some records are blocked.", "", "", "",
+                        "2026-12-08 10:00", List.of(), List.of()));
+
+        PdfReader reader = new PdfReader(composer.compose(view(30, 0, notices, true), null, "2026-12-08 10:05", EN));
+        try {
+            assertThat(page(reader, 1)).contains("FAKE access blocked.").contains("FAKE some records are blocked.");
+            assertThat(page(reader, reader.getNumberOfPages())).contains("Records: 30")
+                    .contains("FAKE some records are blocked.").doesNotContain("FAKE access blocked.");
+        } finally {
+            reader.close();
+        }
+    }
 }

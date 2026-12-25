@@ -120,13 +120,15 @@ public class DhdrSearchResultViewModelAssembler {
         Objects.requireNonNull(result, "result");
         DhdrSearchOutcome outcome = result.outcome();
         String at = DhdrDisplayDates.dateTime(result.completedAt(), zone);
-        boolean answered = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS;
+        // A consent block may withhold only some records: the others are listed too.
+        boolean listed = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS
+                || !result.events().isEmpty();
 
         // The CARLOS identity is read for every outcome: the page replaces its identity table with the
         // reply's, and a reply without it would blank the CARLOS row the page showed before the search.
         // The CARLOS medicines are read only when there is a DHDR list to show them beside.
         DhdrPatientIdentity emrPatient = identityLoader.load(demographicNo).orElse(null);
-        List<EmrMedicationRecord> medications = answered ? medicationLoader.load(demographicNo) : List.of();
+        List<EmrMedicationRecord> medications = listed ? medicationLoader.load(demographicNo) : List.of();
 
         List<DhdrEventRow> drugs = new ArrayList<>();
         List<DhdrEventRow> services = new ArrayList<>();
@@ -179,6 +181,12 @@ public class DhdrSearchResultViewModelAssembler {
         if (main != null) {
             notices.add(main);
         }
+        if (result.outcome() == DhdrSearchOutcome.CONSENT_BLOCKED && !result.events().isEmpty()) {
+            // The mandated message alone reads as if nothing had been returned.
+            notices.add(new DhdrNotice("BLOCKED_PARTIAL", DhdrNotice.WARNING,
+                    text(bundle, "msg.blockedPartial", String.valueOf(result.events().size())),
+                    "", "", "", at, List.of(), List.of()));
+        }
         if (result.isTruncated()) {
             List<String> why = new ArrayList<>();
             why.add(text(bundle, "msg.partial." + result.truncation().name()));
@@ -203,7 +211,7 @@ public class DhdrSearchResultViewModelAssembler {
                 patients.size() - others - notGiven, at, bundle);
         addPatientNotice(notices, "PATIENT_NOT_GIVEN", DhdrNotice.WARNING, "msg.patientNotGiven", notGiven, at, bundle);
         long notCompleted = result.events().stream().filter(DhdrDispenseEvent::notCompleted).count();
-        if (notCompleted > 0 && result.outcome() == DhdrSearchOutcome.RESULTS) {
+        if (notCompleted > 0) {
             notices.add(new DhdrNotice("NOT_COMPLETED", DhdrNotice.WARNING,
                     text(bundle, "msg.notCompleted", String.valueOf(notCompleted)),
                     "", "", "", at, List.of(), List.of()));

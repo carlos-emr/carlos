@@ -1336,6 +1336,42 @@ async function run(browser) {
       await consent.close();
     });
 
+    await check('the events sent with a consent block are listed as partial, whatever is chosen', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context, {clock: true});
+      const partial = format(label('dhdr.history.msg.blockedPartial'), [7]);
+      const blocked = {outcome: 'CONSENT_BLOCKED', consentBlocked: true, drugEvents: drugEvents(),
+        serviceEvents: serviceEvents(), drugTotal: 5, serviceTotal: 2, printToken: 'print-token-blocked',
+        notices: [notice({kind: 'CONSENT_BLOCKED', text: MANDATED.consentBlocked}),
+          notice({kind: 'BLOCKED_PARTIAL', text: partial})]};
+      for (const decision of ['REFUSE', 'CANCEL']) {
+        state.searchReplies.push(searchResult({...blocked, searchRef: `ref-partial-${decision}`}));
+        state.decisionReply = (params) => consentStep({status: 'DECISION_RECORDED', decision: params.decision[0],
+          level: 'info', message: 'FAKE recorded', toast: true});
+        await search(consent);
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'visible'});
+        assert.equal(await consent.locator('#dhdrResults').isHidden(), false, 'the returned events are hidden');
+        // One announcement: that access is blocked first, then what is listed and that it is partial.
+        const totals = format(label('dhdr.history.label.announce.results'), [5, 2]);
+        await consent.waitForFunction((text) => document.getElementById('dhdrAnnouncer').textContent === text,
+          `${MANDATED.consentBlocked} ${totals} ${partial}`);
+        await consent.locator(`[data-consent-decision="${decision}"]`).click();
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
+        assert.equal(await consent.locator('#dhdrResults').isVisible(), true);
+        assert.match(await consent.locator(DRUG_SUMMARY).textContent(), /METFORMIN/);
+        assert.equal(await consent.locator('#dhdrPrint').isEnabled(), true);
+        assert.equal(await consent.locator('#dhdrPrintForm input[name="printToken"]').inputValue(),
+          'print-token-blocked');
+        assert((await consent.locator('#dhdrNotices').textContent()).includes(partial));
+      }
+      // A block that came without events still shows no list.
+      state.searchReplies.push(searchResult({outcome: 'CONSENT_BLOCKED', consentBlocked: true, searchRef: 'ref-empty'}));
+      await search(consent);
+      await consent.locator('#dhdrConsentModal').waitFor({state: 'visible'});
+      assert.equal(await consent.locator('#dhdrResults').isHidden(), true);
+      consoleWatch.assertClean();
+      await consent.close();
+    });
+
     await check('the viewlet: sandboxed, timed, and read only from its own frame', async () => {
       const {page: consent, console: consoleWatch} = await openHistory(context, {clock: true});
       await openViewlet(consent, 'ovr-message');

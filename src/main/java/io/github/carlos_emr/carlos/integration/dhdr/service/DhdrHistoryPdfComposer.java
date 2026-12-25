@@ -174,7 +174,7 @@ public class DhdrHistoryPdfComposer {
         }
         // A partial list says so again beside its count, which may be pages after the first notice.
         for (DhdrNotice notice : view.notices()) {
-            if ("PARTIAL".equals(notice.kind())) {
+            if ("PARTIAL".equals(notice.kind()) || "BLOCKED_PARTIAL".equals(notice.kind())) {
                 document.add(PdfFonts.paragraph(noticeText(notice), noticeFont));
             }
         }

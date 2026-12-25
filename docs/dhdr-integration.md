@@ -107,7 +107,8 @@ two JSON columns in the database afterwards (plan section 7).
   produces a PDF of what is on screen.
 - **Consent override.** When the patient has blocked access, the page shows the mandated
   message with **Continue**, **Refuse** and **Cancel**, and an optional reason of up to 512
-  characters. Continue opens the provincial consent viewlet in a dialog; when it closes, the
+  characters. Records DHDR returns with the block are listed below it, and a notice says that
+  the list is partial. Continue opens the provincial consent viewlet in a dialog; when it closes, the
   search runs again and its answer decides what is shown. Only one consent session per user
   is open at a time: a second offers to close the first.
 

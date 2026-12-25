@@ -1951,7 +1951,7 @@ never from a status alone.
 |---|---|
 | DHDR returns issues, on success or failure | Each issue with code, description, severity, date and time |
 | No records | "No records found for the specified search date period." with the period |
-| Consent block | The mandated message and the prompt |
+| Consent block | The mandated message and the prompt. Records that DHDR returns with the block are listed, beside the CARLOS prescriptions, under a second notice that says the list is partial because the patient has blocked some records; the event limit and the following pages apply as in any search |
 | Temporary unblock in effect | An information notice above the results |
 | No answer within the timeout, or a transport failure | "The DHDR EHR Service is not responding", with the time, a support reference and "try again" |
 | A reply larger than CARLOS accepts (4 MiB for DHDR, section 13) | "The DHDR EHR Service returned more than CARLOS can read at once. Narrow the search period and search again." No "try again": the same search would fail the same way. The reply is discarded and the log row says why. An administrator who sees this often can lower the page size. |
