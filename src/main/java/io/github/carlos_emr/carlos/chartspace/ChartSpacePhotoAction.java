@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -58,10 +59,14 @@ import java.util.regex.Pattern;
  *
  * <p>Check order: POST only (405, before anything else), ChartSpace's patient checks
  * ({@link ChartSpaceRequestValidator}: {@code _eChart r}, {@code _demographic r}, record access,
- * program domain), then {@code _edoc w} for the patient. A missing or unusable upload is a 400, and
- * bytes that are not a JPEG, PNG or WebP image, or too large, a 415; nothing is stored then. The
- * answer is {@code {"id": <document id>, "description": "..."}}. The upload's temporary file is
- * always deleted.</p>
+ * program domain), then {@code _edoc w} for the patient. A caller who fails any of these gets a
+ * {@code SecurityException} whether or not the patient exists, so the answer never tells an
+ * unauthorized caller which demographic numbers have a chart. Only then: a missing or unusable
+ * upload is a 400, an upload over {@link ChartSpacePhotoPersister#MAX_BYTES} a 413, a patient number
+ * no chart has a 404, a repeated upload ID a 409, bytes that are not a JPEG, PNG or WebP image a
+ * 415, and an image whose metadata cannot be removed (its structure cannot be read) a 422. Nothing
+ * is stored for any of these. The answer is {@code {"id": <document id>, "description": "..."}}.
+ * The upload's temporary file is always deleted.</p>
  *
  * @since 2026-12-07
  */
@@ -78,6 +83,8 @@ public class ChartSpacePhotoAction extends ActionSupport implements UploadedFile
             "io.github.carlos_emr.carlos.chartspace.ChartSpacePhoto2Action.recentUploads";
     private static final int MAX_RECENT_UPLOADS = 64;
     private static final Pattern UPLOAD_ID = Pattern.compile("[0-9a-f]{32}");
+    /** 422: an image whose metadata could not be removed (RFC 9110 15.5.21). */
+    static final int SC_UNPROCESSABLE_CONTENT = 422;
 
     private final transient ChartSpaceRequestValidator validator;
     private final transient SecurityInfoManager securityInfoManager;
@@ -146,14 +153,29 @@ public class ChartSpacePhotoAction extends ActionSupport implements UploadedFile
             return NONE;
         }
         if (photo.length() > ChartSpacePhotoPersister.MAX_BYTES) {
-            response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            return NONE;
+        }
+        // A patient number no chart has: nothing is filed against it. This runs after the access
+        // checks on purpose: an unauthorized caller is refused above whether or not the chart
+        // exists, so the 404 cannot be used to probe for demographic numbers.
+        if (!persister.patientExists(validated.get().loggedInInfo(), patient)) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         if (!claimUpload(request)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-        Optional<ChartSpacePhotoPersister.SavedPhotoDto> saved = persister.save(validated.get().loggedInInfo(), patient, Files.readAllBytes(photo.toPath()));
+        Optional<ChartSpacePhotoPersister.SavedPhotoDto> saved;
+        try {
+            saved = persister.save(validated.get().loggedInInfo(), patient, Files.readAllBytes(photo.toPath()));
+        } catch (ChartSpacePhotoPersister.MetadataNotRemovedException e) {
+            // Fail closed: a photo whose location, device or time could not be removed is not filed.
+            logger.warn("Refused a ChartSpace photo whose metadata could not be removed");
+            response.sendError(SC_UNPROCESSABLE_CONTENT);
+            return NONE;
+        }
         if (saved.isEmpty()) {
             response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
             return NONE;

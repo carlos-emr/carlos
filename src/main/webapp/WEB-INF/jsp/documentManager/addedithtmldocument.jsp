@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -179,7 +180,6 @@
           href="<%= request.getContextPath() %>/share/css/niftyCorners.css"/>
     <link rel="stylesheet" type="text/css"
           href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css"/>
-    <link rel="stylesheet" type="text/css" href="dms.css"/>
     <link rel="stylesheet" type="text/css"
           href="<%= request.getContextPath() %>/share/css/niftyPrint.css" media="print"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/nifty.js"></script>

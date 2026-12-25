@@ -157,6 +157,16 @@ class LoginJspMigrationRegressionTest {
         return sources;
     }
 
+    @Test
+    @DisplayName("the shared sign-in frame should use the device font without a webfont download")
+    void shouldUseSystemFonts_forSignInFrame() throws IOException {
+        String head = Files.readString(WEBAPP.resolve("WEB-INF/jspf/login-shell-head.jspf"));
+        String css = Files.readString(WEBAPP.resolve("share/css/login-shell.css"));
+
+        assertThat(head).contains("/share/css/login-shell.css").containsOnlyOnce("<link ");
+        assertThat(css).contains("font-family: system-ui").doesNotContain("@font-face", "@import");
+    }
+
     /**
      * Pages an anonymous caller can reach must not mint a session: each session pins
      * server memory for its timeout and anchors a CSRF token before anyone has logged in. JSP
