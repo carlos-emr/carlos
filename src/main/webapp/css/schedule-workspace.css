@@ -796,6 +796,22 @@ button.sw-link {
     color: #555555;
 }
 
+/* The sign over a link whose page is on its way: it covers the letter and moves nothing. */
+.sw-link:has(> .sw-opening) {
+    position: relative;
+    cursor: progress;
+}
+
+.sw-opening {
+    position: absolute;
+    inset: 0 -3px;
+    display: grid;
+    place-items: center;
+    background-color: #00283c;
+    color: #ffffff;
+    font-size: 11px;
+}
+
 /* In the visit's own colour, which is readable on every status colour. */
 .sw-appt-reason {
     font-style: italic;

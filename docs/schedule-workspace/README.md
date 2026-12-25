@@ -219,7 +219,9 @@ free, and it is not shown at all.
   move without an answer, those links stay away until the schedule shows the appointment's new version
   or you close the message: CARLOS may still be about to store the move. Check the appointment first.
 - **E**, **M** and **Rx** open once CARLOS has noted which appointment they are for, because Health
-  Tracker and the prescription page work on that appointment. When CARLOS does not confirm it, nothing
+  Tracker and the prescription page work on that appointment. An hourglass covers the link until then. All
+  appointments share one window for each of the three, so of two you click in a row only the later one opens
+  there; for a login that opens tabs, each opens in its own. When CARLOS does not confirm it, nothing
   opens and the page says so; click again. When your browser blocks the window because the answer took a while, the page
   says so and **Retry** opens it. If the appointment was moved while you waited, the link opens for its new time, or the
   page says that the schedule is still loading. **Open link in new tab** in the browser's own menu cannot wait: CARLOS

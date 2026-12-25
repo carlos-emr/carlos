@@ -118,6 +118,9 @@ public class ScheduleWorkspaceViewModelAssembler {
                     "CARLOS did not confirm the new status, so it may not have been saved. Check the appointment."},
             {"changeWaiting", "schedule.workspace.changeWaiting",
                     "CARLOS had not confirmed a change to an appointment when this was printed. Print the schedule again."},
+            {"changeUnread", "schedule.workspace.changeUnread",
+                    "An appointment was changed, and the schedule had not been read again when this was printed. "
+                            + "Print the schedule again."},
             {"clinicMessage", "schedule.workspace.clinicMessage", "Clinic message"},
             {"clinicMessagesFailed", "schedule.workspace.clinicMessagesFailed", "Clinic messages could not be loaded."},
             {"critical", "schedule.workspace.critical", "Critical appointment"},
@@ -128,6 +131,8 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"openBooking", "schedule.workspace.openBooking", "Open the appointment form"},
             {"unbillBlocked", "schedule.workspace.unbillBlocked",
                     "The browser blocked the window. The appointment has not been unbilled."},
+            {"windowBlocked", "schedule.workspace.windowBlocked", "The browser blocked the window."},
+            {"opening", "schedule.workspace.opening", "Opening"},
             {"networkError", "schedule.workspace.networkError",
                     "CARLOS could not be reached. Check the connection and try again."},
             {"warning.patientAlerts", "schedule.workspace.warning.patientAlerts",

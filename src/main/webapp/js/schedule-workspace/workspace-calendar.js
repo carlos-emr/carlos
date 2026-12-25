@@ -604,8 +604,24 @@
       })[0] || null;
     }
 
-    // Those waiting for the server, so that a double click opens one window.
+    // Those waiting for the server, so that a double click opens one window: by visit and link, the window
+    // that every visit's link of that kind opens in, or null for a tab of its own. Only the latest click for
+    // a window opens there: an answer that came late would put its patient over the one chosen since.
     var openingVisit = {};
+    var latestInWindow = {};
+
+    function isOpening(key) {
+      return key in openingVisit && (openingVisit[key] === null || latestInWindow[openingVisit[key]] === key);
+    }
+
+    /** Says on the links of the visits given, or of all on the calendar, which of them are on their way. */
+    function markOpening(visits) {
+      Array.prototype.forEach.call(visits || host.querySelectorAll('[data-sw-appointment]'), function (visit) {
+        render.showOpening(doc, visit, label('opening', 'Opening'), function (kind) {
+          return isOpening(visit.getAttribute('data-sw-appointment') + ' ' + kind);
+        });
+      });
+    }
 
     /**
      * Opens a chart, master record or prescription page once the server has stored which visit it is
@@ -614,13 +630,21 @@
      * the same patient was opened for before. So a failure opens nothing, and its notice says why.
      *
      * @param {function(Object)} open opens the link it is given, and answers the window or null
+     * @param {?string} windowName the window it opens in, or null for a tab of its own
      */
-    function openForVisit(link, appointment, open) {
+    function openForVisit(link, appointment, open, windowName) {
       var key = appointment.id + ' ' + link.kind;
-      if (openingVisit[key]) {
+      var waits = key in openingVisit;
+      if (!waits) {
+        openingVisit[key] = windowName;
+      }
+      if (openingVisit[key] !== null) {
+        latestInWindow[openingVisit[key]] = key;
+      }
+      markOpening();
+      if (waits) {
         return;
       }
-      openingVisit[key] = true;
       clearNotice('windowBlocked');
       function show() {
         clearNotice('windowBlocked');
@@ -636,17 +660,26 @@
             if (storedVisit === appointment.appointmentNo) {
               show();
             } else {
-              openForVisit(link, appointment, open);
+              openForVisit(link, appointment, open, windowName);
             }
           }}]});
         }
       }
+      /** Ends the wait. Returns whether the chart is still wanted. */
+      function answered() {
+        var wanted = isOpening(key);
+        delete openingVisit[key];
+        markOpening();
+        return wanted;
+      }
       storeVisit(appointment).then(function () {
-        delete openingVisit[key];
-        show();
+        if (answered()) {
+          show();
+        }
       }).catch(function (failure) {
-        delete openingVisit[key];
-        report(failure, 'link');
+        if (answered() || failure && failure.kind === 'session') {
+          report(failure, 'link');
+        }
       });
     }
 
@@ -712,7 +745,7 @@
       if (middle) {
         openForVisit(link, appointment, function (now) {
           return sync.openTab(now.url);
-        });
+        }, null);
       } else {
         storeVisit(appointment).catch(function (failure) {
           report(failure, 'link');
@@ -760,12 +793,13 @@
         }
         return;
       }
+      var windowName = link.window || (link.width ? 'apptProvider' : 'apptProviderSearch');
       function open(now) {
         return link.kind === 'encounter' && sync.mode() === 'tab' ? sync.openTab(now.url)
-          : sync.openWindow(height, width, now.url, link.window || (link.width ? 'apptProvider' : 'apptProviderSearch'));
+          : sync.openWindow(height, width, now.url, windowName);
       }
       if (appointment && VISIT_LINKS.indexOf(link.kind) >= 0) {
-        openForVisit(link, appointment, open);
+        openForVisit(link, appointment, open, sync.mode() === 'tab' ? null : windowName);
         return;
       }
       open(link);
@@ -2708,7 +2742,7 @@
 
     /** A visit's content, on the calendar and on a timeline's paper. */
     function visitNodes(dto) {
-      return render.appointmentNodes(doc, dto, {
+      var nodes = render.appointmentNodes(doc, dto, {
         contextPath: ctx,
         base: root.location.href,
         canEdit: !!config.canEdit,
@@ -2725,6 +2759,8 @@
         },
         changeStatus: changeStatus
       });
+      markOpening(nodes);
+      return nodes;
     }
 
     function headingNodes(provider, date) {

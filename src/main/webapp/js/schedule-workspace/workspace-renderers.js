@@ -409,6 +409,24 @@
     return icon;
   }
 
+  /**
+   * Puts a sign with a name over each link of a visit that waits for the server, and takes it off again.
+   * Over the link, which keeps its size: the next click must not land on a neighbour that moved.
+   */
+  function showOpening(doc, visit, name, opening) {
+    Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-control]'), function (link) {
+      var sign = link.querySelector('[data-sw-opening]');
+      var waits = opening(link.getAttribute('data-sw-control').split(' ')[0]);
+      if (waits && !sign) {
+        sign = namedIcon(doc, 'sw-opening noprint fa-solid fa-hourglass-half', name);
+        sign.setAttribute('data-sw-opening', 'true');
+        link.appendChild(sign);
+      } else if (sign && !waits) {
+        link.removeChild(sign);
+      }
+    });
+  }
+
   /** Badges whose title only explains the sign: a health card version or a roster status. */
   var PLAIN_BADGES = {version: true, feeForService: true, notRostered: true};
 
@@ -849,6 +867,7 @@
     slotRangeTitle: slotRangeTitle,
     appointmentNodes: appointmentNodes,
     showReasons: showReasons,
+    showOpening: showOpening,
     editLink: editLink,
     tooltipLines: tooltipLines,
     tooltipNodes: tooltipNodes,

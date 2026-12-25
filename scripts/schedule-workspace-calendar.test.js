@@ -2904,6 +2904,85 @@ test('a chart whose visit could not be stored does not open, says why, and opens
   }
 });
 
+/** Two visits whose charts open in the same windows, the server's answer to each click, and the kinds that say they are opening. */
+async function twoCharts(extra) {
+  const answers = [];
+  const page = startCalendar({visitStore: () => new Promise((resolve, reject) => answers.push({resolve, reject})), ...extra});
+  await page.answer(rangeAnswer({appointments: [1, 2].map((no) => appointment({id: 'a-' + no, appointmentNo: 40 + no,
+    links: chartLinks().map((link) => ({...link, url: link.url + '/' + no}))}))}));
+  const answer = async (index, failure) => {
+    if (failure) answers[index].reject(failure);
+    else answers[index].resolve(null);
+    await page.settle();
+  };
+  const opening = (id) => all(page.visit(id), (node) => node.getAttribute('aria-label') === 'Opening')
+    .map((node) => node.parentNode.getAttribute('data-sw-control').split(' ')[0]);
+  return {page, answer, opening};
+}
+
+test('of two charts clicked for one window the later one is shown, whichever answer comes last', async () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    const {page, answer} = await twoCharts();
+    clickLink(page, 'rx', 'aa-1');
+    clickLink(page, 'rx', 'aa-2');
+    for (const index of order) await answer(index);
+    assert.deepEqual(page.popups, [{kind: 'FAKE-rx', url: '/carlos/rx/2'}], 'the first patient\'s would lie over the second\'s');
+    assert.deepEqual(noticesShown(page), []);
+  }
+
+  const {page, answer} = await twoCharts();
+  clickLink(page, 'rx', 'aa-1');
+  clickLink(page, 'rx', 'aa-2');
+  clickLink(page, 'rx', 'aa-1');
+  assert.deepEqual(page.visitsStored, [41, 42], 'the first is still on its way');
+  await answer(0);
+  await answer(1);
+  assert.deepEqual(page.popups.map((popup) => popup.url), ['/carlos/rx/1'], 'back to the first patient');
+  clickLink(page, 'rx', 'aa-2');
+  await answer(2);
+  assert.deepEqual(page.popups.map((popup) => popup.url), ['/carlos/rx/1', '/carlos/rx/2']);
+});
+
+test('charts that open in windows or tabs of their own do not wait for each other', async () => {
+  const windows = await twoCharts();
+  clickLink(windows.page, 'rx', 'aa-1');
+  clickLink(windows.page, 'master', 'aa-2');
+  await windows.answer(1);
+  await windows.answer(0);
+  assert.deepEqual(windows.page.popups.map((popup) => popup.url), ['/carlos/master/2', '/carlos/rx/1']);
+
+  const tabs = await twoCharts({navigationMode: 'tab'});
+  clickLink(tabs.page, 'rx', 'aa-1');
+  clickLink(tabs.page, 'rx', 'aa-2');
+  await tabs.answer(1);
+  await tabs.answer(0);
+  assert.deepEqual(tabs.page.popups.map((popup) => popup.url), ['/carlos/rx/2', '/carlos/rx/1']);
+});
+
+test('a chart that gave way says nothing of its failure, but a session that has ended is always said', async () => {
+  for (const [failure, said] of [[{kind: 'network', status: 0}, []], [{kind: 'session', status: 401}, ['sessionExpired']]]) {
+    const {page, answer} = await twoCharts();
+    clickLink(page, 'encounter', 'aa-1');
+    clickLink(page, 'encounter', 'aa-2');
+    await answer(0, failure);
+    assert.deepEqual(noticesShown(page), said);
+  }
+});
+
+test('the link of a chart on its way says that it is opening, also when the visit is drawn again', async () => {
+  const {page, answer, opening} = await twoCharts();
+  clickLink(page, 'rx', 'aa-1');
+  assert.deepEqual([opening('aa-1'), opening('aa-2')], [['rx'], []]);
+  page.calendar.redrawContent('aa-1');
+  assert.deepEqual(opening('aa-1'), ['rx']);
+  clickLink(page, 'encounter', 'aa-1');
+  clickLink(page, 'rx', 'aa-2');
+  assert.deepEqual([opening('aa-1'), opening('aa-2')], [['encounter'], ['rx']], 'the first Rx gave way');
+  await answer(1);
+  await answer(2, {kind: 'network', status: 0});
+  assert.deepEqual([opening('aa-1'), opening('aa-2')], [[], []]);
+});
+
 test('a chart opened by hand gets its visit too: a middle click waits, the browser\'s menu stores it first', async () => {
   const page = startCalendar();
   await page.answer(rangeAnswer({appointments: [appointment({appointmentNo: 41, links: chartLinks()})]}));

@@ -19,13 +19,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -210,6 +217,21 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
                 assertThat(label).doesNotContain("<").doesNotContain(">").doesNotContain("&#");
             });
         }
+    }
+
+    @Test
+    @DisplayName("the scripts are given every text they ask for: without it a notice would show its key")
+    void shouldGiveEveryText_thatTheScriptsAskFor() throws IOException {
+        Set<String> asked = new TreeSet<>();
+        try (Stream<Path> scripts = Files.list(Path.of("src/main/webapp/js/schedule-workspace"))) {
+            for (Path script : scripts.toList()) {
+                Pattern.compile("\\b(?:label|notice|notify)\\('([\\w.]+)'[,)]").matcher(Files.readString(script)).results()
+                        .forEach(use -> asked.add(use.group(1)));
+            }
+        }
+
+        assertThat(asked).contains("moved", "opening");
+        assertThat(ScheduleWorkspaceViewModelAssembler.labels(Locale.ENGLISH)).containsKeys(asked.toArray(String[]::new));
     }
 
     @Test
