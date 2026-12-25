@@ -91,7 +91,7 @@ NOT_PROSE_INPUT_NAME = re.compile(
 # needs backtracks super-linearly (CodeQL and Sonar both flag it), and a scan is linear by
 # construction. FormProseWafExclusionRegressionTest mirrors it step for step.
 TAG_START_RE = re.compile(r"<(textarea|input|form)\b", re.IGNORECASE)
-ENCODE_TAG = "<carlos:encode"
+EMBEDDED_TAGS = ("<carlos:encode", "<fmt:message")
 # An attribute name starts only after a non-name character (the tag's attribute text begins
 # with whitespace), so each name character is scanned once even when no "=" follows.
 ATTR_RE = re.compile(r"""(?:^|[^a-zA-Z_:-])([a-zA-Z_:-]++)\s*=\s*("([^"]*)"|'([^']*)')""", re.DOTALL)
@@ -130,11 +130,11 @@ def attrs(raw):
     return out
 
 
-def skip_encoder_tag(text, start):
-    """Index just past the '/>' of the <carlos:encode .../> tag opening at start, or -1 when
-    the tag does not close that way: its body may hold a scriptlet, but no other '<' and no
-    '>' before the closing '/>'."""
-    j = start + len(ENCODE_TAG)
+def skip_embedded_tag(text, start, tag):
+    """Index just past the '/>' of an embedded self-closing JSP tag (<carlos:encode .../> or
+    <fmt:message .../>) opening at start, or -1 when the tag does not close that way: its body
+    may hold a scriptlet, but no other '<' and no '>' before the closing '/>'."""
+    j = start + len(tag)
     if j < len(text) and (text[j].isalnum() or text[j] == "_"):
         return -1
     n = len(text)
@@ -156,9 +156,10 @@ def skip_encoder_tag(text, start):
 def find_tags(text):
     """(kind, attribute text) for every textarea/input/form start tag, in document order.
 
-    A scriptlet or an encoder tag inside the attribute list is stepped over whole; any
-    other '<' is an ordinary character. A tag with no closing '>' is skipped and the scan
-    resumes after its name, so tags inside it are still found."""
+    A scriptlet or an embedded self-closing JSP tag (<carlos:encode .../>, <fmt:message .../>)
+    inside the attribute list is stepped over whole; any other '<' is an ordinary character. A
+    tag with no closing '>' is skipped and the scan resumes after its name, so tags inside it
+    are still found."""
     found = []
     i = 0
     n = len(text)
@@ -178,8 +179,12 @@ def find_tags(text):
                     break
                 j = k + 2
             else:
-                after_encoder = skip_encoder_tag(text, j) if text[j:j + len(ENCODE_TAG)].lower() == ENCODE_TAG else -1
-                j = after_encoder if after_encoder > 0 else j + 1
+                after_embedded = -1
+                for tag in EMBEDDED_TAGS:
+                    if text[j:j + len(tag)].lower() == tag:
+                        after_embedded = skip_embedded_tag(text, j, tag)
+                        break
+                j = after_embedded if after_embedded > 0 else j + 1
         if end < 0:
             i = m.end()
             continue
