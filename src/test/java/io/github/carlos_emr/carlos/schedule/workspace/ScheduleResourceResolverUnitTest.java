@@ -745,6 +745,60 @@ class ScheduleResourceResolverUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("legacy day-sheet zoom resolution (P3-177)")
+    class LegacyZoom {
+
+        @Test
+        @DisplayName("should resolve an authorized provider even when a different single provider is saved")
+        void shouldResolveAuthorizedProvider_whenSingleProviderSaved() {
+            var resolved = resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER);
+
+            assertThat(resolved).isPresent();
+            assertThat(resolved.get().providerNo()).isEqualTo(OTHER);
+            assertThat(resolved.get().name()).isEqualTo("FAKE-Other FAKE-Nurse");
+        }
+
+        @Test
+        @DisplayName("should refuse a provider restricted by mygroup_access_restriction")
+        void shouldReturnEmpty_whenProviderRestricted() {
+            MyGroupAccessRestriction restriction = new MyGroupAccessRestriction();
+            restriction.setMyGroupNo(OTHER);
+            when(restrictionDao.findByProviderNo(SELF)).thenReturn(List.of(restriction));
+
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should refuse an out-of-team provider under _team_schedule_only")
+        void shouldReturnEmpty_whenOutsideTeamUnderTeamScheduleOnly() {
+            grant(security, "_team_schedule_only", "r");
+
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, OTHER)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, SELF)).isPresent();
+        }
+
+        @Test
+        @DisplayName("should refuse a provider outside the selected site in multisite clinics")
+        void shouldReturnEmpty_whenProviderNotAtSelectedSite() {
+            when(siteDao.getAllActiveSites()).thenReturn(List.of(new Site("FAKE Clinic", "FC", "#00ff00", (byte) 1)));
+            when(siteDao.getProviderNoBySiteLocation("FAKE Clinic")).thenReturn(List.of(SELF));
+            when(siteDao.getGroupBySiteLocation("FAKE Clinic")).thenReturn(List.of());
+
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, "FAKE Clinic", true, false, OTHER)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, "FAKE Clinic", true, false, SELF)).isPresent();
+        }
+
+        @Test
+        @DisplayName("should return empty for null, blank, or unknown provider numbers")
+        void shouldReturnEmpty_whenProviderBlankOrUnknown() {
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, null)).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, "   ")).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(info, THIRD, null, false, false, "FAKE-unknown")).isEmpty();
+            assertThat(resolver.resolveLegacyZoom(null, THIRD, null, false, false, OTHER)).isEmpty();
+        }
+    }
+
     @Test
     @DisplayName("a provider's name is the column header's, and a number without a provider stays a number")
     void shouldNameProvider_byNumber() {

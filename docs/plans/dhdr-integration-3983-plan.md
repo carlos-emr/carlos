@@ -729,9 +729,10 @@ Rules common to all three:
 
 1. The user clicks **DHDR** in the link bar of the prescribing screen. `ViewDhdrHistory2Action`
    renders the page shell for that one patient.
-2. The page posts to `dhdr/search` with the default period or, straight after a reconnect,
-   with the period this window kept (section 6.5). The user can change the period and
-   search again; that never changes a default.
+2. The user clicks **Search** to post to `dhdr/search` with the selected period (defaulting to
+   the configured period), or — straight after a ONE ID reconnect — the page auto-posts with the
+   period this window kept (section 6.5). The user can change the period and search again; that
+   never changes a default.
 3. `SearchDhdr2Action` checks `_rx` read for the patient through the existing
    `RxRequestedPatientAccess`, rejects anything but POST, checks availability, builds a
    `DhdrSearchCommand` and calls `DhdrSearchService`.

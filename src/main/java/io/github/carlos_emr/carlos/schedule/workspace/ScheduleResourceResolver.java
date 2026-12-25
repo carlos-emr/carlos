@@ -252,6 +252,42 @@ public class ScheduleResourceResolver {
      */
     public boolean mayView(LoggedInInfo loggedInInfo, ScheduleWorkspaceSettings settings, ScheduleSiteScope sites,
                            boolean mobile, String providerNo) {
+        return mayViewForGroup(loggedInInfo, settings.myGroupNo(), sites, mobile, providerNo);
+    }
+
+    /**
+     * Resolves a legacy day-sheet zoom request ({@code scheduleView=legacy&view=1&curProvider=...})
+     * only when the caller is authorized to view the requested provider under the same rules as
+     * the Schedule Workspace ({@code _team_schedule_only}, {@code mygroup_access_restriction}, and
+     * multisite / access-privacy scope).
+     *
+     * @param loggedInInfo        the caller
+     * @param myGroupNo           the caller's saved group or provider number (may be {@code null})
+     * @param rememberedSite      the session's {@code site_selected}, or {@code null}
+     * @param multisites          whether multisite scheduling is enabled
+     * @param mobile              whether the session uses the mobile schedule
+     * @param requestedProviderNo the {@code curProvider} query parameter
+     * @return the authorized provider column (with server-resolved display name), or empty when
+     *         blank, unknown, or outside the caller's permitted scope
+     */
+    public java.util.Optional<ScheduleResource> resolveLegacyZoom(LoggedInInfo loggedInInfo, String myGroupNo,
+                                                                  String rememberedSite, boolean multisites,
+                                                                  boolean mobile, String requestedProviderNo) {
+        if (loggedInInfo == null || requestedProviderNo == null || requestedProviderNo.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        String group = (myGroupNo == null || myGroupNo.isBlank())
+                ? ScheduleWorkspaceSettings.DEFAULT_GROUP : myGroupNo;
+        ScheduleSiteScope sites = siteScope(loggedInInfo, rememberedSite, multisites);
+        if (!mayViewForGroup(loggedInInfo, group, sites, mobile, requestedProviderNo)) {
+            return java.util.Optional.empty();
+        }
+        List<ScheduleResource> resolved = named(List.of(requestedProviderNo), loggedInInfo.getLoggedInProviderNo());
+        return resolved.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(resolved.get(0));
+    }
+
+    private boolean mayViewForGroup(LoggedInInfo loggedInInfo, String group, ScheduleSiteScope sites,
+                                    boolean mobile, String providerNo) {
         if (providerNo == null || providerNo.isBlank()) {
             return false;
         }
@@ -270,7 +306,6 @@ public class ScheduleResourceResolver {
         if (mobile) {
             return false;
         }
-        String group = settings.myGroupNo();
         Provider groupProvider = activeProvider(group);
         if (groupProvider != null) {
             return providerNo.equals(groupProvider.getProviderNo());

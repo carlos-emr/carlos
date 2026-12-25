@@ -396,6 +396,48 @@ class ScheduleNavigationAssetRegressionTest {
                 .isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("should expose provider colour link in Display preferences gated on _pref write")
+    void shouldExposeProviderColourLink_gatedOnPrefWritePrivilege() throws IOException {
+        String providerPreference = Files.readString(PROVIDER_PREFERENCE_JSP, StandardCharsets.UTF_8);
+        String normalized = normalizeWhitespace(providerPreference);
+
+        assertThat(normalized)
+                .contains("pageContext.setAttribute(\"canEditProviderColour\", "
+                        + "scheduleRights.hasPrivilege(loggedInInfo, \"_pref\", \"w\", null));");
+
+        int displayIdx = providerPreference.indexOf("id=\"secDisplay\"");
+        int colourGateIdx = providerPreference.indexOf("<c:if test=\"${canEditProviderColour}\">");
+        int colourLinkIdx = providerPreference.indexOf("href=\"${pageContext.request.contextPath}/setProviderColour\"");
+        assertThat(displayIdx).isGreaterThan(0);
+        assertThat(colourGateIdx).isGreaterThan(displayIdx);
+        assertThat(colourLinkIdx).isGreaterThan(colourGateIdx);
+    }
+
+    @Test
+    @DisplayName("should validate scheduleView=legacy curProvider zoom against ScheduleResourceResolver")
+    void shouldValidateLegacyZoomCurProvider_withScheduleResourceResolver() throws IOException {
+        String appointmentProviderDay = Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8);
+        String normalized = normalizeWhitespace(appointmentProviderDay);
+
+        assertThat(normalized)
+                .contains("boolean isLegacyZoomRequest = ScheduleViewRoute.LEGACY.equals("
+                        + " request.getParameter(ScheduleViewRoute.VIEW_PARAMETER))"
+                        + " && view == 1"
+                        + " && request.getParameter(\"curProvider\") != null"
+                        + " && !request.getParameter(\"curProvider\").isBlank();")
+                .contains("legacyZoom = legacyZoomResolver.resolveLegacyZoom("
+                        + " loggedInInfo1, mygroupno, selectedSite, bMultisites, isMobileOptimized,"
+                        + " request.getParameter(\"curProvider\")).orElse(null);")
+                .contains("if (legacyZoom == null) {")
+                .contains("view = 0;");
+
+        int legacyZoomBranch = appointmentProviderDay.indexOf("if (legacyZoom != null)");
+        int singleProviderBranch = appointmentProviderDay.indexOf("else if (mygroupno != null && providerBean.get(mygroupno) != null)");
+        assertThat(legacyZoomBranch).isGreaterThan(0);
+        assertThat(singleProviderBranch).isGreaterThan(legacyZoomBranch);
+    }
+
     private static int countOccurrences(String haystack, String needle) {
         int count = 0;
         int index = haystack.indexOf(needle);

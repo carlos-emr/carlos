@@ -204,9 +204,19 @@ public class CarlosCsrfGuardFilter implements Filter {
                             logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
                 }
             } catch (Exception e) {
-                LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
-                        + "continuing without token generation (next POST from this page WILL fail validation)",
-                        httpRequest.getMethod(), e);
+                if (e instanceof IllegalStateException && isSessionInvalidated(httpRequest)) {
+                    LOGGER.warn("Session ended during CSRF token generation for validated {} request — "
+                            + "skipping token generation",
+                            httpRequest.getMethod(), e);
+                } else {
+                    LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
+                            + "rejecting with 503 so the failure is visible immediately",
+                            httpRequest.getMethod(), e);
+                    if (!httpResponse.isCommitted()) {
+                        httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                    }
+                    return;
+                }
             }
 
             // Validation passed — continue the filter chain
@@ -270,6 +280,28 @@ public class CarlosCsrfGuardFilter implements Filter {
         }
         Object user = session.getAttribute("user");
         return user instanceof String name ? !name.isBlank() : user != null;
+    }
+
+    /**
+     * Reports whether the request's HTTP session was invalidated concurrently (for example, by a
+     * logout in another tab between CSRF validation and token generation). Per the Jakarta Servlet
+     * specification, accessing session metadata on an invalidated session throws
+     * {@link IllegalStateException}.
+     *
+     * @param request the current request
+     * @return {@code true} if the container reports the session is invalidated
+     */
+    private static boolean isSessionInvalidated(HttpServletRequest request) {
+        try {
+            HttpSession session = request.getSession(false);
+            if (session == null) {
+                return false;
+            }
+            session.getCreationTime();
+            return false;
+        } catch (IllegalStateException e) {
+            return true;
+        }
     }
 
     /**

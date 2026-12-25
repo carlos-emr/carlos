@@ -57,6 +57,8 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute" %>
 <%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock" %>
 <%@ page import="io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService" %>
 
@@ -688,7 +690,31 @@
             }
         }
 
-        if (mygroupno != null && providerBean.get(mygroupno) != null) { //single appointed providers view
+        boolean isLegacyZoomRequest = ScheduleViewRoute.LEGACY.equals(
+                request.getParameter(ScheduleViewRoute.VIEW_PARAMETER))
+                && view == 1
+                && request.getParameter("curProvider") != null
+                && !request.getParameter("curProvider").isBlank();
+        ScheduleResourceResolver.ScheduleResource legacyZoom = null;
+        if (isLegacyZoomRequest) {
+            ScheduleResourceResolver legacyZoomResolver = SpringUtils.getBean(ScheduleResourceResolver.class);
+            if (legacyZoomResolver != null) {
+                legacyZoom = legacyZoomResolver.resolveLegacyZoom(
+                        loggedInInfo1, mygroupno, selectedSite, bMultisites, isMobileOptimized,
+                        request.getParameter("curProvider")).orElse(null);
+            }
+            if (legacyZoom == null) {
+                // Unauthorized or unknown curProvider on scheduleView=legacy: do not fall through to
+                // the unchecked single-view branch below.
+                view = 0;
+            }
+        }
+
+        if (legacyZoom != null) {
+            numProvider = 1;
+            curProvider_no = new String[]{legacyZoom.providerNo()};
+            curProviderName = new String[]{legacyZoom.name()};
+        } else if (mygroupno != null && providerBean.get(mygroupno) != null) { //single appointed providers view
             numProvider = 1;
             curProvider_no = new String[numProvider];
             curProviderName = new String[numProvider];
