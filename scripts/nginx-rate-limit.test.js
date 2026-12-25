@@ -32,6 +32,8 @@ const SITE_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-site-http.conf
 const ONEID_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-oneid-http.conf');
 // SMART-on-FHIR v2.0 & FHIR R4 declarations (sorts strictly after carlos-emr-site-http.conf).
 const SMART_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-smart-http.conf');
+// Mobile sign-in and API declarations, which the published carlos-emr-site-http.conf does not have.
+const MOBILE_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-mobile-http.conf');
 // Scoped static-asset cache-policy maps (declares no limit_*_zone).
 const STATIC_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-static-http.conf');
 
@@ -146,7 +148,7 @@ function limitRequests(server, location) {
 
 /** Names of the limit_req_zone zones declared in the http-level includes. */
 function declaredZones() {
-  return [LIMITS_CONF, SITE_HTTP_CONF, ONEID_HTTP_CONF, SMART_HTTP_CONF, STATIC_HTTP_CONF].flatMap(parseFile).filter((node) => node.name === 'limit_req_zone')
+  return [LIMITS_CONF, SITE_HTTP_CONF, ONEID_HTTP_CONF, SMART_HTTP_CONF, MOBILE_HTTP_CONF, STATIC_HTTP_CONF].flatMap(parseFile).filter((node) => node.name === 'limit_req_zone')
     .map((node) => /^zone=([^:]+):/.exec(node.args.find((arg) => arg.startsWith('zone=')))[1]);
 }
 

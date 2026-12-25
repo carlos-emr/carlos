@@ -358,6 +358,10 @@ override_dh_auto_install:
 	# SMART-on-FHIR v2.0 & FHIR R4 declarations (updated CSP map + split SMART zones).
 	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-smart-http.conf \
 	    $(STAGE)/etc/nginx/conf.d/carlos-emr-smart-http.conf
+	# The mobile sign-in and API declarations, which the published
+	# carlos-emr-site-http.conf does not have: a new file for the same reason.
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-mobile-http.conf \
+	    $(STAGE)/etc/nginx/conf.d/carlos-emr-mobile-http.conf
 	# Static-asset cache-control/pragma maps for the front door (new conffile so
 	# kept copies of earlier conf.d files cannot leave the variables undeclared).
 	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-static-http.conf \

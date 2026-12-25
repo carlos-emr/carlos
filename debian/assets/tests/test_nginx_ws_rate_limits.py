@@ -24,8 +24,13 @@ SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-h
 # Declarations added after 2026.08.0-beta11 shipped carlos-emr-site-http.conf.
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
+MOBILE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-mobile-http.conf"
+STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
 # Every http-level file the package installs in /etc/nginx/conf.d.
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP)
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP)
+# Those that a published release has shipped.
+PUBLISHED_HTTP_FILES = (LIMITS, SITE_HTTP)
+HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"
 
 # The zones carlos-emr-limits.conf declared in the last published release
 # (2026.08.0-beta10). The file is a conffile: an operator who edited it keeps
@@ -37,13 +42,19 @@ PUBLISHED_LIMITS_ZONES = frozenset({
     "carlos_wsauth_conn", "carlos_wsrest", "carlos_wsrevoke", "carlos_wssoap",
     "carlos_wssoap_conn",
 })
+# The same for carlos-emr-site-http.conf, which 2026.08.0-beta11 and beta12 shipped.
+PUBLISHED_SITE_HTTP_ZONES = frozenset({"carlos_wsservices_conn", "carlos_wsauthorize_conn"})
+PUBLISHED_SITE_HTTP_MAPS = frozenset({"carlos_rate_limit_key", "carlos_enforcing_csp"})
 
 # Zones builds of 2026.08 that were never released declared in their
-# carlos-emr-limits.conf. Such a build's edited copy can be kept on upgrade, and
-# nginx refuses a zone declared twice, so these names are never declared again.
+# carlos-emr-limits.conf or carlos-emr-site-http.conf. Such a build's edited copy
+# can be kept on upgrade, and nginx refuses a zone declared twice, so these names
+# are never declared again.
 UNRELEASED_LIMITS_ZONES = frozenset({"carlos_wsapi_conn", "carlos_wsconsent_conn",
                                      # 2026.09 development builds (ONE ID, #6440)
-                                     "carlos_oneid", "carlos_oneid_conn"})
+                                     "carlos_oneid", "carlos_oneid_conn",
+                                     # carlos-emr-site-http.conf (mobile API, #7287)
+                                     "carlos_mobile_auth_conn", "carlos_mobile_api_conn"})
 # Log formats such builds declared there: nginx refuses a log format declared twice too.
 UNRELEASED_LOG_FORMATS = frozenset({"carlos_redacted"})
 
@@ -53,6 +64,16 @@ def strip_comments(text):
     # a quoted location regex may legitimately contain " #", which a looser strip
     # would silently truncate.
     return "\n".join(re.sub(r"^\s*#.*$", "", ln) for ln in text.splitlines())
+
+
+def declared_zones(files):
+    text = "\n".join(strip_comments(f.read_text(encoding="utf-8")) for f in files)
+    return re.findall(r"limit_(?:req|conn)_zone\s+\S+\s+zone=(\w+):", text)
+
+
+def declared_maps(files):
+    text = "\n".join(strip_comments(f.read_text(encoding="utf-8")) for f in files)
+    return re.findall(r"(?m)^\s*map\s+\S+\s+\$(\w+)", text)
 
 
 def throttled_locations():
@@ -137,6 +158,37 @@ class TestWsRateLimits(unittest.TestCase):
         # read after a kept limits file that still carries a stale copy.
         self.assertGreater(SITE_HTTP.name, LIMITS.name)
         self.assertGreater(SMART_HTTP.name, SITE_HTTP.name)
+
+    def test_an_edited_copy_of_a_published_conffile_leaves_nothing_undeclared(self):
+        # An operator who edited one of these files keeps the published copy. The new
+        # site then finds only what that copy declares and what the other files bring:
+        # nginx refuses an unknown variable or zone and does not start again.
+        self.assertEqual(sorted(HTTP_FILES), sorted(LIMITS.parent.glob("*.conf")))
+        new_files = [f for f in HTTP_FILES if f not in PUBLISHED_HTTP_FILES]
+        site = strip_comments(SITE.read_text(encoding="utf-8"))
+        zones = set(re.findall(r"limit_req\s+zone=(\w+)", site)) | set(re.findall(r"limit_conn\s+(\w+)\s", site))
+        self.assertFalse(zones - PUBLISHED_LIMITS_ZONES - PUBLISHED_SITE_HTTP_ZONES - set(declared_zones(new_files)))
+
+        readers = [SITE, HEADERS, *new_files]
+        text = "\n".join(strip_comments(f.read_text(encoding="utf-8")) for f in readers)
+        variables = set(re.findall(r"\$(carlos_\w+)", text)) - set(re.findall(r"\bset\s+\$(\w+)", text))
+        self.assertFalse(variables - PUBLISHED_SITE_HTTP_MAPS - set(declared_maps(new_files)))
+
+    def test_the_published_site_http_conffile_gains_nothing(self):
+        self.assertLessEqual(set(declared_zones([SITE_HTTP])), PUBLISHED_SITE_HTTP_ZONES)
+        self.assertLessEqual(set(declared_maps([SITE_HTTP])), PUBLISHED_SITE_HTTP_MAPS)
+
+    def test_every_http_file_is_installed_and_its_zones_are_compared_on_upgrade(self):
+        rules = (ROOT / "debian" / "rules").read_text(encoding="utf-8")
+        scripts = [(ROOT / "debian" / name).read_text(encoding="utf-8")
+                   for name in ("carlos-emr.preinst", "carlos-emr.postinst")]
+        for f in HTTP_FILES:
+            with self.subTest(file=f.name):
+                self.assertRegex(rules, r"install -m 0644 debian/assets/nginx/conf\.d/" + re.escape(f.name)
+                                 + r" \\\n\s*\$\(STAGE\)/etc/nginx/conf\.d/" + re.escape(f.name))
+                if declared_zones([f]):
+                    for script in scripts:
+                        self.assertIn(":-/etc/nginx/conf.d/" + f.name + "}", script)
 
     def test_issue_4429_routes_are_throttled(self):
         for path in (

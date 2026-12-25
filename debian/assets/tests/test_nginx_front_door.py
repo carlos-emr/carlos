@@ -47,9 +47,10 @@ LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.co
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
+MOBILE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-mobile-http.conf"
 STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
 PROXY_PARAMS = ROOT / "debian" / "assets" / "nginx" / "proxy-params.conf"
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, STATIC_HTTP)
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP)
 
 
 def http_text():
@@ -805,7 +806,7 @@ class TestRouterModel(unittest.TestCase):
 
 class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
     """Pins the #6777 IPv6 /64 rate-limit key mapping and #6642 enforcing
-    form-action CSP policy in carlos-emr-site-http.conf and carlos-emr-headers.conf,
+    form-action CSP policy in carlos-emr-smart-http.conf and carlos-emr-headers.conf,
     and every zone in either http-level file keying on the mapped address."""
 
     HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"
@@ -893,6 +894,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
             oneid_http_path = Path(tmp) / "carlos-emr-oneid-http.conf"
             smart_http_path = Path(tmp) / "carlos-emr-smart-http.conf"
+            mobile_http_path = Path(tmp) / "carlos-emr-mobile-http.conf"
             missing_path = Path(tmp) / "carlos-emr-limits-missing.conf"
             state_path = Path(tmp) / "preinst-nginx-limit-zones"
             env = {
@@ -902,6 +904,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 "CARLOS_NGINX_SITE_HTTP_CONF": str(site_http_path),
                 "CARLOS_NGINX_ONEID_HTTP_CONF": str(oneid_http_path),
                 "CARLOS_NGINX_SMART_HTTP_CONF": str(smart_http_path),
+                "CARLOS_NGINX_MOBILE_HTTP_CONF": str(mobile_http_path),
                 "CARLOS_NGINX_LIMITS_MISSING_CONF": str(missing_path),
                 "CARLOS_NGINX_LIMITS_STATE": str(state_path),
             }
@@ -991,6 +994,21 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 capture_output=True, text=True, env=env, check=False,
             )
             self.assertEqual(probe5.returncode, 0, "a key change in carlos-emr-oneid-http.conf restarts nginx")
+
+            # Case 6: and so are those in carlos-emr-mobile-http.conf.
+            for text, expected in ((MOBILE_HTTP.read_text(encoding="utf-8"), 0),
+                                   (MOBILE_HTTP.read_text(encoding="utf-8"), 1),
+                                   (MOBILE_HTTP.read_text(encoding="utf-8").replace(
+                                       "$carlos_rate_limit_key", "$binary_remote_addr"), 0)):
+                pre6 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.09.0"],
+                                      capture_output=True, text=True, env=env, check=False)
+                self.assertEqual(pre6.returncode, 0, pre6.stderr)
+                mobile_http_path.write_text(text, encoding="utf-8")
+                probe6 = subprocess.run(
+                    ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                    capture_output=True, text=True, env=env, check=False,
+                )
+                self.assertEqual(probe6.returncode, expected)
 
 
 class TestStaticAssetCompressionAndCaching(unittest.TestCase):

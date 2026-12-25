@@ -407,7 +407,8 @@ front_door_listening() {
 # Compare the nginx limit_req_zone / limit_conn_zone declarations recorded by
 # preinst before dpkg unpacked the new conffiles against the live http-level
 # files (carlos-emr-limits.conf, then carlos-emr-site-http.conf, which a release
-# before 2026.08 did not ship, then carlos-emr-oneid-http.conf, then
+# before 2026.08 did not ship, then carlos-emr-oneid-http.conf,
+# carlos-emr-smart-http.conf and carlos-emr-mobile-http.conf, then
 # carlos-emr-limits-missing.conf, which reconcile_nginx_missing_zones() writes).
 # Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
 # its key expression changes (for example $binary_remote_addr ->
@@ -419,6 +420,7 @@ nginx_limit_zones_changed() {
     site_http_conf="${CARLOS_NGINX_SITE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-site-http.conf}"
     oneid_http_conf="${CARLOS_NGINX_ONEID_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-oneid-http.conf}"
     smart_http_conf="${CARLOS_NGINX_SMART_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-smart-http.conf}"
+    mobile_http_conf="${CARLOS_NGINX_MOBILE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-mobile-http.conf}"
     missing_zones_conf="${CARLOS_NGINX_LIMITS_MISSING_CONF:-/etc/nginx/conf.d/carlos-emr-limits-missing.conf}"
     state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
     if [ ! -r "${state_file}" ]; then
@@ -443,6 +445,10 @@ nginx_limit_zones_changed() {
         if [ -r "${smart_http_conf}" ]; then
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
                 "${smart_http_conf}" 2>/dev/null || true
+        fi
+        if [ -r "${mobile_http_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${mobile_http_conf}" 2>/dev/null || true
         fi
         if [ -r "${missing_zones_conf}" ]; then
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \

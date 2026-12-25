@@ -116,14 +116,16 @@ cds_import_upgrade_guard() {
 }
 
 # The zone declarations of the http-level files, in a fixed order: the limits
-# file, carlos-emr-site-http.conf, carlos-emr-oneid-http.conf, and the zones
-# postinst declares for a kept limits file that predates them. postinst's nginx_limit_zones_changed() reads
-# them the same way.
+# file, carlos-emr-site-http.conf, carlos-emr-oneid-http.conf,
+# carlos-emr-smart-http.conf, carlos-emr-mobile-http.conf, and the zones
+# postinst declares for a kept limits file that predates them. postinst's
+# nginx_limit_zones_changed() reads them the same way.
 record_nginx_limit_zones() {
     limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
     site_http_conf="${CARLOS_NGINX_SITE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-site-http.conf}"
     oneid_http_conf="${CARLOS_NGINX_ONEID_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-oneid-http.conf}"
     smart_http_conf="${CARLOS_NGINX_SMART_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-smart-http.conf}"
+    mobile_http_conf="${CARLOS_NGINX_MOBILE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-mobile-http.conf}"
     missing_zones_conf="${CARLOS_NGINX_LIMITS_MISSING_CONF:-/etc/nginx/conf.d/carlos-emr-limits-missing.conf}"
     state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
     [ -r "$limits_conf" ] || return 0
@@ -139,6 +141,9 @@ record_nginx_limit_zones() {
         fi
         if [ -r "$smart_http_conf" ]; then
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$smart_http_conf"
+        fi
+        if [ -r "$mobile_http_conf" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$mobile_http_conf"
         fi
         if [ -r "$missing_zones_conf" ]; then
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$missing_zones_conf"
