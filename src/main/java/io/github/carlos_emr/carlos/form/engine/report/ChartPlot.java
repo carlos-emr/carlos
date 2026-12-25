@@ -102,8 +102,9 @@ final class ChartPlot {
                 unread = true;
                 return;
             }
-            if (Boolean.FALSE.equals(condition)) return;
-            if (!Boolean.TRUE.equals(condition)) {
+            if (condition instanceof Boolean holds) {
+                if (!holds) return;
+            } else {
                 if (!recorded.isKnown(values.expression(point.at("when")))) return;
                 undecidedWhen = true;
             }
@@ -115,11 +116,13 @@ final class ChartPlot {
             points.add(null);
             return;
         }
-        Double across = undecidedWhen ? null : position(plot.at("x"), x);
-        Double up = undecidedWhen ? null : position(plot.at("y"), y);
-        if (across != null && up != null && !outside(across, up)) {
-            points.add(new Point(across, up));
-            return;
+        if (!undecidedWhen) {
+            Double across = position(plot.at("x"), x);
+            Double up = position(plot.at("y"), y);
+            if (across != null && up != null && !outside(across, up)) {
+                points.add(new Point(across, up));
+                return;
+            }
         }
         points.add(null);
         String name = values.message(point.at("label"), scope);

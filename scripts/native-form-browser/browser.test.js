@@ -1519,8 +1519,30 @@ describe('commands of a package', () => {
         assert.deepEqual(await opener.evaluate(() => window.told), [first]);
         await save('FAKE two');
         assert.deepEqual(await opener.evaluate(() => window.told), [first, {...first, record: '502'}]);
-        await opener.goto('data:text/html,<title>FAKE other site</title>');
-        await save('FAKE three');
+        const otherSite = await new Promise((resolve, reject) => {
+            const http = require('node:http');
+            const other = http.createServer((req, res) => {
+                res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+                res.end('<!doctype html><title>FAKE other site</title>');
+            });
+            other.once('error', reject);
+            other.listen(0, '127.0.0.1', () => resolve({
+                origin: `http://127.0.0.1:${other.address().port}`,
+                stop: () => new Promise(done => other.close(done))
+            }));
+        });
+        try {
+            // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- test-owned server bound to literal 127.0.0.1 with fixed root path
+            await opener.goto(otherSite.origin + '/');
+            await opener.evaluate(() => {
+                window.told = [];
+                addEventListener('carlos:form-saved', ({detail}) => window.told.push({...detail}));
+            });
+            await save('FAKE three');
+            assert.deepEqual(await opener.evaluate(() => window.told), []);
+        } finally {
+            await otherSite.stop();
+        }
         await opener.close();
         await save('FAKE four');
         assert.equal(await page.locator('.nf-notice').count(), 0);

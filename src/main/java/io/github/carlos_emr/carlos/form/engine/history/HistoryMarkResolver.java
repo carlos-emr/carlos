@@ -72,8 +72,9 @@ public class HistoryMarkResolver {
         Map<String, Object> input = new HashMap<>();
         try {
             use.input().forEach((name, value) -> input.put(name, value instanceof Expression text ? text.evaluate(Nothing.READ) : value));
-            OperationResult result = operation.execute(new OperationContext(user, entry.formId(), entry.demographicNo(), null, LocalDate.now(),
-                    ZoneId.systemDefault(), entry.ref(), null), input);
+            ZoneId zone = ZoneId.systemDefault();
+            OperationResult result = operation.execute(new OperationContext(user, entry.formId(), entry.demographicNo(), null, LocalDate.now(zone),
+                    zone, entry.ref(), null), input);
             if (result.state() != OperationResult.State.OK) return Mark.UNKNOWN;
             return result.rows().stream().anyMatch(row -> Boolean.TRUE.equals(row.get("linked"))) ? Mark.NONE : Mark.WAITING;
         } catch (OperationFailure | RuntimeException failure) {

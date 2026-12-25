@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Set;
 
@@ -53,7 +54,7 @@ public class NativeFormDraft2Action extends FormRouteAction {
         requireSame(forms, call, token);
         forms.draft(call.user(), call.session(), token, patch);
         ObjectNode reply = JsonNodeFactory.instance.objectNode();
-        reply.put("saved", patch == null || patch.isEmpty() ? null : LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString());
+        reply.put("saved", patch == null || patch.isEmpty() ? null : LocalDateTime.now(ZoneId.systemDefault()).truncatedTo(ChronoUnit.SECONDS).toString());
         JsonReply.send(response, reply);
     }
 }

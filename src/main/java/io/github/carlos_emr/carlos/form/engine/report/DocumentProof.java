@@ -63,8 +63,13 @@ final class DocumentProof {
         String headText = "";
         String footText = "";
 
-        Table(Table around) {
+        private Table(Table around, int head) {
             this.around = around;
+            this.head = head;
+        }
+
+        static Table nested(Table around) {
+            return new Table(around, 0);
         }
 
         /** Whether head and foot come again on a page that begins in front of this piece. */
@@ -86,7 +91,7 @@ final class DocumentProof {
 
     /** An element begins. */
     void open(String tag) {
-        if ("table".equals(tag)) table = new Table(table);
+        if ("table".equals(tag)) table = Table.nested(table);
         else if (table != null && "thead".equals(tag)) table.head = pieces.size();
         else if (table != null && "tfoot".equals(tag)) table.foot = pieces.size();
     }

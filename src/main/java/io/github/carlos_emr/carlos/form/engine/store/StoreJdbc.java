@@ -61,6 +61,8 @@ class StoreJdbc {
      * Truncation and replacement characters become errors. Zero and impossible dates that an earlier release stored can
      * still be copied.
      */
+    // S2077: exact() concatenates only fixed KEPT_MODES literals; callers build statement from LiveTable-verified identifiers with bound values.
+    @SuppressWarnings("java:S2077")
     int insert(String statement, List<?> values) {
         var key = new GeneratedKeyHolder();
         int rows = template.update(connection -> {
@@ -72,6 +74,8 @@ class StoreJdbc {
     }
 
     /** Changes rows that this transaction has just written, under the same rules. */
+    // S2077: exact() concatenates only fixed KEPT_MODES literals; callers build statement from LiveTable-verified identifiers with bound values.
+    @SuppressWarnings("java:S2077")
     int update(String statement, List<?> values) {
         return template.update(exact() + statement, values.toArray());
     }
@@ -83,6 +87,8 @@ class StoreJdbc {
         return "SET STATEMENT sql_mode='" + String.join(",", modes) + "' FOR ";
     }
 
+    // S2077: exact() concatenates only fixed KEPT_MODES literals; callers build statement from LiveTable-verified identifiers with bound values.
+    @SuppressWarnings("java:S2077")
     void insertAll(String statement, List<Object[]> rows) {
         if (!rows.isEmpty()) template.batchUpdate(exact() + statement, rows);
     }

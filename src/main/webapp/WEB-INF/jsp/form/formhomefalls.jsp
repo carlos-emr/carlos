@@ -465,8 +465,8 @@
                                         <td width="75%"></td>
                                     </tr>
                                     <tr>
-                                        <th class="question" width="5%">9.</th>
-                                        <th class="question" colspan="3"><fmt:message key="${param.formId gt 0 ? 'form.homeFalls.unmarked.q9' : 'form.homeFalls.stable.q9'}"/>
+                                        <th scope="col" class="question" width="5%">9.</th>
+                                        <th scope="col" class="question" colspan="3"><fmt:message key="${param.formId gt 0 ? 'form.homeFalls.unmarked.q9' : 'form.homeFalls.stable.q9'}"/>
                                         </th>
                                     </tr>
                                     <tr>

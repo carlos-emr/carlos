@@ -152,7 +152,7 @@ public final class JasperContinuedText {
     private String move(JRPrintText text, float smallest, int page, boolean isName) {
         String sign = "(" + letters(texts.size()) + ")";
         texts.add(Map.of("heading", sign + " Page " + page, "answer", text.getOriginalText()));
-        double room = text.getWidth() - text.getLineBox().getLeftPadding() - text.getLineBox().getRightPadding();
+        double room = (double) text.getWidth() - text.getLineBox().getLeftPadding() - text.getLineBox().getRightPadding();
         var font = family.getNormalFace().getFont();
         if (isName) {
             String name = text.getOriginalText();

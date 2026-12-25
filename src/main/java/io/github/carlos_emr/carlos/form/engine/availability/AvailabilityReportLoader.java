@@ -45,6 +45,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,7 +68,7 @@ public class AvailabilityReportLoader {
     private final RecordDirectory directory;
     private final EncounterFormDao registry;
     private final Clock clock;
-    private volatile AvailabilityReport last;
+    private final AtomicReference<AvailabilityReport> last = new AtomicReference<>();
 
     @Autowired
     public AvailabilityReportLoader(FormCatalog catalog, FormAvailability availability, RecordDirectory directory, EncounterFormDao registry) {
@@ -84,10 +85,12 @@ public class AvailabilityReportLoader {
 
     /** @param again read everything again, although the last report is only minutes old */
     public AvailabilityReport load(boolean again) {
-        AvailabilityReport known = last;
+        AvailabilityReport known = last.get();
         if (!again && known != null && known.generation().equals(catalog.generation())
                 && known.created().plus(REUSED_FOR).isAfter(LocalDateTime.now(clock))) return known;
-        return last = new Reading().report();
+        AvailabilityReport next = new Reading().report();
+        last.set(next);
+        return next;
     }
 
     private final class Reading {

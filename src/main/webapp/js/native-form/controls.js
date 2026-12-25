@@ -79,7 +79,10 @@ function numberAnswer(question, text) {
     if (accept === 'text') return answer(text);
     if (number === null) return invalid(text, say('problem.number'));
     // Zeros at the end say nothing about the size of a number, and the chart holds weights such as 82.50.
-    const [, digits = '', fraction = ''] = /^[+-]?(\d*)(?:\.(\d*?)0*)?$/.exec(given) ?? [];
+    const [, digits = '', rawFraction = ''] = /^[+-]?(\d*)(?:\.(\d*))?$/.exec(given) ?? [];
+    let fractionEnd = rawFraction.length;
+    while (fractionEnd > 0 && rawFraction[fractionEnd - 1] === '0') fractionEnd--;
+    const fraction = rawFraction.slice(0, fractionEnd);
     const whole = digits.replace(/^0+/, '');
     const against = limit => compareDecimals(number, parseDecimal(String(limit)));
     const problem = signed === false && against(0) < 0 ? say('problem.negative')

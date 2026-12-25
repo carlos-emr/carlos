@@ -1504,7 +1504,7 @@
                         <tr>
                             <td><input type="text" name="Section8DATE" id="Section8Date"
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8DATE", props.getProperty("Section8Date", ""))) %>" @oscar.formDB/><img
-                                    src="<%= request.getContextPath() %>/images/cal.gif" id="Section8Date_cal"></td>
+                                    src="<%= request.getContextPath() %>/images/cal.gif" id="Section8Date_cal" alt=""></td>
                             <td><input type="text" name="Section8TIME"
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8TIME", "")) %>" @oscar.formDB/></td>
                             <td><input type="text" name="Section8SIGNATURE"

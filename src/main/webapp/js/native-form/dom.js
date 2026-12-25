@@ -46,7 +46,8 @@ export const listOf = texts => el('ul', {}, ...texts.map(text => el('li', {text}
  * paper: a filled circle at the end of a line would stand beside the word of another answer.
  */
 export function withWords(input, text) {
-    const [, first, rest] = /^(\s*\S*)([^]*)$/.exec(text);
+    const first = /^\s*\S*/.exec(text)[0];
+    const rest = text.slice(first.length);
     return [el('span', {class: 'nf-together'}, input, ' ' + first), rest || null];
 }
 

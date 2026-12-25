@@ -196,9 +196,9 @@ class FakeSite(unittest.TestCase):
 
 class TestTheAddressOfTheRepository(FakeSite):
     def test_its_password_is_in_no_text(self):
-        for secret in ("FAKE-word", "FAKE-w/rd", "FAKE-w@rd"):
-            with self.subTest(secret=secret):
-                self.settings("backup.env", f"RESTIC_REPOSITORY='rest:https://fake-user:{secret}@fake.host/carlos'\n"
+        for sample in ("FAKE-word", "FAKE-w/rd", "FAKE-w@rd"):
+            with self.subTest(sample=sample):
+                self.settings("backup.env", f"RESTIC_REPOSITORY='rest:https://fake-user:{sample}@fake.host/carlos'\n"
                               "RESTIC_PASSWORD=fake\nCARLOS_BACKUP_ALERT_EMAIL=fake\n"
                               "CARLOS_BACKUP_ALERT_WEBHOOK=https://fake.host/\n")
                 (self.home / "backups/.repo-known").unlink(missing_ok=True)
@@ -210,7 +210,7 @@ class TestTheAddressOfTheRepository(FakeSite):
                 texts += [self.output, (self.home / "webhook").read_text(encoding="utf-8")]
                 for text in texts:
                     self.assertIn("rest:https://fake.host/carlos", text)
-                    self.assertNotIn(secret, text)
+                    self.assertNotIn(sample, text)
                     self.assertNotIn("fake-user", text)
 
 

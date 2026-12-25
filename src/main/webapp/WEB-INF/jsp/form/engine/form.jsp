@@ -44,10 +44,10 @@
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/appearance.js" integrity="sha384-A6nqOTTuftLEhkGy3HabUtbcOV6s/yc4c8YwD2NgiSHljS7kat/BdncEYAn7HID/">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/commands.js" integrity="sha384-PtaEvuk83dKUGCumKKfV12eCVsBj2PzB+c2rlmmR7BQRe2QtdDNUffSsr2WoV4Wh">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/controls.js" integrity="sha384-dWcE38vZG7uVN2UDOBrklTjEEkvmLkwnTnSsLQWZyLrDnbypXmF5thLrB3XJaUSq">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/controls.js" integrity="sha384-2UBGiL9+qn54XySqJso40Bg6dVW0oez3I0PSK0S9NGGopTqdNWBDxm508jfHHx70">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/date-picker.js" integrity="sha384-X4msJHkFjg2TTPZWYI2MwHd9S8vjV9CnwPBXC2M4N4O6MVnesUdsqq6G1p9REQsJ">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dialogs.js" integrity="sha384-EbGGrvY91nM9/TZKQ+nl98ZSgmLDdwADo8upxdhp4jpOWnyWPnQG8OpOCMP4yDcu">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dom.js" integrity="sha384-udX1dhijw8Yge8eeoIfS/hRvnUPTEsBk3JXdI1YufU6eA3eFNYWtyQf2fNNxCvnT">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dom.js" integrity="sha384-pnVyLG4W7fG+e1imsRimmdCalpR2QKy4FC2gWKMGXGWGbW1SDTj2tfc53hM87J+L">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/entries.js" integrity="sha384-aQkCcgkoQbttcO+XHsT1792Bls3VvYtDT6xkhPZzmp9MpgIOf8igeVfd4BBk1+Dj">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/expression.js" integrity="sha384-JldnPnM2R2VWA1zwPkvHmgjVmUApW4yQf9YZ5Z22mWmfWrxAzDCaSr+SragGFLJA">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/lookup.js" integrity="sha384-g7lYhHQvQtnxa3GV4mym9HjvjgztJgjFKbWKMDTEt519BS6n61ezfPW2Ddv0i63w">

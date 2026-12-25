@@ -51,6 +51,7 @@ class View {
         page.on('dialog', dialog => { this.dialogs.push(`${dialog.type()}: ${dialog.message()}`); return dialog.accept().catch(() => {}); });
         page.on('popup', popup => this.popups.push(popup));
     }
+    // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- local acceptance harness invoking its own window.nfAgent methods
     agent(method, ...args) { return this.page.evaluate(([name, values]) => window.nfAgent[name](...values), [method, args]); }
 
     /** The common name of a control of this page. The programs spell a few names with other capital letters. */
@@ -67,6 +68,7 @@ class View {
     asOriginal(control) { return control; }
     /** Dates that the page only checks in its script get their format from the worklist, by the original name. */
     dated(controls) {
+        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- rules.dates comes from repository-owned acceptance/workflows.json
         const {dates, dateFormat} = this.workflow.rules || {}, isDate = dates && new RegExp(`^(?:${dates})$`);
         return controls.map(c => isDate && !c.dateFormat && c.type === 'text' && isDate.test(c.name) ? {...c, dateFormat} : c);
     }
@@ -155,6 +157,7 @@ class View {
     /** Heading, questions and words of the page and, if wanted, the size, font and colours of every control and cell. */
     async look(measured) {
         const root = this.page.locator(this.program.sheet).first();
+        // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-code-injection.playwright-evaluate-code-injection -- identity and measure are static repository helper functions from ./measure.js
         const same = await root.evaluate(identity), sizes = measured && await root.evaluate(measure, STYLES);
         return {url: this.page.url().replace(this.program.site.url, ''), ...same, questions: [...new Set(same.questions.map(name => this.rename(name)))],
             ...sizes, ...sizes && {controls: sizes.controls.map(entry => ({...entry, name: this.rename(entry.name)}))}};

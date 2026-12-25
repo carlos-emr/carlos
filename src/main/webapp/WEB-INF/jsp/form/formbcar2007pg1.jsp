@@ -2107,7 +2107,7 @@
                                             <tr>
                                                 <td colspan="3"></td>
                                                 <td><span class="small8">dd/mm/yyyy</span><img
-                                                        src="<%= request.getContextPath() %>/images/cal.gif" id="pg1_alcoQuitDate_cal"></td>
+                                                        src="<%= request.getContextPath() %>/images/cal.gif" id="pg1_alcoQuitDate_cal" alt=""></td>
                                             </tr>
                                             <tr>
                                                 <td><input type="checkbox" name="pg1_alco"

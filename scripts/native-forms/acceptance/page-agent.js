@@ -38,6 +38,7 @@ function installAgent(saveWording) {
 
     const typeOf = el => el.tagName === 'INPUT' ? el.type : el.tagName === 'SELECT' ? 'select' : 'textarea';
     const NOT_ANSWERS = new Set(['button', 'submit', 'reset', 'image', 'file', 'password']);
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- saveWording comes from repository-owned acceptance harness configuration
     const save = new RegExp(saveWording, 'i');
     /** The form that Save sends. Choices of a print dialog or a search box beside it are no answers. */
     const saved = () => { const button = buttons().find(el => save.test(wording(el)) && el.form); return button ? button.form : null; };
@@ -188,6 +189,7 @@ function installAgent(saveWording) {
     const buttons = () => [...document.querySelectorAll('input[type=submit],input[type=button],input[type=image],button,a[onclick],a[href^="javascript"]')];
     const wording = el => tidy(el.tagName === 'INPUT' ? el.value : el.textContent) || tidy(el.title || el.alt);
     own.buttons = (pattern, disabled = false) => {
+        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- pattern comes from repository-owned acceptance harness callers
         const matches = new RegExp(pattern, 'i'), seen = new Set(), found = [];
         buttons().forEach((el, index) => {
             const text = wording(el), does = el.getAttribute('onclick') || el.getAttribute('href') || text;

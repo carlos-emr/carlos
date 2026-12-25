@@ -116,6 +116,7 @@ function scenariosFor(controls, columnsOf = () => []) {
 function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     if (scenario === 'blank') return {};
     if (scenario in UNTOUCHED) return planInputs(controls, UNTOUCHED[scenario], columnsOf, kinds, rules);
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- rules.numbers comes from repository-owned acceptance/workflows.json
     const demandsNumber = c => c.isNumber || rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(c.name);
     if (scenario === 'too-long') {
         // A number that loses digits is worse than a text that loses letters. A page that counts its decimals accepts no longer one.
@@ -154,6 +155,7 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
 /** The plan reduced to one answer, for a form of a single page, and to what the page demands with it. */
 function fewest(controls, plan, rules = {}) {
     // A note keeps any text; a short box may be filled from the chart again. A page that counts the decimals of a number demands it.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- rules.numbers comes from repository-owned acceptance/workflows.json
     const boxes = controls.filter(c => isText(c) && plan[c.key]), demanded = c => rules.scale && new RegExp(`^(?:${rules.numbers})$`).test(c.name);
     const kept = new Set([boxes.find(c => c.type === 'textarea') || boxes[0], ...boxes.filter(demanded)].filter(Boolean).map(c => c.key));
     return Object.fromEntries(Object.entries(plan).filter(([key, value]) => kept.has(key) || !boxes.length && value));

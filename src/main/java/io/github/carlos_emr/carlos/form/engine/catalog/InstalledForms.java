@@ -56,6 +56,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -85,7 +86,7 @@ public class InstalledForms implements FormCatalog {
     private final InstantSource time;
     private final Executor background;
     private final AtomicBoolean looking = new AtomicBoolean();
-    private volatile Loaded loaded;
+    private final AtomicReference<Loaded> loaded = new AtomicReference<>();
     private volatile Instant lookAt = Instant.MIN;
     private volatile Instant readAgainAt = Instant.MIN;
 
@@ -194,9 +195,9 @@ public class InstalledForms implements FormCatalog {
     // ---- loading
 
     private Loaded loaded() {
-        if (loaded == null) {
+        if (loaded.get() == null) {
             synchronized (this) {
-                if (loaded == null) look();
+                if (loaded.get() == null) look();
             }
         } else if (!time.instant().isBefore(lookAt) && looking.compareAndSet(false, true)) {
             background.execute(() -> {
@@ -207,18 +208,18 @@ public class InstalledForms implements FormCatalog {
                 }
             });
         }
-        return loaded;
+        return loaded.get();
     }
 
     private void look() {
         var now = time.instant();
-        var last = loaded;
+        var last = loaded.get();
         try {
             String name = currentName();
             boolean same = last != null && last.fault == null && name.equals(last.generation.name()) && last.generation.isUnchanged();
             if (same && now.isBefore(readAgainAt)) return;
             var next = load(name);
-            loaded = next;
+            loaded.set(next);
             readAgainAt = now.plus(READ_AGAIN_AFTER);
             if (!same) report(next);
         } catch (SpecException failure) {
@@ -233,7 +234,7 @@ public class InstalledForms implements FormCatalog {
 
     private void keep(Loaded last, HandlerProblem fault) {
         if (last == null || !fault.equals(last.fault)) LOGGER.error("Native forms: {}", LogSafe.sanitize(fault.detail()));
-        loaded = (last == null ? Loaded.of(Generation.NONE, List.of()) : last).with(fault);
+        loaded.set((last == null ? Loaded.of(Generation.NONE, List.of()) : last).with(fault));
     }
 
     private Loaded load(String name) throws SpecException {
