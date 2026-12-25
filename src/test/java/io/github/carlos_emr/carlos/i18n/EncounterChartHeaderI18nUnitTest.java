@@ -73,8 +73,10 @@ class EncounterChartHeaderI18nUnitTest {
             MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp");
     private static final Path CHART_NOTES_JSP =
             MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp");
-    private static final Path LAYOUT_JS_JSP =
-            MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.js.jsp");
+    private static final Path LAYOUT_JSP =
+            MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp");
+    private static final Path LAYOUT_JS =
+            MODULE_ROOT.resolve("src/main/webapp/js/newEncounterLayout.js");
 
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
@@ -103,7 +105,7 @@ class EncounterChartHeaderI18nUnitTest {
     @DisplayName("should resolve every chart header and template search key in every shipped locale")
     void shouldResolveEveryChartHeaderKey_inEveryLocale() throws IOException {
         Set<String> keys = new LinkedHashSet<>();
-        for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JS_JSP)) {
+        for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JSP)) {
             keys.addAll(fmtMessageKeys(jsp));
         }
         keys.addAll(List.of(REPORTED_KEYS));
@@ -165,14 +167,24 @@ class EncounterChartHeaderI18nUnitTest {
         assertNoEnglishLiteral(chartNotes, CHART_NOTES_JSP, english,
                 "encounter.templateSearch.legend", "encounter.templateSearch.namePlaceholder");
 
-        String layoutJs = stripComments(read(LAYOUT_JS_JSP));
+        String layout = stripComments(read(LAYOUT_JSP));
+        assertThat(layout)
+                .as("newEncounterLayout.jsp must bind localized template search labels onto static newEncounterLayout.js")
+                .contains("<fmt:message key=\"encounter.templateSearch.overlayPlaceholder\" var=\"templateSearchPlaceholder\"/>")
+                .contains("<fmt:message key=\"encounter.templateSearch.noMatches\" var=\"templateSearchNoMatches\"/>")
+                .contains("data-template-search-placeholder=\"${carlos:forHtmlAttribute(templateSearchPlaceholder)}\"")
+                .contains("data-template-search-no-matches=\"${carlos:forHtmlAttribute(templateSearchNoMatches)}\"");
+
+        String layoutJs = read(LAYOUT_JS);
         assertThat(layoutJs)
-                .as("the shortcut overlay placeholder and empty state must come from the bundle")
-                .contains("searchInput.placeholder = '${carlos:forJavaScript(templateSearchPlaceholder)}';")
-                .contains("emptyEl.textContent = '${carlos:forJavaScript(templateSearchNoMatches)}';")
+                .as("the shortcut overlay placeholder and empty state must come from the script's localized dataset")
+                .contains("newEncounterLayoutScript.dataset.templateSearchPlaceholder")
+                .contains("newEncounterLayoutScript.dataset.templateSearchNoMatches")
+                .contains("searchInput.placeholder = templateSearchPlaceholder;")
+                .contains("emptyEl.textContent = templateSearchNoMatches;")
                 .doesNotContain("'Search templates")
                 .doesNotContain("'No matching templates'");
-        assertNoEnglishLiteral(layoutJs, LAYOUT_JS_JSP, english,
+        assertNoEnglishLiteral(layoutJs, LAYOUT_JS, english,
                 "encounter.templateSearch.overlayPlaceholder", "encounter.templateSearch.noMatches");
 
         assertThat(stripComments(read(HEADER_JSP)))
@@ -229,8 +241,7 @@ class EncounterChartHeaderI18nUnitTest {
         // screenshot: nothing on the page said which language the server had negotiated. The
         // chart page and the header container now carry it as their lang attribute, from the
         // same resolver every other chart fragment uses, so page and header can never disagree.
-        String layout = stripComments(read(MODULE_ROOT.resolve(
-                "src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp")));
+        String layout = stripComments(read(LAYOUT_JSP));
         assertThat(layout)
                 .contains("<html lang=\"<%= SafeEncode.forHtmlAttribute("
                         + "LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>\">")
@@ -249,7 +260,7 @@ class EncounterChartHeaderI18nUnitTest {
     @Test
     @DisplayName("should set the negotiated JSTL locale before loading each translated fragment's bundle")
     void shouldShareLocale_betweenJavaAndJstl() throws IOException {
-        for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JS_JSP,
+        for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JSP,
                 MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp"),
                 MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf"))) {
             String source = stripComments(read(jsp));

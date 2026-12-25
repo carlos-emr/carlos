@@ -596,9 +596,6 @@
         <action name="casemgmt/ViewNewEncounterHeader" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp</result>
         </action>
-        <action name="casemgmt/ViewNewEncounterLayoutJs" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
-            <result name="success">/WEB-INF/jsp/casemgmt/newEncounterLayout.js.jsp</result>
-        </action>
         <action name="casemgmt/ViewNewEncounterLayout" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp</result>
         </action>

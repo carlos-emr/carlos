@@ -212,7 +212,7 @@
 <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H" type="text/javascript"></script>
 <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
         data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"></script>
-<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp?v=<%= System.currentTimeMillis() %>"></script>
+<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp?v=${carlos:forUriComponent(carlos:assetVersion())}"></script>
 <% CarlosProperties props = CarlosProperties.getInstance(); %>
 <div id="topContent" data-chart-notes
      data-context="${carlos:forHtmlAttribute(ctx)}"
@@ -641,7 +641,7 @@
             <div id="form-control-panel">
                 <div id="save-sign-bill-buttons">
                     <%-- "Display eChart Timer" in the provider's eChart preferences (on by default).
-                         setTime() in newEncounterLayout.js.jsp tolerates the button's absence. --%>
+                         setTime() in newEncounterLayout.js tolerates the button's absence. --%>
                     <% if (SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
                             .resolve(loggedInInfo.getLoggedInProviderNo()).showTimer()) { %>
                     <button type="button" data-note-action="pasteTimer" id="aTimer"

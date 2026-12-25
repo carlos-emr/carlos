@@ -31,8 +31,10 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.MissingResourceException;
+import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -121,14 +123,23 @@ public class LogoutBroadcastFilter implements Filter {
     /** Default inactivity limit in minutes when INACTIVITY_LIMIT_MINS is not configured. */
     private static final int DEFAULT_INACTIVITY_LIMIT_MINS = 60;
 
+    /** Precompiled pattern for stripping matrix/path parameters (e.g. {@code ;jsessionid=...}). */
+    private static final Pattern PATH_PARAM_PATTERN = Pattern.compile(";[^/]*");
+
     /** Request marker used to avoid duplicate server-side injection across REQUEST/FORWARD dispatches. */
     private static final String SCRIPT_INJECTED_REQUEST_ATTRIBUTE =
             LogoutBroadcastFilter.class.getName() + ".scriptInjected";
+
+    private record CachedInactivityLimit(String rawValue, int parsedMinutes) {
+    }
 
     private Set<String> exclusions = Collections.synchronizedSet(new HashSet<String>());
 
     /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
     private volatile String configuredContextPath;
+
+    /** Reactive cache of the last observed raw INACTIVITY_LIMIT_MINS property value and its parsed integer. */
+    private volatile CachedInactivityLimit cachedInactivityLimit;
 
     /**
      * Initializes the filter, reading exclusion list from init-param.
@@ -153,21 +164,28 @@ public class LogoutBroadcastFilter implements Filter {
 
     /**
      * Returns the current inactivity limit in minutes, reading from CarlosProperties
-     * on each call to stay consistent with LoginFilter's per-request reading.
+     * on each call to stay consistent with LoginFilter's per-request reading while
+     * caching the parsed integer reactively against the last observed raw property value.
      *
      * @return int the inactivity limit in minutes
      */
     private int getInactivityLimitMins() {
         String limitProp = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
+        CachedInactivityLimit cached = this.cachedInactivityLimit;
+        if (cached != null && Objects.equals(cached.rawValue(), limitProp)) {
+            return cached.parsedMinutes();
+        }
+        int parsed = DEFAULT_INACTIVITY_LIMIT_MINS;
         if (limitProp != null && !limitProp.trim().isEmpty()) {
             try {
-                return Integer.parseInt(limitProp.trim());
+                parsed = Integer.parseInt(limitProp.trim());
             } catch (NumberFormatException e) {
                 logger.warn("Invalid INACTIVITY_LIMIT_MINS value '{}', using default {}",
                         limitProp, DEFAULT_INACTIVITY_LIMIT_MINS, e);
             }
         }
-        return DEFAULT_INACTIVITY_LIMIT_MINS;
+        this.cachedInactivityLimit = new CachedInactivityLimit(limitProp, parsed);
+        return parsed;
     }
 
     /**
@@ -460,7 +478,7 @@ public class LogoutBroadcastFilter implements Filter {
         if (path.indexOf(';') < 0) {
             return path;
         }
-        return path.replaceAll(";[^/]*", "");
+        return PATH_PARAM_PATTERN.matcher(path).replaceAll("");
     }
 
     /**
@@ -589,7 +607,7 @@ public class LogoutBroadcastFilter implements Filter {
     private String buildScript(String contextPath, Locale locale, String nonce) {
         String context = SafeEncode.forHtmlAttribute(contextPath);
         return "<script" + nonce + " src=\"" + context + "/share/javascript/logoutBroadcast.js\"" +
-                " integrity=\"sha384-yp+Z/iu4GBNAlqOVaVR0YmtF3XmCzX0kudpg7iSzwmkEYLvwWDtVLtXWETYScsPz\"" +
+                " integrity=\"sha384-y+tkteBGRDYKruAuEIkmAYA3/tML+XIaW2eZj+gwNIUFBNQ/0I5pKg/8vLTTsCp1\"" +
                 " data-context-path=\"" + context + "\" data-inactivity-minutes=\"" + getInactivityLimitMins() +
                 "\" data-logout-message=\"" + SafeEncode.forHtmlAttribute(getLoggedOutMessage(locale)) + "\"></script>";
     }
