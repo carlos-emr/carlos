@@ -148,23 +148,26 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
             String popupInvocation = "popupPage(700, 1000, '" + windowKey + "', '" + targetUrl + "')";
 
             NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-            item.setTitle(SafeEncode.forHtmlContent(truncatedTitle));
             item.setLinkTitle(rawName);
             item.setURL(popupInvocation + "; return false;");
 
             Date parsedDate = parseReportDate(doc.get("report_date"));
             item.setDate(parsedDate);
 
+            // The chart's style sheet paints over the row colour, so the mark is text, as for unread labs.
+            String unreadMark = "";
             String bgColour = DEFAULT_BG_COLOUR;
             if (oscarLogDao != null && providerNo != null && !providerNo.isEmpty()) {
                 try {
                     if (!oscarLogDao.hasRead(providerNo, "hrm", reportId)) {
+                        unreadMark = "*";
                         bgColour = UNREAD_BG_COLOUR;
                     }
                 } catch (RuntimeException ignored) {
                     bgColour = DEFAULT_BG_COLOUR;
                 }
             }
+            item.setTitle(unreadMark + SafeEncode.forHtmlContent(truncatedTitle) + unreadMark);
             item.setBgColour(bgColour);
 
             dao.addItem(item);

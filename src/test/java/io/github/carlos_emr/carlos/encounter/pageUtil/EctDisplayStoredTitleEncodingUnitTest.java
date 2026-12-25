@@ -231,6 +231,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     void shouldEncodeReportName_andKeepUnreadMarkers(String name) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_hrm", "r", null)).thenReturn(true);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
         createAndRegisterMock(OscarLogDao.class);
         var report = new HashMap<String, Object>();
         report.put("id", 31);
@@ -247,7 +248,8 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
 
             assertThat(action.getInfo(bean, request, panel)).isTrue();
 
-            assertRendersAsText(panel.getItem(0).getTitle(), name);
+            assertRendersAsText(panel.getItem(0).getTitle(), "*" + name + "*");
+            assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(name);
         }
     }
 

@@ -132,6 +132,23 @@ class EctDisplayHRM2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should mark a report that the reader has not opened with the star that unread labs carry")
+    void shouldMarkUnreadReports_withATextStar() {
+        String longName = "FAKE report with a name that is longer than one chart row";
+        NavBarDisplayDAO section = section(List.of(
+                report(41, "FAKE unread", "2026-01-04", ""),
+                report(42, "FAKE read", "2026-01-03", ""),
+                report(43, longName, "2026-01-02", "")), "42");
+
+        List<String> titles = new ArrayList<>();
+        for (int i = 0; i < section.numItems(); i++) {
+            titles.add(section.getItem(i).getTitle());
+        }
+        assertThat(titles).containsExactly("*FAKE unread*", "FAKE read", "*" + longName.substring(0, 45) + "...*");
+        assertThat(section.getItem(0).getLinkTitle()).isEqualTo("FAKE unread");
+    }
+
+    @Test
     @DisplayName("should open a report from the patient's report list with the ids of its earlier versions")
     void shouldCarryEarlierVersionIds_inReportListLink() throws IOException {
         String jsp = Files.readString(REPORT_LIST, StandardCharsets.UTF_8);
