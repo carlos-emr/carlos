@@ -155,7 +155,7 @@ class OneIdWrongServerSettingUnitTest {
             start(carlos);
 
             carlos.getBean(OneIdLifecycleInvalidationService.class)
-                    .onAccountGrantsRevoked(990001, "PASSWORD_CHANGED", null, "999998", "192.0.2.7");
+                    .onAccountGrantsRevoked(990001, "PASSWORD_CHANGED", null, "999998", "192.0.2.7", null);
 
             verify(carlos.getBean(OneIdBrowserGrantDao.class)).revokeByDeploymentAndSecurityNo(
                     eq(OneIdExactBytes.toUtf8Bytes(CLINIC)), eq(990001), any());

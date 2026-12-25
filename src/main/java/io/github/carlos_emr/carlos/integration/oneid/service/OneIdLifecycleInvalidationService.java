@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLinkHisto
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.annotation.Transactional;
@@ -364,23 +365,35 @@ public class OneIdLifecycleInvalidationService {
      * credential or MFA state changes, guarded to Ontario billing regions so non-Ontario installs
      * never query absent {@code oneid_*} tables.
      *
+     * <p>Users who change their own password or PIN in a session opened with ONE ID stay signed in:
+     * the grant that session depends on moves to the new account generation. Every other grant of
+     * the login ends, connections made with <em>Connect ONE ID</em> in the same session included.</p>
+     *
      * @param securityNo      Integer CARLOS {@code security.security_no}
      * @param reasonCode      String non-PHI lifecycle reason token
      * @param actorSecurityNo Integer acting user's security_no (nullable)
      * @param actorProviderNo String acting provider number (nullable)
      * @param remoteIp        String client address (nullable)
+     * @param keptGrantHandle String handle of the Direct ONE ID grant of the session to keep, or
+     *                        {@code null} when every session of the login has to end
      */
     @Transactional
-    public void onAccountGrantsRevoked(
-            Integer securityNo, String reasonCode, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
+    public void onAccountGrantsRevoked(Integer securityNo, String reasonCode, Integer actorSecurityNo,
+            String actorProviderNo, String remoteIp, String keptGrantHandle) {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {
             return;
         }
-        bumpEpochAndRevokeGrantsOnly(securityNo, reasonCode, actorSecurityNo, actorProviderNo, remoteIp);
+        bumpEpochAndRevokeGrantsOnly(
+                securityNo, reasonCode, actorSecurityNo, actorProviderNo, remoteIp, keptGrantHandle);
     }
 
     private void bumpEpochAndRevokeGrantsOnly(
             Integer securityNo, String reasonCode, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
+        bumpEpochAndRevokeGrantsOnly(securityNo, reasonCode, actorSecurityNo, actorProviderNo, remoteIp, null);
+    }
+
+    private void bumpEpochAndRevokeGrantsOnly(Integer securityNo, String reasonCode, Integer actorSecurityNo,
+            String actorProviderNo, String remoteIp, String keptGrantHandle) {
         Instant now = clock.instant();
         String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
@@ -402,7 +415,18 @@ public class OneIdLifecycleInvalidationService {
             securityEpochDao.merge(epoch);
         }
 
-        browserGrantDao.revokeByDeploymentAndSecurityNo(deployBytes, securityNo, now);
+        // In its new generation the kept grant passes the deny latch below, which stops at the old one.
+        // It is moved only while it is still active, so a logout notice that came first stays in force.
+        String keptHandleSha = keptGrantHandle == null
+                ? null : OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(keptGrantHandle));
+        boolean sessionKept = keptHandleSha != null && browserGrantDao.moveActiveGrantToAccountGeneration(
+                deployBytes, securityNo, keptHandleSha, invalidatedGeneration, epoch.getAccountGeneration(), now) == 1;
+        if (sessionKept) {
+            browserGrantDao.revokeOthersByDeploymentAndSecurityNo(deployBytes, securityNo, keptHandleSha, now);
+        } else {
+            browserGrantDao.revokeByDeploymentAndSecurityNo(deployBytes, securityNo, now);
+        }
+        // The grant of a kept session holds no token: every held one belongs to a grant that ends here.
         cleanupQueueDao.transitionHeldToPendingByDeploymentAndSecurityNo(deployBytes, securityNo, now);
         var smart = resolveSmartRevocationIfOntario();
         if (smart != null) {
@@ -437,7 +461,7 @@ public class OneIdLifecycleInvalidationService {
                     null,
                     remoteIp,
                     null,
-                    "reasonCode=" + safeCode + actor);
+                    "reasonCode=" + safeCode + actor + (sessionKept ? " currentSession=kept" : ""));
         } catch (RuntimeException auditErr) {
             logger.warn("Lifecycle audit write failed after ONE ID invalidation: {}",
                     auditErr.getClass().getSimpleName());

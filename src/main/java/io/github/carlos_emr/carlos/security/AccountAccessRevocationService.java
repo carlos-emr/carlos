@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.webserv.SoapTokenService;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.HttpServletRequest;
@@ -242,7 +243,7 @@ public class AccountAccessRevocationService {
             if (oneId != null && securityNo != null
                     && (reason == Reason.PASSWORD_CHANGED || reason == Reason.MFA_RESET || reason == Reason.ADMIN_EDIT)) {
                 oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorSecurityNo(actor),
-                        resolveAuditProviderNo(actor, providerNo), actorAddress(actor));
+                        resolveAuditProviderNo(actor, providerNo), actorAddress(actor), keptOneIdGrant(reason, keep));
             }
             revokedSessions = securityNo != null ? sessions.invalidateUserSessions(securityNo, keep) : 0;
         } finally {
@@ -395,7 +396,7 @@ public class AccountAccessRevocationService {
                         actorSecurityNo(actor), actorProviderNo, actorAddress(actor));
             } else if (reason == Reason.MFA_RESET || reason == Reason.PASSWORD_CHANGED || reason == Reason.ADMIN_EDIT) {
                 oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorSecurityNo(actor),
-                        actorProviderNo, actorAddress(actor));
+                        actorProviderNo, actorAddress(actor), keptOneIdGrant(reason, keep));
             }
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -426,6 +427,16 @@ public class AccountAccessRevocationService {
                 }
             }
         });
+    }
+
+    /**
+     * The ONE ID grant that the session kept after the user's own change depends on, or {@code null}
+     * when that session was opened with a password or the change was made by somebody else.
+     */
+    private static String keptOneIdGrant(Reason reason, HttpSession keep) {
+        return reason == Reason.PASSWORD_CHANGED && keep != null
+                && keep.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE) instanceof String handle
+                && !handle.isBlank() ? handle : null;
     }
 
     private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {

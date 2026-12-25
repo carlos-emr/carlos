@@ -409,7 +409,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 securityDao, mock(ProviderDao.class), CLOCK);
         byte[] deployment = OneIdExactBytes.toUtf8Bytes(DEPLOY_ID);
 
-        lifecycle.onAccountGrantsRevoked(202, "ADMIN_EDIT", 907, "900907", "192.0.2.7");
+        lifecycle.onAccountGrantsRevoked(202, "ADMIN_EDIT", 907, "900907", "192.0.2.7", null);
         verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_LIFECYCLE_INVALIDATION"), eq("SUCCESS"),
                 eq("ADMIN_EDIT"), eq(202), eq(907), isNull(), eq("192.0.2.7"), isNull(), contains("900907"));
 

@@ -169,6 +169,50 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
     }
 
     @Override
+    public int revokeOthersByDeploymentAndSecurityNo(
+            byte[] deploymentId, Integer securityNo, String keptGrantHandleSha256, Instant now) {
+        if (deploymentId == null || securityNo == null || keptGrantHandleSha256 == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
+                                + "WHERE g.deploymentId = :deploymentId "
+                                + "AND g.securityNo = :securityNo AND g.status <> :revoked "
+                                + "AND g.grantHandleSha256 <> :kept")
+                .setParameter("revoked", STATUS_REVOKED)
+                .setParameter("now", now)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("securityNo", securityNo)
+                .setParameter("kept", keptGrantHandleSha256)
+                .executeUpdate();
+    }
+
+    @Override
+    public int moveActiveGrantToAccountGeneration(byte[] deploymentId, Integer securityNo, String grantHandleSha256,
+            long fromGeneration, long toGeneration, Instant now) {
+        if (deploymentId == null || securityNo == null || grantHandleSha256 == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.accountGeneration = :toGeneration, g.updatedAt = :now "
+                                + "WHERE g.grantHandleSha256 = :handle AND g.deploymentId = :deploymentId "
+                                + "AND g.securityNo = :securityNo AND g.status = :active "
+                                + "AND g.accountGeneration = :fromGeneration")
+                .setParameter("toGeneration", toGeneration)
+                .setParameter("now", now)
+                .setParameter("handle", grantHandleSha256)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("securityNo", securityNo)
+                .setParameter("active", STATUS_ACTIVE)
+                .setParameter("fromGeneration", fromGeneration)
+                .executeUpdate();
+    }
+
+    @Override
     public int revokeAllNonRevokedByDeployment(byte[] deploymentId, Instant now) {
         if (deploymentId == null || now == null) {
             return 0;

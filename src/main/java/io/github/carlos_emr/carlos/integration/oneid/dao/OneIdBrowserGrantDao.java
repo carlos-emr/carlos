@@ -98,6 +98,34 @@ public interface OneIdBrowserGrantDao extends AbstractDao<OneIdBrowserGrant> {
     int revokeByDeploymentAndSecurityNo(byte[] deploymentId, Integer securityNo, Instant now);
 
     /**
+     * Revokes all non-revoked grants for {@code securityNo} strictly within {@code deploymentId}, except one.
+     *
+     * @param deploymentId          byte[] UTF-8 deployment id
+     * @param securityNo            Integer CARLOS {@code security.security_no}
+     * @param keptGrantHandleSha256 String SHA-256 of the handle of the grant that stays as it is
+     * @param now                   Instant revocation timestamp
+     * @return int number of revoked grants
+     */
+    int revokeOthersByDeploymentAndSecurityNo(
+            byte[] deploymentId, Integer securityNo, String keptGrantHandleSha256, Instant now);
+
+    /**
+     * Moves an {@code ACTIVE} grant of {@code securityNo} from one account generation to a later one, so
+     * that it outlives the invalidation of the generation it belongs to. A grant that ended meanwhile, or
+     * that belongs to another login, deployment or generation, is left alone.
+     *
+     * @param deploymentId      byte[] UTF-8 deployment id
+     * @param securityNo        Integer CARLOS {@code security.security_no} the grant must belong to
+     * @param grantHandleSha256 String SHA-256 of the grant's handle
+     * @param fromGeneration    long account generation the grant must have
+     * @param toGeneration      long account generation it gets
+     * @param now               Instant update timestamp
+     * @return int {@code 1} if moved, {@code 0} otherwise
+     */
+    int moveActiveGrantToAccountGeneration(byte[] deploymentId, Integer securityNo, String grantHandleSha256,
+            long fromGeneration, long toGeneration, Instant now);
+
+    /**
      * Revokes all non-revoked grants for a deployment (e.g., on profile rotation or mode disablement).
      *
      * @param deploymentId byte[] UTF-8 deployment id
