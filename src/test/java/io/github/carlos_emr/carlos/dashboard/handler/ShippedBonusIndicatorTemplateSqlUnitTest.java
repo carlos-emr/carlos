@@ -259,10 +259,10 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
 
         try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL", "sa", "");
              var statement = connection.createStatement()) {
-            statement.execute("CREATE TABLE billing_on_cheader1 (id INT, demographic_no INT)");
-            statement.execute("CREATE TABLE billing_on_item (ch1_id INT, service_code VARCHAR(6), service_date DATE)");
-            statement.execute("INSERT INTO billing_on_cheader1 VALUES (1, 1), (2, 1)");
-            try (var insert = connection.prepareStatement("INSERT INTO billing_on_item VALUES (?, ?, ?)")) {
+            statement.execute("CREATE TABLE billing_on_cheader1 (id INT, demographic_no INT, status CHAR(1))");
+            statement.execute("CREATE TABLE billing_on_item (ch1_id INT, service_code VARCHAR(6), service_date DATE, status CHAR(1))");
+            statement.execute("INSERT INTO billing_on_cheader1 VALUES (1, 1, 'B'), (2, 1, 'B')");
+            try (var insert = connection.prepareStatement("INSERT INTO billing_on_item VALUES (?, ?, ?, 'B')")) {
                 insert.setInt(1, 1);
                 insert.setString(2, exclusion);
                 insert.setDate(3, java.sql.Date.valueOf("2026-01-01"));

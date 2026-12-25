@@ -89,7 +89,7 @@
 				ON (d.demographic_no = PAP.demographic_no
 					AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), PAP.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age})
 			
-				-- TRACKING/EXCLUSION CODE USED.
+				-- TRACKING/EXCLUSION CODE USED. A deleted claim or claim item (status D) does not count.
 				-- Only a screening done after an exclusion sets the exclusion aside; a refusal does not.
 				LEFT JOIN ( 
 					SELECT boc.demographic_no, MAX(boi.service_code) AS service_code, MAX(boi.service_date) AS service_date
@@ -97,6 +97,8 @@
 					INNER JOIN billing_on_item boi
 					ON (boi.ch1_id = boc.id) 
 					WHERE boi.service_code LIKE ${exclusionCode}
+					AND IFNULL(boc.status, '') != 'D'
+					AND IFNULL(boi.status, '') != 'D'
 					GROUP BY boc.demographic_no 
 				) TRACK
 				ON (d.demographic_no = TRACK.demographic_no 
@@ -231,7 +233,7 @@
 			ON ( d.demographic_no = PAP.demographic_no 
 			AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), PAP.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age})
 		
-			-- TRACKING/EXCLUSION CODE USED.
+			-- TRACKING/EXCLUSION CODE USED. A deleted claim or claim item (status D) does not count.
 			-- Only a screening done after an exclusion sets the exclusion aside; a refusal does not.
 			LEFT JOIN ( 
 				SELECT boc.demographic_no, MAX(boi.service_code) AS service_code, MAX(boi.service_date) AS service_date,
@@ -239,7 +241,9 @@
 				FROM billing_on_cheader1 boc 
 				INNER JOIN billing_on_item boi
 				ON (boi.ch1_id = boc.id) 
-				WHERE boi.service_code IN ${trackingCode} OR boi.service_code LIKE ${exclusionCode}
+				WHERE ( boi.service_code IN ${trackingCode} OR boi.service_code LIKE ${exclusionCode} )
+				AND IFNULL(boc.status, '') != 'D'
+				AND IFNULL(boi.status, '') != 'D'
 				GROUP BY boc.demographic_no
 			) TRACK
 			ON (d.demographic_no = TRACK.demographic_no 
@@ -252,6 +256,8 @@
 				INNER JOIN billing_on_item boi
 				ON (boi.ch1_id = boc.id) 
 				WHERE boi.service_code IN ${serviceCode} 
+				AND IFNULL(boc.status, '') != 'D'
+				AND IFNULL(boi.status, '') != 'D'
 				GROUP BY boc.demographic_no
 			) BILL
 			ON (d.demographic_no = BILL.demographic_no 

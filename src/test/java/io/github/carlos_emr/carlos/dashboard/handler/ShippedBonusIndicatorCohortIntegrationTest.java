@@ -196,6 +196,42 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         assertThat(column(template, "Status")).isEqualTo(Map.of("FAKE-screened-later", "Eligible"));
     }
 
+    @ParameterizedTest(name = "{0}: claim {4}, item {5}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, MAM, Q141A, X178A, D, D",
+            "breast_cancer_bonus.xml, MAM, Q141A, X178A, B, D",
+            "cervical_cancer_bonus.xml, PAP, Q140A, G365A, D, D",
+            "cervical_cancer_bonus.xml, PAP, Q140A, G365A, D, B",
+            "colorectal_cancer_bonus.xml, FOBT, Q142A, L179A, D, D",
+            "colorectal_cancer_bonus.xml, FOBT, Q142A, L179A, B, D"
+    })
+    @DisplayName("should ignore the codes on a deleted claim or a deleted claim item")
+    void shouldIgnoreBilledCodes_whenClaimIsDeleted(String template, String type, String exclusionCode,
+            String serviceCode, String claimStatus, String itemStatus) throws Exception {
+        int patient = patient("FAKE-deleted-claim");
+        prevention(patient, type, "2025-02-10", COMPLETED);
+        bill(patient, exclusionCode, "2025-08-15", claimStatus, itemStatus);
+        bill(patient, serviceCode, "2025-08-15", claimStatus, itemStatus);
+        bill(patient("FAKE-deleted-claim-only"), exclusionCode, "2025-08-15", claimStatus, itemStatus);
+        // Claims without a status were not deleted.
+        int excluded = patient("FAKE-claim-without-status");
+        prevention(excluded, type, "2025-02-10", COMPLETED);
+        bill(excluded, exclusionCode, "2025-08-15", null, null);
+
+        Summary counts = summary(template);
+        Map<String, String> statuses = column(template, "Status");
+        Map<String, String> codes = column(template, "Tracking / Exclusion Code");
+        Map<String, String> services = column(template, "Service Code");
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(counts).isEqualTo(new Summary(1, 1));
+            softly.assertThat(statuses).isEqualTo(Map.of("FAKE-deleted-claim", "Eligible",
+                    "FAKE-deleted-claim-only", "No Test", "FAKE-claim-without-status", "Ineligible"));
+            softly.assertThat(codes).isEqualTo(Map.of("FAKE-deleted-claim", "0",
+                    "FAKE-deleted-claim-only", "0", "FAKE-claim-without-status", exclusionCode));
+            softly.assertThat(services).containsEntry("FAKE-deleted-claim", "0");
+        });
+    }
+
     private static final String COMPLETED = "0";
     private static final String DECLINED = "1";
     private static final String INELIGIBLE = "2";
