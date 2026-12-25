@@ -804,7 +804,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private MockHttpServletRequest showDetail(String srId) throws Exception {
         var action = new ViewEReferralDetail2Action(
                 securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao);
         action.setServiceRequestId(srId);
         return show(action, "/ereferral/viewDetail");
     }
@@ -1201,7 +1201,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
             throws Exception {
         var action = new ViewEReferralDetail2Action(
                 securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao);
         action.setConsultationRequestDao(consultations);
         action.setServiceRequestId(srId);
         MockHttpServletRequest shown = new MockHttpServletRequest("GET", "/ereferral/viewDetail");

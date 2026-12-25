@@ -253,6 +253,32 @@ class EReferralPagesJspIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should say before and after a message is typed that it stays in CARLOS")
+    void shouldSayMessageStaysInCarlos_whenNothingIsDelivered(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        Document html = thread(locale, false);
+
+        assertThat(html.selectFirst("#ereferralNotDelivered").text())
+                .isEqualTo(text(locale, "ereferral.message.notDelivered")).contains("CARLOS");
+        assertThat(html.selectFirst("#ereferralMessageText").attr("aria-describedby"))
+                .isEqualTo("ereferralNotDelivered");
+        assertThat(html.selectFirst("form[action$=/ereferral/sendMessage] button").text())
+                .isEqualTo(text(locale, "ereferral.btn.saveMessage")).contains("CARLOS");
+        assertThat(html.selectFirst(".card .badge").text()).contains("CARLOS");
+    }
+
+    @Test
+    @DisplayName("should offer to send the message when CARLOS delivers it")
+    void shouldOfferToSend_whenMessagesAreDelivered() throws Exception {
+        Document html = thread(Locale.ENGLISH, true);
+
+        assertThat(html.selectFirst("#ereferralNotDelivered")).isNull();
+        assertThat(html.selectFirst("form[action$=/ereferral/sendMessage] button").text()).isEqualTo("Send Message");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
     @DisplayName("should say on the settings page where new eReferrals and eConsults are made")
     void shouldSayWhereReferralsAreCreated_onSettingsPage(String language) throws Exception {
         Locale locale = Locale.forLanguageTag(language);
@@ -338,6 +364,20 @@ class EReferralPagesJspIntegrationTest {
             request.setAttribute("ereferralCommunications", List.of());
             request.setAttribute("ereferralCanWrite", true);
             others.forEach(request::setAttribute);
+        });
+    }
+
+    private static Document thread(Locale locale, boolean delivered) throws Exception {
+        EReferralCommunication message = new EReferralCommunication();
+        message.setFhirCommunicationId("FAKE-comm-1");
+        message.setSenderRole("REQUESTER");
+        message.setMessageText("FAKE question");
+        return render(DETAIL, locale, request -> {
+            request.setAttribute("ereferralRequest", referral("active"));
+            request.setAttribute("ereferralCommunications", List.of(message));
+            request.setAttribute("ereferralDeliveryStates", Map.of("FAKE-comm-1", "ereferral.delivery.notSent"));
+            request.setAttribute("ereferralMessagesDelivered", delivered);
+            request.setAttribute("ereferralCanWrite", true);
         });
     }
 

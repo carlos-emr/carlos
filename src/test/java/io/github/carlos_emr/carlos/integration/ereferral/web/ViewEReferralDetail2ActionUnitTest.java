@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionna
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Optional;
@@ -48,6 +50,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -66,6 +70,7 @@ class ViewEReferralDetail2ActionUnitTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final EReferralRequestDao requestDao = mock(EReferralRequestDao.class);
     private final DemographicDao demographicDao = mock(DemographicDao.class);
+    private final SmartPlatformConfigDao configDao = mock(SmartPlatformConfigDao.class);
     private final EReferralRequest referral = new EReferralRequest();
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/ereferral/viewDetail");
 
@@ -133,6 +138,24 @@ class ViewEReferralDetail2ActionUnitTest {
         verifyNoInteractions(demographicDao);
     }
 
+    @ParameterizedTest(name = "messaging on: {0}, address: {1}")
+    @CsvSource({"true, https://partner.example.test/fhir, true", "false, https://partner.example.test/fhir, false",
+            "true, , false"})
+    @DisplayName("should tell the page whether a message typed on it can leave CARLOS")
+    void shouldTellWhetherMessagesAreDelivered_bySettings(boolean messagingOn, String address, boolean delivered)
+            throws Exception {
+        allowChart(true);
+        SmartPlatformConfig settings = new SmartPlatformConfig();
+        settings.setEnabled(true);
+        settings.setDirectMessagingEnabled(messagingOn);
+        settings.setPccgEndpointUrl(address);
+        when(configDao.findSingleton()).thenReturn(Optional.of(settings));
+
+        assertThat(details().execute()).isEqualTo("success");
+
+        assertThat(request.getAttribute("ereferralMessagesDelivered")).isEqualTo(delivered);
+    }
+
     private void allowChart(boolean allowed) {
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq(String.valueOf(PATIENT))))
                 .thenReturn(allowed);
@@ -143,7 +166,8 @@ class ViewEReferralDetail2ActionUnitTest {
         ViewEReferralDetail2Action action = new ViewEReferralDetail2Action(security,
                 new SmartFeatureAvailability(() -> "ON"), requestDao, mock(EReferralCommunicationDao.class),
                 mock(EReferralQuestionnaireResponseDao.class),
-                mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class), demographicDao);
+                mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class), demographicDao,
+                configDao);
         action.setServiceRequestId("FAKE-sr-1");
         return action;
     }

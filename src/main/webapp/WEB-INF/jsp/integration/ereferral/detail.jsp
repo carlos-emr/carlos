@@ -218,11 +218,14 @@
             <c:if test="${ereferralCanWrite}">
                 <form method="post" action="<c:url value='/ereferral/sendMessage'/>" class="mt-3 mb-4">
                     <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
+                    <c:if test="${not ereferralMessagesDelivered}">
+                        <p id="ereferralNotDelivered" class="alert alert-warning"><fmt:message key="ereferral.message.notDelivered"/></p>
+                    </c:if>
                     <div class="mb-2">
                         <label for="ereferralMessageText" class="form-label"><fmt:message key="ereferral.label.newMessage"/></label>
-                        <textarea id="ereferralMessageText" name="messageText" class="form-control" rows="3" maxlength="8192" required></textarea>
+                        <textarea id="ereferralMessageText" name="messageText" class="form-control" rows="3" maxlength="8192" required<c:if test="${not ereferralMessagesDelivered}"> aria-describedby="ereferralNotDelivered"</c:if>></textarea>
                     </div>
-                    <button type="submit" class="btn btn-primary btn-sm"><fmt:message key="ereferral.btn.sendMessage"/></button>
+                    <button type="submit" class="btn btn-primary btn-sm"><fmt:message key="${ereferralMessagesDelivered ? 'ereferral.btn.sendMessage' : 'ereferral.btn.saveMessage'}"/></button>
                 </form>
 
                 <div class="d-flex gap-2">

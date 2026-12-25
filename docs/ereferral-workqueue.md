@@ -130,6 +130,23 @@ arrive at `$process-message`.
   Otherwise the referral is refused with 422. Open the application from the patient's chart and send
   it again.
 
+## Whether a message reaches the other side
+
+CARLOS sends the messages written on the details page only when, on the settings page, **Enable
+Ontario eReferral / eConsult platform** and **Enable FHIR Direct Messaging ($process-message)** are
+on and **Partner Direct Messaging URL (HTTPS)** holds the partner's address. Each message of the
+clinic shows how far it got:
+
+| Shown beside the message | What it means |
+|---|---|
+| Queued | CARLOS will send it, or is trying again |
+| Sent | The other system accepted it |
+| Failed | CARLOS gave up. The settings page lists it, and an administrator can send it again |
+| Not sent, kept only in CARLOS | CARLOS was not set up to send it, and will not send it later either |
+
+While CARLOS is not set up to send, the page says so above the message box and the button reads
+**Save in CARLOS Only**.
+
 ## How long a partner can report back
 
 A partner system cannot reach CARLOS on its own. It may send a message or change the status of a

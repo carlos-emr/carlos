@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrec
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralEarlierTexts;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -74,6 +76,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private final transient EReferralMessageLogDao messageLogDao;
     private transient ConsultationRequestDao consultationRequestDao;
     private final transient DemographicDao demographicDao;
+    private final transient SmartPlatformConfigDao configDao;
 
     private String serviceRequestId;
 
@@ -85,7 +88,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                 SpringUtils.getBean(EReferralCommunicationDao.class),
                 SpringUtils.getBean(EReferralQuestionnaireResponseDao.class),
                 SpringUtils.getBean(EReferralMessageLogDao.class),
-                SpringUtils.getBean(DemographicDao.class));
+                SpringUtils.getBean(DemographicDao.class),
+                SpringUtils.getBean(SmartPlatformConfigDao.class));
         this.consultationRequestDao = SpringUtils.getBean(ConsultationRequestDao.class);
     }
 
@@ -96,7 +100,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
             EReferralCommunicationDao communicationDao,
             EReferralQuestionnaireResponseDao qrDao,
             EReferralMessageLogDao messageLogDao,
-            DemographicDao demographicDao) {
+            DemographicDao demographicDao,
+            SmartPlatformConfigDao configDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
@@ -104,6 +109,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         this.qrDao = Objects.requireNonNull(qrDao, "qrDao");
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
         this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
+        this.configDao = Objects.requireNonNull(configDao, "configDao");
     }
 
     public void setConsultationRequestDao(ConsultationRequestDao consultationRequestDao) {
@@ -177,6 +183,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
                 && !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty());
         request.setAttribute("ereferralDeliveryStates", deliveryStates(comms));
+        request.setAttribute("ereferralMessagesDelivered", configDao.findSingleton()
+                .filter(SmartPlatformConfig::isMessageDeliveryConfigured).isPresent());
         request.setAttribute("ereferralQuestionnaires", qrs);
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
