@@ -588,6 +588,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
 							obrFlag = true;
 						}
 
+                        // Rows of one test show its name once; without a code only the name tells two tests apart.
+                        boolean anotherName = k > 0 && StringUtils.isBlank(handler.getOBXCode(j, k))
+                                && !obxName.equals(MessageHandler.displayName(handler, j, k - 1, "Unnamed test"));
+
                         // add the obx results and info
                         Font lineFont = new Font(bf, 9, Font.NORMAL, getTextColor(handler, j, k));
 
@@ -657,7 +661,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             cell.setPaddingTop(3);
 
                             if (!"MEDITECH".equalsIgnoreCase(handler.getMsgType())) {
-                                if ((k > 0 && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (obxCount > 1))
+                                if ((k > 0 && !anotherName && handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k - 1)) && (obxCount > 1))
                                         || (obxName.equalsIgnoreCase(obrName))) {
                                     cell.setPhrase(PdfFonts.phrase("", lineFont));
                                     table.addCell(cell);
@@ -706,6 +710,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             if (!isAllowedDuplicate
                                     && (obxCount > 1)
                                     && k > 0
+                                    && !anotherName
                                     && StringUtils.equals(handler.getOBXCode(j, k), handler.getOBXCode(j, k - 1))
                                     && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))) {
                                 cell.setPhrase(PdfFonts.phrase("", lineFont));

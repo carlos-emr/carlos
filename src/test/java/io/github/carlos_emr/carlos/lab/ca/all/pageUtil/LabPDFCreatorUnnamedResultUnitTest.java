@@ -100,4 +100,19 @@ class LabPDFCreatorUnnamedResultUnitTest extends CarlosUnitTestBase {
             assertThat(lines).as("once: " + result).filteredOn(line -> line.startsWith(result)).hasSize(1);
         }
     }
+
+    /** Text rows that belong to one test show its name once; without a code only the name tells two tests apart. */
+    @ParameterizedTest
+    @ValueSource(strings = {"HL7", "CLS"})
+    void shouldPrintTheNameOfEachTextResult_whenNoneHasACode(String type) throws Exception {
+        String hl7 = LabReportPages.unnamedResults(type);
+        // A CLS report of text rows only has a layout of its own.
+        hl7 = ("CLS".equals(type) ? hl7.substring(0, hl7.indexOf("OBX|")) : hl7)
+                + "OBX|5|TX|^Colour||FAKE1||||||F\rOBX|6|TX|^Clarity||FAKE2||||||F\r"
+                + "OBX|7|TX|^Clarity||FAKE3||||||F\rOBX|8|TX|||FAKE4||||||F\r";
+
+        assertThat(print(type, hl7).stream().filter(line -> line.matches(".*FAKE[1-4]\\b.*"))
+                .map(line -> line.replaceFirst("(FAKE[1-4]).*", "$1")))
+                .containsExactly("Colour FAKE1", "Clarity FAKE2", "FAKE3", "Unnamed test FAKE4");
+    }
 }
