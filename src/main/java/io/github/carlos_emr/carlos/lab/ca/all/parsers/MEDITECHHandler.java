@@ -412,6 +412,20 @@ public class MEDITECHHandler implements MessageHandler {
         }
     }
 
+    /**
+     * The lines of a narrative text have no name; the full viewer prints them as plain text below their heading.
+     * A row with a test code, an abnormal flag, a range or a unit is a result, whatever its value type, and an
+     * embedded document is no text.
+     */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        String type = getOBXValueType(i, j);
+        boolean text = OBX_DATA_TYPES.TX.name().equals(type) || OBX_DATA_TYPES.FT.name().equals(type)
+                || (isUnstructured() || isReportData()) && !isOBXEmbeddedDocument(i, j);
+        return text && !isOBXAbnormal(i, j)
+                && (getOBXCode(i, j) + getOBXReferenceRange(i, j) + getOBXUnits(i, j)).isBlank();
+    }
+
     @Override
     public String getOBXNameLong(int i, int j) {
         try {
@@ -468,12 +482,12 @@ public class MEDITECHHandler implements MessageHandler {
      * {@link #getObservationHeader(int, int)}, or the OBR name when that is empty. A heading two
      * OBRs share is listed once.
      *
-     * <p>The lab viewer and the lab PDF list a result line under the heading equal to its OBR's
-     * {@link #getObservationHeader(int, int)}, and show an OBR's comments under that same heading,
-     * so a heading must never combine two OBRs. An OBR without result lines (for example the first
-     * exam of a two-exam radiology report) keeps its own heading, as in OSCAR 19; joining it to the
-     * next OBR's heading ("A/B") left every result line of the report without a matching heading,
-     * and the viewer showed none of them.
+     * <p>The lab viewer lists a result line under the heading equal to its OBR's
+     * {@link #getObservationHeader(int, int)}, the lab PDF under {@link #getHeading(int)}, and each shows an
+     * OBR's comments under that same heading, so a heading must never combine two OBRs. An OBR without result
+     * lines (for example the first exam of a two-exam radiology report) keeps its own heading, as in OSCAR 19;
+     * joining it to the next OBR's heading ("A/B") left every result line of the report without a matching
+     * heading, and the viewer showed none of them.
      */
     @Override
     public ArrayList<String> getHeaders() {
@@ -488,7 +502,8 @@ public class MEDITECHHandler implements MessageHandler {
     /**
      * The heading OBR {@code obr} is listed under in {@link #getHeaders()}: its
      * {@link #getObservationHeader(int, int)}, or its OBR name when that is empty. The lab PDF prints an OBR's
-     * unnamed report text only under this heading, so a report with two headings does not print it twice.
+     * results, report text and comments only under this heading, so a report with two headings does not print
+     * them twice.
      *
      * @param obr the OBR's index
      * @return the OBR's heading

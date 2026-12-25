@@ -151,7 +151,7 @@ public class AlphaHandler extends DefaultGenericHandler {
 
     /**
      * Returns the number of observations in {@code ORDER_OBSERVATION(i)}, returning {@code 0}
-     * when the sole observation has a null {@code OBX-3.2} text placeholder.
+     * when the sole observation is a placeholder: it has a null {@code OBX-3.2} and nothing to show.
      *
      * @param i int zero-based OBR index
      * @return int effective OBX count
@@ -161,7 +161,8 @@ public class AlphaHandler extends DefaultGenericHandler {
         int rawCount = rawObservationCount(i);
         if (rawCount == 1) {
             Segment single = getOBXSegment(i, 0);
-            if (single == null || getRawField(single, 3, 0, 2, 1) == null) {
+            if (single == null || getRawField(single, 3, 0, 2, 1) == null
+                    && MessageHandler.displayName(this, i, 0, "unnamed").isEmpty()) {
                 return 0;
             }
         }
@@ -304,16 +305,18 @@ public class AlphaHandler extends DefaultGenericHandler {
         if (obx == null) {
             return "";
         }
-        if (isV22()) {
-            String valueType = getOBXValueType(i, j);
-            if ("CE".equals(valueType)) {
-                return "";
-            }
-            if (!"FT".equals(valueType) && hasMatchingFormSibling(i, getOBXIdentifier(i, j))) {
-                return "";
-            }
+        return isOBXNameWithheld(i, j) ? "" : getString(getRawField(obx, 3, 0, 2, 1));
+    }
+
+    /** In v2.2 a {@code CE} row, and a result that a {@code FORM} row of the same request repeats, stay out. */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        if (!isV22()) {
+            return false;
         }
-        return getString(getRawField(obx, 3, 0, 2, 1));
+        String valueType = getOBXValueType(i, j);
+        return "CE".equals(valueType)
+                || !"FT".equals(valueType) && hasMatchingFormSibling(i, getOBXIdentifier(i, j));
     }
 
     /**

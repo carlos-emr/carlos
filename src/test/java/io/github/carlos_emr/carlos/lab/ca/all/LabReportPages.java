@@ -91,6 +91,60 @@ public final class LabReportPages implements AutoCloseable {
         return new LabReportPages(directory);
     }
 
+    /**
+     * A report in which only the potassium has a test name: ZQ7 is a high result with a code alone, 77.7 has
+     * not even a code, and the row ZQ8 says nothing.
+     */
+    public static String unnamedResults(String type) {
+        String chemistry = switch (type) {
+            case "MDS" -> "FAKE-1-K";
+            case "ExcellerisON" -> "";
+            default -> "CHEM^Chemistry";
+        };
+        String hl7 = "MSH|^~\\&|" + type + "|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE4|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-4|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-4|CHEM^Chemistry^L^CHEM|R|20261001100000|20261001100000|||||||20261001100000"
+                + "||99999^FAKE-ORDERING^DOC||||||20261001110000||CHEM|F\r"
+                + "OBX|1|NM|K^Potassium^Potassium|" + chemistry + "|4.1|mmol/L|3.5-5.0|N|||F|||20261001110000\r"
+                + "OBX|2|NM|" + ("BIOTEST".equals(type) ? "^ZQ7|" : "ZQ7|") + chemistry + "|88.8|U/L|0-20|H|||F|||20261001110000\r"
+                + "OBX|3|NM||" + chemistry + "|77.7|U/L|0-99||||F|||20261001110000\r"
+                + "OBX|4|NM|ZQ8|" + chemistry + "|||||||F|||20261001110000\r";
+        return switch (type) {
+            // MDS files end their lines with a line feed and name the section in lines of their own.
+            case "MDS" -> (hl7 + "ZRG|1.1|4000|||FAKE CHEMISTRY|1|\rZMN||FAKE||FAKE|mmol/L||0-20|K||4000\r")
+                    .replace('\r', '\n');
+            case "ExcellerisON" -> hl7.replace("|P|2.3\r", "|P|2.3.1\r");
+            // OBR-24 separates a report with single results from a narrative one.
+            case "MEDITECH", "IHAPOI" -> hl7.replace("||CHEM|F\r", "||LAB|F\r");
+            default -> hl7;
+        };
+    }
+
+    /** A report with one named result, the potassium, and rows without a name that the parser hides on purpose. */
+    public static String hiddenRows(String type) {
+        return switch (type) {
+            case "GDML" -> "MSH|^~\\&|GDML|FAKELAB|HTTPCLIENT|carlos|20261001101500||ORU^R01|FAKE5|P|2.3|||ER|AL\r"
+                    + "PID||9999999999|FAKE-ACC-5||FAKE^PATIENT||19800102|F\r"
+                    + "OBR|1|PL|FAKE-ACC-5|CHEM^Chemistry^L^CHEM|R|20261001100000|20261001100000|||||||20261001100000"
+                    + "||99999^FAKE-ORDERING^DOC||||||20261001110000||CHEM|F\r"
+                    + "OBX|1|NM|K^Potassium^Potassium serum||4.1|mmol/L|3.5-5.0|N|||F|||20261001110000\r"
+                    + "OBX|2|FT|ZQC||FAKE sample haemolysed||||||F|||20261001110000\r";
+            case "ALPHA" -> "MSH|^~\\&|ALPHA|FAC|CARLOS|CLINIC|20261015080000||ORU^R01|FAKE5|P|2.2\r"
+                    + "PID|1||FAKE-CLI-5||FAKE-DOE^FAKE-JANE||19850102|F\r"
+                    + "OBR|1|PL1|ACC-5|100^CHEMISTRY||20261015070000|20261015073000||||||||||||||||||F\r"
+                    + "OBX|1|ST|ZQF-K||4.1|mmol/L|^3.5-5.0|N|||F\r"
+                    + "OBX|2|FT|ZQF^Potassium^Potassium^^^FORM||4.1||||||F\r"
+                    + "OBX|3|CE|ZQE||4.1|||N|||F\r";
+            case "MEDITECH" -> "MSH|^~\\&|LAB|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE5|P|2.3\r"
+                    + "PID|1||9999999999|FAKE-ACC-5|FAKE^PATIENT^||19800102|F\r"
+                    + "OBR|1|PL|FAKE-ACC-5|CHEM^Chemistry^L^CHEM|R|20261001100000|20261001100000|||||||20261001100000"
+                    + "||99999^FAKE-ORDERING^DOC||||||20261001110000||LAB|F\r"
+                    + "OBX|1|NM|K^Potassium^Potassium||4.1|mmol/L|3.5-5.0|N|||F|||20261001110000\r"
+                    + "OBX|2|TX|||FAKE sample haemolysed||||||F|||20261001110000\r";
+            default -> throw new IllegalArgumentException(type);
+        };
+    }
+
     /** Stores a report as its upload does and returns its number. */
     public int store(String type, String hl7) {
         int lab = ++lastLab;

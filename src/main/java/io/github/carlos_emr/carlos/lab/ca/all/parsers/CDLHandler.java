@@ -233,7 +233,7 @@ public class CDLHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Collects distinct observation headers across all observations with non-empty names,
+     * Collects distinct observation headers across all observations that the report views show,
      * preserving first-seen encounter order.
      *
      * @return ArrayList of distinct headers
@@ -245,7 +245,7 @@ public class CDLHandler extends DefaultGenericHandler {
         for (int i = 0; i < obrCount; i++) {
             int obxCount = getOBXCount(i);
             for (int j = 0; j < obxCount; j++) {
-                if (!getOBXName(i, j).isEmpty()) {
+                if (!MessageHandler.displayName(this, i, j, "unnamed").isEmpty()) {
                     distinct.add(getObservationHeader(i, j));
                 }
             }

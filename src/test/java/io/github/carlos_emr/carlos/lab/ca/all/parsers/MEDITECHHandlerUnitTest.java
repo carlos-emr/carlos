@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import ca.uhn.hl7v2.HL7Exception;
@@ -270,5 +271,45 @@ class MEDITECHHandlerUnitTest {
         assertThat(handler.getOBXCount(1)).isPositive();
         assertThat(handler.getHeaders()).containsExactly("ABDOMEN 2-3 VIEWS", "CHEST 2 VIEWS *");
         assertThat(handler.getHeaders()).contains(handler.getObservationHeader(1, 0));
+    }
+
+    /**
+     * Text alone is a line of the report, printed below its heading. A code, flag, range or unit makes it a
+     * result, and a document is one.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "ITS, TX|||FAKE line, ''",
+            "ITS, TX|ZQ7||FAKE line, ZQ7",
+            "ITS, TX|||FAKE line|||A, unnamed",
+            "ITS, ST|||FAKE line, ''",
+            "ITS, NM|ZQ7||88.8|U/L|0-20|H, ZQ7",
+            "ITS, NM|||5||0-9, unnamed",
+            "ITS, ED|||^application^pdf^Base64^JVBERi0=, unnamed",
+            "LAB, FT|||FAKE line||||||F, ''",
+            "LAB, ST|||FAKE negative, unnamed",
+            "LAB, NM|||5|mmol/L, unnamed"})
+    @DisplayName("should name a result that came without a name, and not a line of narrative text")
+    void shouldTellResultsFromNarrativeLines_whenTheNameIsMissing(String application, String row, String shown)
+            throws HL7Exception {
+        MEDITECHHandler handler = createHandler("MSH|^~\\&|" + application + "|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE6|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-6|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-6|XR^FAKE report|R|20261001100000|20261001100000\r"
+                + "OBX|1|ST|K^Potassium||4.1||||||F\r"
+                + "OBX|2|" + row + "\r");
+
+        assertThat(MessageHandler.displayName(handler, 0, 1, "unnamed")).isEqualTo(shown);
+    }
+
+    @ParameterizedTest
+    @MethodSource("hl7MessageProvider")
+    @DisplayName("should leave the narrative lines of the sample reports without a name")
+    void shouldLeaveNarrativeLinesUnnamed_inEverySampleReport(String hl7Body) throws HL7Exception {
+        MEDITECHHandler handler = createHandler(hl7Body);
+        for (int i = 0; i < handler.getOBRCount(); i++) {
+            for (int j = 0; j < handler.getOBXCount(i); j++) {
+                assertThat(MessageHandler.displayName(handler, i, j, "unnamed")).isEqualTo(handler.getOBXName(i, j));
+            }
+        }
     }
 }

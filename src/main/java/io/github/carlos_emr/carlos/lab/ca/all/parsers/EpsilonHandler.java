@@ -412,6 +412,12 @@ public class EpsilonHandler extends DefaultGenericHandler {
         return "";
     }
 
+    /** A comment row (value type FT) has no name; the views print its text elsewhere or as plain text. */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        return "FT".equals(getOBXValueType(i, j));
+    }
+
     public String getOBXName(int i, int j) {
         String ret = "";
         try {
@@ -533,8 +539,9 @@ public class EpsilonHandler extends DefaultGenericHandler {
                 for (j = 0; j < msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps(); j++) {
                     // only check the obx segment for a header if it is one that will be displayed
                     try {
-                        currentHeader = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j)
-                                .getOBX().getObservationIdentifier().getIdentifier().getValue();
+                        // Never null: the viewer compares every header with the test code of each row.
+                        currentHeader = getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j)
+                                .getOBX().getObservationIdentifier().getIdentifier().getValue());
                     } catch (Exception ex) {
                         currentHeader = "";
                     }

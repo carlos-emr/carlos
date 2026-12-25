@@ -343,6 +343,12 @@ public class GDMLHandler implements MessageHandler {
         return ret;
     }
 
+    /** A comment row (value type FT) has no name; the views print its text elsewhere or as plain text. */
+    @Override
+    public boolean isOBXNameWithheld(int i, int j) {
+        return "FT".equals(getOBXValueType(i, j));
+    }
+
     public String getOBXName(int i, int j) {
         String ret = "";
         try {

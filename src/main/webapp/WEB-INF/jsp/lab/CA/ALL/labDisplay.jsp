@@ -476,6 +476,7 @@ if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI) && is
         <%-- Pre-declare i18n messages used in JavaScript so they can be safely embedded
         in JavaScript string literals using OWASP ${e:forJavaScript(msgComment)} encoding --%>
 
+        <fmt:message key="oscarMDS.segmentDisplay.unnamedTest" var="unnamedTest"/>
         <fmt:message key="oscarMDS.segmentDisplay.msgComment" var="msgComment"/>
         <fmt:message key="oscarMDS.index.msgConfirmAcknowledge" var="msgAck"/>
         <fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="msgAckUnmatched"/>
@@ -2545,7 +2546,8 @@ input[id^='acklabel_']{
 
                     for (k = 0; k < obxCount; k++) {
 
-                        String obxName = handler.getOBXName(j, k);
+                        // Blank for a row that the parser hides on purpose; a result without a name shows its code.
+                        String obxName = MessageHandler.displayName(handler, j, k, (String) pageContext.getAttribute("unnamedTest"));
                         String nameLong = handler.getOBXNameLong(j, k);
                         if (StringUtils.isNotEmpty(nameLong)) {
                             nameLong = ": " + nameLong;
@@ -3074,7 +3076,7 @@ input[id^='acklabel_']{
                     // the obrName should only be set if it has not been
                     // set already which will only have occured if the
                     // obx name is "" or if it is the same as the obr name
-                    if (!obrFlag && handler.getOBXName(j, 0).equals("")) {
+                    if (!obrFlag && MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty()) {
             %>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;">
                 <td style="vertical-align:top;  text-align:left;"><carlos:encode value='<%= handler.getOBRName(j) %>' context="html"/>
@@ -3092,7 +3094,7 @@ input[id^='acklabel_']{
                 </td>
             </tr>
             <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")) {
-                if (handler.getOBXName(j, k).equals("")) {
+                if (MessageHandler.displayName(handler, j, k, "unnamed").isEmpty()) {
                     String result = handler.getOBXResult(j, k);%>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;">
                 <td colspan="7" style="vertical-align:top; text-align:left;"><carlos:encode value='<%= result %>' context="htmlWithBreakMarkers"/>

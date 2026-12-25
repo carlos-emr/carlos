@@ -545,7 +545,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 					cell.setBorderColor( Color.LIGHT_GRAY );
 					cell.setBackgroundColor( Color.WHITE );
 					
-					String obxName = handler.getOBXName(j, k);
+					String obxName = MessageHandler.displayName(handler, j, k, "Unnamed test");
 					
 					boolean isAllowedDuplicate = false;
 					if (handler.getMsgType().equals("PATHL7")){
@@ -556,9 +556,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
 		   				}
 					}
 					// ensure that the result is a real result
-					if ((!handler.getOBXResultStatus(j, k).equals("DNS") && !obxName.isEmpty() && header.equals(handler.getObservationHeader(j, k)))
-							|| (handler.getMsgType().equals("EPSILON") && header.equals(handler.getOBXIdentifier(j, k)) && !obxName.isEmpty())) { // <<-- DNS only needed for
-												// MDS messages
+					// The sections of an Epsilon report are its test codes. DNS is only needed for MDS messages.
+					if (!obxName.isEmpty() && (handler.getMsgType().equals("EPSILON")
+							? header.equals(handler.getOBXIdentifier(j, k))
+							: !handler.getOBXResultStatus(j, k).equals("DNS") && header.equals(headingOf(handler, j, k)))) {
 						String obrName = handler.getOBRName(j);
 						// add the obrname if necessary
 
@@ -604,7 +605,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                 // A long value may go on over the page; its name is never left alone at the foot of one.
                                 infoTable.setSplitLate(false);
                                 infoTable.setHeaderRows(1);
-                                cell.setPhrase(PdfFonts.phrase(handler.getOBXName(j, k).replaceAll("<br\\s*/*>", " "), lineFont));
+                                cell.setPhrase(PdfFonts.phrase(obxName.replaceAll("<br\\s*/*>", " "), lineFont));
                                 infoTable.addCell(cell);
                                 cell.setPhrase(PdfFonts.phrase(resultText(handler, j, k).replaceAll("<br\\s*/*>", "\n"), lineFont));
                                 infoTable.addCell(cell);
@@ -705,7 +706,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             if (!isAllowedDuplicate
                                     && (obxCount > 1)
                                     && k > 0
-                                    && handler.getOBXIdentifier(j, k).equals(handler.getOBXIdentifier(j, k - 1))
+                                    && StringUtils.equals(handler.getOBXCode(j, k), handler.getOBXCode(j, k - 1))
                                     && (handler.getOBXValueType(j, k).equals("TX") || handler.getOBXValueType(j, k).equals("FT"))) {
                                 cell.setPhrase(PdfFonts.phrase("", lineFont));
                                 table.addCell(cell);
@@ -868,7 +869,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                     // Only under this OBR's own heading: a two-exam report has a heading per exam, and
                                     // the report text printed once under each of them.
                                     || (handler.getMsgType().equals("MEDITECH") && obxName.isEmpty()
-                                        && handler instanceof MEDITECHHandler meditech && header.equals(meditech.getHeading(j)))
+                                        && header.equals(headingOf(handler, j, k)))
                     ) {
 
                         cell.setBorder(Rectangle.NO_BORDER);
@@ -890,7 +891,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 				}
 
 				// add obr comments
-				if (handler.getObservationHeader(j, 0).equals(header)) {
+				if (header.equals(headingOf(handler, j, 0))) {
 					// Every comment row spans the whole results table. The span is fixed here and
 					// set again on every pass: reading it back from the shared cell shrank it by
 					// one column per comment, so later comments shared rows and drifted.
@@ -901,7 +902,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 						// the obrName should only be set if it has not been
 						// set already which will only have occured if the
 						// obx name is "" or if it is the same as the obr name
-						if (!obrFlag && handler.getOBXName(j, 0).isEmpty() && !handler.getMsgType().equals("ExcellerisON")) {
+						if (!obrFlag && MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty() && !handler.getMsgType().equals("ExcellerisON")) {
 
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBRName(j),
                                         boldFont));
@@ -953,6 +954,15 @@ public class LabPDFCreator extends PdfPageEventHelper {
 
     }
 
+
+    /**
+     * The heading an observation is printed under. A MEDITECH order without a name of its own is listed under a
+     * heading that stands in for it, which {@link MessageHandler#getObservationHeader} does not know.
+     */
+    private static String headingOf(MessageHandler handler, int order, int observation) {
+        return handler instanceof MEDITECHHandler meditech
+                ? meditech.getHeading(order) : handler.getObservationHeader(order, observation);
+    }
 
     /** Style the effective flag while leaving the full OBX-8 text available for display. */
     static Color getTextColor(MessageHandler handler, int order, int observation) {

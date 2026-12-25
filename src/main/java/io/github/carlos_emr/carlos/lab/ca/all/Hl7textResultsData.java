@@ -423,7 +423,9 @@ public class Hl7textResultsData {
                 // only add if there is a result and it is supposed to be viewed
                 String identifier = h.getOBXIdentifier(i, j);
                 String name = h.getOBXName(i, j);
-                boolean missingName = name != null && name.isEmpty() && !(ontario && StringUtils.isNotBlank(identifier));
+                // A test code without a name still says which test it is; a row that the parser hides is no result.
+                boolean missingName = name != null && name.isEmpty() && (StringUtils.isBlank(identifier)
+                        || MessageHandler.displayName(h, i, j, "").isEmpty());
                 if (result.isEmpty() || "DNR".equals(result) || missingName
                         || "DNS".equals(h.getOBXResultStatus(i, j))) {
                     continue;

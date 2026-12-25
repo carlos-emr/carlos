@@ -305,7 +305,7 @@ public class CMLHandler implements MessageHandler {
 
                 for (j=0; j < msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps(); j++){
                     // only check the obx segment for a header if it is one that will be displayed
-                    if (getOBXName(i, j) != null && getOBXName(i, j).length() != 0) {
+                    if (!MessageHandler.displayName(this, i, j, "unnamed").isEmpty()) {
                         currentHeader = getObservationHeader(i, j);
 
                         if (!headers.contains(currentHeader)){

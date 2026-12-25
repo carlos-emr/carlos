@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -561,6 +562,26 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 .batchPersistAtomically(filed.capture(), org.mockito.ArgumentMatchers.anyInt());
         assertThat(filed.getValue()).extracting(io.github.carlos_emr.carlos.commn.model.MeasurementsExt::getKeyVal)
                 .contains("blocked");
+    }
+
+    /** A result that the report shows under its code belongs in the chart; one without a code names no test. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CDL", "GDML", "PATHL7", "ExcellerisON", "MEDITECH"})
+    void shouldFileTheResult_whenItHasACodeWithoutAName(String type) {
+        MessageHandler handler = Factory.getHandler(type, LabReportPages.unnamedResults(type));
+
+        assertThat(Hl7textResultsData.buildFiledMeasurements(handler, "4616", "42"))
+                .extracting(filed -> filed.extensions().get("identifier"), filed -> filed.extensions().get("name"),
+                        filed -> filed.measurement().getDataField())
+                .containsExactly(tuple("K", "Potassium", "4.1"), tuple("ZQ7", "", "88.8"));
+    }
+
+    @Test
+    void shouldNotFileTheComment_whenGdmlSendsItAsAnUnnamedRow() {
+        MessageHandler handler = Factory.getHandler("GDML", LabReportPages.hiddenRows("GDML"));
+
+        assertThat(Hl7textResultsData.buildFiledMeasurements(handler, "4616", "42"))
+                .extracting(filed -> filed.extensions().get("identifier")).containsExactly("K");
     }
 
     private static Date inDefaultTimeZone(LocalDateTime timestamp) {

@@ -152,6 +152,61 @@ class LabViewerAndPreviewJspIntegrationTest {
         }
     }
 
+    /** OBX-3.2 is optional: the test code stands for a missing name, and a result never disappears. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ALPHA", "CDL", "GDML", "CML", "HL7", "PATHL7", "CLS", "Spire", "BIOTEST", "TRUENORTH",
+            "HHSEMR", "MDS", "ExcellerisON", "CARLOS-CDS", "EPSILON", "MEDITECH", "IHAPOI"})
+    void shouldShowTheResult_whenTheLaboratorySentNoTestName(String type) throws Exception {
+        int lab = pages.store(type, LabReportPages.unnamedResults(type));
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(cell(page, "Potassium", 2)).isEqualTo("4.1");
+            assertThat(cell(page, "ZQ7", 2)).isEqualTo("88.8");
+            assertThat(cell(page, "ZQ7", 3)).isEqualTo("H");
+            assertThat(cell(page, "Unnamed test", 2)).isEqualTo("77.7");
+            assertThat(page.select("td > a:matchesOwn(^ZQ8$)")).as("a row that says nothing").isEmpty();
+        }
+    }
+
+    /** GDML and MEDITECH send comments as text rows; Alpha 2.2 repeats a result as a form and as a coded value. */
+    @ParameterizedTest
+    @ValueSource(strings = {"GDML", "ALPHA", "MEDITECH"})
+    void shouldNotAddRows_whenTheParserHidesAnUnnamedRowOnPurpose(String type) throws Exception {
+        int lab = pages.store(type, LabReportPages.hiddenRows(type));
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(page.select("tr > td:eq(0) > a[href*=ViewLabValues]").eachText()).containsExactly("Potassium");
+            assertThat(page.text()).doesNotContain("Unnamed test");
+        }
+    }
+
+    /** The laboratory's comment can be all there is of a result, as in the cytology reports of CML. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CDL", "CML"})
+    void shouldShowTheCommentWithTheCode_whenAnUnnamedResultHasNoValue(String type) throws Exception {
+        int lab = pages.store(type, LabReportPages.unnamedResults(type) + "NTE|1|L|FAKE not enough sample\r");
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(cell(page, "ZQ8", 2)).isEmpty();
+            assertThat(page.select("tr:has(> td:eq(0) > a:matchesOwn(^ZQ8$)) + tr").text())
+                    .isEqualTo("FAKE not enough sample");
+        }
+    }
+
+    /** A comment on the request made the pages repeat an unnamed value below it. */
+    @Test
+    void shouldShowTheValueOnce_whenTheRequestHasAComment() throws Exception {
+        String hl7 = LabReportPages.unnamedResults("HL7").replace("OBX|1|NM|K^Potassium^Potassium|", "OBX|1|NM|ZQ6|")
+                .replace("OBX|1|", "NTE|1|L|FAKE request comment\rOBX|1|");
+        int lab = pages.store("HL7", hl7);
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(cell(page, "ZQ6", 2)).isEqualTo("4.1");
+            assertThat(page.select("td:matchesOwn(^4\\.1$)")).hasSize(1);
+            assertThat(page.text()).contains("FAKE request comment");
+        }
+    }
+
     /** The text of one cell, counted from 1, in the row of the named test. */
     private static String cell(Document page, String test, int column) {
         return page.select("tr:has(> td:eq(0) > a:matchesOwn(^" + Pattern.quote(test) + "$)) > td:eq(" + (column - 1) + ")")

@@ -58,6 +58,7 @@
 <%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
      encoded where it is used: a translation may contain a quote (French "Ce laboratoire n'a pas"),
      which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="oscarMDS.segmentDisplay.unnamedTest" var="unnamedTest"/>
 <fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="confirmAcknowledgeUnmatchedMessage"/>
 <fmt:message key="oscarMDS.segmentDisplay.msgConfirmRemoveLabel" var="msgConfirmRemoveLabel"/>
 <fmt:message key="oscarMDS.segmentDisplay.msgLabelRequired" var="msgLabelRequired"/>
@@ -1071,7 +1072,8 @@
 
 
                         for (k = 0; k < obxCount; k++) {
-                            String obxName = handler.getOBXName(j, k);
+                            // Blank for a row that the parser hides on purpose; a result without a name shows its code.
+                            String obxName = MessageHandler.displayName(handler, j, k, (String) pageContext.getAttribute("unnamedTest"));
                             boolean isAllowedDuplicate = false;
                             if (handler.getMsgType().equals("PATHL7")) {
                                 //if the obxidentifier and result name are any of the following, they must be displayed (they are the Excepetion to Excelleris TX/FT duplicate result name display rules)
@@ -1374,7 +1376,7 @@
                         // the obrName should only be set if it has not been
                         // set already which will only have occured if the
                         // obx name is "" or if it is the same as the obr name
-                        if (!obrFlag && handler.getOBXName(j, 0).equals("")) {
+                        if (!obrFlag && MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty()) {
                 %>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>">
                     <td valign="top" align="left"><carlos:encode value='<%= handler.getOBRName(j) %>' context="html"/>
@@ -1391,7 +1393,7 @@
                     </td>
                 </tr>
                 <% if (!handler.getMsgType().equals("HHSEMR") && !handler.getMsgType().equals("TRUENORTH")) {
-                    if (handler.getOBXName(j, k).equals("")) {
+                    if (MessageHandler.displayName(handler, j, k, "unnamed").isEmpty()) {
                         String result = handler.getOBXResult(j, k);%>
                 <tr bgcolor="<%=(linenum % 2 == 1 ? highlight : "")%>">
                     <td colspan="7" valign="top" align="left"><carlos:encode value='<%= result %>' context="htmlWithBreakMarkers"/><% if (result != null && !result.isEmpty()) { %><%@ include file="/WEB-INF/jspf/lab-blocked-marker.jspf" %><% } %>

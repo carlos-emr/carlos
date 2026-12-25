@@ -138,7 +138,8 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
                 "NTE|1||",
                 "OBX|2|NM|K^Potassium^Serum K|CHEM^SUB1^SUB2|6.2|mmol/L|3.5-5.0|HH|||I",
                 "NTE|1||Check hemolysis",
-                "OBX|3|ST|NONAME||ignored-header|u/L||N|||C") + "\r";
+                "OBX|3|ST|NONAME|OTHER|FAKE value|u/L||N|||C",
+                "OBX|4|ST|NOTHING|UNUSED||u/L||N|||C") + "\r";
 
         CDLHandler handler = new CDLHandler();
         handler.init(cdl);
@@ -154,7 +155,8 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
         assertThat(handler.getRequestDate(0)).isEqualTo("2026-10-15 08:00:00");
         assertThat(handler.getTimeStamp(0, 0)).isEqualTo("2026-10-15 09:15:00");
         assertThat(handler.getObservationHeader(0, 0)).isEqualTo("CHEM SUB1 SUB2");
-        assertThat(handler.getHeaders()).containsExactly("CHEM SUB1 SUB2");
+        // A result without a name is shown under its code, so it needs its section; an empty row needs none.
+        assertThat(handler.getHeaders()).containsExactly("CHEM SUB1 SUB2", "OTHER");
         assertThat(handler.getOBXIdentifier(0, 0)).isEqualTo("GLU&SUB");
         assertThat(handler.getOBXIdentifier(0, 1)).isEqualTo("K");
         assertThat(handler.getOBXNameLong(0, 0)).isEqualTo("Glucose Long");
@@ -319,6 +321,20 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
 
         assertThat(alpha.getNteForPID()).isEqualTo(expected);
         assertThat(alpha.getOBXCommentCount(0, 0)).as("a note about the patient is not one about the result").isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2.2,88.8,1", "2.3,88.8,1", "2.2,'',0", "2.3,'',0"})
+    @DisplayName("Alpha counts the only result of a request when it has a value but no name")
+    void shouldCountTheOnlyResult_whenItHasAValueWithoutAName(String version, String value, int expected) throws Exception {
+        AlphaHandler alpha = new AlphaHandler();
+        alpha.init(String.join("\r",
+                "MSH|^~\\&|ALPHA|FAC|CARLOS|CLINIC|20261015080000||ORU^R01|FAKEONE|P|" + version,
+                "PID|1||FAKE-CLI-22||FAKE-DOE^FAKE-JANE||19850102|F",
+                "OBR|1|PL1|ACC-22|100^CHEMISTRY^^CHEMISTRY||20261015070000|20261015073000",
+                "OBX|1|NM|ZQ7||" + value + "|U/L|^0-20|N|||F") + "\r");
+
+        assertThat(alpha.getOBXCount(0)).isEqualTo(expected);
     }
 
     @ParameterizedTest

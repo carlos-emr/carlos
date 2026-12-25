@@ -382,6 +382,39 @@ public interface MessageHandler {
      */
     public String getOBXName(int i, int j);
 
+    /**
+     * Whether the parser itself keeps a row without a name out of the results: a comment row, or a second
+     * copy of a result. {@link #displayName} then leaves the name blank.
+     */
+    default boolean isOBXNameWithheld(int i, int j) {
+        return false;
+    }
+
+    /** The code that stands for a missing name, for a parser whose identifier can be blank although a code was sent. */
+    default String getOBXCode(int i, int j) {
+        return getOBXIdentifier(i, j);
+    }
+
+    /**
+     * The name under which the report views show an observation, blank for a row they leave out. OBX-3.2 is
+     * optional, so a result can arrive with its test code alone, and leaving such a row out would hide a
+     * result from the clinician. {@link #getOBXName} stays what the laboratory sent, for exports and the chart.
+     *
+     * @param unnamed what to call a result that has no test code either
+     */
+    static String displayName(MessageHandler handler, int i, int j, String unnamed) {
+        String name = org.apache.commons.lang3.StringUtils.trimToEmpty(handler.getOBXName(i, j));
+        if (!name.isEmpty() || handler.isOBXNameWithheld(i, j)) return name;
+        String value = handler.getOBXResult(i, j);
+        boolean says = value != null && !value.replaceAll("(?i)<br\\s*/?>", "").isBlank()
+                || handler.isOBXEmbeddedDocument(i, j)
+                || isAbnormalFlag(effectiveFlag(handler.getOBXAbnormalFlag(i, j)));
+        for (int k = 0; !says && k < handler.getOBXCommentCount(i, j); k++) {
+            says = org.apache.commons.lang3.StringUtils.isNotBlank(handler.getOBXComment(i, j, k));
+        }
+        return says ? org.apache.commons.lang3.StringUtils.defaultIfBlank(handler.getOBXCode(i, j), unnamed) : "";
+    }
+
     public String getOBXNameLong(int i, int j);
 
     /**
