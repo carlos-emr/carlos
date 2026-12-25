@@ -364,18 +364,68 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         assertThat(session.isInvalid()).isTrue();
     }
 
+    @ParameterizedTest(name = "{0} cannot be read, request for {1}")
+    @CsvSource({
+            "the maintenance state, /carlos/demographic/demographiccontrol",
+            "the maintenance state, /carlos/status/SessionHeartbeat",
+            "the ONE ID profile, /carlos/demographic/demographiccontrol",
+            "the ONE ID profile, /carlos/status/SessionHeartbeat",
+            "the grant, /carlos/demographic/demographiccontrol",
+            "the grant, /carlos/status/SessionHeartbeat"})
+    @DisplayName("should answer 503 and keep the session when the database cannot be read for a moment")
+    void shouldAnswer503AndKeepTheSession_whenAReadFails(String unreadable, String address) throws Exception {
+        arrangeLiveDirectGrant("active-direct-handle");
+        RuntimeException outage = new JpaSystemException(new PersistenceException("FAKE store failure"));
+        switch (unreadable) {
+            case "the maintenance state" -> when(cdsMaintenanceService.isClinicalAccessBlocked()).thenThrow(outage);
+            case "the ONE ID profile" -> when(profileLoader.loadActiveProfile()).thenThrow(outage);
+            default -> when(grantDao.findByGrantHandleSha256(any())).thenThrow(outage);
+        }
+        MockHttpServletRequest click = clickWith("active-direct-handle");
+        click.setRequestURI(address);
+        click.setCookies(new Cookie("CARLOS_ONEID_ASSURANCE_FAKE", "FAKE"));
+        MockHttpServletResponse answer = new MockHttpServletResponse();
+        AtomicBoolean served = new AtomicBoolean(false);
+
+        new OneIdGrantEnforcementFilter(enforcementService).doFilter(click, answer, (r, s) -> served.set(true));
+
+        assertThat(answer.getStatus()).isEqualTo(503);
+        assertThat(answer.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(served).isFalse();
+        assertThat(((MockHttpSession) click.getSession(false)).isInvalid()).isFalse();
+        assertThat(answer.getCookies()).as("the ONE ID cookies stay").isEmpty();
+    }
+
     @Test
-    @DisplayName("should end the session when the grant cannot be read again after a failed update")
-    void shouldEndTheSession_whenTheGrantCannotBeReadAgain() {
+    @DisplayName("should let a consent page answer for itself when the maintenance state cannot be read")
+    void shouldLetTheConsentPageAnswer_whenTheMaintenanceStateCannotBeRead() throws Exception {
+        arrangeLiveDirectGrant("active-direct-handle");
+        when(cdsMaintenanceService.isClinicalAccessBlocked()).thenThrow(new IllegalStateException("FAKE store failure"));
+        MockHttpServletRequest consent = clickWith("active-direct-handle");
+        consent.setRequestURI("/carlos/oauth2/consent");
+        AtomicBoolean served = new AtomicBoolean(false);
+
+        new OneIdGrantEnforcementFilter(enforcementService)
+                .doFilter(consent, new MockHttpServletResponse(), (r, s) -> served.set(true));
+
+        assertThat(served).isTrue();
+        assertThat(((MockHttpSession) consent.getSession(false)).isInvalid()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should keep the session and answer 503 when the grant cannot be read again after a failed update")
+    void shouldKeepTheSession_whenTheGrantCannotBeReadAgain() {
         OneIdBrowserGrant grant = arrangeLiveDirectGrant("active-direct-handle");
         when(grantDao.findByGrantHandleSha256(any())).thenReturn(Optional.of(grant))
                 .thenThrow(new JpaSystemException(new PersistenceException("FAKE store failure")));
         when(grantDao.advanceIdleExpiryIfActive(any(), any(), any())).thenThrow(
                 new JpaSystemException(new PersistenceException("FAKE store failure")));
 
-        assertThat(enforcementService.enforceDirectPrimarySession(
-                clickWith("active-direct-handle"), new MockHttpServletResponse()))
-                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.REJECT_UNAUTHENTICATED);
+        MockHttpServletRequest click = clickWith("active-direct-handle");
+
+        assertThat(enforcementService.enforceDirectPrimarySession(click, new MockHttpServletResponse()))
+                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.TEMPORARILY_UNAVAILABLE);
+        assertThat(((MockHttpSession) click.getSession(false)).isInvalid()).isFalse();
     }
 
     @Test

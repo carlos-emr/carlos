@@ -82,6 +82,9 @@ import java.util.regex.Pattern;
  *   <li><strong>CDS maintenance barrier checked first</strong>: checks
  *       {@link CdsImportMaintenanceService#isClinicalAccessBlocked()} before touching any
  *       {@code oneid_*} table so {@code CdsJdbcAdmissionGuard} stays untouched.</li>
+ *   <li><strong>A failed read decides nothing</strong>: when the barrier or the grant cannot be read,
+ *       the request is refused but the session stays, so a brief database outage does not sign a
+ *       clinician out in the middle of a note. The next request checks again.</li>
  *   <li><strong>Fail-closed cross-node revocation</strong>: validates status, idle/absolute/broker
  *       expiry, profile/mode/account/link generations, active {@link Security} + {@link Provider},
  *       confirmed facility (except {@code /select_facility} during {@code PENDING_FACILITY}), and
@@ -121,7 +124,9 @@ public class OneIdGrantEnforcementService {
         /** Direct ONE ID session was invalidated on {@code /status/SessionHeartbeat}; let action return {@code {"valid":false}}. */
         HEARTBEAT_INVALIDATED,
         /** Direct ONE ID session was invalidated; caller must reject via {@code UnauthenticatedRejectionResolver}. */
-        REJECT_UNAUTHENTICATED
+        REJECT_UNAUTHENTICATED,
+        /** The session could not be checked and was kept; caller must answer 503 and serve nothing. */
+        TEMPORARILY_UNAVAILABLE
     }
 
     /** Result of validating an active browser grant for a ONE Access Gateway call. */
@@ -287,7 +292,8 @@ public class OneIdGrantEnforcementService {
      *
      * @param request  HttpServletRequest incoming request
      * @param response HttpServletResponse current response
-     * @return EnforcementAction allow, heartbeat-invalidated, or reject-unauthenticated
+     * @return EnforcementAction allow, heartbeat-invalidated, reject-unauthenticated, or
+     *         temporarily-unavailable when a read failed and nothing was decided about the session
      */
     public EnforcementAction enforceDirectPrimarySession(
             HttpServletRequest request, HttpServletResponse response) {
@@ -318,19 +324,24 @@ public class OneIdGrantEnforcementService {
 
             // 2. Check CDS maintenance / startup barrier BEFORE touching any oneid_* table!
             boolean maintenanceOrStartupPending = isStartupPending(request);
+            boolean barrierUnreadable = false;
             if (!maintenanceOrStartupPending && cdsMaintenanceService != null) {
                 try {
                     maintenanceOrStartupPending = cdsMaintenanceService.isClinicalAccessBlocked();
                 } catch (RuntimeException barrierUnavailable) {
-                    maintenanceOrStartupPending = true;
+                    logger.warn("Maintenance state unreadable; Direct ONE ID request refused, session kept: {}",
+                            barrierUnavailable.getClass().getSimpleName());
+                    barrierUnreadable = true;
                 }
             }
-            if (maintenanceOrStartupPending) {
+            if (maintenanceOrStartupPending || barrierUnreadable) {
                 if ("/oauth2/consent".equals(relPath) || "/smart/consent".equals(relPath)) {
                     // Let MobileStaff / FhirSmartAuthorizeFilter redirect with temporarily_unavailable without touching oneid_* tables.
                     return EnforcementAction.ALLOW;
                 }
-                return invalidateAndDecide(request, response, session, isHeartbeat, "CDS_MAINTENANCE_ACTIVE");
+                return barrierUnreadable
+                        ? EnforcementAction.TEMPORARILY_UNAVAILABLE
+                        : invalidateAndDecide(request, response, session, isHeartbeat, "CDS_MAINTENANCE_ACTIVE");
             }
 
             // 3. Check the grant, then move its idle end, each in a transaction of its own.
@@ -346,8 +357,9 @@ public class OneIdGrantEnforcementService {
                     ? EnforcementAction.ALLOW
                     : invalidateAndDecide(request, response, session, isHeartbeat, check.failure());
         } catch (RuntimeException ex) {
-            logger.warn("Fail-closed Direct ONE ID grant enforcement error: {}", ex.getClass().getSimpleName());
-            return invalidateAndDecide(request, response, session, isHeartbeat, "STORE_ERROR");
+            logger.warn("Direct ONE ID grant unreadable; request refused, session kept: {}",
+                    ex.getClass().getSimpleName());
+            return EnforcementAction.TEMPORARILY_UNAVAILABLE;
         }
     }
 

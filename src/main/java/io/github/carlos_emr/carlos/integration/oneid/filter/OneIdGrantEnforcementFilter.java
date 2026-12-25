@@ -49,7 +49,8 @@ import java.util.function.Supplier;
  * session). For Direct ONE ID primary sessions, delegates to
  * {@link OneIdGrantEnforcementService#enforceDirectPrimarySession(HttpServletRequest, HttpServletResponse)}
  * whose transactions complete strictly <em>before</em> {@code chain.doFilter(...)} runs (preserving
- * {@code DbConnectionFilter} invariants).</p>
+ * {@code DbConnectionFilter} invariants). When the session cannot be checked because a read failed,
+ * the answer is a 503 and the session is kept.</p>
  *
  * @since 2026-12-05
  */
@@ -97,6 +98,14 @@ public class OneIdGrantEnforcementFilter implements Filter {
 
         if (action == OneIdGrantEnforcementService.EnforcementAction.REJECT_UNAUTHENTICATED) {
             UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(httpReq, httpResp);
+            return;
+        }
+
+        if (action == OneIdGrantEnforcementService.EnforcementAction.TEMPORARILY_UNAVAILABLE) {
+            // Nothing is served, and the session stays for the next request. The heartbeat gets the
+            // same answer: its page script takes only a readable {"valid":false} as a sign-out.
+            httpResp.setHeader("Cache-Control", "no-store");
+            httpResp.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return;
         }
 
