@@ -53,7 +53,6 @@ import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.context.WebApplicationContext;
 
 import java.util.Hashtable;
 import java.util.List;
@@ -256,20 +255,16 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
     @DisplayName("should apply Mitte default quantity cleanly when staging a new prescription")
     void shouldApplyMitteDefaultQuantity_whenStagingNewRx(String typed, String amount, String unit, String durationUnit)
             throws Exception {
-        io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity(typed);
+        storeDefaultQuantity(request, "999998", typed);
         request.setParameter("text", "SYNTHETIC SINGLE");
 
-        try {
-            RxPrescriptionData.Prescription staged = stage(combination("CAPSULE",
-                    new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+        RxPrescriptionData.Prescription staged = stage(combination("CAPSULE",
+                new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
 
-            assertThat(staged.getDuration()).isEqualTo(amount);
-            assertThat(staged.getDurationUnit()).isEqualTo(durationUnit);
-            assertThat(staged.getQuantity()).isEqualTo(amount);
-            assertThat(staged.getUnitName()).isEqualTo(unit);
-        } finally {
-            io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity("20");
-        }
+        assertThat(staged.getDuration()).isEqualTo(amount);
+        assertThat(staged.getDurationUnit()).isEqualTo(durationUnit);
+        assertThat(staged.getQuantity()).isEqualTo(amount);
+        assertThat(staged.getUnitName()).isEqualTo(unit);
     }
 
     @ParameterizedTest(name = "stored \"{0}\" -> {1}")
@@ -286,6 +281,39 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         assertThat(action.newCustomDrug()).isEqualTo("newRx");
         assertThat(bean.getStashItem(1).getCustomName()).isEqualTo("FAKE CUSTOM DRUG");
         assertThat(bean.getStashItem(1).getQuantity()).as("custom drug").isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("should keep each prescriber's own default quantity when two cards are staged at the same moment")
+    void shouldKeepOwnDefaultQuantity_whenAnotherPrescriberStagesMeanwhile() throws Exception {
+        storeDefaultQuantity(request, "999998", "45");
+        request.setParameter("text", "SYNTHETIC SINGLE");
+
+        // The second prescriber, without a stored default, has a session and a chart of their own.
+        MockHttpServletRequest otherRequest = new MockHttpServletRequest();
+        otherRequest.setMethod("POST");
+        RxSessionBean otherBean = new RxSessionBean();
+        otherBean.setDemographicNo(DEMOGRAPHIC_NO + 1);
+        otherBean.setProviderNo("999997");
+        RxSessionBeanResolver.register(otherRequest.getSession(), otherBean);
+        otherRequest.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO + 1));
+        otherRequest.setParameter("randomId", "5151");
+        otherRequest.setParameter("name", "FAKE CUSTOM DRUG");
+        storeDefaultQuantity(otherRequest, "999997", null);
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(otherRequest);
+        RxWriteScript2Action other = new RxWriteScript2Action(mockSignatureStampService);
+
+        // The first card waits for DrugRef; the second one is staged completely in that gap.
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
+                (mock, context) -> when(mock.getDrug2(anyString())).thenAnswer(lookup -> {
+                    assertThat(other.newCustomDrug()).isEqualTo("newRx");
+                    return monograph("SYNTHETIC SINGLE");
+                }))) {
+            assertThat(action.createNewRx()).isEqualTo("newRx");
+        }
+
+        assertThat(otherBean.getStashItem(0).getQuantity()).isEqualTo("30");
+        assertThat(bean.getStashItem(0).getQuantity()).isEqualTo("45");
     }
 
     @Test
@@ -459,10 +487,6 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
     /** Signs the request's session in as {@code provider}, whose stored preference is {@code quantity}. */
     private void storeDefaultQuantity(MockHttpServletRequest signedIn, String provider, String quantity) {
         signedIn.getSession().setAttribute("user", provider);
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        when(context.getBean(UserPropertyDAO.class)).thenReturn(mockUserPropertyDAO);
-        signedIn.getSession().getServletContext()
-                .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         if (quantity != null) {
             UserProperty property = new UserProperty();
             property.setValue(quantity);

@@ -68,8 +68,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -102,7 +100,6 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static final String PRIVILEGE_WRITE = "w";
 
     private static final Logger logger = MiscUtils.getLogger();
-    private static UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
     private static final String DEFAULT_QUANTITY = "30";
 
     /**
@@ -737,22 +734,26 @@ public final class RxWriteScript2Action extends ActionSupport {
         return NONE;
     }
 
-    private void setDefaultQuantity(final HttpServletRequest request) {
+    /**
+     * The signed-in prescriber's default quantity for a new card. It belongs to this request only and is
+     * handed to the code that fills the card, so another prescriber's request cannot replace it.
+     */
+    private String defaultQuantity() {
+        String quantity = null;
         try {
-            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
             String provider = (String) request.getSession().getAttribute("user");
             if (provider != null) {
-                userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
-                UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
-                // Preferences stores an empty row when the box is empty: the prescriber set no quantity.
-                String quantity = prop == null ? null : prop.getValue();
-                RxUtil.setDefaultQuantity(org.apache.commons.lang3.StringUtils.defaultIfBlank(quantity, DEFAULT_QUANTITY));
+                UserProperty prop = SpringUtils.getBean(UserPropertyDAO.class)
+                        .getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
+                quantity = prop == null ? null : prop.getValue();
             } else {
                 logger.error("Provider is null", new NullPointerException());
             }
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
         }
+        // Preferences stores an empty row when the box is empty: the prescriber set no quantity.
+        return org.apache.commons.lang3.StringUtils.defaultIfBlank(quantity, DEFAULT_QUANTITY);
     }
 
     private RxPrescriptionData.Prescription setCustomRxDurationQuantity(RxPrescriptionData.Prescription rx) {
@@ -811,7 +812,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 			rx.setGCN_SEQNO("0");
             rx.setRegionalIdentifier("");
             rx.setAtcCode("");
-            RxUtil.setDefaultSpecialQuantityRepeat(rx);
+            RxUtil.setDefaultSpecialQuantityRepeat(rx, DEFAULT_QUANTITY);
             rx = setCustomRxDurationQuantity(rx);
 
             List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
@@ -912,8 +913,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             return NONE;
         }
 
-        // set default quantity;
-        setDefaultQuantity(request);
+        String defaultQuantity = defaultQuantity();
 
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -923,11 +923,11 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
 
         synchronized (bean) {
-            return newCustomDrugLocked(bean, loggedInInfo);
+            return newCustomDrugLocked(bean, loggedInInfo, defaultQuantity);
         }
     }
 
-    private String newCustomDrugLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) {
+    private String newCustomDrugLocked(RxSessionBean bean, LoggedInInfo loggedInInfo, String defaultQuantity) {
         String customDrugName = request.getParameter("name");
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
@@ -948,7 +948,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 			rx.setGCN_SEQNO("0");
             rx.setRegionalIdentifier("");
             rx.setAtcCode("");
-            RxUtil.setDefaultSpecialQuantityRepeat(rx); // 1 OD, 20, 0;
+            RxUtil.setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
             rx = setCustomRxDurationQuantity(rx);
 
             List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
@@ -1063,8 +1063,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             return NONE;
         }
         response.setContentType("application/json");
-        // set default quantity
-        setDefaultQuantity(request);
+        String defaultQuantity = defaultQuantity();
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
@@ -1073,12 +1072,12 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
 
         synchronized (bean) {
-            return createNewRxLocked(bean, loggedInInfo);
+            return createNewRxLocked(bean, loggedInInfo, defaultQuantity);
         }
     }
 
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
-    private String createNewRxLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) {
+    private String createNewRxLocked(RxSessionBean bean, LoggedInInfo loggedInInfo, String defaultQuantity) {
         String success = "newRx";
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
@@ -1238,7 +1237,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRegionalIdentifier(dmono.regionalIdentifier);
             String atcCode = dmono.atc;
             rx.setAtcCode(atcCode);
-            RxUtil.setSpecialQuantityRepeat(rx);
+            RxUtil.setSpecialQuantityRepeat(rx, defaultQuantity);
             rx = setCustomRxDurationQuantity(rx);
             List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
             if (RxUtil.isRxUniqueInStash(bean, rx)) {

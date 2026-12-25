@@ -58,7 +58,6 @@ public class RxUtil {
 
     private static String defaultPattern = "yyyy/MM/dd";
     private static Locale locale = Locale.CANADA;
-    private static String defaultQuantity = "30";
     private static final Logger logger = MiscUtils.getLogger();
     private static final String METHOD_APPLY = "Apply";
     /** The lower-case form of {@link #METHOD_APPLY}, as the topical-word set and the legacy text scan compare it. */
@@ -483,14 +482,6 @@ public class RxUtil {
     /** The largest denominator of a fraction read as a dose on its own: halves to eighths, including sixths. */
     private static final BigDecimal LARGEST_DOSE_FRACTION_DENOMINATOR = BigDecimal.valueOf(8);
     private static String[] zeroToTen = {"(?i)zero", "(?i)one", "(?i)two", "(?i)three", "(?i)four", "(?i)five", "(?i)six", "(?i)seven", "(?i)eight", "(?i)nine", "(?i)ten"};
-
-    public static void setDefaultQuantity(String quantity) {
-        defaultQuantity = quantity;
-    }
-
-    public static String getDefaultQuantity() {
-        return defaultQuantity;
-    }
 
     public static Date StringToDate(String Expression) {
         return StringToDate(Expression, defaultPattern);
@@ -4493,7 +4484,13 @@ public class RxUtil {
         // Deliberate compatibility no-op: staged prescriptions contain clinical information.
     }
 
-    public static void setDefaultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx) {
+    /**
+     * Fills a new card that has no earlier prescription to copy from.
+     *
+     * @param defaultQuantity the prescriber's own default quantity; passed in because a value kept
+     *                        here would be shared by every prescriber on the server
+     */
+    public static void setDefaultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
 
         String defaultRx = RxSettings.get("default_instruction");
         if (defaultRx != null) {
@@ -4502,7 +4499,7 @@ public class RxUtil {
             rx.setSpecial("");
         }
         // A free-text note has no dispensable quantity, regardless of the drug default (#5353).
-        rx.setQuantity(rx.isCustomNote() ? "0" : getDefaultQuantity());
+        rx.setQuantity(rx.isCustomNote() ? "0" : defaultQuantity);
         rx.setRepeat(0);
 
     }
@@ -4629,7 +4626,13 @@ public class RxUtil {
         return s;
     }
 
-    public static void setSpecialQuantityRepeat(RxPrescriptionData.Prescription rx) {
+    /**
+     * Fills a new card from the prescriber's latest prescription of the same drug for this patient, or
+     * from the defaults when there is none.
+     *
+     * @param defaultQuantity the prescriber's own default quantity
+     */
+    public static void setSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
         DrugDao dao = (DrugDao) SpringUtils.getBean(DrugDao.class);
 
         if (rx.getRegionalIdentifier() != null && rx.getRegionalIdentifier().length() > 1) {
@@ -4640,7 +4643,7 @@ public class RxUtil {
 
             List<Drug> drugs = dao.findByRegionBrandDemographicAndProvider(rx.getRegionalIdentifier(), rx.getBrandName(), rx.getDemographicNo(), rx.getProviderNo());
             if (drugs.isEmpty()) {
-                setDefaultSpecialQuantityRepeat(rx);
+                setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
             } else {
                 setResultSpecialQuantityRepeat(rx, drugs.get(0));
             }
@@ -4654,8 +4657,8 @@ public class RxUtil {
                 //if none, query database to see if there is prescript with same brandname.
                 //if there are multiple, use latest.
                 if (drug == null)
-                    //else, set to special to "", quantity to "30", repeat to "0".
-                    setDefaultSpecialQuantityRepeat(rx);
+                    //else, set to special to "", quantity to the default, repeat to "0".
+                    setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                 else setResultSpecialQuantityRepeat(rx, drug);
             } else {
                 p("if3");
@@ -4668,11 +4671,11 @@ public class RxUtil {
                     if (drug != null) {
                         setResultSpecialQuantityRepeat(rx, drug);
                     } else {
-                        setDefaultSpecialQuantityRepeat(rx);
+                        setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                     }
                 } else {
-                    //else, set to special to "", quantity to "30", repeat to "0".
-                    setDefaultSpecialQuantityRepeat(rx);
+                    //else, set to special to "", quantity to the default, repeat to "0".
+                    setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                 }
             }
         }
