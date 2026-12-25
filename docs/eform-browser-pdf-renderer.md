@@ -442,6 +442,7 @@ clinic's own `faxControlTotals.js` is not the fax dialog, and what it fills in b
 | `signatureControl` (any URL form) | Signature *capture*. Stored signatures are spliced server-side. |
 | `eform_floating_toolbar.js` | Save/Print/Download/Fax/Attach toolbar. |
 | `#edit-controllers`, `.edit-controllers` | The toolbar mount point the form itself renders. |
+| `<script src="$%7Boscar_image_path%7Dx.js">` beside another tag that loads `x.js` | The viewer does not expand that spelling of the marker, so only the PDF would run the file twice. |
 
 `APCache.js` is deliberately **kept** — it populates clinical field content, which is why the
 capability-scoped APCache endpoint exists at all.

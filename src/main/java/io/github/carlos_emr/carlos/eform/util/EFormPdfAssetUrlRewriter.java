@@ -112,6 +112,8 @@ final class EFormPdfAssetUrlRewriter {
         String imageServletPrefix = imageServletBase + "?" + IMAGEFILE_QUERY;
         String shareBase = effectiveContextPath + "/share/";
 
+        // Before the rewrite, which gives both spellings of the marker the same address.
+        EFormAssetReferences.removeEncodedMarkerTwins(document);
         for (Element element : document.getAllElements()) {
             rewriteResourceAttributes(element, imageServletBase, imageServletPrefix, shareBase);
             String tag = element.tagName().toLowerCase(Locale.ROOT);

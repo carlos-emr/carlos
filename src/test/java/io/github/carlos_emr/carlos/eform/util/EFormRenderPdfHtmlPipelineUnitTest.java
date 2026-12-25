@@ -841,6 +841,44 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
+            "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script><script src=\"dates.js\"></script>",
+            "<script src=\"dates.js\"></script><script src=\"$%7Boscar_image_path%7Ddates.js\"></script>",
+            "<script src=\"$%7Boscar_image_path%7D/dates.js#v2\"></script><script src=\"dates.js\"></script>",
+            // A copy saved in CARLOS: the save has already replaced the bare name.
+            "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script>"
+                    + "<script src=\"/carlos/eform/displayImage?imagefile=dates.js\"></script>",
+            "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script>"
+                    + "<script src=\"${oscar_image_path}dates.js\"></script><script src=\"dates.js\"></script>",
+            "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script>"
+                    + "<script src=\"displayImage?imagefile=dates.js\"></script>",
+            "<script src=\"./displayImage.do?imagefile=dates.js\"></script>"
+                    + "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script>"})
+    void shouldRunScriptOnce_whenEncodedMarkerNamesItToo(String scripts, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("dates.js"), new byte[] {1});
+
+        Composed form = compose("<!DOCTYPE html><html><head>" + scripts + "</head><body></body></html>", images);
+
+        assertThat(form.requestedFiles()).containsExactly("dates.js");
+        assertThat(form.html()).doesNotContain("$%7Boscar_image_path%7D");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script>",
+            "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script><script src=\"other.js\"></script>",
+            "<script src=\"$%7Boscar_image_path%7Ddates.js\"></script>"
+                    + "<script type=\"text/template\" src=\"${oscar_image_path}dates.js\"></script>"})
+    void shouldLoadScriptByEncodedMarker_whenNothingElseLoadsIt(String scripts, @TempDir Path images)
+            throws IOException {
+        Files.write(images.resolve("dates.js"), new byte[] {1});
+
+        Composed form = compose("<!DOCTYPE html><html><head>" + scripts + "</head><body></body></html>", images);
+
+        assertThat(form.html()).contains("<script src=\"" + RENDER_ADDRESS + "dates.js\"></script>");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
             "faxControlTotals.js", "printController.js", "editControls.js", "editControl3.js",
             "imageControlHelper.js", "signatureControlled.js", "eform_floating_toolbar_extra.js"})
     void shouldKeepClinicScript_whenItsNameBeginsLikeLibraryScript(String script, @TempDir Path images)
