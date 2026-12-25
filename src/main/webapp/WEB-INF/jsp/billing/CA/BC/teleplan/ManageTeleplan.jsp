@@ -145,8 +145,6 @@
             <h4>Change Teleplan Password</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
                 <input type="hidden" name="method" value="changePass"/>
-                Current Password: <input type="password" name="oldpass"/>
-                <br>
                 New Password: <input type="password" name="newpass" required/>
                 Confirm Password: <input type="password" name="confpass" required/>
                 <input class="btn btn-secondary" type="submit" value="save"/>

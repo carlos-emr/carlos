@@ -799,7 +799,9 @@ public class ManageTeleplan2Action extends ActionSupport {
             return askForThePassword();
         }
         if (!newpass.equals(confpass)) {
-            return ERROR;
+            request.setAttribute(ERROR_MESSAGE,
+                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordsDiffer"));
+            return SUCCESS;
         }
         //CHECK TELEPLAN
 

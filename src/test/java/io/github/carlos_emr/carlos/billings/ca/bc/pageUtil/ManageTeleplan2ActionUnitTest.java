@@ -1147,10 +1147,12 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("confpass", "fake-other-password");
         try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
              MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.ERROR);
+            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(ActionSupport.SUCCESS);
             assertThat(api.constructed()).isEmpty();
             assertThat(userPassDao.constructed()).isEmpty();
         }
+        assertThat(request.getAttribute("error"))
+                .isEqualTo("The two new passwords are not the same. The password was not changed.");
     }
 
     /** A box left empty must not erase the stored user name or password; both are needed to log on to Teleplan. */

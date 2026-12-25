@@ -91,6 +91,12 @@ class ManageTeleplanJspIntegrationTest {
         assertThat(fields(page, "setPass", "[required]")).containsExactly("newpass");
     }
 
+    /** Teleplan is asked with the stored password, so the page does not ask for the current one. */
+    @Test
+    void shouldAskOnlyForTheNewPassword_whenTheTeleplanPasswordIsChanged() throws Exception {
+        assertThat(fields(render(Map.of("_billing", "w")), "changePass", "")).containsExactly("newpass", "confpass");
+    }
+
     private static List<String> fields(Document page, String method, String condition) {
         return page.select("form:has(input[name=method][value=" + method + "]) input:is([type=text],[type=password])"
                 + condition).eachAttr("name");
