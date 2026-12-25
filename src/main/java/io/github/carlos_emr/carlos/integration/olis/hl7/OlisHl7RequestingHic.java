@@ -33,7 +33,8 @@ public record OlisHl7RequestingHic(
     private static final Map<String, String> BY_PROVIDER_RECORD_TYPE =
             Map.of("CPSO", "MDL", "CNORNP", "NPL", "CMO", "ML", "OCP", "PHARM");
 
-    private static final Pattern ORGANIZATION_IDENTIFIER = Pattern.compile("[0-9]+(?:\\.[0-9]+)+:[^\\s:]+");
+    /** The possessive "++" keeps the match from using a stack frame for every number of a long identifier. */
+    private static final Pattern ORGANIZATION_IDENTIFIER = Pattern.compile("[0-9]+(?:\\.[0-9]+)++:[^\\s:]+");
 
     /** Trims every value. */
     public OlisHl7RequestingHic {

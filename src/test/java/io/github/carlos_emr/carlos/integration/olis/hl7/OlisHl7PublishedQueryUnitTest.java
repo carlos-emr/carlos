@@ -305,6 +305,18 @@ class OlisHl7PublishedQueryUnitTest {
                 .isInstanceOf(OlisValidationException.class);
     }
 
+    /** The query builder asks this for the authority of an order number, which a search takes at any length. */
+    @Test
+    void shouldAnswerForAVeryLongIdentifier_withoutRunningOutOfStack() {
+        String numbers = "2" + ".16".repeat(100_000);
+
+        assertThat(OlisHl7RequestingHic.isOrganizationIdentifier(numbers)).isFalse();
+        assertThat(OlisHl7RequestingHic.isOrganizationIdentifier(numbers + ":4004")).isTrue();
+        assertThat(OlisHl7RequestingHic.isOrganizationIdentifier("2.16.840.1.113883.3.59.1:4004")).isTrue();
+        assertThat(List.of("900001", "2:4004", "2.16.:4004", "2..16:4004", "2.16:", "2.16:40:04", "2.16:40 04").stream()
+                .filter(OlisHl7RequestingHic::isOrganizationIdentifier)).isEmpty();
+    }
+
     @Test
     void shouldReadAsHl7Version231_withAnIndependentParser() throws Exception {
         String er7 = message(patient("0000000001", "M", LocalDate.of(1931, 3, 8), "2009-08-17T00:00:00-04:00").build(),
