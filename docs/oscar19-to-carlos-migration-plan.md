@@ -345,7 +345,7 @@ objects with no seeded grant.
 | Antenatal forms `formAR`, `formONAR`, `formONAREnhancedRecord(+Ext1/2)` | **archive** — patient data; see `docs/migration-deprecated-form-tables.md`; export CSV + `o19_archive` |
 | Generic intake (`intake*`, `formIntakeHx`), OCAN (`Ocan*`), eyeform (`eyeform*`, `Eyeform*`, `specshis`, `procedurebook`…) | **archive** if row counts > 0 |
 | HSFO study (`hsfo_*`, `form_hsfo_visit`; the HSFO/HSFO2 submission menu, `hsfo.*` settings and `hsfo_job_run_as_provider` are retired in CARLOS, so the tables are data-retention only), CAISI beds/rooms (`bed*`, `room_*`, `vacancy`, `complaint`, `incident`) | **archive** if used (CHC-style sites), else drop |
-| OLIS (`OLIS*`) | **archive** query prefs/log; OLIS module does not exist in CARLOS — flag to clinic |
+| OLIS (`OLIS*`) | **archive** query prefs and code lists; they have no home in the OLIS module of CARLOS, which is new and off by default — flag to clinic. OLIS lab reports (`hl7TextMessage` rows of type `OLIS_HL7`) migrate and are shown |
 | Integrator/sharing/PHR/Indivo/BORN (`Integrator*`, `sharing_*`, `phr_*`, `indivoDocs`, `BORN*`), cookie-revolver `cr_*`, report-runner `report_*`, MDS raw (`mdsZCL`, `mdsZCT`), `RedirectLink*`, temp/backup tables | **drop** — no live CARLOS table, but the rows are preserved in `o19_archive` and as an `import_archived_` twin, and named in the report |
 
 Every table in `o19_archive` produces a per-table CSV under
@@ -443,7 +443,7 @@ with the same severity.
 | B7 | **Capacity/compatibility** | Insufficient disk for staging + archive + documents; dump collations unavailable on the target MariaDB; dump truncated/incomplete (missing `-- Dump completed`) |
 | B8a | **Province the build cannot serve** | Two distinct refusals: the host's province does not match the manifest profile this package carries, or it matches one the package carries but that has not completed an end-to-end rehearsal. Ontario and British Columbia are both curated and rehearsed; no `--accept` flag for either |
 | B8b | **Case-colliding table names** | A case-sensitive server holds a vendor table differing from a manifest table only by case; no `--accept` flag |
-| B8c | **OLIS was configured** | Rows in any `OLIS*` table: lab querying through OLIS stops at cutover. Cleared by `--accept olis-gone` once the clinic is told |
+| B8c | **OLIS was configured** | Rows in any `OLIS*` table: lab querying through OLIS stops at cutover, until an Ontario clinic sets up the OLIS module of CARLOS and holds the access that Ontario Health requires. Stored OLIS lab reports are carried over and shown. Cleared by `--accept olis-gone` once the clinic is told |
 | B8d | **No enabled `Facility`, or no `clinic` row** | CARLOS cannot log anyone in without an enabled facility, and letterheads and requisitions dereference the clinic row; refused before the first write; no `--accept` flag |
 | B8e | **A check could not be completed** | A count failed (privilege, corrupt table): an unreadable table is never treated as empty; no `--accept` flag |
 | B8 | **Unrepairable text encoding** | Charset sampling (§4.4) finds mixed/double-encoded text the standard repair can't normalize deterministically |
@@ -455,7 +455,8 @@ with the same severity.
   (Integrator/sharing tables, report-runner templates, removed-module config
   and log tables) — itemized so the clinic knows what becomes archive-only.
   OLIS is the exception: rows in any `OLIS*` table are a blocker cleared by
-  `--accept olis-gone`, because lab querying through OLIS stops at cutover.
+  `--accept olis-gone`, because lab querying through OLIS stops at cutover
+  until the clinic sets up the OLIS module of CARLOS.
 - **Properties fallout**: every clinic-set key classified `dropped-flag` (§8.1
   rule 6) — the "many keys no longer needed" list — grouped by module, plus the
   `deploy-owned` keys that will be ignored. Removed-module keys are grouped by
@@ -486,8 +487,8 @@ blocker with its remediation and every advisory. `import-o19` runs it first and
 stops on `no-go`; acknowledgements are CLI flags so the sign-off is explicit,
 auditable, and can't happen by default. Assessment-mode output doubles as the
 clinic-facing feasibility statement: what migrates, what becomes archive-only,
-what stops working (OLIS, eRx, MyOSCAR, LDAP), and what must be decided before
-cutover.
+what stops working (OLIS queries, eRx, MyOSCAR, LDAP), and what must be decided
+before cutover.
 
 **(b) `carlos-podman` repo — `carlos-ctl import-o19` (the turnkey wrapper)**
 
@@ -563,7 +564,7 @@ Beyond the mysqldump and the OscarDocument tar, capture:
 | `drugref.properties` / drugref DB | **Not needed** — CARLOS runs its own fresh drugref (`drugref2026`); no clinic data lives there |
 | MCEDT/EDT credentials (MOH GO-Secure user, MCEDT keystore/cert if configured) | Ontario billing upload/download continuity |
 | HRM SFTP private key + HRM decryption key (`OMD HRM` config) | HRM feed continuity (CARLOS retains HRM tables) |
-| Lab feed credentials (Excelleris/LifeLabs/MDS/CML poller configs, certs, any `hl7` dropbox paths, CDS/OLIS certs) | Re-provision feeds; note OLIS module is **not** in CARLOS — clinic must be told before cutover |
+| Lab feed credentials (Excelleris/LifeLabs/MDS/CML poller configs, certs, any `hl7` dropbox paths, CDS/OLIS certs) | Re-provision feeds. The OLIS certificates and settings of OSCAR 19 are **not** used: the OLIS module of CARLOS is off by default and needs its own setup and access from Ontario Health — clinic must be told before cutover |
 | Fax setup details (Hylafax host or SRFax account) | CARLOS supports SRFax only. Reconcile the old queue and inbox and plan SRFax cutover before migration. |
 | Tomcat `server.xml`/TLS keystores | Reference only; CARLOS/podman terminates TLS differently |
 | Crontabs & backup scripts | Inventory of scheduled jobs (label reprints, backups, custom exports) that need CARLOS equivalents |
@@ -661,7 +662,7 @@ have no CARLOS counterpart at all.
    `logintitle`). Two get an explicit **advisory** severity because they change
    how staff work on day one: `ldap.*` (LDAP auth — no CARLOS equivalent;
    clinics authenticating via LDAP must move to local credentials + MFA) and
-   OLIS (lab querying gone).
+   OLIS (lab querying stops until the OLIS module of CARLOS is set up).
 7. **`unknown`** — keys in the clinic file matching none of the above (vendor
    forks add their own): reported for human classification; never silently
    dropped, never carried.

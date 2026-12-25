@@ -234,8 +234,8 @@ must provision local credentials first. The assessment also refuses a
 host whose province lacks a profile rehearsed end to end. The package
 supports Ontario and British Columbia and selects the host's configured
 province. The report tells the clinic what migrates, what becomes
-archive-only (OLIS, form modules that were removed, antenatal ONAR forms),
-and what must be decided before cutover.
+archive-only (OLIS preferences and code lists, form modules that were removed,
+antenatal ONAR forms), and what must be decided before cutover.
 
 **A `go` is not a clearance of everything.** Some of the import's P4
 refusals cannot be evaluated from the clinic at all, because they
@@ -503,7 +503,7 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `access-changes` | the clinic reviewed the visibility changes from disabling Programs and facility filtering and retiring provider-specific consent filtering |
 | `review-consent` | the responsible reviewer approved the consent changes listed in `consent-review.tsv` |
 | `latest-billing-generation` | use the highest ID for a repeated exact filename within one generation table after the clinic confirms it owns the surviving file |
-| `olis-gone` | OLIS was in use; CARLOS has no OLIS module |
+| `olis-gone` | OLIS was in use, and searching OLIS stops at cutover. OLIS laboratory reports already in the charts are carried over and shown. OLIS preferences and code lists are only archived. An Ontario clinic can search OLIS again once it has set up the OLIS module of CARLOS, which is off by default, and holds the access that Ontario Health requires |
 | `no-documents` | import without the documents tree (with `--skip-documents`) |
 | `missing-source-documents` | attach source-unavailable PDF notices where chart files are absent from the source backup |
 | `no-pre-backup` | no pre-import snapshot, or the backup unit failed |
@@ -1230,7 +1230,7 @@ stating exactly:
 Archive-only data has no UI even where its table looks familiar:
 deprecated antenatal forms (ONAR/AR), generic intake, OCAN, eyeform, drug
 dispensing records, CAISI beds/rooms, PHR copies, Integrator consents,
-report-runner templates, OLIS preferences. The preflight report enumerates
+report-runner templates, OLIS preferences and code lists. The preflight report enumerates
 exactly which of these hold rows for a given clinic — that list is the
 clinic's sign-off.
 
