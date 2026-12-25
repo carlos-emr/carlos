@@ -479,6 +479,9 @@ if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI) && is
         <fmt:message key="oscarMDS.segmentDisplay.msgComment" var="msgComment"/>
         <fmt:message key="oscarMDS.index.msgConfirmAcknowledge" var="msgAck"/>
         <fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="msgAckUnmatched"/>
+        <fmt:message key="oscarMDS.segmentDisplay.msgConfirmRemoveLabel" var="msgConfirmRemoveLabel"/>
+        <fmt:message key="oscarMDS.segmentDisplay.msgLabelRequired" var="msgLabelRequired"/>
+        <fmt:message key="oscarMDS.segmentDisplay.msgLabelNotSaved" var="msgLabelNotSaved"/>
         <fmt:message key="oscarMDS.segmentDisplay.msgUnlink" var="msgUnlink"/>
         <fmt:message key="oscarMDS.segmentDisplay.msgUnlinkArchived" var="msgUnlinkArchived"/>
         <fmt:message key="global.btnClose" var="msgUnlinkNoticeClose"/>
@@ -1056,10 +1059,7 @@ input[id^='acklabel_']{
             var ackForm = document.forms['acknowledgeForm_' + segmentID];
             var labForm = document.forms['labLabelForm_' + segmentID];
             if (ackForm && ackForm.label && labForm && labForm.label) {
-                let newlabelvalue = ackForm.label.value;
-                if (newlabelvalue.length > 1) {
-                    labForm.label.value = newlabelvalue;
-                }
+                labForm.label.value = ackForm.label.value;
             }
         }
 
@@ -1293,36 +1293,51 @@ input[id^='acklabel_']{
 
     document.addEventListener('DOMContentLoaded', function () {
         var btn = document.getElementById('createLabel_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
+        var removeBtn = document.getElementById('removeLabel_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
         if (btn) {
             btn.addEventListener('click', function () {
-                var labNo = document.getElementById('labNum_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
-                var accNum = document.getElementById('accNum');
                 var labelInput = document.getElementById('label_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
-                var params = new URLSearchParams();
-                if (labNo) params.append('lab_no', labNo.value);
-                if (accNum) params.append('accessionNum', accNum.value);
-                if (labelInput) params.append('label', labelInput.value);
-                params.append('ajaxcall', 'true');
-                var csrfToken = getCsrfToken();
-                if (csrfToken) params.append('CSRF-TOKEN', csrfToken);
-                fetch('<%=request.getContextPath()%>/lab/CA/ALL/createLabLabel', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                    body: params.toString()
-                })
-                .then(function(response) {
-                    if (!response.ok) {
-                        throw new Error('Failed to save label (HTTP ' + response.status + ')');
-                    }
-                    var spanI = document.querySelector('#labelspan_<carlos:encode value='<%= segmentID %>' context="javaScript"/> i');
-                    if (spanI && labelInput) spanI.textContent = labelInput.value;
-                })
-                .catch(function(error) {
-                    console.error('Error saving lab label:', error);
-                    alert('Failed to save the label. Please refresh and try again.');
-                });
+                changeLabel('label', labelInput ? labelInput.value : '');
+            });
+        }
+        if (removeBtn) {
+            removeBtn.addEventListener('click', function () {
+                if (confirm('${carlos:forJavaScript(msgConfirmRemoveLabel)}')) changeLabel('removeLabel', 'true');
+            });
+        }
+
+        // The page shows the change only once the server has stored it.
+        function changeLabel(parameter, value) {
+            var labNo = document.getElementById('labNum_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
+            var accNum = document.getElementById('accNum');
+            var params = new URLSearchParams();
+            if (labNo) params.append('lab_no', labNo.value);
+            if (accNum) params.append('accessionNum', accNum.value);
+            params.append(parameter, value);
+            params.append('ajaxcall', 'true');
+            var csrfToken = getCsrfToken();
+            if (csrfToken) params.append('CSRF-TOKEN', csrfToken);
+            fetch('<%=request.getContextPath()%>/lab/CA/ALL/createLabLabel', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: params.toString()
+            })
+            .then(function(response) {
+                if (!response.ok) {
+                    alert(response.status === 400 && parameter === 'label'
+                        ? '${carlos:forJavaScript(msgLabelRequired)}' : '${carlos:forJavaScript(msgLabelNotSaved)}');
+                    return;
+                }
+                var stored = parameter === 'label' ? value : '';
+                var spanI = document.querySelector('#labelspan_<carlos:encode value='<%= segmentID %>' context="javaScript"/> i');
+                if (spanI) spanI.textContent = stored || '(not set)';
+                if (removeBtn) removeBtn.hidden = !stored;
                 var ackForm = document.forms['acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="javaScript"/>'];
                 if (ackForm && ackForm.label) ackForm.label.value = '';
+            })
+            .catch(function(error) {
+                console.error('Error saving lab label:', error);
+                alert('${carlos:forJavaScript(msgLabelNotSaved)}');
             });
         }
     });
@@ -1806,6 +1821,9 @@ input[id^='acklabel_']{
                                         onclick="submitLabel(this, '<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>');">Label
                                 </button>
                                 <%} %>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="removeLabel_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
+                                        <% if (label.isEmpty()) { %>hidden<% } %>><fmt:message key="oscarMDS.segmentDisplay.btnRemoveLabel"/>
+                                </button>
                                 <input type="hidden" id="labNum_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" name="lab_no"
                                        value="<carlos:encode value='<%= String.valueOf(lab_no) %>' context="htmlAttribute"/>">
                                 <input type="text" class="form-control form-control-sm" style="width: 140px; margin-top: 0px;" id="acklabel_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" name="label"

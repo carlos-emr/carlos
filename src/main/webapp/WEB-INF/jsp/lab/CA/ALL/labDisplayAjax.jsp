@@ -59,6 +59,9 @@
      encoded where it is used: a translation may contain a quote (French "Ce laboratoire n'a pas"),
      which ended the string, so the script failed to parse in that language. --%>
 <fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="confirmAcknowledgeUnmatchedMessage"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgConfirmRemoveLabel" var="msgConfirmRemoveLabel"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgLabelRequired" var="msgLabelRequired"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgLabelNotSaved" var="msgLabelNotSaved"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -384,21 +387,40 @@
         if (labForm && ackForm && labForm.label && ackForm.label) {
             labForm.label.value = ackForm.label.value;
         }
-        var url = '<%=request.getContextPath()%>' + "/lab/CA/ALL/createLabLabel";
-        var data = new URLSearchParams(new FormData(document.getElementById(labFormId))).toString();
-        CarlosAjax.request(url, {
-            method: 'POST', parameters: data
+        var data = new URLSearchParams(new FormData(document.getElementById(labFormId)));
+        changeLabLabel(data, labelid.replace('label_', ''), data.get('label'));
+    };
 
+    removeLabLabel = function (segmentId) {
+        if (!confirm('${carlos:forJavaScript(msgConfirmRemoveLabel)}')) return;
+        var data = new URLSearchParams(new FormData(document.getElementById('labLabelForm' + segmentId)));
+        data.delete('label');
+        data.set('removeLabel', 'true');
+        changeLabLabel(data, segmentId, '');
+    };
+
+    // The preview shows the change only once the server has stored it.
+    changeLabLabel = function (data, segmentId, stored) {
+        CarlosAjax.request('<%=request.getContextPath()%>' + "/lab/CA/ALL/createLabLabel", {
+            method: 'POST', parameters: data.toString(),
+            onSuccess: function () {
+                var labelSpanEl = document.getElementById('labelspan_' + segmentId);
+                if (labelSpanEl) {
+                    labelSpanEl.textContent = "";
+                    var italicEl = document.createElement("i");
+                    italicEl.textContent = " Label: " + (stored || '(not set)');
+                    labelSpanEl.appendChild(italicEl);
+                }
+                var labelEl = document.getElementById('label_' + segmentId);
+                if (labelEl) labelEl.value = "";
+                var removeEl = document.getElementById('removeLabel_' + segmentId);
+                if (removeEl) removeEl.hidden = !stored;
+            },
+            onFailure: function (transport) {
+                alert(transport.status === 400 && !data.has('removeLabel')
+                    ? '${carlos:forJavaScript(msgLabelRequired)}' : '${carlos:forJavaScript(msgLabelNotSaved)}');
+            }
         });
-        var labelSpanEl = document.getElementById(labelspanid);
-        var labelEl = document.getElementById(labelid);
-        if (labelSpanEl && labelEl) {
-            labelSpanEl.textContent = "";
-            var italicEl = document.createElement("i");
-            italicEl.textContent = " Label: " + labelEl.value;
-            labelSpanEl.appendChild(italicEl);
-            labelEl.value = "";
-        }
     };
 </script>
 <div id="labdoc_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>">
@@ -482,7 +504,10 @@
                                     Label
                                 </button>
                                 <%} %>
-
+                                <button type="button" id="removeLabel_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
+                                        <% if (label.isEmpty()) { %>hidden<% } %>
+                                        onClick="removeLabLabel('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>')"><fmt:message key="oscarMDS.segmentDisplay.btnRemoveLabel"/>
+                                </button>
 
                                 <input type="text" id="label_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" name="label" value=""/>
                                 <% String labelval = "";
