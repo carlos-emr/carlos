@@ -143,7 +143,7 @@
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js" integrity="sha384-E+O92F53hvPwKLhCrOvOw+iKRaS5mVwdUAuW6nox6Im+t/VdjIZtw2jekFTGiOOs"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/custom-selects.js" integrity="sha384-kj97obCmkUFnRG9Khtatsj0Z9nJaPBM9ft65vjyGsYJODOL+cVvHf4GNbe5HZH2N"></script>
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/master-record.js" integrity="sha384-hO256Zjw2a9GIi272sg1lsAhvMGbjak/WBuKJGwYJJIvjkApUvrQwDOz/GDJ8YSB"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/master-record.js" integrity="sha384-xlBPigSZjalDOcs0AZEV9xVQyK/jikJd6dezz2lfDJYY34AlEONJ2eIbPE3ujZqz"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-vN9dM5J4ospaq8CZuqeh1D+AeQ02LkUodsWOLny6SYTZ6YRNIPkxArDWRU+T/d6B"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
@@ -161,7 +161,7 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi"
                 type="text/javascript"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-SwpVZORcyOAGJXun8TW/yUfO/gnEhJMSqnDXD8v9+QMtKqHTrZRZR1tYCfauj2DP"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-hwtbc3fFNJmRxGgs45KnMz1Slwv2za2DIB3b2Bm8nolWatDePDjke6NO+yBb997c"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-msg-invalid-postal-code="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidPostalCode")) %>"
                 data-open-encounter-in-tab="${recordScripts.openEncounterInTab}"
@@ -544,12 +544,18 @@
                             <li><button type="button" class="btn btn-link p-0" data-record-click="sections" data-sections="notes"><fmt:message key="demographic.demographiceditdemographic.formNotes"/></button></li>
                         </ul>
                     </div>
+                    <%-- The search refuses a user without the right; its error page would show inside this one. --%>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
+                        <c:set var="patientSearchAllowed" value="${true}"/>
+                    </security:oscarSec>
                     <table role="presentation" class="w-100">
+                        <c:if test="${patientSearchAllowed}">
                         <tr id="searchTable">
                             <td>
                                 <jsp:include page="/demographic/ViewZdemographicFullTitleSearch"/>
                             </td>
                         </tr>
+                        </c:if>
                         <tr>
                             <td>
                                 <form method="post" name="updatedelete" id="updatedelete"
@@ -583,11 +589,13 @@
                                                             <span class="small"><fmt:message key="demographic.merged.reviewSourceCharts"/></span>
                                                         </c:if>
                                                     </div>
-                                                    <button type="button" id="masterRecordSearch" class="btn btn-sm btn-primary"
-                                                            aria-controls="searchTable" aria-expanded="false">
-                                                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                                                        <fmt:message key="demographic.demographiceditdemographic.searchPatient"/>
-                                                    </button>
+                                                    <c:if test="${patientSearchAllowed}">
+                                                        <button type="button" id="masterRecordSearch" class="btn btn-sm btn-primary"
+                                                                aria-controls="searchTable" aria-expanded="false">
+                                                            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                                            <fmt:message key="demographic.demographiceditdemographic.searchPatient"/>
+                                                        </button>
+                                                    </c:if>
                                                     <fmt:message key="demographic.demographiceditdemographic.showAllFields" var="showFields"/>
                                                     <fmt:message key="demographic.demographiceditdemographic.hideEmptyFields" var="hideFields"/>
                                                     <button type="button" id="toggleEmptyFields" class="btn btn-sm btn-primary"

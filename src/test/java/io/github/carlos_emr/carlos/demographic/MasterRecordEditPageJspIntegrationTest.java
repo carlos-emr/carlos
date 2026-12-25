@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
@@ -48,6 +49,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.web.Contact2Action;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
@@ -65,6 +67,7 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServlet;
@@ -74,14 +77,17 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
@@ -246,7 +252,8 @@ class MasterRecordEditPageJspIntegrationTest {
                         response.getWriter().write("<div id=\"stand-in-patient-search\"></div>");
                     }
                 })
-                .grantRole("doctor", "x", access)
+                .bean(SecurityInfoManager.class, holdingBothRoles(access))
+                .bean(SecObjPrivilegeDao.class, rights())
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(AppointmentManager.class, appointments)
                 .bean(DemographicMergedDao.class, merged)
@@ -722,6 +729,44 @@ class MasterRecordEditPageJspIntegrationTest {
                     .startsWith(JspRenderServer.CONTEXT_PATH + "/appointment/addappointment?demographic_no=" + PATIENT + "&")
                     .contains("&provider_no=" + PROVIDER + "&", "&start_time=09:00&end_time=09:14&duration=15&search=true");
         }
+    }
+
+    @Test
+    void shouldLeaveOutThePatientSearchAndItsButton_whenTheUserMayNotSearch() throws Exception {
+        assertThat(openMasterRecord().select("#stand-in-patient-search, #masterRecordSearch")).hasSize(2);
+
+        // The search refuses a user without the right with an error page, which would show inside this one.
+        Document page = server.request(PAGE).parameter("demographic_no", PATIENT)
+                .render(request -> {
+                    prepareMasterRecord(request);
+                    request.getSession().setAttribute("userrole", "receptionist");
+                }).assertOk().document();
+        assertThat(page.select("#stand-in-patient-search, #searchTable, #masterRecordSearch")).isEmpty();
+        assertThat(page.select("#updatedelete, #editBtn, #toggleEmptyFields")).hasSize(3);
+    }
+
+    /** Both roles hold every right, except that a receptionist may not search patients, as the seed has it. */
+    private static SecObjPrivilegeDao rights() {
+        SecObjPrivilegeDao doctor = JspRenderServer.privilegeDaoGranting("doctor", "x");
+        SecObjPrivilegeDao receptionist = JspRenderServer.privilegeDaoGranting("receptionist", "x");
+        SecObjPrivilegeDao rights = mock(SecObjPrivilegeDao.class);
+        when(rights.findByObjectNames(any())).thenAnswer(call -> {
+            Collection<String> names = call.getArgument(0);
+            List<SecObjPrivilege> rows = new ArrayList<>(doctor.findByObjectNames(names));
+            if (!names.contains("_search")) rows.addAll(receptionist.findByObjectNames(names));
+            return rows;
+        });
+        return rights;
+    }
+
+    private static SecurityInfoManager holdingBothRoles(SecurityInfoManager access) {
+        List<Secuserrole> held = Stream.of("doctor", "receptionist").map(role -> {
+            Secuserrole assignment = new Secuserrole();
+            assignment.setRoleName(role);
+            return assignment;
+        }).toList();
+        when(access.getRoles(any())).thenReturn(held);
+        return access;
     }
 
     /** The Update Record form for the FAKE patient after {@code change} was made to the stored row. */

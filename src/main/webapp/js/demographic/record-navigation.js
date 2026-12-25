@@ -22,6 +22,8 @@ function ScriptAttach() {
 
 function setfocus() {
     this.focus();
+    // A user without the right to search patients has no search form on this page.
+    if (!document.titlesearch) return;
     document.titlesearch.keyword.focus();
     document.titlesearch.keyword.select();
 }

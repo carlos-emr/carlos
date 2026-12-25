@@ -35,14 +35,18 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,9 +56,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
@@ -91,6 +98,8 @@ class AddPatientRefusalJspIntegrationTest {
                         response.getWriter().write("<div id=\"stand-in-patient-search\"></div>");
                     }
                 })
+                .bean(SecurityInfoManager.class, holdingBothRoles(mock(SecurityInfoManager.class)))
+                .bean(SecObjPrivilegeDao.class, rights())
                 .bean(WaitingListNameDao.class, mock(WaitingListNameDao.class))
                 .bean(LookupListManager.class, mock(LookupListManager.class))
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
@@ -171,6 +180,40 @@ class AddPatientRefusalJspIntegrationTest {
             if (before == null) properties.remove("iso3166.2.enabled");
             else properties.setProperty("iso3166.2.enabled", before);
         }
+    }
+
+    @Test
+    void shouldLeaveOutThePatientSearch_whenTheUserMayNotSearch() throws Exception {
+        assertThat(refused(request -> { }).select("#stand-in-patient-search")).hasSize(1);
+
+        // The search refuses a user without the right with an error page, which would show inside this one.
+        Document page = refused(request -> request.getSession().setAttribute("userrole", "receptionist"));
+        assertThat(page.select("#stand-in-patient-search")).isEmpty();
+        assertKeepsTheEntries(page);
+    }
+
+    /** Both roles hold every right, except that a receptionist may not search patients, as the seed has it. */
+    private static SecObjPrivilegeDao rights() {
+        SecObjPrivilegeDao doctor = JspRenderServer.privilegeDaoGranting("doctor", "x");
+        SecObjPrivilegeDao receptionist = JspRenderServer.privilegeDaoGranting("receptionist", "x");
+        SecObjPrivilegeDao rights = mock(SecObjPrivilegeDao.class);
+        when(rights.findByObjectNames(any())).thenAnswer(call -> {
+            Collection<String> names = call.getArgument(0);
+            List<SecObjPrivilege> rows = new ArrayList<>(doctor.findByObjectNames(names));
+            if (!names.contains("_search")) rows.addAll(receptionist.findByObjectNames(names));
+            return rows;
+        });
+        return rights;
+    }
+
+    private static SecurityInfoManager holdingBothRoles(SecurityInfoManager access) {
+        List<Secuserrole> held = Stream.of("doctor", "receptionist").map(role -> {
+            Secuserrole assignment = new Secuserrole();
+            assignment.setRoleName(role);
+            return assignment;
+        }).toList();
+        when(access.getRoles(any())).thenReturn(held);
+        return access;
     }
 
     private static Element refusal(Document page) {

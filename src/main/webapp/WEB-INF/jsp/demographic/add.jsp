@@ -69,6 +69,7 @@
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
 <%-- Retrieve variables from request attributes (set by DemographicAdd2Action) --%>
@@ -187,7 +188,10 @@
             </div>
             <div class="card-body p-1">
 
-                <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
+                <%-- The search refuses a user without the right; its error page would show inside this one. --%>
+                <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
+                    <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
+                </security:oscarSec>
 
                 <%-- Why the last submission was refused; the form below still holds its entries. --%>
                 <c:if test="${invalidConsent or not empty hinDuplicateDemo or not empty fieldLengthValidationErrors}">
