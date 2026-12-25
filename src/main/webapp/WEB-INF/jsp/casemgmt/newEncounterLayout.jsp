@@ -361,7 +361,7 @@
                 data-unresolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.unresolvedIssuesDisplay)}"
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-YcVNUIil03dQHCW7t3WDp7yP5lJwDohyu5a9ZZFK8xEAlV9wYZpgxRdE+nd3AazA"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-VVF76ugPVnyytVPx8AJDJzlK/z4pw2N8NL9bP0psaXzJlIm0T4zCC5Se34M6UHZa"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-00kOjZbwH8TqU0i97qEpYBx35LMPkjVIboBWJDOJjyjtv+96G1dg9DjAJQgOMVuA"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
@@ -513,25 +513,27 @@
             <div class="control-panel">
                 <input type="hidden" id="startTag" value='<fmt:message key="encounter.Index.startTime"/>'>
                 <input type="hidden" id="endTag" value='<fmt:message key="encounter.Index.endTime"/>'>
-                <br> <span style="float: right; margin-right: 10px;">
-				<input
-                        type="image"
-                        src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/copy.png"
-                        title='<fmt:message key="encounter.Index.btnCopy"/>' alt='<fmt:message key="encounter.Index.btnCopy"/>'
-                        data-encounter-action="copy"> <input type="image"
-                                                                   src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-cut.png"
-                                                                   title='<fmt:message key="encounter.Index.btnArchive"/>' alt='<fmt:message key="encounter.Index.btnArchive"/>'
-                                                                   data-encounter-action="archive"
-                                                                   style="padding-right: 10px;">
-				<input type="image"
-                       src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png"
-                       title='<fmt:message key="encounter.Index.btnSignSave"/>' alt='<fmt:message key="encounter.Index.btnSignSave"/>'
-                       data-encounter-action="save" style="padding-right: 10px;">
-				<input type="image"
-                       src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
-                       title='<fmt:message key="global.btnExit"/>' alt='<fmt:message key="global.btnExit"/>'
-                       data-encounter-action="cancel">
-			</span>
+                <br>
+                <%-- Enter in a one-line field of this form presses the form's first submit control, so Save is
+                     first in the page. The order styles show the pictures as Copy, Archive, Save, Exit. --%>
+                <span style="float: right; margin-right: 10px; display: flex; gap: 4px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png"
+                           title='<fmt:message key="encounter.Index.btnSignSave"/>' alt='<fmt:message key="encounter.Index.btnSignSave"/>'
+                           data-encounter-action="save" style="order: 3; padding-right: 10px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/copy.png"
+                           title='<fmt:message key="encounter.Index.btnCopy"/>' alt='<fmt:message key="encounter.Index.btnCopy"/>'
+                           data-encounter-action="copy" style="order: 1;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-cut.png"
+                           title='<fmt:message key="encounter.Index.btnArchive"/>' alt='<fmt:message key="encounter.Index.btnArchive"/>'
+                           data-encounter-action="archive" style="order: 2; padding-right: 10px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
+                           title='<fmt:message key="global.btnExit"/>' alt='<fmt:message key="global.btnExit"/>'
+                           data-encounter-action="cancel" style="order: 4;">
+                </span>
                 <label for="position">
                     <fmt:message key="encounter.Index.btnPosition"/>
                 </label>

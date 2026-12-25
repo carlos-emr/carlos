@@ -2,8 +2,9 @@
 'use strict';
 
 /*
- * Opens the chart's notes panel in a real browser without the application: the markup of ChartNotes.jsp,
- * the production scripts, and a stand-in server whose answers the test controls. All data is FAKE.
+ * Opens the chart's notes panel and history box in a real browser without the application: the markup of
+ * ChartNotes.jsp and newEncounterLayout.jsp, the production scripts, and a stand-in server whose answers
+ * the test controls. All data is FAKE.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -54,6 +55,15 @@ function chartNotesPanel() {
   return panel;
 }
 
+/** The box in which an item of the medical, social or other history is added and edited. */
+function historyBox() {
+  const layout = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/newEncounterLayout.jsp'), 'utf8');
+  const start = layout.indexOf('<div id="showEditNote"');
+  const end = layout.indexOf('</form>', start);
+  if (start < 0 || end < 0) throw new Error('newEncounterLayout.jsp has no history box');
+  return markup(layout.slice(start, end)) + '</form></div>';
+}
+
 /** The chart script, as the server sends it for a provider with English messages. */
 function chartScript() {
   const source = fs.readFileSync(path.join(WEB, 'js/newCaseManagementView.js.jsp'), 'utf8');
@@ -65,41 +75,53 @@ function chartScript() {
 
 /** The first page of a chart's notes: one older note and the editor the server opened. */
 function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', reason = '\n[25-Dec-2026 .: ]\n'} = {}) {
-  const value = escape(text).replace(/\n/g, '&#10;');
   return `<div id="nc1" class="note"><div id="n501"><div id="txt501">FAKE older note</div></div></div>
     <div id="nc0${id}" class="note"><input type="hidden" id="signed${id}" value="false"><input type="hidden" id="full${id}" value="true">
     <input type="hidden" id="bgColour${id}" value="color:#000000;background-color:#CCCCFF;"><input type="hidden" id="editWarn${id}" value="false">
-    <div id="n${id}"><textarea name="caseNote_note" id="caseNote_note${id}">${value}</textarea>
+    <div id="n${id}"><textarea name="caseNote_note" id="caseNote_note${id}">${attribute(text)}</textarea>
     <div class="sig" id="sig${id}">${noteIssues(id)}</div></div></div>
     <div hidden data-note-batch data-size="1" data-offset="0" data-max-id="1" data-found="${id !== '0'}" data-saved-id="${id}"
     data-initial="true" data-restored-draft-pending="false" data-locked="false" data-same-user="false" data-lock-address=""
-    data-single-line="false" data-reason="${escape(reason).replace(/\n/g, '&#10;')}"></div>`;
+    data-single-line="false" data-reason="${attribute(reason)}"></div>`;
 }
 
-/** The signature and issue fields of the open editor; a save answers with them and the new note's number. */
-function noteIssues(id, saved) {
-  return `<div id="noteIssues"${saved ? ` data-saved-note-id="${saved.id}"` : ''}>
-    <input id="observationDate" name="observation_date" value="25-Dec-2026"><img id="observationDate_cal" alt="">
-    <select id="encTypeSelect${saved ? saved.id : id}" name="caseNote.encounter_type"><option selected value="face to face encounter with client">Office</option></select>
-    <input id="issueAutocomplete" class="issueAutocomplete"><input type="button" id="asgnIssues">
-    </div><span hidden data-issue-fields data-index="0" ${saved ? `data-saved-id="${saved.id}" data-original-id="${saved.from}"
-    data-note-text="${escape(saved.text).replace(/"/g, '&quot;').replace(/\n/g, '&#10;')}"` : ''}></span>`;
-}
-
-const SCRIPTS = ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery-ui-1.14.2.min.js', 'js/jqueryNoConflict.js',
-  'share/javascript/prototype-compat.js', 'share/javascript/carlos-ajax.js', 'share/javascript/select.js'];
-
-function chartPage() {
-  return `<!doctype html><html><head><meta charset="utf-8">${SCRIPTS.map(file => `<script src="/${file}"></script>`).join('')}
-    <script data-chart-context="">window.carlosChartContext = '';</script>
-    <script src="/js/newCaseManagementView.js.jsp"></script></head>
-    <body><div id="notCPP">${chartNotesPanel()}</div>
-    <script>var appointmentNo = '0', unsavedNoteWarning = 'FAKE unsaved note warning', msgDraftSaved = 'Draft Saved';</script>
-    <script src="/js/chartNotes.js"></script></body></html>`;
+function attribute(text) {
+  return escape(text).replace(/"/g, '&quot;').replace(/\n/g, '&#10;');
 }
 
 /**
- * Opens the page. `answers.notes(params)` answers a request for a page of notes and `answers.entry(params)`
+ * The date, type and issue fields below a note, as noteIssueList.jsp renders them: for an open editor, or as
+ * the answer to a save that closed it (`saved`: the new number `id`, the editor it was saved `from`, its `text`).
+ */
+function noteIssues(id, saved) {
+  const index = saved ? saved.id : id;
+  return `<div id="summary${index}"><div id="observation${index}">Encounter Date: ${saved
+    ? `<span id="obs${index}">25-Dec-2026</span>`
+    : '<img id="observationDate_cal" alt=""><input type="text" id="observationDate" name="observation_date" value="25-Dec-2026">'} rev 1</div>
+    <span id="encType${index}">${saved ? '"face to face encounter with client"' : `<select id="encTypeSelect${index}"
+    name="caseNote.encounter_type"><option selected value="face to face encounter with client">Office</option></select>`}</span>
+    <div id="noteIssues" data-saved-note-id="${saved ? index : ''}">${saved ? ''
+    : '<input id="issueAutocomplete" class="issueAutocomplete"><input type="button" id="asgnIssues" value="Assign">'}</div>
+    <div id="autosaveTime" role="status"></div>
+    <span hidden data-issue-fields data-original-id="${saved ? saved.from : ''}" data-saved-id="${saved ? index : ''}"
+    data-note-text="${saved ? attribute(saved.text) : ''}" data-index="${index}" data-select="encTypeSelect${index}"></span></div>`;
+}
+
+const SCRIPTS = ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery-ui-1.14.2.min.js', 'js/jqueryNoConflict.js',
+  'share/javascript/prototype-compat.js', 'share/javascript/carlos-ajax.js', 'share/calendar/calendar.js', 'share/calendar/lang/calendar-en.js', 'share/calendar/calendar-setup.js',
+  'share/javascript/select.js', 'js/validateTextInputs.js', 'js/noteFormatToolbar.js'];
+
+function chartPage() {
+  return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/css/encounterStyles.css">${SCRIPTS.map(file => `<script src="/${file}"></script>`).join('')}
+    <script data-chart-context="">window.carlosChartContext = '';</script>
+    <script src="/js/newCaseManagementView.js.jsp"></script></head>
+    <body><div id="notCPP">${chartNotesPanel()}</div>${historyBox()}
+    <script>var appointmentNo = '0', unsavedNoteWarning = 'FAKE unsaved note warning', msgDraftSaved = 'Draft Saved';</script>
+    <script src="/js/encounterControls.js"></script><script src="/js/chartNotes.js"></script></body></html>`;
+}
+
+/**
+ * Opens the page. `answers.notes(params)` answers a request for a page of notes and `answers.entry(params, query)`
  * every request to the note editor; both return a response for Playwright's route.fulfill, or null to drop the
  * connection. `requests` records what the page sent.
  */
@@ -110,6 +132,10 @@ async function openChart(browser, answers) {
   const errors = [];
   const dialogs = [];
   page.on('pageerror', error => errors.push(error.message));
+  // The chart's own handlers catch and log what goes wrong in them.
+  page.on('console', message => {
+    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text());
+  });
   page.on('dialog', dialog => { dialogs.push(dialog.message()); return dialog.accept(); });
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -121,10 +147,16 @@ async function openChart(browser, answers) {
     if (url.pathname.endsWith('.js') && fs.existsSync(file)) {
       return route.fulfill({contentType: 'text/javascript', body: fs.readFileSync(file)});
     }
+    if (url.pathname === '/css/encounterStyles.css') {
+      return route.fulfill({contentType: 'text/css', body: fs.readFileSync(file)});
+    }
+    if (url.pathname.startsWith('/encounter/graphics/') && fs.existsSync(file)) {
+      return route.fulfill({contentType: 'image/png', body: fs.readFileSync(file)});
+    }
     if (route.request().method() !== 'POST') return route.fulfill({status: 204});
     const params = new URLSearchParams(route.request().postData() || '');
-    requests.push({path: url.pathname, params});
-    const answer = await (url.pathname === '/CaseManagementView' ? answers.notes : answers.entry)(params);
+    requests.push({path: url.pathname, query: url.searchParams, params});
+    const answer = await (url.pathname === '/CaseManagementView' ? answers.notes : answers.entry)(params, url.searchParams);
     if (!answer) return route.abort('connectionreset');
     return route.fulfill({contentType: 'text/html; charset=utf-8', ...answer});
   });

@@ -17,6 +17,11 @@
     document.addEventListener('dblclick', function (event) {
         if (event.target.matches('[data-clear-date]')) event.target.value = '';
     });
+    // Enter in the history box's issue search is part of the search. It must not save the item before an
+    // issue was picked from the list.
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && event.target.id === 'issueAutocompleteCPP') event.preventDefault();
+    });
     document.addEventListener('submit', function (event) {
         if (event.target.id === 'frmPrintOps' ||
                 (event.target.id === 'frmIssueNotes' && updateCPPNote() === false)) {
