@@ -25,7 +25,11 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.*;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.*;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.OBR;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.OBX;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.V2_3.ORC;
@@ -57,11 +61,16 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
     @Autowired private Hl7LinkDao links;
     @Autowired private DemographicDao demographics;
     @Autowired private PatientLabRoutingDao routing;
+    @Autowired private ProviderLabRoutingDao providerRouting;
+    @Autowired private ProviderDao providers;
     @PersistenceContext private EntityManager em;
     private Object previousPatientRoutingDao;
 
     @BeforeEach
     void bindCommonLabResultDataDao() {
+        // The routing lock has no entity, so the generated schema lacks it. Created before a test
+        // writes anything, because H2 commits at a table creation.
+        em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
         // Production caches this DAO when the class loads. A unit test in the
         // same Surefire fork can initialize it under a mocked Spring context.
         previousPatientRoutingDao = ReflectionTestUtils.getField(CommonLabResultData.class, "patientLabRoutingDao");
@@ -94,11 +103,15 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
     }
 
     private Hl7Pid upload(String phn, String dob, String filler) throws Exception {
-        String[] obr = new String[26];
+        return upload(phn, dob, filler, "", "");
+    }
+
+    private Hl7Pid upload(String phn, String dob, String filler, String orderedBy, String copiedTo) throws Exception {
+        String[] obr = new String[29];
         java.util.Arrays.fill(obr, "");
         obr[0] = "OBR"; obr[1] = "1"; obr[3] = filler; obr[4] = "GLU^Glucose";
         for (int field : new int[]{6, 7, 14, 22}) obr[field] = "20261023090000";
-        obr[24] = "CH"; obr[25] = "F";
+        obr[24] = "CH"; obr[25] = "F"; obr[16] = orderedBy; obr[28] = copiedTo;
         Message message = new Message("now");
         message.Parse("MSH|^~\\&|FAKE|PATHNET|CARLOS|TEST|20261023090000||ORU^R01|FAKE5052|P|2.3\n"
                 + "PID|1|" + phn + "|||O'BRIEN^NAME||" + dob + "|F\n"
@@ -187,6 +200,41 @@ class PathnetImportIntegrationTest extends CarlosTestBase {
         assertThat(links.find(unrelated.getId()).getDemographicNo()).isZero();
         assertThat(routing.findByLabNoAndLabType(unrelated.getMessageId(), "BCP")).singleElement()
                 .satisfies(route -> assertThat(route.getDemographicNo()).isZero());
+    }
+
+    private void provider(String providerNo, String lastName, String ministryNo, String status) {
+        Provider provider = new Provider(providerNo, lastName, "doctor", "F", "01", "FAKE-PATHNET");
+        provider.setOhipNo(ministryNo);
+        provider.setStatus(status);
+        providers.saveProvider(provider);
+        hibernateTemplate.flush();
+    }
+
+    private List<String> recipients(Hl7Pid pid) {
+        em.flush();
+        return providerRouting.findAllLabRoutingByIdandType(pid.getMessageId(), "BCP").stream()
+                .map(ProviderLabRoutingModel::getProviderNo).toList();
+    }
+
+    @Test
+    void shouldStoreUnclaimedLab_whenOrderingProviderIsNotInCarlos() throws Exception {
+        assertThat(recipients(upload("5052999904", "19800115", "FAKE5052", "77123^FAKE OUTSIDE", "")))
+                .containsExactly("0");
+    }
+
+    @Test
+    void shouldRouteToKnownProvider_whenCopiedToProviderIsNotInCarlos() throws Exception {
+        provider("fp5051", "FAKE-ONE", "76501", "1");
+        assertThat(recipients(upload("5052999905", "19800115", "FAKE5052", "76501^FAKE ONE", "77123^FAKE OUTSIDE")))
+                .containsExactly("fp5051");
+    }
+
+    @Test
+    void shouldRouteToCurrentAccount_whenRetiredAccountSharesTheMinistryNumber() throws Exception {
+        provider("fp5052", "FAKE-AAA", "76502", "0");
+        provider("fp5053", "FAKE-ZZZ", "76502", "1");
+        assertThat(recipients(upload("5052999906", "19800115", "FAKE5052", "76502^FAKE", "")))
+                .containsExactly("fp5053");
     }
 
     @ParameterizedTest

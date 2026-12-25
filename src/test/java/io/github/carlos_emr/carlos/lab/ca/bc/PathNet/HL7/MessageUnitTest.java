@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.persistence.PersistenceException;
 import java.util.Date;
@@ -53,7 +54,9 @@ import org.mockito.MockedConstruction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -78,6 +81,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
     private Hl7ObrDao obrs;
     private ProviderDao providers;
     private DemographicDao demographics;
+    private MrpRoutingService mrpRouting;
 
     @BeforeEach
     void setUpDaos() {
@@ -95,6 +99,9 @@ class MessageUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderDao.class, providers);
         registerMock(DemographicDao.class, demographics);
         registerMock(Hl7LinkDao.class, mock(Hl7LinkDao.class));
+        mrpRouting = mock(MrpRoutingService.class);
+        when(mrpRouting.reachesActiveInbox(anyString(), eq("BCP"))).thenReturn(true);
+        registerMock(MrpRoutingService.class, mrpRouting);
     }
 
     @Test
@@ -202,7 +209,8 @@ class MessageUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRouteToUnclaimedProvider_whenNoMinistryNumberIsKnown() {
         when(obrs.findByPid(3)).thenReturn(List.of(obr("99999^UNKNOWN", "")));
-        when(providers.getBillableProvidersByOHIPNo("99999")).thenReturn(List.of());
+        // The real DAO answers null, not an empty list, when nobody has the number.
+        when(providers.getBillableProvidersByOHIPNo("99999")).thenReturn(null);
 
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
             new Message("now").linkToProvider(7, 3);
@@ -237,7 +245,7 @@ class MessageUnitTest extends CarlosUnitTestBase {
         when(obrs.findByPid(3)).thenReturn(List.of(obr("111^ORDERING", "222^COPY~333^NOBODY~111^ORDERING")));
         when(providers.getBillableProvidersByOHIPNo("111")).thenReturn(List.of(provider("P1")));
         when(providers.getBillableProvidersByOHIPNo("222")).thenReturn(List.of(provider("P2")));
-        when(providers.getBillableProvidersByOHIPNo("333")).thenReturn(List.of());
+        when(providers.getBillableProvidersByOHIPNo("333")).thenReturn(null);
 
         try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
             new Message("now").linkToProvider(7, 3);
@@ -248,6 +256,58 @@ class MessageUnitTest extends CarlosUnitTestBase {
             verify(router, never()).routeMagic(7, "", "BCP");
         }
         verify(providerRouting, never()).persist(any());
+    }
+
+    @Test
+    void shouldRouteToEveryActiveAccount_whenRecordsShareAMinistryNumber() {
+        when(obrs.findByPid(3)).thenReturn(List.of(obr("111^ORDERING", "111^ORDERING")));
+        when(providers.getBillableProvidersByOHIPNo("111"))
+                .thenReturn(List.of(provider("RETIRED"), provider("P1"), provider("P2")));
+        when(mrpRouting.reachesActiveInbox("RETIRED", "BCP")).thenReturn(false);
+
+        try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
+            new Message("now").linkToProvider(7, 3);
+
+            ProviderLabRouting router = routers.constructed().get(0);
+            verify(router).routeMagic(7, "P1", "BCP");
+            verify(router).routeMagic(7, "P2", "BCP");
+            verify(router, never()).routeMagic(7, "RETIRED", "BCP");
+        }
+        verify(providerRouting, never()).persist(any());
+    }
+
+    @Test
+    void shouldRouteToUnclaimedProvider_whenNoMatchedAccountReachesAnInbox() {
+        when(obrs.findByPid(3)).thenReturn(List.of(obr("111^ORDERING", "")));
+        when(providers.getBillableProvidersByOHIPNo("111")).thenReturn(List.of(provider("RETIRED")));
+        when(mrpRouting.reachesActiveInbox("RETIRED", "BCP")).thenReturn(false);
+
+        try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
+            new Message("now").linkToProvider(7, 3);
+
+            assertThat(routers.constructed()).allSatisfy(router ->
+                    verify(router, never()).routeMagic(anyInt(), anyString(), anyString()));
+        }
+        ArgumentCaptor<ProviderLabRoutingModel> routing = ArgumentCaptor.forClass(ProviderLabRoutingModel.class);
+        verify(providerRouting).persist(routing.capture());
+        assertThat(routing.getValue().getProviderNo()).isEqualTo("0");
+    }
+
+    @Test
+    void shouldRouteToUnclaimedProvider_whenMinistryNumberIsASearchPattern() {
+        when(obrs.findByPid(3)).thenReturn(List.of(obr("%^ORDERING", "1_1^COPY")));
+        // The provider lookup compares with LIKE, so a pattern would match every account.
+        when(providers.getBillableProvidersByOHIPNo(anyString()))
+                .thenReturn(List.of(provider("P1"), provider("P2")));
+
+        try (MockedConstruction<ProviderLabRouting> routers = mockConstruction(ProviderLabRouting.class)) {
+            new Message("now").linkToProvider(7, 3);
+
+            assertThat(routers.constructed()).isEmpty();
+        }
+        ArgumentCaptor<ProviderLabRoutingModel> routing = ArgumentCaptor.forClass(ProviderLabRoutingModel.class);
+        verify(providerRouting).persist(routing.capture());
+        assertThat(routing.getValue().getProviderNo()).isEqualTo("0");
     }
 
     @Test
