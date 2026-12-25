@@ -58,6 +58,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.Gender" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderBillCenter" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%
     String curProvider_no = (String) session.getAttribute("user");
     //display the main providers page
@@ -178,6 +179,9 @@
             </tr>
         </table>
         <form method="post" action="${pageContext.request.contextPath}/admin/ProviderAddARecord" name="searchprovider" onsubmit="return onsub()">
+            <%-- One save per rendering: a double click or a reload of the result adds no second provider. --%>
+            <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
+                   value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.PROVIDER_ADD, null) %>' context="htmlAttribute"/>"/>
             <table cellspacing="0" cellpadding="2" width="90%" border="0">
                 <tr>
                     <td width="50%" align="right"><fmt:message key="admin.provider.formProviderNo"/><font color="red">:</font></td>

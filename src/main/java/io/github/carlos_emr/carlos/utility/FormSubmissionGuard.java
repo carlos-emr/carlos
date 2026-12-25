@@ -121,6 +121,8 @@ public final class FormSubmissionGuard {
         BILLING_BC_PAYMENT,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
+        /** {@code admin/ProviderAddARecord} from Administration &gt; Add a Provider Record. */
+        PROVIDER_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
         CONSULTATION_SERVICE_ADD,
         /**

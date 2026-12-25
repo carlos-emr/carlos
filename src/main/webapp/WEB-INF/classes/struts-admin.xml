@@ -89,6 +89,8 @@
         <action name="admin/ProviderAddARecord" class="io.github.carlos_emr.carlos.admin.web.ProviderAddARecord2Action">
             <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/admin/provideraddarecord.jsp</result>
+            <result name="providerSaved">/WEB-INF/jsp/admin/providerAddRecordSaved.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
         <action name="admin/ProviderUpdate" class="io.github.carlos_emr.carlos.admin.web.ProviderUpdate2Action">
             <interceptor-ref name="carlosDefaultStack"/>

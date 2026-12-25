@@ -64,6 +64,7 @@ class FormSubmissionGuardWiringRegressionTest {
             "appointment/addappointment.jsp, APPOINTMENT_ADD",
             "appointment/appointmentgrouprecords.jsp, APPOINTMENT_GROUP",
             "demographic/add.jsp, DEMOGRAPHIC_ADD",
+            "admin/provideraddarecordhtm.jsp, PROVIDER_ADD",
             "encounter/oscarConsultationRequest/config/AddService.jsp, CONSULTATION_SERVICE_ADD"
     })
     void shouldRenderTheSubmissionToken_inEachGuardedScriptletForm(String jsp, String scope) throws IOException {
@@ -101,6 +102,7 @@ class FormSubmissionGuardWiringRegressionTest {
             "struts-billing.xml, billing/CA/ON/BillingONSave",
             "struts-billing.xml, billing/CA/ON/Add3rdPartyPayment",
             "struts-demographic.xml, demographic/DemographicAddRecord",
+            "struts-admin.xml, admin/ProviderAddARecord",
             "struts-encounter.xml, encounter/AddService",
             "struts-encounter.xml, encounter/RequestConsultation",
             "struts-clinical.xml, Pregnancy"

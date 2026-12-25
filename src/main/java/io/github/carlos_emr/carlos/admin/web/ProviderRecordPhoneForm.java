@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -142,7 +143,7 @@ public final class ProviderRecordPhoneForm {
         String password = request.getParameter(SLP_PASSWORD);
         boolean passwordCleared = "".equals(password);
         PhoneFormErrors.retry(request, creating ? "/admin/ProviderAddARecord" : "/admin/ProviderUpdate", LABELS,
-                List.of("address", "billcenter", "billing_no", "dob", "email", "first_name", "hso_no", "last_name",
+                List.of(FormSubmissionGuard.PARAMETER, "address", "billcenter", "billing_no", "dob", "email", "first_name", "hso_no", "last_name",
                         "officialFirstName", "officialLastName", "officialSecondName", "ohip_no", "practitionerNo",
                         "practitionerNoType", "provider_activity", "provider_no", "provider_type", "rma_no", "sex",
                         "signed_confidentiality", "sites", "specialty", "status", "supervisor", "team",

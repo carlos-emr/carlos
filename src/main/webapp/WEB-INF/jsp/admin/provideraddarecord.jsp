@@ -74,6 +74,7 @@
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.ProviderAddSubmission" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
     if (!"POST".equals(request.getMethod())) {
@@ -221,7 +222,7 @@
                     isOk = false;
                     alreadyExists = true;
                 } else {
-                    phoneForm.save();
+                    phoneForm.save(() -> ProviderAddSubmission.storageStarted(request));
                     isOk = true;
                 }
 
@@ -256,6 +257,7 @@
                     // row already under it is an orphan of a deleted provider: replace it, do not fail.
                     ProviderBillCenter billCenter = new ProviderBillCenter();
                     billCenter.updateBillCenter(p.getProviderNo(), request.getParameter("billcenter"));
+                    ProviderAddSubmission.saved(request);
 
         %>
         <h1><fmt:message key="admin.provideraddrecord.msgAdditionSuccess"/>
