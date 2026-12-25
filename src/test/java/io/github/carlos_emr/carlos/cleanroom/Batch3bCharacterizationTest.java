@@ -57,9 +57,11 @@ import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -520,6 +522,33 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class);
             assertThatThrownBy(() -> HRMUtil.renderHRM(info, 1))
                     .isInstanceOf(SecurityException.class);
+        }
+
+        @Test
+        void shouldNameTheReportByItsNumberOnly_whenItCannotBeRendered(@TempDir Path docDir) throws Exception {
+            Files.copy(Path.of("src/test/resources/hrm/conformance/fake-hrm-binary-rtf.xml"), docDir.resolve("fake.xml"));
+            SecurityInfoManager secMgr = mock(SecurityInfoManager.class);
+            when(secMgr.hasPrivilege(any(), eq("_hrm"), eq("r"), nullable(String.class))).thenReturn(true);
+            HRMDocument report = new HRMDocument();
+            report.setId(4711);
+            report.setReportFile("fake.xml");
+            report.setDescription("FAKE Jane, FAKE diagnosis");
+            HRMDocumentDao reports = mock(HRMDocumentDao.class);
+            when(reports.find(4711)).thenReturn(report);
+            when(reports.findById(4711)).thenReturn(List.of(report));
+            registerMock(SecurityInfoManager.class, secMgr);
+            registerMock(HRMDocumentDao.class, reports);
+            registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+            registerMock(NioFileManager.class, mock(NioFileManager.class));
+
+            CarlosProperties mockProps = mockDocumentDirProperties(docDir);
+            try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
+                propsMock.when(CarlosProperties::getInstance).thenReturn(mockProps);
+
+                assertThatThrownBy(() -> HRMUtil.renderHRM(new LoggedInInfo(), 4711))
+                        .isInstanceOf(PDFGenerationException.class)
+                        .hasMessage("Unable to render HRM report 4711 to PDF");
+            }
         }
     }
 

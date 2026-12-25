@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutati
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.text.SimpleDateFormat;
@@ -401,7 +402,7 @@ public class HrmReportMutationService {
             });
             return outcome != null ? outcome : HrmReportMutationOutcome.fail(500, MSG_MUTATION_FAILED);
         } catch (RuntimeException failure) {
-            logger.error("HRM report mutation failed", failure);
+            logger.error("HRM report mutation failed: {}", LogSafe.exceptionTrace(failure));
             return HrmReportMutationOutcome.fail(500, MSG_MUTATION_FAILED);
         }
     }
@@ -542,7 +543,7 @@ public class HrmReportMutationService {
             }
             return outcome;
         } catch (RuntimeException failure) {
-            logger.error("HRM report mutation failed", failure);
+            logger.error("HRM report mutation failed: {}", LogSafe.exceptionTrace(failure));
             return signOffShape
                     ? HrmReportMutationOutcome.failSignOff(500, MSG_MUTATION_FAILED)
                     : HrmReportMutationOutcome.fail(500, MSG_MUTATION_FAILED);

@@ -75,6 +75,8 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.apache.logging.log4j.core.LogEvent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -505,7 +507,12 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         };
         when(counts.count(any(), any(), isNull(), any())).thenThrow(failure);
 
-        assertThat(new DmsInboxManage2Action().prepareForIndexPage()).isEqualTo("error");
+        try (LogCapture log = LogCapture.forLogger(DmsInboxManage2Action.class)) {
+            assertThat(new DmsInboxManage2Action().prepareForIndexPage()).isEqualTo("error");
+            assertThat(log.messages()).singleElement().asString()
+                    .contains(failure.getClass().getName()).doesNotContain("synthetic");
+            assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
+        }
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("categoryData")).isNull();
     }

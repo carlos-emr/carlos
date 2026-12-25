@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutati
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModify2Action;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
@@ -78,6 +79,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.apache.logging.log4j.core.LogEvent;
 
 /**
  * Clean-room unit tests covering all 11 operations of {@link HrmReportModify2Action} and
@@ -298,10 +300,15 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
 
         // Failure in deleteByHrmDocumentId must NOT be swallowed
         resetHttp();
-        doThrow(new IllegalStateException("db failure")).when(hrmDocumentToDemographicDao).deleteByHrmDocumentId(77);
+        doThrow(new IllegalStateException("FAKE clinical text")).when(hrmDocumentToDemographicDao).deleteByHrmDocumentId(77);
         request.setParameter("method", "removeDemographic");
         request.setParameter("reportId", "77");
-        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        try (LogCapture log = LogCapture.forLogger(HrmReportMutationService.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(log.messages()).singleElement().asString()
+                    .contains("java.lang.IllegalStateException").doesNotContain("FAKE clinical text");
+            assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
+        }
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(JSON.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
     }

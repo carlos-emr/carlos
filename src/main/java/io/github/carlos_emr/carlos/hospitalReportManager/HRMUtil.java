@@ -332,15 +332,14 @@ public final class HRMUtil {
         HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
         HRMReportAccess.requireReport(securityInfoManager, toDemoDao, loggedInInfo, hrmId);
 
-        String displayLabel = resolveRenderLabel(loggedInInfo, hrmId);
         NioFileManager nioFileManager = SpringUtils.getBean(NioFileManager.class);
         try (ByteArrayOutputStream pdfBytes = new ByteArrayOutputStream()) {
             HRMPDFCreator pdfCreator = new HRMPDFCreator(pdfBytes, hrmId, loggedInInfo);
             pdfCreator.printPdf();
             return nioFileManager.saveTempFile("temporaryPDF" + System.currentTimeMillis(), pdfBytes);
         } catch (IOException | PDFGenerationException e) {
-            throw new PDFGenerationException(
-                    "Unable to render HRM report (" + displayLabel + ") to PDF", e);
+            // Callers log this message: the report's name can be a description with patient data.
+            throw new PDFGenerationException("Unable to render HRM report " + hrmId + " to PDF", e);
         }
     }
 
@@ -428,18 +427,6 @@ public final class HRMUtil {
             comparator = comparator.reversed();
         }
         Collections.sort(rows, comparator);
-    }
-
-    private static String resolveRenderLabel(LoggedInInfo loggedInInfo, Integer hrmId) {
-        try {
-            HRMDocument doc = getHRMDocumentById(loggedInInfo, hrmId);
-            if (doc != null && doc.getDisplayName() != null && !doc.getDisplayName().isBlank()) {
-                return doc.getDisplayName();
-            }
-        } catch (RuntimeException ignored) {
-            // Fall back to safe non-PHI default label.
-        }
-        return "Unavailable report";
     }
 
     private static String nonNull(String primary, String fallback) {
