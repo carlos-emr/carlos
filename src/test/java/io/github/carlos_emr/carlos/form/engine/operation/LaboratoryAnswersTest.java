@@ -87,7 +87,7 @@ class LaboratoryAnswersTest {
         var filed = new ArrayList<Measurement>();
         var beside = new ArrayList<MeasurementsExt>();
         var reported = new ArrayList<Reported>();
-        var sent = new HashMap<String, LocalDateTime>();
+        var sent = new HashMap<String, ResultVersions.SentTime>();
         for (var row : rows) {
             int id = filed.size() + 1;
             var reading = new Measurement(id);
@@ -105,7 +105,7 @@ class LaboratoryAnswersTest {
             });
             reported.add(new Reported(Integer.toString(id), row.code(), row.hour().equals("-") ? null : Timestamp.valueOf(row.time()).toLocalDateTime(), row.value(), "mmol/L", null, null,
                     row.status(), row.report(), false));
-            if (!row.sent().equals("-")) sent.put(row.report(), LocalDateTime.of(2026, 2, Integer.parseInt(row.sent()), 9, 30));
+            if (!row.sent().equals("-")) sent.put(row.report(), ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, Integer.parseInt(row.sent()), 9, 30)));
         }
         when(manager.getMeasurementByType(any(), anyInt(), anyList())).thenReturn(filed);
         when(measurements.findByType(anyInt(), anyList())).thenReturn(filed);

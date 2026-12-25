@@ -227,17 +227,18 @@ class ChartLoadersIntegrationTest {
         int first = Objects.requireNonNull(sql.queryForObject("SELECT MAX(lab_id) FROM hl7TextMessage", Integer.class)) - 7;
         var all = IntStream.range(first, first + 8).mapToObj(Integer::toString).collect(Collectors.toSet());
 
-        assertThat(stored.messages(all)).containsExactlyInAnyOrderEntriesOf(Map.of(Integer.toString(first), LocalDateTime.parse("2026-01-18T09:30:15"),
-                Integer.toString(first + 1), LocalDateTime.parse("2026-01-18T09:30")));
+        assertThat(stored.messages(all)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                Integer.toString(first), ResultVersions.SentTime.of(java.time.OffsetDateTime.parse("2026-01-18T09:30:15-05:00")),
+                Integer.toString(first + 1), ResultVersions.SentTime.of(LocalDateTime.parse("2026-01-18T09:30"))));
         assertThat(stored.messages(Set.of())).isEmpty();
         assertThat(stored.messages(Set.of("FAKE"))).isEmpty();
         if (isOntario()) return;
 
         // The first message shares its number with a report of the other kind.
         sql.update("INSERT INTO hl7_msh (message_id, date_time_of_message) VALUES (987001, '2026-01-18 09:30:15'), (987002, NULL), (987003, '2026-01-17 08:00:00'), (?, '2026-01-16 07:00:00')", first);
-        assertThat(stored.reports(Set.of(Integer.toString(first)))).containsExactlyEntriesOf(Map.of(Integer.toString(first), LocalDateTime.parse("2026-01-16T07:00")));
-        assertThat(stored.messages(Set.of(Integer.toString(first)))).containsExactlyEntriesOf(Map.of(Integer.toString(first), LocalDateTime.parse("2026-01-18T09:30:15")));
-        assertThat(stored.reports(Set.of("987001", "987002", "987004"))).containsExactlyEntriesOf(Map.of("987001", LocalDateTime.parse("2026-01-18T09:30:15")));
+        assertThat(stored.reports(Set.of(Integer.toString(first)))).containsExactlyEntriesOf(Map.of(Integer.toString(first), ResultVersions.SentTime.of(LocalDateTime.parse("2026-01-16T07:00"))));
+        assertThat(stored.messages(Set.of(Integer.toString(first)))).containsExactlyEntriesOf(Map.of(Integer.toString(first), ResultVersions.SentTime.of(java.time.OffsetDateTime.parse("2026-01-18T09:30:15-05:00"))));
+        assertThat(stored.reports(Set.of("987001", "987002", "987004"))).containsExactlyEntriesOf(Map.of("987001", ResultVersions.SentTime.of(LocalDateTime.parse("2026-01-18T09:30:15"))));
     }
 
     @Test

@@ -157,7 +157,7 @@ class LabResultsOperation extends ClinicalOperation {
         return results.subList(more ? results.size() - limit : 0, results.size()).stream().map(one -> one.row(more)).toList();
     }
 
-    private static List<Result> compared(List<Result> results, Function<Set<String>, Map<String, LocalDateTime>> sent) {
+    private static List<Result> compared(List<Result> results, Function<Set<String>, Map<String, ResultVersions.SentTime>> sent) {
         var objections = ResultVersions.objections(results.stream().map(Result::version).toList(), sent);
         var given = results.stream().filter(one -> one.time() != null && !one.status().isUnfinished() && !one.status().isWithdrawn()).collect(Collectors.groupingBy(Result::test));
         return results.stream().filter(one -> !one.status().isUnfinished() && !(one.status().isWithdrawn() && isToldBy(given.getOrDefault(one.test(), List.of()), one)))

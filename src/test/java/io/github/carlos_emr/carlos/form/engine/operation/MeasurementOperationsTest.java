@@ -588,7 +588,7 @@ class MeasurementOperationsTest {
     /** @param results identifier, value, time, status, number of the report and the day in February on which it was sent. A dash stands for none */
     private void laboratory(String... results) {
         var stored = new ArrayList<MeasurementsExt>();
-        var sent = new HashMap<String, LocalDateTime>();
+        var sent = new HashMap<String, ResultVersions.SentTime>();
         chart(Stream.of(results).map(result -> {
             var parts = result.split(" ");
             int id = Integer.parseInt(parts[0]);
@@ -596,7 +596,7 @@ class MeasurementOperationsTest {
             if (!parts[2].equals("-")) reading.setDateObserved(Timestamp.valueOf(LocalDateTime.parse(parts[2])));
             if (!parts[3].equals("-")) stored.add(detail(id, "olis_status", parts[3]));
             if (!parts[4].equals("-")) stored.add(detail(id, "lab_no", parts[4]));
-            if (!parts[5].equals("-")) sent.put(parts[4], LocalDateTime.of(2026, 2, Integer.parseInt(parts[5]), 9, 30));
+            if (!parts[5].equals("-")) sent.put(parts[4], ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, Integer.parseInt(parts[5]), 9, 30)));
             return reading;
         }).toArray(Measurement[]::new));
         when(details.getMeasurementsExtListByMeasurementIdList(anyList())).thenReturn(stored);

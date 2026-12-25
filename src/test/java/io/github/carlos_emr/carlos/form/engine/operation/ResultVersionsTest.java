@@ -22,9 +22,14 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.SentTime;
 import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Version;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +46,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("unit")
 @DisplayName("COR-199: a result that its laboratory corrected or took back")
 class ResultVersionsTest {
-    private final Map<String, LocalDateTime> sent = new HashMap<>();
+    private final Map<String, SentTime> sent = new HashMap<>();
 
     /** Status, value, number of the report, the day of February on which it was sent, and perhaps the code of the laboratory. A dash is an unknown number or day. */
     private List<Version> results(String written) {
@@ -49,7 +54,7 @@ class ResultVersionsTest {
         for (var one : written.split(", ")) {
             var parts = one.split(" ");
             var report = parts[2].equals("-") ? null : parts[2];
-            if (report != null && !parts[3].equals("-")) sent.put(report, LocalDateTime.of(2026, 2, Integer.parseInt(parts[3]), 9, 30));
+            if (report != null && !parts[3].equals("-")) sent.put(report, SentTime.of(LocalDateTime.of(2026, 2, Integer.parseInt(parts[3]), 9, 30)));
             results.add(new Version(Integer.toString(results.size() + 1), "INR", parts.length > 4 ? parts[4] : null, 1, parts[1], null, ResultStatus.of(parts[0]), report));
         }
         return results;
@@ -70,8 +75,11 @@ class ResultVersionsTest {
             "corrected without a change|F 2.4 500 3, C 2.4 501 -|1 2|none",
             "final, then wrong|F 2.4 500 3, W 2.4 501 5|none|the laboratory later marked it as \"wrong\"",
             "wrong, then the final one that was sent before|W 2.4 500 5, F 2.4 501 3|none|the laboratory later marked it as \"wrong\"",
-            "wrong, then a copy of the final one|F 2.4 500 3, D 2.4 501 5, F 2.4 502 7|none|the laboratory later marked it as \"deleted\"",
+            "deleted, then re-issued with the same value|F 2.4 500 3, D 2.4 501 5, F 2.4 502 7|3|the laboratory later marked it as \"deleted\"",
             "wrong, then a new final one|F 2.4 500 3, W 2.4 501 5, F 2.9 502 7|3|a later report has \"2.9\" for the same time",
+            "final, then combined wrong and replacement final in one report|F 2.4 500 3, W 2.4 501 5, F 3.1 501 5|3|a later report has \"3.1\" for the same time",
+            "final, then combined deleted and same replacement final in one report|F 2.4 500 3, D 2.4 501 5, F 2.4 501 5|3|the laboratory later marked it as \"deleted\"",
+            "final, then combined wrong and replacement final in unknown order|F 2.4 500 -, W 2.4 501 5, F 3.1 501 5|none|another report marks it as \"wrong\", and it is not clear which one counts",
             "corrected, then wrong|F 2.4 500 3, C 3.1 501 5, W 3.1 502 7|none|the laboratory later marked it as \"wrong\"",
             "wrong on an unknown day|F 2.4 500 -, W 2.4 501 5|none|another report marks it as \"wrong\", and it is not clear which one counts",
             "wrong without a number of the report|F 2.4 500 3, W 2.4 - -|none|another report marks it as \"wrong\", and it is not clear which one counts",
@@ -105,8 +113,8 @@ class ResultVersionsTest {
             "wrong, then one without a status and one not yet final|W - 500 3, P 2.5 501 5, - 4.1 501 5|2 3|none",
             "wrong, then one not yet final, then the same without a status|W - 499 2, P 4.1 500 3, - 4.1 501 5|2 3|none",
             "without a status, then the same not yet final beside one that was not obtainable|- 4.1 500 3, X - 501 5, P 4.1 501 5|1 3|none",
-            "preliminary, final, then the preliminary one again beside one that was not obtainable|P 4.1 500 3, F 4.1 501 5, X - 502 7, P 4.1 502 7|1 2 4|none",
-            "wrong, preliminary, final, then the preliminary one again beside a wrong one|W - 500 3, P 4.1 501 5, F 4.1 502 7, W - 503 9, P 4.1 503 9|2 3 5|none",
+            "preliminary, final, then the preliminary one again beside one that was not obtainable|P 4.1 500 3, F 4.1 501 5, X - 502 7, P 4.1 502 7|2|a report has the final result \"4.1\" for the same time",
+            "wrong, preliminary, final, then a combined wrong and preliminary report|W - 500 3, P 4.1 501 5, F 4.1 502 7, W - 503 9, P 4.1 503 9|5|the laboratory later marked it as \"wrong\"",
             "without a status, then wrong, then the same beside one not yet final|- 4.1 500 3, W - 501 5, P 4.1 502 7, - 4.1 502 7|3 4|the laboratory later marked it as \"wrong\"",
             "without a status, then wrong, then one not yet final, then a copy of the first|- 4.1 500 3, W - 501 5, P 4.1 502 7, - 4.1 503 9|3|the laboratory later marked it as \"wrong\"",
             "final, then wrong, then one without a status and one not yet final|F 4.3 500 3, W - 501 5, P 2.5 502 6, - 4.1 502 6|3 4|a later report has \"4.1\" for the same time",
@@ -168,7 +176,9 @@ class ResultVersionsTest {
         }
         for (var one : given) {
             var objection = objections.get(one.id());
-            boolean takenBack = sequence.subList(Integer.parseInt(one.report()) - 500, sequence.size()).stream().anyMatch(report -> report.startsWith("W") || report.startsWith("X"));
+            int index = Integer.parseInt(one.report()) - 500;
+            boolean takenBack = sequence.subList(index + 1, sequence.size()).stream()
+                    .anyMatch(report -> report.startsWith("W") || report.startsWith("X") || report.contains(", W "));
             if (objection != null && objection.issue().equals(ResultVersions.Objection.WITHDRAWN) && !takenBack) {
                 assertThat(results.stream().filter(earlier -> earlier.status().equals(one.status()) && one.isLike(earlier)).map(Version::report)).as(written + ": only a copy is taken back by an earlier report")
                         .anyMatch(report -> report.compareTo(one.report()) < 0);
@@ -200,7 +210,7 @@ class ResultVersionsTest {
         more.add(new Version("6", "INR", null, 1, null, null, ResultStatus.of("C"), "505"));
         assertThat(ResultVersions.objections(more, reports -> {
             asked.addAll(reports);
-            return Map.of("500", LocalDateTime.MIN, "505", LocalDateTime.MAX);
+            return Map.of("500", SentTime.of(LocalDateTime.MIN), "505", SentTime.of(LocalDateTime.MAX));
         })).containsOnlyKeys("1").extractingByKey("1").returns("the laboratory has corrected it", one -> said(one.reason()));
         assertThat(asked).containsExactlyInAnyOrder("500", "505");
     }
@@ -238,7 +248,72 @@ class ResultVersionsTest {
     @CsvSource(nullValues = "none", value = {"g/L, the laboratory has corrected it to \"2.4 g/L\"", "MMOL/L, none", "none, none"})
     void shouldCompareTheUnit_whereBothReportsNameIt(String unit, String reason) {
         var results = List.of(new Version("1", "LDL", null, 1, "2.4", "mmol/L", ResultStatus.of("F"), "500"), new Version("2", "LDL", null, 1, "2.4", unit, ResultStatus.of("C"), "501"));
-        var objections = ResultVersions.objections(results, _ -> Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0)));
+        var objections = ResultVersions.objections(results, _ -> Map.of("500", SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)), "501", SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0))));
         assertThat(objections.values()).extracting(one -> said(one.reason())).isEqualTo(reason == null ? List.of() : List.of(reason));
+    }
+
+    @Test
+    void shouldOrderAcrossDstFallBack_whenMsh7HasTimezoneOffsets() {
+        var results = List.of(
+                new Version("1", "INR", null, 1, "2.4", null, ResultStatus.of("F"), "500"),
+                new Version("2", "INR", null, 1, "2.4", null, ResultStatus.of("W"), "501"));
+        var beforeFallback = ReportedLabResults.sent(hl7("20261101015000-0400"));
+        var afterFallback = ReportedLabResults.sent(hl7("20261101011000-0500"));
+        assertThat(beforeFallback).isEqualTo(SentTime.of(OffsetDateTime.parse("2026-11-01T01:50:00-04:00")));
+        assertThat(afterFallback).isEqualTo(SentTime.of(OffsetDateTime.parse("2026-11-01T01:10:00-05:00")));
+
+        // 01:50-0400 (05:50Z) precedes 01:10-0500 (06:10Z), so the withdrawal at 01:10-0500 takes back the 01:50-0400 final.
+        var withdrawn = ResultVersions.objections(results, _ -> Map.of("500", beforeFallback, "501", afterFallback), ZoneId.of("America/Toronto"));
+        assertThat(withdrawn).containsOnlyKeys("1").extractingByKey("1")
+                .returns(ResultVersions.Objection.WITHDRAWN, ResultVersions.Objection::issue)
+                .returns("the laboratory later marked it as \"wrong\"", one -> said(one.reason()));
+
+        // Reversed: withdrawal at 01:50-0400, followed by new final at 01:10-0500 — the new final counts.
+        var reissued = ResultVersions.objections(results, _ -> Map.of("500", afterFallback, "501", beforeFallback), ZoneId.of("America/Toronto"));
+        assertThat(reissued).isEmpty();
+    }
+
+    @Test
+    void shouldFlagUnclear_whenOffsetsAreMixedIdenticalOrDstAmbiguous() {
+        var toronto = ZoneId.of("America/Toronto");
+        var results = List.of(
+                new Version("1", "INR", null, 1, "2.4", null, ResultStatus.of("F"), "500"),
+                new Version("2", "INR", null, 1, "2.4", null, ResultStatus.of("W"), "501"));
+
+        // Mixed offset vs offset-less cannot be ordered safely.
+        var mixed = ResultVersions.objections(results, _ -> Map.of(
+                "500", ReportedLabResults.sent(hl7("20261101015000-0400")),
+                "501", ReportedLabResults.sent(hl7("20261101021000"))), toronto);
+        assertThat(mixed).containsOnlyKeys("1").extractingByKey("1").returns(ResultVersions.Objection.UNCLEAR, ResultVersions.Objection::issue);
+
+        // Identical UTC instant expressed with different offsets (01:50-0400 == 00:50-0500).
+        var identicalInstant = ResultVersions.objections(results, _ -> Map.of(
+                "500", ReportedLabResults.sent(hl7("20261101015000-0400")),
+                "501", ReportedLabResults.sent(hl7("20261101005000-0500"))), toronto);
+        assertThat(identicalInstant).containsOnlyKeys("1").extractingByKey("1").returns(ResultVersions.Objection.UNCLEAR, ResultVersions.Objection::issue);
+
+        // Missing offsets inside the DST fall-back overlap hour (01:50 vs 01:10 in America/Toronto) cannot drop a withdrawal.
+        var dstAmbiguous = ResultVersions.objections(results, _ -> Map.of(
+                "500", SentTime.of(LocalDateTime.of(2026, 11, 1, 1, 50)),
+                "501", SentTime.of(LocalDateTime.of(2026, 11, 1, 1, 10))), toronto);
+        assertThat(dstAmbiguous).containsOnlyKeys("1").extractingByKey("1").returns(ResultVersions.Objection.UNCLEAR, ResultVersions.Objection::issue);
+
+        // Offset-less timestamp inside DST overlap vs a clearly later day still orders cleanly.
+        var clearlyLater = ResultVersions.objections(results, _ -> Map.of(
+                "500", SentTime.of(LocalDateTime.of(2026, 11, 1, 1, 30)),
+                "501", SentTime.of(LocalDateTime.of(2026, 11, 2, 9, 0))), toronto);
+        assertThat(clearlyLater).containsOnlyKeys("1").extractingByKey("1").returns(ResultVersions.Objection.WITHDRAWN, ResultVersions.Objection::issue);
+    }
+
+    @Test
+    void shouldParseMsh7OffsetsAndFractionalSeconds_andRejectMalformedOffsets() {
+        assertThat(ReportedLabResults.sent(hl7("202611010150-0400"))).isEqualTo(SentTime.of(OffsetDateTime.parse("2026-11-01T01:50:00-04:00")));
+        assertThat(ReportedLabResults.sent(hl7("20261101015015.25-0400"))).isEqualTo(SentTime.of(OffsetDateTime.parse("2026-11-01T01:50:15.250-04:00")));
+        assertThat(ReportedLabResults.sent(hl7("20261101015015-2500"))).isNull();
+        assertThat(ReportedLabResults.sent(hl7("20261101015015+0560"))).isNull();
+    }
+
+    private static String hl7(String msh7) {
+        return Base64.getEncoder().encodeToString(("MSH|^~\\&|FAKE|LAB|||" + msh7 + "||ORU^R01").getBytes(StandardCharsets.UTF_8));
     }
 }

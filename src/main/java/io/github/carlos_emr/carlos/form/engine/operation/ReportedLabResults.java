@@ -19,12 +19,15 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.SentTime;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.Base64;
 import java.util.Collection;
@@ -58,8 +61,8 @@ class ReportedLabResults {
 
     /** The beginning of a message is enough, because a report can be large. */
     private static final String MESSAGES = "SELECT lab_id, LEFT(message, 2000) FROM hl7TextMessage WHERE lab_id IN (:reports)";
-    /** A day alone does not tell which of two reports is the later one. */
-    private static final Pattern MINUTE = Pattern.compile("(\\d{12})(\\d{2})?.*");
+    /** A day alone does not tell which of two reports is the later one; keep fractional seconds and explicit HL7 timezone offsets. */
+    private static final Pattern TIMESTAMP = Pattern.compile("(\\d{12})(\\d{2})?(?:\\.(\\d{1,9}))?([+-]\\d{4})?");
     private static final DateTimeFormatter SECOND = DateTimeFormatter.ofPattern("uuuuMMddHHmmss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
     private static final String REPORTS = "SELECT message_id, MAX(date_time_of_message) FROM hl7_msh WHERE message_id IN (:reports) GROUP BY message_id";
     private static final String QUERY = """
@@ -93,32 +96,35 @@ class ReportedLabResults {
     }
 
     /** When the reports that {@link #read} names were sent. One without a readable time is missing. */
-    Map<String, LocalDateTime> reports(Set<String> reports) {
-        return times(REPORTS, reports, row -> row.getObject(2, LocalDateTime.class));
+    Map<String, SentTime> reports(Set<String> reports) {
+        return times(REPORTS, reports, row -> {
+            var time = row.getObject(2, LocalDateTime.class);
+            return time == null ? null : SentTime.of(time);
+        });
     }
 
     /** When the messages were sent from which CARLOS filed measurements. One without a readable time is missing. */
-    Map<String, LocalDateTime> messages(Set<String> reports) {
+    Map<String, SentTime> messages(Set<String> reports) {
         return times(MESSAGES, reports, row -> sent(row.getString(2)));
     }
 
     private interface Time {
-        LocalDateTime of(ResultSet row) throws SQLException;
+        SentTime of(ResultSet row) throws SQLException;
     }
 
-    private Map<String, LocalDateTime> times(String query, Set<String> reports, Time time) {
+    private Map<String, SentTime> times(String query, Set<String> reports, Time time) {
         var numbers = reports.stream().filter(report -> report.matches("\\d{1,9}")).map(Integer::valueOf).toList();
-        var times = new HashMap<String, LocalDateTime>();
+        var times = new HashMap<String, SentTime>();
         if (numbers.isEmpty()) return times;
         database.query(query, new MapSqlParameterSource("reports", numbers), row -> {
             var sent = time.of(row);
-            if (sent != null && sent.getYear() > 1) times.put(row.getString(1), sent);
+            if (sent != null && sent.year() > 1) times.put(row.getString(1), sent);
         });
         return times;
     }
 
     /** The seventh field of the first segment, which also names the character between the fields. */
-    private static LocalDateTime sent(String stored) {
+    static SentTime sent(String stored) {
         if (stored == null) return null;
         // Some are stored in lines, and four letters belong together.
         var letters = StringUtils.deleteWhitespace(stored);
@@ -127,9 +133,13 @@ class ReportedLabResults {
             int start = message.indexOf("MSH") + 3;
             if (start < 3 || start == message.length()) return null;
             var fields = message.substring(start).split(Pattern.quote(message.substring(start, start + 1)), 8);
-            var time = MINUTE.matcher(fields.length > 6 ? fields[6] : "");
-            return time.matches() ? LocalDateTime.parse(time.group(1) + Objects.requireNonNullElse(time.group(2), "00"), SECOND) : null;
-        } catch (IllegalArgumentException | DateTimeParseException _) {
+            var raw = fields.length > 6 ? fields[6].split("[\\r\\n^]", 2)[0].strip() : "";
+            var time = TIMESTAMP.matcher(raw);
+            if (!time.matches()) return null;
+            int nanos = time.group(3) == null ? 0 : Integer.parseInt(StringUtils.rightPad(time.group(3), 9, '0'));
+            var local = LocalDateTime.parse(time.group(1) + Objects.requireNonNullElse(time.group(2), "00"), SECOND).withNano(nanos);
+            return time.group(4) == null ? SentTime.of(local) : SentTime.of(OffsetDateTime.of(local, ZoneOffset.of(time.group(4))));
+        } catch (IllegalArgumentException | DateTimeException _) {
             return null;
         }
     }

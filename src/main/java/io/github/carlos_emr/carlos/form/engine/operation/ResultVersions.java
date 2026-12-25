@@ -20,7 +20,11 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -31,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,6 +46,66 @@ import java.util.stream.Stream;
  * CARLOS recognises as a version of an earlier one replaces it. Otherwise both results stay, and the first one still looks final.
  */
 final class ResultVersions {
+    /**
+     * When a laboratory report was sent, keeping an explicit HL7 {@code MSH-7} timezone offset whenever the message provides one.
+     *
+     * @param local  wall-clock date and time from the report or database column
+     * @param offset explicit UTC offset from {@code MSH-7}, or null when the message or column has none
+     */
+    record SentTime(LocalDateTime local, ZoneOffset offset) {
+        SentTime {
+            Objects.requireNonNull(local, "local");
+        }
+
+        static SentTime of(LocalDateTime local) {
+            return new SentTime(local, null);
+        }
+
+        static SentTime of(OffsetDateTime offset) {
+            return new SentTime(offset.toLocalDateTime(), offset.getOffset());
+        }
+
+        boolean hasOffset() {
+            return offset != null;
+        }
+
+        int year() {
+            return local.getYear();
+        }
+
+        /**
+         * Conservatively compares two report timestamps in the given clinic timezone. Returns empty when chronological order
+         * cannot be guaranteed (mixing explicit offsets with offset-less timestamps, impossible spring-forward wall times, or
+         * offset-less timestamps whose possible UTC instants overlap across a DST fall-back transition).
+         */
+        static OptionalInt compare(SentTime first, SentTime second, ZoneId zone) {
+            if (first == null || second == null) return OptionalInt.empty();
+            if (first.hasOffset() && second.hasOffset()) {
+                return OptionalInt.of(first.local.toInstant(first.offset).compareTo(second.local.toInstant(second.offset)));
+            }
+            if (first.hasOffset() != second.hasOffset()) return OptionalInt.empty();
+            var firstValid = validOffsets(first.local, zone);
+            var secondValid = validOffsets(second.local, zone);
+            if (firstValid.isEmpty() || secondValid.isEmpty()) return OptionalInt.empty();
+            if (firstValid.size() == 1 && secondValid.size() == 1) return OptionalInt.of(first.local.compareTo(second.local));
+            if (first.year() < 1900 || first.year() > 9999 || second.year() < 1900 || second.year() > 9999) {
+                return OptionalInt.of(first.local.compareTo(second.local));
+            }
+            Instant firstMin = first.local.toInstant(firstValid.getFirst());
+            Instant firstMax = first.local.toInstant(firstValid.getLast());
+            Instant secondMin = second.local.toInstant(secondValid.getFirst());
+            Instant secondMax = second.local.toInstant(secondValid.getLast());
+            if (firstMax.isBefore(secondMin)) return OptionalInt.of(-1);
+            if (secondMax.isBefore(firstMin)) return OptionalInt.of(1);
+            return OptionalInt.empty();
+        }
+
+        private static List<ZoneOffset> validOffsets(LocalDateTime time, ZoneId zone) {
+            if (time.getYear() < 1900 || time.getYear() > 9999) return List.of(ZoneOffset.UTC);
+            return zone.getRules().getValidOffsets(time);
+        }
+    }
+
     /**
      * One result as one report gives it.
      *
@@ -122,13 +187,21 @@ final class ResultVersions {
         /** @param said every result of the reports before */
         LastWord followedBy(List<Version> report, List<Version> said) {
             var results = results(report);
-            // Only a report without any result takes one back: with one, its laboratory stands by it. That is so each time it is said.
+            // A report with no valid result (W, D, DNS, or solo X) takes everything earlier back.
             if (results.isEmpty()) return new LastWord(List.of(), report.getLast(), List.copyOf(said), true);
+            // An active retraction (W/D/DNS) alongside a replacement result in a later report withdraws earlier reports first,
+            // whereas X ("not obtainable") beside a valid result in the same report does not retract earlier results.
+            var retraction = report.stream().filter(one -> one.status().isRetraction()).reduce((_, last) -> last).orElse(null);
+            if (retraction != null && !said.isEmpty()) {
+                return new LastWord(results, retraction, List.copyOf(said), true);
+            }
             boolean corrects = results.getFirst().status().isCorrected();
             boolean contradicts = !counting.isEmpty() && results.stream().anyMatch(one -> counting.stream().noneMatch(one::isLike));
-            // A final result that comes again is a late copy. A corrected one can also be the next correction, back to the first.
+            // A final result that comes again while an earlier result still counts is a late copy.
+            // After a withdrawal (counting is empty), a strictly later finished report re-issues a valid result even if it matches a withdrawn value.
             boolean isKnown = results.stream().allMatch(one -> said.stream().anyMatch(one::repeats));
-            if (!isKnown && (corrects || counting.isEmpty())) return new LastWord(results, withdrawal, takenBack, true);
+            boolean reissued = counting.isEmpty() && results.stream().anyMatch(one -> one.status().isFinished());
+            if (reissued || !isKnown && (corrects || counting.isEmpty())) return new LastWord(results, withdrawal, takenBack, true);
             // Without the mark of a correction, another number replaces nothing.
             return contradicts && (corrects || !isKnown) ? new LastWord(Stream.concat(counting.stream(), results.stream()).toList(), withdrawal, takenBack, false) : this;
         }
@@ -145,7 +218,11 @@ final class ResultVersions {
      * @param sent finds when these reports were sent. It is only asked when that matters. Which report arrived first says nothing
      * @return by identifier, why a result does not count. Those that the laboratory itself withdrew are not among them
      */
-    static Map<String, Objection> objections(Collection<Version> results, Function<Set<String>, Map<String, LocalDateTime>> sent) {
+    static Map<String, Objection> objections(Collection<Version> results, Function<Set<String>, Map<String, SentTime>> sent) {
+        return objections(results, sent, ZoneId.systemDefault());
+    }
+
+    static Map<String, Objection> objections(Collection<Version> results, Function<Set<String>, Map<String, SentTime>> sent, ZoneId zone) {
         var several = results.stream().filter(one -> one.time() != null).collect(Collectors.groupingBy(one -> List.of(one.test(), one.time()), LinkedHashMap::new, Collectors.toList()))
                 .values().stream().filter(ResultVersions::needComparison).toList();
         if (several.isEmpty()) return Map.of();
@@ -153,27 +230,29 @@ final class ResultVersions {
         var objections = new HashMap<String, Objection>();
         for (var same : several) {
             var tests = List.copyOf(same.stream().collect(Collectors.groupingBy(Version::codeKey, LinkedHashMap::new, Collectors.toList())).values());
-            for (var test : tests) compare(test, dates, objections);
+            for (var test : tests) compare(test, dates, zone, objections);
             if (tests.size() > 1) compareTests(tests, objections);
         }
         return objections;
     }
 
-    /** Several final results of one time are given as they are, also beside one that their own report withdraws. */
+    /** Several final results of one time are given as they are, also beside an unobtainable (X) row in the same report. */
     private static boolean needComparison(List<Version> same) {
         return same.size() > 1 && (same.stream().anyMatch(one -> one.status().isWithdrawn() ? isTakenBack(one, same) : one.status().isCorrected())
                 || same.stream().anyMatch(one -> one.status().isUnfinished()) && same.stream().anyMatch(one -> one.status().isFinished()));
     }
 
-    private static void compare(List<Version> same, Map<String, LocalDateTime> sent, Map<String, Objection> objections) {
+    private static void compare(List<Version> same, Map<String, SentTime> sent, ZoneId zone, Map<String, Objection> objections) {
         if (!needComparison(same)) return;
-        var finished = same.stream().filter(one -> !one.status().isUnfinished()).toList();
-        var last = lastWord(inOrder(finished, sent));
+        // Filtering out unfinished rows must not turn a non-retracting sibling X ("not obtainable") into a solo withdrawal.
+        var finished = same.stream().filter(one -> !one.status().isUnfinished()
+                && !(one.status().isUnobtainable() && !isTakenBack(one, same))).toList();
+        var last = lastWord(inOrder(finished, sent, zone));
         // A result that is not finished gives way to a finished one, whenever it was sent. After a withdrawal it counts again.
         var instead = last.isTakenBack() ? null : (last.isClear() ? last.counting() : finished).stream().filter(one -> one.status().isFinished())
                 .min(Comparator.comparing(one -> !one.status().isCorrected())).orElse(null);
         var compared = instead == null ? same : finished;
-        var word = instead == null ? lastWord(inOrder(same, sent)) : last;
+        var word = instead == null ? lastWord(inOrder(same, sent, zone)) : last;
         for (var one : same) {
             Objection objection;
             if (one.status().isWithdrawn()) objection = null;
@@ -210,12 +289,22 @@ final class ResultVersions {
         return objections;
     }
 
-    /** By the time at which the laboratory sent each report. Empty when that is not known for every one. */
-    private static List<List<Version>> inOrder(List<Version> same, Map<String, LocalDateTime> sent) {
+    /** By the time at which the laboratory sent each report. Empty when a strict chronological order cannot be established for every pair. */
+    private static List<List<Version>> inOrder(List<Version> same, Map<String, SentTime> sent, ZoneId zone) {
         var reports = same.stream().collect(Collectors.groupingBy(one -> Objects.toString(one.report(), ""), LinkedHashMap::new, Collectors.toList()));
         if (reports.size() < 2) return List.copyOf(reports.values());
-        if (reports.keySet().stream().map(sent::get).filter(Objects::nonNull).distinct().count() < reports.size()) return List.of();
-        return reports.entrySet().stream().sorted(Comparator.comparing(report -> sent.get(report.getKey()))).map(Map.Entry::getValue).toList();
+        var entries = new ArrayList<>(reports.entrySet());
+        for (int i = 0; i < entries.size(); i++) {
+            SentTime first = sent.get(entries.get(i).getKey());
+            if (first == null) return List.of();
+            for (int j = i + 1; j < entries.size(); j++) {
+                SentTime second = sent.get(entries.get(j).getKey());
+                var order = SentTime.compare(first, second, zone);
+                if (order.isEmpty() || order.getAsInt() == 0) return List.of();
+            }
+        }
+        entries.sort((first, second) -> SentTime.compare(sent.get(first.getKey()), sent.get(second.getKey()), zone).orElseThrow());
+        return entries.stream().map(Map.Entry::getValue).toList();
     }
 
     private static LastWord lastWord(List<List<Version>> reports) {
@@ -240,8 +329,10 @@ final class ResultVersions {
     private static Objection objection(Version one, LastWord word, boolean isTakenBack, List<Version> same) {
         if (word.counting().contains(one)) return null;
         // Something that is not finished only counts after a withdrawal. That withdrawal is what speaks against the results before it, with or
-        // without a status, and against a late copy of them.
-        if (word.counting().isEmpty() || isTakenBack && !one.status().isUnfinished() && word.takenBack().stream().anyMatch(one::repeats)
+        // without a status, and against a late copy of them. An earlier withdrawn result matching a later re-issued value also stays withdrawn.
+        if (word.counting().isEmpty()
+                || word.takenBack().contains(one) && word.counting().stream().anyMatch(one::isLike)
+                || isTakenBack && !one.status().isUnfinished() && word.takenBack().stream().anyMatch(one::repeats)
                 && word.counting().stream().anyMatch(counting -> counting.status().isUnfinished())) {
             return Objection.quoting(word.withdrawal(), same, Objection.WITHDRAWN, Remark.of("result.laterMarked", word.withdrawal().status().quoted()));
         }
@@ -251,14 +342,24 @@ final class ResultVersions {
         return Objection.quoting(other, same, Objection.REPLACED, other.value() == null ? Remark.of("result.corrected") : Remark.of("result.correctedTo", other.named()));
     }
 
-    /** Equal values leave no doubt, whichever report counts. */
+    /** Equal values leave no doubt, whichever report counts. A sibling withdrawal in the same report does not taint its own result. */
     private static Objection doubt(Version one, List<Version> possible, List<Version> same) {
-        return possible.stream().filter(other -> other != one && (other.status().isWithdrawn() ? isTakenBack(other, possible) : !one.isLike(other)))
+        return possible.stream().filter(other -> other != one && (other.status().isWithdrawn()
+                ? isTakenBack(other, possible) && !Objects.equals(other.report(), one.report())
+                : !one.isLike(other)))
                 .min(Comparator.comparing((Version other) -> !other.status().isWithdrawn()).thenComparing(other -> !other.status().isCorrected())).map(other -> unclear(other, same)).orElse(null);
     }
 
-    /** Within one report a withdrawn result says nothing about the other one. */
+    /**
+     * An unobtainable ({@code X}) row beside a valid result in the same report says nothing about other reports.
+     * An active retraction ({@code W}, {@code D}, {@code DNS}) still takes back results in other reports even when its own
+     * report also carries a replacement result.
+     */
     private static boolean isTakenBack(Version withdrawn, List<Version> same) {
+        if (withdrawn.status().isRetraction()) {
+            return same.stream().anyMatch(other -> !other.status().isWithdrawn() && !Objects.equals(other.report(), withdrawn.report()))
+                    || same.stream().noneMatch(other -> !other.status().isWithdrawn() && Objects.equals(other.report(), withdrawn.report()));
+        }
         return same.stream().noneMatch(other -> !other.status().isWithdrawn() && Objects.equals(other.report(), withdrawn.report()));
     }
 

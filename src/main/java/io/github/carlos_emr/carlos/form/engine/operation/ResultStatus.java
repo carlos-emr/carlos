@@ -42,6 +42,7 @@ record ResultStatus(String name, Object words) {
     private static final ResultStatus PRELIMINARY = new ResultStatus(UNFINISHED, Remark.of("status.preliminary"));
     private static final ResultStatus UNVERIFIED = new ResultStatus(UNFINISHED, Remark.of("status.unverified"));
     private static final ResultStatus PARTIAL = new ResultStatus(UNFINISHED, Remark.of("status.partial"));
+    private static final ResultStatus UNOBTAINABLE = new ResultStatus(WITHDRAWN, Remark.of("status.unobtainable"));
     /**
      * The codes of HL7 table 0085, and the words that several message handlers store instead. A code that is missing here is
      * unknown: {@code A} is a partial result in one laboratory, and {@code N} no result status in another.
@@ -51,7 +52,7 @@ record ResultStatus(String name, Object words) {
             Map.entry("I", PENDING), Map.entry("PENDING", PENDING), Map.entry("P", PRELIMINARY), Map.entry("PRELIMINARY", PRELIMINARY),
             Map.entry("R", UNVERIFIED), Map.entry("ENTERED - NOT VERIFIED", UNVERIFIED), Map.entry("S", PARTIAL), Map.entry("PARTIAL", PARTIAL),
             Map.entry("O", new ResultStatus(UNFINISHED, Remark.of("status.detail"))), Map.entry("D", new ResultStatus(WITHDRAWN, Remark.of("status.deleted"))),
-            Map.entry("W", new ResultStatus(WITHDRAWN, Remark.of("status.wrong"))), Map.entry("X", new ResultStatus(WITHDRAWN, Remark.of("status.unobtainable"))),
+            Map.entry("W", new ResultStatus(WITHDRAWN, Remark.of("status.wrong"))), Map.entry("X", UNOBTAINABLE),
             // One message handler has these letters for all three codes above.
             Map.entry("DNS", new ResultStatus(WITHDRAWN, Remark.of("status.hidden"))));
 
@@ -82,6 +83,16 @@ record ResultStatus(String name, Object words) {
     /** The laboratory itself says that this is no result. */
     boolean isWithdrawn() {
         return WITHDRAWN.equals(name);
+    }
+
+    /** HL7 0085 {@code X}: results cannot be obtained for this observation, rather than actively retracting a sibling result. */
+    boolean isUnobtainable() {
+        return equals(UNOBTAINABLE);
+    }
+
+    /** An active retraction ({@code D}, {@code W}, or {@code DNS}) that withdraws an earlier result. */
+    boolean isRetraction() {
+        return isWithdrawn() && !isUnobtainable();
     }
 
     /** For a withdrawn result, as part of a sentence. */

@@ -248,7 +248,7 @@ class LabResultsOperationTest {
         filed(1, "INR", "2.9", "lab_no", "500", "olis_status", "C", "unit", "ratio");
         filed(2, "INR", "3.3", "lab_no", "501", "olis_status", "W", "unit", "ratio");
         when(reports.reports(anySet())).thenThrow(new AssertionError("One report has nothing to compare"));
-        when(reports.messages(anySet())).thenReturn(Map.of("500", LocalDateTime.parse("2026-02-02T10:00"), "501", LocalDateTime.parse("2026-02-02T09:00")));
+        when(reports.messages(anySet())).thenReturn(Map.of("500", ResultVersions.SentTime.of(LocalDateTime.parse("2026-02-02T10:00")), "501", ResultVersions.SentTime.of(LocalDateTime.parse("2026-02-02T09:00"))));
 
         var rows = read(Map.of("codes", List.of("INR")));
 
@@ -270,12 +270,12 @@ class LabResultsOperationTest {
             "corrected on an unknown day|F 2.4 3|C 3.1 -|unclear, unclear|-|a report has \"3.1 ratio\" for the same time, marked as \"corrected\", and it is not clear which one counts"})
     @DisplayName("COR-199: should let the last word of the laboratory count, and name the other result with its value")
     void shouldFollowTheOrderOfTheReports_whenAResultIsCorrectedOrTakenBack(String name, String first, String second, String issues, String value, String reason) throws Exception {
-        var sent = new HashMap<String, LocalDateTime>();
+        var sent = new HashMap<String, ResultVersions.SentTime>();
         var rows = new ArrayList<Reported>();
         for (var written : List.of(first, second)) {
             var parts = written.split(" ");
             int report = 500 + rows.size();
-            if (!parts[2].equals("-")) sent.put(Integer.toString(report), LocalDateTime.of(2026, 2, Integer.parseInt(parts[2]), 9, 0));
+            if (!parts[2].equals("-")) sent.put(Integer.toString(report), ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, Integer.parseInt(parts[2]), 9, 0)));
             rows.add(from(report, rows.size() + 1, parts[1], parts[0], false));
         }
         reported(rows.toArray(Reported[]::new));
@@ -327,7 +327,8 @@ class LabResultsOperationTest {
     @Test
     @DisplayName("COR-199: should name a withdrawal by itself where the result says only that it must be looked up")
     void shouldNameTheWithdrawal_whenTheResultCannotSayIt() throws Exception {
-        when(reports.reports(anySet())).thenReturn(Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0), "502", LocalDateTime.of(2026, 2, 7, 9, 0)));
+        when(reports.reports(anySet())).thenReturn(Map.of("500", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)),
+                "501", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0)), "502", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 7, 9, 0))));
         var shared = Arrays.<Object>asList("1", null, "unverified", null, null);
         var wrong = Arrays.<Object>asList("2", null, "withdrawn", "the laboratory marked it as \"wrong\"", null);
         for (boolean isDaily : List.of(false, true)) {
@@ -359,7 +360,7 @@ class LabResultsOperationTest {
     @CsvSource(nullValues = "none", value = {"none", "''", "' '"})
     @DisplayName("COR-199: should say what another report says about a result without a status")
     void shouldGiveTheReason_forAResultWithoutAStatus(String stored) throws Exception {
-        when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0)));
+        when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of("500", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)), "501", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0))));
         for (boolean isDaily : List.of(false, true)) {
             reported(from(500, 1, "2.4", stored, false), from(501, 2, "2.4", "W", false));
             assertThat(reasons(isDaily)).containsExactly(Arrays.asList("1", null, "withdrawn", "the laboratory later marked it as \"wrong\"", "2.4"));
@@ -403,7 +404,7 @@ class LabResultsOperationTest {
     @DisplayName("COR-199: should not repeat the value of a report that also belongs to somebody else")
     void shouldNotRepeatAValue_ofAReportInAnotherChart() throws Exception {
         reported(from(500, 1, "2.4", "F", false), from(501, 2, "3.1", "C", true));
-        when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0)));
+        when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of("500", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)), "501", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0))));
 
         var read = read(Map.of("codes", List.of("INR"), "origin", "reports"));
 
@@ -416,10 +417,45 @@ class LabResultsOperationTest {
     void shouldFollowTheOrderOfTheMessages_forFiledResults() throws Exception {
         filed(1, "FAKE-HbA1c", "0.07", "lab_no", "88", "olis_status", "F");
         filed(2, "FAKE-HbA1c", "0.09", "lab_no", "89", "olis_status", "C");
-        when(reports.messages(Set.of("88", "89"))).thenReturn(Map.of("88", LocalDateTime.of(2026, 2, 3, 9, 0), "89", LocalDateTime.of(2026, 2, 5, 9, 0)));
+        when(reports.messages(Set.of("88", "89"))).thenReturn(Map.of("88", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)), "89", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0))));
 
         assertThat(read(Map.of("codes", List.of("FAKE-HbA1c"), "origin", "measurements"))).extracting(row -> row.get("value"), row -> row.get("issue"), row -> row.get("reported"))
                 .containsExactly(tuple(null, "replaced", "0.07"), tuple("0.09", null, null));
+    }
+
+    @Test
+    void shouldWithdrawEarlierFinal_whenLaterReportCombinesRetractionAndReplacement() throws Exception {
+        reported(from(500, 1, "2.4", "F", false), from(501, 2, "2.4", "W", false), from(501, 3, "3.1", "F", false));
+        when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of(
+                "500", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)),
+                "501", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0))));
+
+        assertThat(reasons(false)).containsExactly(
+                Arrays.asList("1", null, "replaced", "a later report has \"3.1 ratio\" for the same time", "2.4"),
+                Arrays.asList("3", "3.1", null, null, null));
+        assertThat(reasons(true)).containsExactly(Arrays.asList("3", "3.1", null, null, null));
+    }
+
+    @Test
+    void shouldAcceptReissuedFinalWithSameValue_afterWithdrawal() throws Exception {
+        reported(from(500, 1, "2.4", "F", false), from(501, 2, "2.4", "W", false), from(502, 3, "2.4", "F", false));
+        when(reports.reports(Set.of("500", "501", "502"))).thenReturn(Map.of(
+                "500", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 3, 9, 0)),
+                "501", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 5, 9, 0)),
+                "502", ResultVersions.SentTime.of(LocalDateTime.of(2026, 2, 7, 9, 0))));
+
+        assertThat(reasons(false)).containsExactly(
+                Arrays.asList("1", null, "withdrawn", "the laboratory later marked it as \"wrong\"", "2.4"),
+                Arrays.asList("3", "2.4", null, null, null));
+        assertThat(reasons(true)).containsExactly(
+                Arrays.asList("3", "2.4", null, "another result of that day does not count, because the laboratory later marked it as \"wrong\"", null));
+    }
+
+    @Test
+    void shouldKeepValidFinal_whenUnobtainableRowAppearsInSameReport() throws Exception {
+        reported(from(500, 1, "2.4", "F", false), from(500, 2, "clotted", "X", false));
+        assertThat(reasons(false)).containsExactly(Arrays.asList("1", "2.4", null, null, null));
+        assertThat(reasons(true)).containsExactly(Arrays.asList("1", "2.4", null, null, null));
     }
 
     @Test
