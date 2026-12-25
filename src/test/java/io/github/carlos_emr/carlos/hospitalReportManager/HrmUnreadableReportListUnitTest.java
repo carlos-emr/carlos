@@ -2,7 +2,9 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -81,6 +83,8 @@ class HrmUnreadableReportListUnitTest {
         beans.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
         beans.when(() -> SpringUtils.getBean(HrmVersionService.class))
                 .thenReturn(new HrmVersionService(documents, patients, security));
+        beans.when(() -> SpringUtils.getBean(InboxDateSearchTypeResolver.class))
+                .thenReturn(new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
         when(user.getLocale()).thenReturn(Locale.ENGLISH);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.hasPrivilegeReadOnly(any(), any(), any(), any())).thenReturn(true);
@@ -170,7 +174,7 @@ class HrmUnreadableReportListUnitTest {
             assertThat(filed.patientName).isEqualTo("FAKE-Patient, FAKE-Alice");
             assertThat(filed.reportStatus).isEqualTo("S");
             assertThat(filed.acknowledgedStatus).isEqualTo("N");
-            assertThat(filed.getDateTime()).isEqualTo("2026-03-02 00:00:00");
+            assertThat(filed.getDateTime()).isEqualTo("2026-03-01 00:00:00");
             LabResultData unfiled = rows.get(1);
             assertThat(unfiled.segmentID).isEqualTo("12");
             assertThat(unfiled.getLabel()).isEqualTo("(Could not be read) Medical Records Report");

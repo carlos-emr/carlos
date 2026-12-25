@@ -39,7 +39,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
@@ -305,6 +307,8 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
+            registerMock(InboxDateSearchTypeResolver.class,
+                    new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
 
             HRMDocumentToProvider olderRoute = new HRMDocumentToProvider();
             olderRoute.setHrmDocumentId(200);
@@ -396,6 +400,8 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
+            registerMock(InboxDateSearchTypeResolver.class,
+                    new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
 
             HRMDocumentToProvider lockedRoute = new HRMDocumentToProvider();
             lockedRoute.setHrmDocumentId(10);
@@ -540,6 +546,8 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
+            registerMock(InboxDateSearchTypeResolver.class,
+                    new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
 
             HRMDocumentToProvider route = new HRMDocumentToProvider();
             route.setHrmDocumentId(31);

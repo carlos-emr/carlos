@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
@@ -34,6 +35,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -239,6 +241,68 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         assertThat(rows(COLLEAGUE, NEW)).as("a report with no link to the others stays")
                 .containsExactly(unlinked, cancellation);
         assertThat(count(COLLEAGUE, NEW)).isEqualTo(2);
+    }
+
+    @Test
+    void shouldCountAndDateTheReportsItLists_whenAReportArrivesLongAfterItsDate() throws Exception {
+        int late = report("FAKE-1", "20261201080000", "S", 1);
+        int prompt = report("FAKE-2", "20261209080000", "S", 9);
+        dates(late, "2026-12-01 08:30:00", "2026-12-20 23:45:00");
+        dates(prompt, "2026-12-09 08:30:00", "2026-12-09 10:00:00");
+        route(late, PROVIDER, 0);
+        route(prompt, PROVIDER, 0);
+
+        assertDatedRows("2026-12-01", "2026-12-01", late + " 2026-12-01 08:30:00");
+        assertDatedRows("2026-12-20", "2026-12-20");
+        assertDatedRows("", "", prompt + " 2026-12-09 08:30:00", late + " 2026-12-01 08:30:00");
+
+        searchByDateReceived();
+
+        assertDatedRows("2026-12-01", "2026-12-01");
+        assertDatedRows("2026-12-20", "2026-12-20", late + " 2026-12-20 23:45:00");
+        assertDatedRows("", "", late + " 2026-12-20 23:45:00", prompt + " 2026-12-09 10:00:00");
+    }
+
+    @Test
+    void shouldShowTheOtherDate_whenTheDateSearchedOnIsMissing() throws Exception {
+        int undated = report("FAKE-1", "20261201080000", "S", 1);
+        dates(undated, null, "2026-12-20 23:45:00");
+        route(undated, PROVIDER, 0);
+
+        assertDatedRows("", "", undated + " 2026-12-20 23:45:00");
+        assertDatedRows("2026-12-20", "2026-12-20");
+    }
+
+    /** The rows of a date range with the dates shown, which are also the dates sorted by, and the count beside them. */
+    private void assertDatedRows(String start, String end, String... expected) {
+        InboxhubQuery query = query(PROVIDER, NEW);
+        query.setPage(1);
+        query.setPageSize(20);
+        query.setStartDate(start);
+        query.setEndDate(end);
+
+        List<LabResultData> rows = new LabDataController().getLabData(new LoggedInInfo(), query);
+
+        assertThat(rows).extracting(row -> row.getSegmentID() + " " + row.getDateTime())
+                .as("list from %s to %s", start, end).containsExactly(expected);
+        assertThat(rows).allSatisfy(row ->
+                assertThat(row.getDateObj()).hasSameTimeAs(Timestamp.valueOf(row.getDateTime())));
+        var counts = new LabDataController().getCategoryData(query);
+        assertThat(counts.getMatchedHRMCount()).as("count from %s to %s", start, end).isEqualTo(expected.length);
+    }
+
+    private void dates(int id, String reported, String received) {
+        HRMDocument document = documents.find(id);
+        document.setReportDate(reported == null ? null : Timestamp.valueOf(reported));
+        document.setTimeReceived(Timestamp.valueOf(received));
+        em.flush();
+    }
+
+    private void searchByDateReceived() {
+        em.createQuery("DELETE FROM SystemPreferences p WHERE p.name = :name")
+                .setParameter("name", "inboxDateSearchType").executeUpdate();
+        em.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
+        em.flush();
     }
 
     private List<Integer> rows(String provider, String status) {

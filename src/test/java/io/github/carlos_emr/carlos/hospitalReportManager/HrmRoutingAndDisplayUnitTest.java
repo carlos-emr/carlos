@@ -35,10 +35,12 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -400,6 +402,8 @@ class HrmRoutingAndDisplayUnitTest {
              MockedStatic<HRMReportParser> parserMock = Mockito.mockStatic(HRMReportParser.class)) {
             springMock.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demoMgr);
             springMock.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(toProvDao);
+            springMock.when(() -> SpringUtils.getBean(InboxDateSearchTypeResolver.class))
+                    .thenReturn(new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
             springMock.when(() -> SpringUtils.getBean(HrmVersionService.class))
                     .thenReturn(new HrmVersionService(docDao, toDemoDao, sec));
             springMock.when(() -> SpringUtils.getBean(HRMDocumentToDemographicDao.class)).thenReturn(toDemoDao);

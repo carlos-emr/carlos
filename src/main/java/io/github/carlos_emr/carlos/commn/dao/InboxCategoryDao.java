@@ -82,16 +82,21 @@ public class InboxCategoryDao {
     private EntityManager entityManager;
 
     /**
-     * Which stored dates the inbox lab and document date bounds compare, from the
-     * {@code inboxDateSearchType} system preference: the clinical (service/observation) date or the
-     * date CARLOS received or created the item. The counts must use the same mode as the inbox
-     * result lists, which read that preference too. HRM counts compare the received time in both
-     * modes.
+     * Which stored dates the inbox date bounds compare, from the {@code inboxDateSearchType} system
+     * preference: the clinical (service/observation/report) date or the date CARLOS received or
+     * created the item. The counts must use the same mode as the inbox result lists, which read that
+     * preference too.
      */
     public enum DateSearchType {
-        /** Lab {@code hl7TextInfo.obr_date} and document {@code observationdate}; the default. */
+        /**
+         * Lab {@code hl7TextInfo.obr_date}, document {@code observationdate} and hospital report
+         * {@code reportDate}; the default.
+         */
         SERVICE_OBSERVATION("serviceObservation"),
-        /** Lab {@code hl7TextMessage.created} and document {@code contentdatetime}. */
+        /**
+         * Lab {@code hl7TextMessage.created}, document {@code contentdatetime} and hospital report
+         * {@code timeReceived}.
+         */
         RECEIVED_CREATED("receivedCreated");
 
         private final String preferenceValue;
@@ -283,6 +288,7 @@ public class InboxCategoryDao {
             this.abnormalStatus = abnormalStatus;
 
             this.receivedCreated = dateSearchType == DateSearchType.RECEIVED_CREATED;
+            String hrmDateColumn = receivedCreated ? "h.timeReceived" : "h.reportDate";
 
             if (startDate != null && !startDate.equals("")) {
                 if (receivedCreated) {
@@ -297,7 +303,7 @@ public class InboxCategoryDao {
                     labDateParams.add(startDate);
                 }
 
-                hrmDateSql += "AND h.timeReceived >= :hrmStartDate ";
+                hrmDateSql += "AND " + hrmDateColumn + " >= :hrmStartDate ";
                 hrmParams.put("hrmStartDate", startDate + " 00:00:00");
             }
 
@@ -314,7 +320,7 @@ public class InboxCategoryDao {
                     labDateParams.add(java.time.LocalDate.parse(endDate).plusDays(1).toString());
                 }
 
-                hrmDateSql += "AND h.timeReceived <= :hrmEndDate ";
+                hrmDateSql += "AND " + hrmDateColumn + " <= :hrmEndDate ";
                 hrmParams.put("hrmEndDate", endDate + " 23:59:59");
             }
 

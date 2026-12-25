@@ -23,7 +23,9 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.on;
 
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
@@ -212,6 +214,9 @@ public class HRMResultsData {
             return Collections.emptyList();
         }
 
+        boolean datedByReceipt = SpringUtils.getBean(InboxDateSearchTypeResolver.class).resolve()
+                == DateSearchType.RECEIVED_CREATED;
+
         // Obtain read-only access filter ONCE before iterating provider routes.
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
                 HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, false);
@@ -247,7 +252,7 @@ public class HRMResultsData {
             }
 
             Demographic linkedPatient = loadFirstLinkedPatient(loggedInInfo, demographicManager, links);
-            LabResultData mappedRow = mapToLabResultData(doc, route, report, linkedPatient);
+            LabResultData mappedRow = mapToLabResultData(doc, route, report, linkedPatient, datedByReceipt);
             if (report == null) {
                 // The row stays, or nobody would learn that a report is waiting.
                 mappedRow.label = HRMUtil.unreadableName(mappedRow.label, loggedInInfo.getLocale());
@@ -343,7 +348,8 @@ public class HRMResultsData {
     }
 
     private static LabResultData mapToLabResultData(
-            HRMDocument doc, HRMDocumentToProvider route, HRMReport report, Demographic patient) {
+            HRMDocument doc, HRMDocumentToProvider route, HRMReport report, Demographic patient,
+            boolean datedByReceipt) {
         LabResultData row = new LabResultData(LabResultData.HRM);
         row.labType = LabResultData.HRM;
         row.discipline = "HRM";
@@ -352,9 +358,13 @@ public class HRMResultsData {
         // never collapse distinct patients' HRM reports across facilities.
         row.accessionNumber = null;
 
-        Date received = doc.getTimeReceived();
-        row.setDateObj(received);
-        row.dateTime = received == null ? "" : new SimpleDateFormat(DATE_TIME_PATTERN).format(received);
+        // The date the inbox searches by, so that a row never seems to lie outside the dates asked for.
+        // The other one stands in when it is missing: every row needs a date to sort by.
+        Date searched = datedByReceipt ? doc.getTimeReceived() : doc.getReportDate();
+        Date other = datedByReceipt ? doc.getReportDate() : doc.getTimeReceived();
+        Date shown = searched == null ? other : searched;
+        row.setDateObj(shown);
+        row.dateTime = shown == null ? "" : new SimpleDateFormat(DATE_TIME_PATTERN).format(shown);
 
         String normalizedStatus = normalizeStatus(
                 report == null ? null : report.getResultStatus(), doc.getReportStatus());
