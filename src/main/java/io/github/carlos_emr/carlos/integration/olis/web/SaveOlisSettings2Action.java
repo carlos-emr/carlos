@@ -124,6 +124,9 @@ public class SaveOlisSettings2Action extends ActionSupport {
                 persistPollTarget(pollTarget, loggedInInfo.getLoggedInProviderNo());
             }
             OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=SAVED");
+        } catch (RefusedPollTargetException refused) {
+            OlisWebReplies.sendValidatedPrgRedirect(
+                    request, response, "/admin/olis/settings?outcome=" + refused.outcome);
         } catch (OlisValidationException | OlisCredentialVaultException invalid) {
             LOGGER.warn("OLIS settings validation rejected: {}", invalid.getClass().getSimpleName());
             OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=INVALID");
@@ -173,16 +176,28 @@ public class SaveOlisSettings2Action extends ActionSupport {
             String scopeType, String licenseType, String licenseNumber, String providerNo, boolean enabled) {
     }
 
+    /** A polling target that cannot be saved; the page explains the outcome to the administrator. */
+    private static final class RefusedPollTargetException extends OlisValidationException {
+        private static final long serialVersionUID = 1L;
+        private final String outcome;
+
+        private RefusedPollTargetException(String outcome) {
+            super("Polling target refused: " + outcome);
+            this.outcome = outcome;
+        }
+    }
+
     private static ValidatedPollTarget parseAndValidatePollTarget(HttpServletRequest request) {
         String scopeType = trimToNull(request.getParameter("pollTargetScopeType"));
         String licenseType = trimToNull(request.getParameter("pollTargetLicenseType"));
         String licenseNumber = trimToNull(request.getParameter("pollTargetLicenseNumber"));
         String providerNo = trimToNull(request.getParameter("pollTargetProviderNo"));
-        if (scopeType == null && licenseType == null && licenseNumber == null) {
+        // The scope and the "enabled" box alone do not describe a target.
+        if (licenseType == null && licenseNumber == null && providerNo == null) {
             return null;
         }
         if (scopeType == null || licenseType == null || licenseNumber == null) {
-            throw new OlisValidationException("Polling target requires scopeType, licenseType, and licenseNumber");
+            throw new RefusedPollTargetException("TARGET_INCOMPLETE");
         }
         if (!OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(scopeType)
                 && !OlisProviderPollState.SCOPE_FACILITY_Z06.equals(scopeType)) {

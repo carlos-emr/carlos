@@ -69,6 +69,9 @@
             <c:when test="${olisOutcome eq 'INVALID'}">
                 <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.saveError"/></div>
             </c:when>
+            <c:when test="${olisOutcome eq 'TARGET_INCOMPLETE'}">
+                <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.targetIncomplete"/></div>
+            </c:when>
             <c:when test="${olisOutcome eq 'POLLED'}">
                 <div class="alert alert-success" role="status"><fmt:message key="olis.settings.outcome.pollTriggered"/></div>
             </c:when>
@@ -315,6 +318,7 @@
                     <div class="col-md-3">
                         <label for="pollTargetScopeType" class="form-label small mb-1"><fmt:message key="olis.settings.label.pollTargetScopeType"/></label>
                         <select id="pollTargetScopeType" name="pollTargetScopeType" class="form-select form-select-sm">
+                            <option value=""><fmt:message key="olis.settings.scope.none"/></option>
                             <option value="PROVIDER_Z04"><fmt:message key="olis.settings.scope.provider"/></option>
                             <option value="FACILITY_Z06"><fmt:message key="olis.settings.scope.facility"/></option>
                         </select>
