@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -325,6 +326,61 @@ class ShippedBonusIndicatorCohortIntegrationTest {
                 .isEqualTo(Map.of("FAKE-lab-results", "01-20-2026"));
     }
 
+    // The template writes the list twice: as display columns and in the query itself.
+    @ParameterizedTest(name = "query as written: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should show the most recent test when colonoscopy, stool test and lab result differ")
+    void shouldShowMostRecentTest_whenKindsDiffer(boolean asWritten) throws Exception {
+        int colonoscopyThenStool = patient("FAKE-colonoscopy-then-stool");
+        prevention(colonoscopyThenStool, "COLONOSCOPY", "2023-11-01", COMPLETED);
+        prevention(colonoscopyThenStool, "FOBT", "2026-02-01", COMPLETED);
+        int stoolThenLab = patient("FAKE-stool-then-lab");
+        prevention(stoolThenLab, "FOBT", "2023-12-01", COMPLETED);
+        measurement(stoolThenLab, "FOBTLAB", "2026-02-01");
+        int labThenColonoscopy = patient("FAKE-lab-then-colonoscopy");
+        measurement(labThenColonoscopy, "FOBTLAB", "2023-12-01");
+        prevention(labThenColonoscopy, "COLONOSCOPY", "2026-02-01", COMPLETED_EXTERNALLY);
+        int sameDay = patient("FAKE-same-day");
+        prevention(sameDay, "FOBT", "2026-02-01", COMPLETED);
+        prevention(sameDay, "COLONOSCOPY", "2026-02-01", COMPLETED);
+        // A test that was done is shown before a refusal of the other one, whichever came later.
+        int declinedThenStool = patient("FAKE-declined-then-stool");
+        prevention(declinedThenStool, "COLONOSCOPY", "2024-02-01", DECLINED);
+        prevention(declinedThenStool, "FOBT", "2026-02-01", COMPLETED);
+        int labThenDeclined = patient("FAKE-lab-then-declined");
+        measurement(labThenDeclined, "FOBTLAB", "2026-02-01");
+        prevention(labThenDeclined, "COLONOSCOPY", "2026-03-01", DECLINED);
+        prevention(labThenDeclined, "FOBT", "2026-03-01", DECLINED);
+        int bothDeclined = patient("FAKE-both-declined");
+        prevention(bothDeclined, "COLONOSCOPY", "2024-02-01", DECLINED);
+        prevention(bothDeclined, "FOBT", "2026-02-01", DECLINED);
+
+        String template = "colorectal_cancer_bonus.xml";
+        assertThat(summary(template)).isEqualTo(new Summary(6, 1));
+        Map<String, String> tests = column(template, "Prevention", asWritten);
+        Map<String, String> statuses = column(template, "Status", asWritten);
+        Map<String, String> dates = column(template, "Prevention Date", asWritten);
+        Map<String, String> onMarch31 = column(template, "March 31", asWritten);
+        Map<String, String> onSeptember30 = column(template, "Sept 30", asWritten);
+        Map<String, String> today = column(template, "Current", asWritten);
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(tests).isEqualTo(Map.of(
+                    "FAKE-colonoscopy-then-stool", "FOBT", "FAKE-stool-then-lab", "FOBT",
+                    "FAKE-lab-then-colonoscopy", "Colonoscopy", "FAKE-same-day", "Colonoscopy",
+                    "FAKE-declined-then-stool", "FOBT", "FAKE-lab-then-declined", "FOBT",
+                    "FAKE-both-declined", "FOBT"));
+            softly.assertThat(statuses).isEqualTo(Map.of(
+                    "FAKE-colonoscopy-then-stool", "Eligible", "FAKE-stool-then-lab", "Eligible",
+                    "FAKE-lab-then-colonoscopy", "Eligible", "FAKE-same-day", "Eligible",
+                    "FAKE-declined-then-stool", "Eligible", "FAKE-lab-then-declined", "Eligible",
+                    "FAKE-both-declined", "Refused"));
+            softly.assertThat(dates).hasSize(7).allSatisfy((name, date) -> assertThat(date).isEqualTo("02-01-2026"));
+            softly.assertThat(onMarch31).allSatisfy((name, months) -> assertThat(months).isEqualTo("1.9"));
+            softly.assertThat(onSeptember30).allSatisfy((name, months) -> assertThat(months).isEqualTo("7.9"));
+            softly.assertThat(today).allSatisfy((name, months) -> assertThat(months).isEqualTo("10.7"));
+        });
+    }
+
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({
             "breast_cancer_bonus.xml, MAM, Last MAM Date",
@@ -545,16 +601,23 @@ class ShippedBonusIndicatorCohortIntegrationTest {
 
     /** One column of the patient list, by patient last name. */
     private Map<String, String> column(String template, String title) throws Exception {
+        return column(template, title, false);
+    }
+
+    /** As above; {@code asWritten} reads the select list of the query instead of the display columns. */
+    private Map<String, String> column(String template, String title, boolean asWritten) throws Exception {
         IndicatorTemplateXML xml = load(template);
         DrilldownQueryHandler handler = new DrilldownQueryHandler();
-        handler.setColumns(xml.getDrilldownDisplayColumns());
+        if (!asWritten) {
+            handler.setColumns(xml.getDrilldownDisplayColumns());
+        }
         handler.setParameters(xml.getDrilldownParameters(null));
         handler.setRanges(xml.getDrilldownRanges());
         List<Map<String, String>> displayed = run(handler.buildBoundQuery(xml.getDrilldownQuery()));
         Map<String, String> values = new LinkedHashMap<>();
         for (Map<String, String> row : displayed) {
             assertThat(row).containsKey(title);
-            String name = row.get("Patient Name").split(",")[0];
+            String name = row.get(asWritten ? "Name" : "Patient Name").split(",")[0];
             assertThat(values.put(name, row.get(title))).as("one row for %s", name).isNull();
         }
         return values;

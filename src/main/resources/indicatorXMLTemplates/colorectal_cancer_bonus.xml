@@ -200,7 +200,7 @@
 			<column id="prevention" name="CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN RECENT.prevention
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN 'Colonoscopy'
 					WHEN FOBT.id IS NOT NULL OR FOBTM.id IS NOT NULL
 					THEN 'FOBT'
@@ -209,9 +209,9 @@
 			<column id="preventiondate" name="CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN IFNULL( DATE_FORMAT(RECENT.prevention_date, '%m-%d-%Y' ), 0)
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN IFNULL( DATE_FORMAT(COLO.prevention_date, '%m-%d-%Y' ), 0)
-					WHEN FOBT.id IS NOT NULL 
+					WHEN FOBT.precedence >= IFNULL(FOBTM.precedence, '')
 					THEN IFNULL( DATE_FORMAT(FOBT.prevention_date, '%m-%d-%Y' ), 0)
 					WHEN FOBTM.id IS NOT NULL
 					THEN IFNULL( DATE_FORMAT(FOBTM.dateObserved, '%m-%d-%Y' ), 0)
@@ -220,9 +220,9 @@
 			<column id="march31" name="CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN FOBT.id IS NOT NULL 
+					WHEN FOBT.precedence >= IFNULL(FOBTM.precedence, '')
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(FOBT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBTM.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(FOBTM.dateObserved)) / 365.25 * 12, 1 ), 0)
@@ -231,9 +231,9 @@
 			<column id="sept30" name="CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN FOBT.id IS NOT NULL 
+					WHEN FOBT.precedence >= IFNULL(FOBTM.precedence, '')
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(FOBT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBTM.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(FOBTM.dateObserved)) / 365.25 * 12, 1 ), 0)
@@ -242,9 +242,9 @@
 			<column id="current" name="CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN FOBT.id IS NOT NULL 
+					WHEN FOBT.precedence >= IFNULL(FOBTM.precedence, '')
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(FOBT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBTM.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(FOBTM.dateObserved)) / 365.25 * 12, 1 ), 0)
@@ -286,7 +286,7 @@
 				CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN RECENT.prevention
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN "Colonoscopy"
 					WHEN FOBT.id IS NOT NULL OR FOBTM.id IS NOT NULL
 					THEN "FOBT"
@@ -296,9 +296,9 @@
 				CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN IFNULL( DATE_FORMAT(RECENT.prevention_date, '%m-%d-%Y' ), 0)
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN IFNULL( DATE_FORMAT(COLO.prevention_date, '%m-%d-%Y' ), 0)
-					WHEN FOBT.id IS NOT NULL 
+					WHEN FOBT.precedence >= IFNULL(FOBTM.precedence, '')
 					THEN IFNULL( DATE_FORMAT(FOBT.prevention_date, '%m-%d-%Y' ), 0)
 					WHEN FOBTM.id IS NOT NULL
 					THEN IFNULL( DATE_FORMAT(FOBTM.dateObserved, '%m-%d-%Y' ), 0)
@@ -308,9 +308,9 @@
 				CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN FOBT.id IS NOT NULL 
+					WHEN FOBT.precedence >= IFNULL(FOBTM.precedence, '')
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(FOBT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBTM.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(FOBTM.dateObserved)) / 365.25 * 12, 1 ), 0)
@@ -320,9 +320,9 @@
 				CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN FOBT.id IS NOT NULL 
+					WHEN FOBT.precedence >= IFNULL(FOBTM.precedence, '')
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(FOBT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBTM.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(FOBTM.dateObserved)) / 365.25 * 12, 1 ), 0)
@@ -332,9 +332,9 @@
 				CASE 
 					WHEN RECENT.prevention_date IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(RECENT.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN COLO.id IS NOT NULL
+					WHEN COLO.precedence >= GREATEST( IFNULL(FOBT.precedence, ''), IFNULL(FOBTM.precedence, '') )
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(COLO.prevention_date)) / 365.25 * 12, 1 ), 0)
-					WHEN FOBT.id IS NOT NULL 
+					WHEN FOBT.precedence >= IFNULL(FOBTM.precedence, '')
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(FOBT.prevention_date)) / 365.25 * 12, 1 ), 0)
 					WHEN FOBTM.id IS NOT NULL
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(FOBTM.dateObserved)) / 365.25 * 12, 1 ), 0)
@@ -371,9 +371,13 @@
 			LEFT JOIN dxresearch dxr 
 			ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
 		
+			-- The list shows one test: of the latest colonoscopy, FOBT and FOBT measurement the one with the
+			-- highest precedence, a refusal below everything else and then the later date.
+
 			-- LOOK FOR CURRENT COLONOSCOPY
 			LEFT JOIN ( 
-				SELECT p.demographic_no, p.id, p.prevention_date, p.refused
+				SELECT p.demographic_no, p.id, p.prevention_date, p.refused,
+					CONCAT( CASE WHEN p.refused = 1 THEN '0' ELSE '1' END, DATE(p.prevention_date) ) AS precedence
 				FROM (
 					-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 					-- A declined repeat does not supersede an earlier result or exclusion.
@@ -394,7 +398,8 @@
 		
 			-- LOOK FOR FOBT RESULTS
 			LEFT JOIN ( 
-				SELECT p.demographic_no, p.id, p.prevention_date, p.refused
+				SELECT p.demographic_no, p.id, p.prevention_date, p.refused,
+					CONCAT( CASE WHEN p.refused = 1 THEN '0' ELSE '1' END, DATE(p.prevention_date) ) AS precedence
 				FROM (
 					-- The latest entry by its own date, not the one typed in last; the id only breaks a tie.
 					-- A declined repeat does not supersede an earlier result or exclusion.
@@ -415,7 +420,7 @@
 		
 			-- LOOK FOR FOBT IN MEASUREMENTS.
 			LEFT JOIN (
-				SELECT m1.id, m1.demographicNo, m1.dateObserved
+				SELECT m1.id, m1.demographicNo, m1.dateObserved, CONCAT( '1', DATE(m1.dateObserved) ) AS precedence
 				FROM (
 					SELECT m.id, m.demographicNo, m.dateObserved,
 						ROW_NUMBER() OVER ( PARTITION BY m.demographicNo ORDER BY m.dateObserved DESC, m.id DESC ) AS recency
