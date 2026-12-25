@@ -202,7 +202,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
                 noOpTransactionManager(), Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
                 "node-test", 5,
                 (payload, target, actor) -> new OlisPollIngestionCallback.IngestionPageSummary(2, 2, 0, null,
-                        List.of(FIXED_NOW.minusSeconds(60), FIXED_NOW.minusSeconds(90))));
+                        List.of(FIXED_NOW.minusSeconds(60), FIXED_NOW.minusSeconds(90)), List.of()));
 
         OlisPollRun run = orchestrator.runScheduledPoll();
 

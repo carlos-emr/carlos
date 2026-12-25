@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisPolledPageParser;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
@@ -71,13 +72,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Clean-room OSCAR 19-compatible OLIS clinical inbox persistence, Placer Group version chaining,
@@ -123,6 +127,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     private final MeasurementMapDao measurementMapDao;
     private final LabMeasurementFilingService measurementFiling;
     private final Clock clock;
+    private final OlisPolledPageParser polledPageParser;
+    private final TransactionTemplate perReport;
 
     /**
      * Constructs the OLIS inbox ingestion service with all required parsers and DAOs.
@@ -138,6 +144,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @param measurementMapDao     MeasurementMapDao LOINC-to-flowsheet mapping DAO
      * @param measurementFiling     LabMeasurementFilingService files a report's measurements after its commit
      * @param clock                 Clock UTC clock
+     * @param transactionManager    PlatformTransactionManager commits the reports of a polled page one by one
      */
     public OlisInboxIngestionService(
             OlisHl7v251ResponseParser hl7Parser,
@@ -150,7 +157,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             LabRoutingLookupDao labRoutingLookupDao,
             MeasurementMapDao measurementMapDao,
             LabMeasurementFilingService measurementFiling,
-            Clock clock) {
+            Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.hl7Parser = Objects.requireNonNull(hl7Parser, "hl7Parser");
         this.fhirParser = Objects.requireNonNull(fhirParser, "fhirParser");
         this.fhirToHl7Converter = Objects.requireNonNull(fhirToHl7Converter, "fhirToHl7Converter");
@@ -162,11 +170,16 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         this.measurementMapDao = Objects.requireNonNull(measurementMapDao, "measurementMapDao");
         this.measurementFiling = Objects.requireNonNull(measurementFiling, "measurementFiling");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.polledPageParser = new OlisPolledPageParser(hl7Parser);
+        this.perReport = new TransactionTemplate(Objects.requireNonNull(transactionManager, "transactionManager"));
+        this.perReport.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.perReport.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     /**
      * Implements {@link OlisPollIngestionCallback#ingestResponsePage} for scheduled and manual
-     * {@code Z04} / {@code Z06} HL7 v2.5.1 polling cycles.
+     * {@code Z04} / {@code Z06} HL7 v2.5.1 polling cycles. A report that cannot be read or stored is named in the
+     * summary and does not keep the others of the page out of the inbox.
      *
      * @param hl7ResponsePayload String raw HL7 v2.5.1 {@code RSP^K11} / {@code ORU^R01} payload
      * @param target             OlisProviderPollState polling target metadata
@@ -175,42 +188,64 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @throws OlisTransportException if OLIS did not accept the query, so that the poll keeps its start time
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public IngestionPageSummary ingestResponsePage(
             String hl7ResponsePayload, OlisProviderPollState target, String actor) {
         if (hl7ResponsePayload == null || hl7ResponsePayload.isBlank()) {
             throw notAcknowledged();
         }
-        OlisHl7v251ResponseParser.OlisHl7ParseResult parsed = hl7Parser.parse(hl7ResponsePayload);
+        OlisPolledPageParser.PolledPage page = polledPageParser.parse(hl7ResponsePayload);
+        OlisHl7v251ResponseParser.OlisHl7ParseResult parsed = page.readable();
         requireAcceptedQuery(parsed.acknowledgementCode(), parsed.queryResponseStatus());
         String targetProviderNo = (target != null
                 && OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(target.getScopeType())
                 && target.getProviderNo() != null && !target.getProviderNo().isBlank())
                 ? target.getProviderNo().trim() : null;
 
-        int received = parsed.reports().size();
         int ingested = 0;
         int duplicates = 0;
-        List<Instant> changeTimes = new ArrayList<>();
-        for (OlisNormalizedReport report : parsed.reports()) {
-            OlisIngestionResult result = ingestNormalizedReportInternal(report, null, targetProviderNo, actor);
-            if (result.status() == OlisIngestionResult.Status.INGESTED) {
-                ingested++;
-            } else if (result.status() == OlisIngestionResult.Status.DUPLICATE_SKIPPED) {
-                duplicates++;
-            }
-            changeTime(report).ifPresent(changeTimes::add);
+        List<MissingReport> missing = new ArrayList<>();
+        for (OlisPolledPageParser.UnreadableOrder order : page.unreadable()) {
+            missing.add(new MissingReport(order.orderNumber(), changeTime(order.lastUpdatedTimestamp()), false));
         }
-        return new IngestionPageSummary(received, ingested, duplicates, parsed.continuationPointer(), changeTimes);
+        for (OlisNormalizedReport report : parsed.reports()) {
+            try {
+                OlisIngestionResult result = perReport.execute(status ->
+                        ingestNormalizedReportInternal(report, null, targetProviderNo, actor));
+                if (result.status() == OlisIngestionResult.Status.INGESTED) {
+                    ingested++;
+                } else if (result.status() == OlisIngestionResult.Status.DUPLICATE_SKIPPED) {
+                    duplicates++;
+                }
+            } catch (OlisParseException unreadable) {
+                LOGGER.warn("A polled OLIS report could not be read: {}", unreadable.getErrorCode());
+                missing.add(missing(report, false));
+            } catch (RuntimeException notStored) {
+                // Only the class: the text of the exception can quote what was to be stored.
+                LOGGER.error("A polled OLIS report could not be stored: {}", notStored.getClass().getSimpleName());
+                missing.add(missing(report, true));
+            }
+        }
+        List<Instant> changeTimes = Stream.concat(
+                parsed.reports().stream().map(report -> changeTime(report.lastUpdatedTimestamp())),
+                page.unreadable().stream().map(order -> changeTime(order.lastUpdatedTimestamp())))
+                .filter(Objects::nonNull).toList();
+        return new IngestionPageSummary(parsed.reports().size() + page.unreadable().size(), ingested, duplicates,
+                parsed.continuationPointer(), changeTimes, missing);
+    }
+
+    private static MissingReport missing(OlisNormalizedReport report, boolean readable) {
+        return new MissingReport(
+                firstNonBlank(report.placerGroupNumber(), report.accessionNumber(), report.fillerOrderNumber()),
+                changeTime(report.lastUpdatedTimestamp()), readable);
     }
 
     /** {@code OBR-22}, which the parser gives in the clinic's time. In the repeated hour of autumn the earlier one. */
-    private static Optional<Instant> changeTime(OlisNormalizedReport report) {
+    private static Instant changeTime(String lastUpdatedTimestamp) {
         try {
-            return Optional.of(LocalDateTime.parse(report.lastUpdatedTimestamp(), OBR_DATE_FORMAT)
-                    .atZone(ZoneId.systemDefault()).toInstant());
+            return LocalDateTime.parse(lastUpdatedTimestamp, OBR_DATE_FORMAT)
+                    .atZone(ZoneId.systemDefault()).toInstant();
         } catch (DateTimeParseException notAFullTime) {
-            return Optional.empty();
+            return null;
         }
     }
 

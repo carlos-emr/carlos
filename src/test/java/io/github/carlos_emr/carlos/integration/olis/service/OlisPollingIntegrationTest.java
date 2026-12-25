@@ -7,8 +7,10 @@ package io.github.carlos_emr.carlos.integration.olis.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,7 +20,9 @@ import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConsentOverrideLogDao;
@@ -46,7 +50,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -90,6 +96,8 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
     private final BreakableLockDao locks = new BreakableLockDao();
     private final BreakableRunDao runs = new BreakableRunDao();
     private final OlisAlertEventDao alerts = new OlisAlertEventDao();
+    /** Orders that the database refuses. */
+    private final Set<String> unstorable = new HashSet<>();
     private TransactionTemplate tx;
     private OlisInboxIngestionService ingestion;
 
@@ -99,9 +107,18 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         for (Object dao : List.of(configs, states, locks, runs, alerts)) {
             applicationContext.getAutowireCapableBeanFactory().autowireBean(dao);
         }
+        Hl7TextInfoDao faultyInfos = mock(Hl7TextInfoDao.class, delegatesTo(infos));
+        doAnswer(call -> {
+            Hl7TextInfo info = call.getArgument(0);
+            if (unstorable.contains(info.getAccessionNumber())) {
+                throw new DataAccessResourceFailureException("FAKE report refused");
+            }
+            infos.persist(info);
+            return null;
+        }).when(faultyInfos).persist(any());
         ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
-                new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
-                measurementMap, filing, clock);
+                new OlisFhirToHl7Converter(), messages, faultyInfos, providers, patients, lookups,
+                measurementMap, filing, clock, transactions);
         removeEverything();
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
@@ -433,6 +450,335 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         assertThat(health.getLastFailureAt()).isNull();
     }
 
+    @Test
+    void shouldAskForFewerReports_whenTheAnswerIsTooLarge() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.largestAnswer = 5;
+        for (int order = 0; order < 12; order++) {
+            olis.release(new OlisStandIn.Report(
+                    "FAKE-" + order, List.of(START.minusSeconds(600 - order)), "ST", order < 2 ? 5 : 1));
+        }
+
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+
+        assertThat(storedOrders()).hasSize(12).doesNotHaveDuplicates();
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(589));
+        assertThat(olis.queries).extracting(OlisHl7QueryRequest::getMaxQuantity).startsWith(100, 10, 1).endsWith(1);
+        assertThat(olis.queries).extracting(OlisHl7QueryRequest::getEndTimestamp).containsOnly(START);
+    }
+
+    @Test
+    void shouldNameTheSizeAsTheCause_whenOneReportAloneIsTooLarge() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.largestAnswer = 5;
+        olis.release(new OlisStandIn.Report("FAKE-1", List.of(START.minusSeconds(60)), "ST", 6));
+
+        assertThat(poll().getErrorCategory()).isEqualTo("SOAP_RESPONSE_TOO_LARGE");
+
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(3600));
+    }
+
+    @Test
+    void shouldStoreTheOtherReports_whenOneCannotBeRead() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-1", START.minusSeconds(180));
+        olis.release(new OlisStandIn.Report("FAKE-NO-TYPE", List.of(START.minusSeconds(60)), "", 1));
+        olis.release("FAKE-3", START.minusSeconds(120));
+
+        OlisPollRun run = poll();
+        clock.forward(Duration.ofMinutes(30));
+        poll();
+
+        assertThat(run.getStatus()).as("the connection works").isEqualTo("SUCCESS");
+        assertThat(run.getErrorCategory()).isEqualTo("REPORT_UNREADABLE");
+        assertThat(run.getReportsReceived()).isEqualTo(3);
+        assertThat(run.getReportsIngested()).isEqualTo(2);
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-3");
+        assertThat(startOf(target)).as("it stays unreadable").isEqualTo(START.minusSeconds(60));
+        assertThat(stored(target).getLastErrorCategory()).isEqualTo("REPORT_UNREADABLE");
+        assertThat(storedAlerts()).as("raised once").singleElement().satisfies(alert -> {
+            assertThat(alert.getSeverity()).isEqualTo("CRITICAL");
+            assertThat(alert.getMessage()).contains("FAKE-NO-TYPE").doesNotContain("POLL", "value", "9999999903");
+        });
+    }
+
+    @Test
+    void shouldAskOnceMoreForAReport_whenItCouldNotBeStored() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-1", START.minusSeconds(180));
+        olis.release("FAKE-BROKEN", START.minusSeconds(120));
+        olis.release("FAKE-3", START.minusSeconds(60));
+        unstorable.add("FAKE-BROKEN");
+
+        OlisPollRun run = poll();
+
+        assertThat(run.getStatus()).isEqualTo("SUCCESS");
+        assertThat(run.getErrorCategory()).isEqualTo("REPORT_NOT_STORED");
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-3");
+        assertThat(storedMessages()).as("nothing is left of the broken one").isEqualTo(2);
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(3600));
+        assertThat(storedAlerts()).singleElement()
+                .satisfies(alert -> assertThat(alert.getMessage()).contains("FAKE-BROKEN"));
+
+        unstorable.clear();
+        clock.forward(Duration.ofMinutes(30));
+        poll();
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-3", "FAKE-BROKEN");
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+    }
+
+    @Test
+    void shouldGoOnAfterTheSecondPoll_whenAReportCanNeverBeStored() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-BROKEN", START.minusSeconds(120));
+        olis.release("FAKE-2", START.minusSeconds(60));
+        unstorable.add("FAKE-BROKEN");
+
+        poll();
+        clock.forward(Duration.ofMinutes(30));
+        poll();
+
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+        assertThat(storedAlerts()).hasSize(1);
+        assertThat(storedOrders()).containsExactly("FAKE-2");
+    }
+
+    @Test
+    void shouldAskOnceMoreForEveryPractitioner_whenAReportCouldNotBeStored() {
+        OlisProviderPollState first = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        OlisProviderPollState second = target(
+                OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-2", "999997", START.minusSeconds(3600));
+        olis.release("FAKE-BROKEN", START.minusSeconds(120));
+        olis.release("FAKE-2", START.minusSeconds(60));
+        unstorable.add("FAKE-BROKEN");
+        poll();
+        unstorable.clear();
+        clock.forward(Duration.ofMinutes(30));
+
+        poll();
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-BROKEN", "FAKE-2");
+        assertThat(inboxesWith("FAKE-BROKEN")).containsExactlyInAnyOrder("999998", "999997");
+        assertThat(storedAlerts()).extracting(OlisAlertEvent::getMessage).hasSize(2)
+                .anyMatch(message -> message.contains("MDL FAKE-1")).anyMatch(message -> message.contains("MDL FAKE-2"));
+        assertThat(List.of(startOf(first), startOf(second))).containsOnly(START.minusSeconds(60));
+    }
+
+    @Test
+    void shouldFailTheTarget_whenNoReportCanBeStored() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-1", START.minusSeconds(120));
+        olis.release("FAKE-2", START.minusSeconds(60));
+        unstorable.addAll(List.of("FAKE-1", "FAKE-2"));
+
+        OlisPollRun run = poll();
+
+        assertThat(run.getStatus()).isEqualTo("FAILED");
+        assertThat(run.getErrorCategory()).isEqualTo("REPORT_NOT_STORED");
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(3600));
+        assertThat(storedAlerts()).extracting(OlisAlertEvent::getMessage).hasSize(2)
+                .anyMatch(message -> message.contains("order FAKE-1 "))
+                .anyMatch(message -> message.contains("order FAKE-2 "));
+        assertThat(failureCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotFailTheTarget_whenTheDatabaseTakesOtherNewReports() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-BROKEN", START.minusSeconds(60));
+        unstorable.add("FAKE-BROKEN");
+        assertThat(poll().getStatus()).as("a single report can be the cause itself").isEqualTo("SUCCESS");
+        clock.forward(Duration.ofMinutes(30));
+        olis.release("FAKE-2", START.plusSeconds(60));
+        olis.release("FAKE-3", START.plusSeconds(120));
+        olis.release("FAKE-4", START.plusSeconds(180));
+        unstorable.addAll(List.of("FAKE-3", "FAKE-4"));
+
+        OlisPollRun run = poll();
+
+        assertThat(storedOrders()).containsExactly("FAKE-2");
+        assertThat(run.getStatus()).isEqualTo("SUCCESS");
+        assertThat(run.getErrorCategory()).isEqualTo("REPORT_NOT_STORED");
+        assertThat(failureCount()).isZero();
+    }
+
+    @Test
+    void shouldStillStoreLaterReports_whenSeveralCanNeverBeStored() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-BROKEN-1", START.minusSeconds(120));
+        olis.release("FAKE-BROKEN-2", START.minusSeconds(60));
+        unstorable.addAll(List.of("FAKE-BROKEN-1", "FAKE-BROKEN-2"));
+        poll();
+        // A quiet practitioner: the first period of 30 days holds only the two that cannot be stored.
+        Instant later = START.plus(Duration.ofDays(35));
+        olis.release("FAKE-3", later);
+        olis.release("FAKE-4", later.plusSeconds(60));
+        clock.forward(Duration.ofDays(37));
+
+        OlisPollRun run = poll();
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-3", "FAKE-4");
+        assertThat(startOf(target)).isEqualTo(later.plusSeconds(60));
+        assertThat(run.getStatus()).isEqualTo("SUCCESS");
+        assertThat(run.getErrorCategory()).isEqualTo("REPORT_NOT_STORED");
+        assertThat(storedAlerts()).as("one for each, raised once").hasSize(2);
+    }
+
+    @Test
+    void shouldReadTheFurtherPages_whenNoReportOfOneCanBeStored() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.ownPageSize = 2;
+        olis.release("FAKE-BROKEN-1", START.minusSeconds(240));
+        olis.release("FAKE-BROKEN-2", START.minusSeconds(180));
+        olis.release("FAKE-3", START.minusSeconds(120));
+        olis.release("FAKE-4", START.minusSeconds(60));
+        unstorable.addAll(List.of("FAKE-BROKEN-1", "FAKE-BROKEN-2"));
+
+        assertThat(poll().getStatus()).as("the database takes reports").isEqualTo("SUCCESS");
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-3", "FAKE-4");
+        assertThat(startOf(target)).as("both are asked for once more").isEqualTo(START.minusSeconds(3600));
+        clock.forward(Duration.ofMinutes(30));
+        poll();
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+    }
+
+    @Test
+    void shouldLoseNoReport_whenTheDatabaseTakesNoneForHours() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-1", START.minusSeconds(120));
+        olis.release("FAKE-2", START.minusSeconds(60));
+        unstorable.addAll(List.of("FAKE-1", "FAKE-2"));
+        for (int repeat = 0; repeat < 4; repeat++) {
+            poll();
+            clock.forward(Duration.ofMinutes(30));
+        }
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(3600));
+        assertThat(storedAlerts()).as("the connection works, so no outage").extracting(OlisAlertEvent::getAlertType)
+                .containsExactly("REPORT_MISSING", "REPORT_MISSING");
+        unstorable.clear();
+
+        poll();
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-2");
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+    }
+
+    @Test
+    void shouldLoseNoReport_whenTheDatabaseStopsTakingThemAfterAnOrdinaryPoll() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-0", START.minusSeconds(600));
+        assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+        clock.forward(Duration.ofMinutes(30));
+        List<String> refused = List.of("FAKE-1", "FAKE-2", "FAKE-3", "FAKE-4", "FAKE-5");
+        for (String order : refused) {
+            olis.release(order, START.plusSeconds(60L * (1 + refused.indexOf(order))));
+        }
+        unstorable.addAll(refused);
+
+        assertThat(poll().getStatus()).as("OLIS sends FAKE-0 again, but nothing new gets in").isEqualTo("FAILED");
+        for (int repeat = 0; repeat < 3; repeat++) {
+            clock.forward(Duration.ofMinutes(30));
+            assertThat(poll().getErrorCategory()).isEqualTo("REPORT_NOT_STORED");
+            assertThat(startOf(target)).isEqualTo(START.minusSeconds(600));
+        }
+        assertThat(storedAlerts()).as("one for each").hasSize(5);
+        unstorable.clear();
+        clock.forward(Duration.ofMinutes(30));
+        poll();
+
+        assertThat(storedOrders())
+                .containsExactlyInAnyOrder("FAKE-0", "FAKE-1", "FAKE-2", "FAKE-3", "FAKE-4", "FAKE-5");
+        assertThat(startOf(target)).isEqualTo(START.plusSeconds(300));
+    }
+
+    @Test
+    void shouldLoseNoReport_whenTheDatabaseStopsTakingThemDuringAPoll() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-1", START.minusSeconds(180));
+        olis.release("FAKE-2", START.minusSeconds(120));
+        olis.release(new OlisStandIn.Report("FAKE-NO-TYPE", List.of(START.minusSeconds(60)), "", 1));
+        unstorable.add("FAKE-2");
+        for (int repeat = 0; repeat < 4; repeat++) {
+            assertThat(poll().getStatus()).isEqualTo("SUCCESS");
+            clock.forward(Duration.ofMinutes(30));
+        }
+        assertThat(startOf(target)).as("the newest in the inbox").isEqualTo(START.minusSeconds(180));
+        unstorable.clear();
+
+        poll();
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-1", "FAKE-2");
+        assertThat(startOf(target)).as("asking again does not help the unreadable one").isEqualTo(START.minusSeconds(60));
+    }
+
+    @Test
+    void shouldLoseNoNewReport_whenOlderOnesCanNeverBeStored() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release("FAKE-BROKEN", START.minusSeconds(120));
+        olis.release("FAKE-2", START.minusSeconds(60));
+        unstorable.add("FAKE-BROKEN");
+        poll();
+        clock.forward(Duration.ofMinutes(30));
+        olis.release("FAKE-3", START.plusSeconds(60));
+        olis.release("FAKE-4", START.plusSeconds(120));
+        unstorable.addAll(List.of("FAKE-3", "FAKE-4"));
+        for (int repeat = 0; repeat < 3; repeat++) {
+            poll();
+            clock.forward(Duration.ofMinutes(30));
+        }
+        assertThat(startOf(target)).as("past the broken one, not past the new ones").isEqualTo(START.minusSeconds(60));
+        unstorable.removeAll(List.of("FAKE-3", "FAKE-4"));
+
+        poll();
+
+        assertThat(storedOrders()).containsExactlyInAnyOrder("FAKE-2", "FAKE-3", "FAKE-4");
+        assertThat(startOf(target)).isEqualTo(START.plusSeconds(120));
+    }
+
+    @Test
+    void shouldNameTheRealFailure_whenAnotherTargetMissesAReport() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-9", "999997", START.minusSeconds(3600));
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        olis.release(new OlisStandIn.Report("FAKE-NO-TYPE", List.of(START.minusSeconds(60)), "", 1));
+        for (int repeat = 0; repeat < 3; repeat++) {
+            olis.onceWhen(query -> "FAKE-9".equals(query.getPractitionerLicenseNumber()), () -> {
+                throw new OlisTransportException("AUTH_FAILURE", "FAKE", "FAKE refused certificate");
+            });
+            assertThat(poll().getErrorCategory()).isEqualTo("AUTH_FAILURE");
+            clock.forward(Duration.ofMinutes(30));
+        }
+
+        OlisConfig health = tx.execute(status -> configs.findSingleton().orElseThrow());
+        assertThat(health.getLastFailureCategory()).isEqualTo("AUTH_FAILURE");
+        assertThat(storedAlerts()).extracting(OlisAlertEvent::getAlertType)
+                .containsExactlyInAnyOrder("REPORT_MISSING", "AUTH_FAILURE");
+    }
+
+    @Test
+    void shouldNameTheMissingStart_whenAnotherTargetMissesAReport() {
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        target(OlisProviderPollState.SCOPE_PROVIDER_Z04, "FAKE-9", "999997", null);
+        olis.release(new OlisStandIn.Report("FAKE-NO-TYPE", List.of(START.minusSeconds(60)), "", 1));
+
+        OlisPollRun run = poll();
+
+        assertThat(run.getStatus()).isEqualTo("PARTIAL");
+        assertThat(run.getErrorCategory()).as("why a target failed").isEqualTo("START_TIME_MISSING");
+    }
+
+    @Test
+    void shouldStartTheNextQueryAtTheNewestChange_ofAnOrderThatCannotBeRead() {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(1800));
+        olis.release(new OlisStandIn.Report(
+                "FAKE-NO-TYPE", List.of(START.minusSeconds(60), START.minusSeconds(3000)), "", 1));
+
+        assertThat(poll().getErrorCategory()).isEqualTo("REPORT_UNREADABLE");
+
+        assertThat(startOf(target)).isEqualTo(START.minusSeconds(60));
+    }
+
     private OlisPollRun poll() {
         OlisQueryGateway gateway = mock(OlisQueryGateway.class);
         when(gateway.executeSystemPollQuery(any(), anyString())).thenAnswer(call -> olis.answer(call.getArgument(0)));
@@ -446,12 +792,16 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
     }
 
     private OlisProviderPollState target(String scope, Instant start) {
+        return target(scope, "FAKE-1", "999998", start);
+    }
+
+    private OlisProviderPollState target(String scope, String license, String providerNo, Instant start) {
         return tx.execute(status -> {
             OlisProviderPollState target = new OlisProviderPollState();
             target.setScopeType(scope);
-            target.setProviderNo("999998");
+            target.setProviderNo(providerNo);
             target.setLicenseType(OlisProviderPollState.SCOPE_FACILITY_Z06.equals(scope) ? "FAC" : "MDL");
-            target.setLicenseNumber("FAKE-1");
+            target.setLicenseNumber(license);
             target.setLastPollTimestamp(start);
             target.setLastUpdateDate(START);
             return states.saveOrUpdate(target);
@@ -470,6 +820,17 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
     private List<String> storedOrders() {
         return tx.execute(status -> em.createQuery("select i.accessionNumber from Hl7TextInfo i", String.class)
                 .getResultList());
+    }
+
+    private List<String> inboxesWith(String order) {
+        return tx.execute(status -> em.createQuery("select r.providerNo from ProviderLabRoutingModel r, Hl7TextInfo i"
+                + " where i.labNumber = r.labNo and i.accessionNumber = :order", String.class)
+                .setParameter("order", order).getResultList());
+    }
+
+    private long storedMessages() {
+        return tx.execute(status -> em.createQuery("select count(m) from Hl7TextMessage m", Long.class)
+                .getSingleResult());
     }
 
     private List<OlisPollRun> storedRuns() {

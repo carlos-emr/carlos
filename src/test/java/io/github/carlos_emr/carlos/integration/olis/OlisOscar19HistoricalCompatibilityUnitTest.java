@@ -65,6 +65,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.openpdf.text.pdf.PdfReader;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Regression test guaranteeing full backward compatibility with historical OSCAR 19
@@ -143,7 +144,8 @@ class OlisOscar19HistoricalCompatibilityUnitTest {
                 new OlisFhirToHl7Converter(),
                 msgDao, infoDao, provDao, patDao, lookupDao, mapDao,
                 RecordedMeasurementFiling.into(new ArrayList<>(), savedExt),
-                Clock.fixed(Instant.parse("2026-12-20T18:00:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-20T18:00:00Z"), ZoneOffset.UTC),
+                mock(PlatformTransactionManager.class));
 
         OlisIngestionResult result = ingestion.ingestNormalizedReport(report, 3019, "999998", "999998");
         assertThat(result.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);

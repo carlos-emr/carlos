@@ -145,6 +145,7 @@ migration/
            V1.0.59.110__index_oneid_token_cleanup_by_login.sql
            V1.0.59.111__keep_ereferral_corrections_and_message_identity.sql
            V1.0.59.114__record_for_whom_olis_was_asked.sql
+           V1.0.59.112__raise_olis_answer_limit.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -222,7 +223,9 @@ provinces' seed rows, run like the regressions below. `bc/V1.0.59.99` grants the
 right its chronic-disease reminders need. `on/V1.0.59.110` indexes the ONE ID token clean-up queue
 by login, so that a password change does not wait for another user's token. `on/V1.0.59.111` keeps a partner's
 correction beside the referral until a clinician decides on it, records which sender a message id belongs to,
-and compares partner-chosen ids exactly. `on/V1.0.59.114` records in the OLIS transaction log for which
+and compares partner-chosen ids exactly. `on/V1.0.59.112` raises the size limit of an OLIS answer from 4 to
+10 MiB, also for clinics that still have the former default, and clears page pointers, which OLIS polling no
+longer keeps between runs. `on/V1.0.59.114` records in the OLIS transaction log for which
 practitioner OLIS was asked. The next available version is `V1.0.59.115`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.

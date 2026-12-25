@@ -241,8 +241,10 @@ class OlisPostMergeReviewFixesUnitTest {
                 });
         OlisPollIngestionCallback twoPages = (payload, target, actor) ->
                 queries.getLast().getContinuationPointer() == null
-                        ? new OlisPollIngestionCallback.IngestionPageSummary(1, 1, 0, "FAKE-DSC-P2", List.of(T1))
-                        : new OlisPollIngestionCallback.IngestionPageSummary(1, 1, 0, null, List.of(T0.plusSeconds(1)));
+                        ? new OlisPollIngestionCallback.IngestionPageSummary(
+                                1, 1, 0, "FAKE-DSC-P2", List.of(T1), List.of())
+                        : new OlisPollIngestionCallback.IngestionPageSummary(
+                                1, 1, 0, null, List.of(T0.plusSeconds(1)), List.of());
 
         // The second page of run 1 fails, so its first page may not move the start.
         OlisPollRun run1 = new OlisPollingOrchestrator(
@@ -459,7 +461,8 @@ class OlisPostMergeReviewFixesUnitTest {
                 lookupDao,
                 mock(MeasurementMapDao.class),
                 RecordedMeasurementFiling.into(new ArrayList<>(), new ArrayList<>()),
-                Clock.fixed(T1, ZoneOffset.UTC));
+                Clock.fixed(T1, ZoneOffset.UTC),
+                mock(PlatformTransactionManager.class));
     }
 
     private static PlatformTransactionManager noOpTransactionManager() {

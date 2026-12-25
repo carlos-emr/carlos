@@ -155,6 +155,16 @@ public class OlisHl7v251ResponseParser {
      * @throws OlisParseException if payload is empty, oversized, or lacks a valid {@code MSH} segment
      */
     public OlisHl7ParseResult parse(String hl7Payload) {
+        return parse(hl7Payload, false);
+    }
+
+    /**
+     * Parses a message as {@link #parse(String)} does.
+     *
+     * @param hl7Payload      String raw HL7 v2.5.1 ER7 message
+     * @param patientsLeftOut boolean {@code true} if patients of the original message were left out of this one
+     */
+    OlisHl7ParseResult parse(String hl7Payload, boolean patientsLeftOut) {
         if (hl7Payload == null || hl7Payload.isBlank()) {
             throw new OlisParseException("OLIS_HL7_EMPTY_PAYLOAD", "HL7 payload must not be empty");
         }
@@ -367,7 +377,7 @@ public class OlisHl7v251ResponseParser {
         // a block mark, was released to a practitioner named on the order and must stay readable. A copy
         // written by CARLOS marks what it withholds on its own patient, request or result.
         List<ConsentWarning> sharedWarnings = envelopeWarnings;
-        if (patients.size() > 1) {
+        if (patients.size() > 1 || patientsLeftOut) {
             // A 920 warning speaks of one patient: with several, only their own mark says which one.
             sharedWarnings = envelopeWarnings.stream()
                     .filter(w -> !PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code())).toList();

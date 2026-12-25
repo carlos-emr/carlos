@@ -190,6 +190,7 @@
         <constructor-arg ref="measurementMapDaoImpl"/>
         <constructor-arg ref="labMeasurementFilingService"/>
         <constructor-arg ref="olisClock"/>
+        <constructor-arg ref="transactionManager"/>
     </bean>
 
     <bean id="olisPollingOrchestrator"

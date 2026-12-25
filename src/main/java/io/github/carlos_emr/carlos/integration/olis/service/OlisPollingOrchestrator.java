@@ -36,6 +36,9 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollLock;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback.IngestionPageSummary;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback.MissingReport;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisFailureCause;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -44,13 +47,17 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -75,6 +82,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       and moves only after every page of a period was stored.</li>
  *   <li>A target without a start is not polled: it is reported once and waits for an administrator.</li>
  *   <li>A practitioner's query covers at most a month at a time, because OLIS refuses more than 31 days.</li>
+ *   <li>A report that cannot be read or stored does not stop the others. It raises one alert that names its order;
+ *       one that could not be stored is asked for once more at the next poll. After that the start still waits as
+ *       long as no newer report is in the inbox, because the database may be the cause.</li>
  *   <li>A continuation pointer ({@code DSC-1}) is good for ten minutes, so it is never kept for the next run.
  *       When OLIS no longer accepts one, the same query is sent again from its first page.</li>
  *   <li>Updates {@code olis_config.consecutive_failure_count} (resetting to {@code 0} on recovery)
@@ -98,11 +108,19 @@ public class OlisPollingOrchestrator {
     /** A day less than the 31 that OLIS allows for a practitioner, so that a clock change cannot exceed them. */
     private static final Duration LONGEST_PRACTITIONER_PERIOD = Duration.ofDays(30);
 
+    /** Reports asked for at a time; after a refusal for size, a tenth of it and in the end one by one. */
+    private static final int LARGEST_PAGE = 100;
+
+    private static final Set<String> SIZE_REFUSALS =
+            Set.of("SOAP_RESPONSE_TOO_LARGE", "OLIS_HL7_PAYLOAD_TOO_LARGE", "OLIS_HL7_SEGMENT_LIMIT");
+
     /** How OLIS may refuse a continuation pointer; its specification does not name the answer. */
     private static final Set<String> POINTER_REFUSALS =
             Set.of("HL7_APP_ERROR", "HL7_APP_REJECT", "HL7_NOT_ACKNOWLEDGED", "SOAP_FAULT");
 
     private static final String START_TIME_MISSING = "START_TIME_MISSING";
+    private static final String REPORT_NOT_STORED = "REPORT_NOT_STORED";
+    private static final DateTimeFormatter ALERT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     private final OlisFeatureAvailability featureAvailability;
@@ -149,7 +167,7 @@ public class OlisPollingOrchestrator {
                 auditLogService, securityInfoManager, transactionManager, clock,
                 "node-" + UUID.randomUUID().toString().substring(0, 8),
                 DEFAULT_MAX_PAGES_PER_QUERY,
-                (payload, target, actor) -> OlisPollIngestionCallback.IngestionPageSummary.EMPTY);
+                (payload, target, actor) -> IngestionPageSummary.EMPTY);
     }
 
     /**
@@ -272,7 +290,7 @@ public class OlisPollingOrchestrator {
 
             OlisPollRun.RunStatus finalStatus =
                     determineFinalStatus(totals.leaseLost, totals.targetsPolled, totals.targetsFailed);
-            String summary = buildRunSummary(finalStatus, totals.leaseLost, totals.lastErrorCategory);
+            String summary = buildRunSummary(finalStatus, totals);
             OlisPollRun completed = finalizeRun(run, finalStatus, totals, summary, safeActor);
             updateConnectionHealth(totals, safeActor);
             return completed;
@@ -326,11 +344,11 @@ public class OlisPollingOrchestrator {
                 "OLIS reports of " + target.getLicenseType() + " " + target.getLicenseNumber()
                         + " are not downloaded: the start time of this polling target is missing.",
                 actor);
-        totals.targetsFailed++;
-        totals.targetsWithoutStart++;
-        if (totals.lastErrorCategory == null) {
+        if (totals.targetsFailed == 0) {
             totals.lastErrorCategory = START_TIME_MISSING;
         }
+        totals.targetsFailed++;
+        totals.targetsWithoutStart++;
     }
 
     /**
@@ -413,19 +431,67 @@ public class OlisPollingOrchestrator {
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         Instant start = target.getLastPollTimestamp();
         Instant periodStart = start;
+        Set<MissingReport> missing = new LinkedHashSet<>();
+        boolean askAgain = false;
+        int storedBefore = totals.reportsIngested;
+        String trouble = null;
         while (true) {
             Instant periodEnd = endOfPeriod(target, periodStart, now);
-            Instant newest = newest(readPeriod(target, periodStart, periodEnd, totals, leaseOwner, actor),
-                    start, periodEnd);
+            List<IngestionPageSummary> pages = readPeriod(target, periodStart, periodEnd, totals, leaseOwner, actor);
+            for (IngestionPageSummary page : pages) {
+                for (MissingReport report : page.missing()) {
+                    if (!missing.add(report)) {
+                        continue;
+                    }
+                    trouble = report.readable() ? REPORT_NOT_STORED : "REPORT_UNREADABLE";
+                    askAgain |= reportMissing(target, report, actor) && report.readable();
+                    totals.reportsMissing++;
+                    if (totals.targetsFailed == 0) {
+                        // The cause of a target that failed says more, also for the outage alert.
+                        totals.lastErrorCategory = trouble;
+                    }
+                }
+            }
             boolean finished = !periodEnd.isBefore(now);
-            if (!saveProgress(target.getId(), start, newest, finished, actor) || finished) {
+            Instant inInbox = newest(pages, OlisPollingOrchestrator::changeTimesInInbox, start, periodEnd);
+            // A newer report in the inbox shows that the database takes reports; without one it may take none.
+            long waiting = missing.stream().filter(report -> report.readable()
+                    && (report.changedAt() == null || !report.changedAt().isBefore(inInbox))).count();
+            if (finished && askAgain && waiting > 1 && totals.reportsIngested == storedBefore) {
+                throw new OlisTransportException(REPORT_NOT_STORED, REPORT_NOT_STORED,
+                        "None of the new OLIS reports could be stored");
+            }
+            Instant newStart = start;
+            if (!askAgain) {
+                newStart = waiting > 0 ? inInbox : newest(pages, IngestionPageSummary::changeTimes, start, periodEnd);
+            }
+            if (!saveProgress(target.getId(), start, newStart, finished, trouble, actor) || finished) {
                 return;
             }
-            start = newest;
+            start = newStart;
             // OLIS includes both ends, so the next period begins where this one ended, also when it was empty.
             periodStart = periodEnd;
             requireLease(leaseOwner, actor);
         }
+    }
+
+    /**
+     * Raises an alert for a report that a target did not get into the inbox, unless there is one already.
+     *
+     * @return {@code true} if this poll of the target is the first to meet it
+     */
+    private boolean reportMissing(OlisProviderPollState target, MissingReport report, String actor) {
+        String order = report.orderNumber().isEmpty() ? "without a number" : report.orderNumber();
+        String changed = report.changedAt() == null
+                ? "" : " (changed " + ALERT_TIME.format(report.changedAt().atZone(ZoneId.systemDefault())) + ")";
+        return auditLogService.recordAlertOnce(OlisAlertEvent.AlertType.REPORT_MISSING, OlisAlertEvent.Severity.CRITICAL,
+                "An OLIS report for " + target.getLicenseType() + " " + target.getLicenseNumber() + ", order "
+                        + order.substring(0, Math.min(order.length(), 60)) + changed + ","
+                        + (report.readable()
+                                ? " could not be stored. The next poll asks for it once more; if it is still missing"
+                                        + " then, look it up in OLIS."
+                                : " could not be read and is not in the inbox. Look it up in OLIS."),
+                actor);
     }
 
     private static Instant endOfPeriod(OlisProviderPollState target, Instant periodStart, Instant now) {
@@ -440,61 +506,80 @@ public class OlisPollingOrchestrator {
      * The newest change up to the end of the period, but never earlier than the start. An order can bring along a
      * later change of one of its tests; taking that would skip what the next periods still have to ask for.
      */
-    private static Instant newest(List<Instant> changeTimes, Instant start, Instant periodEnd) {
+    private static Instant newest(List<IngestionPageSummary> pages,
+            Function<IngestionPageSummary, List<Instant>> changeTimes, Instant start, Instant periodEnd) {
         Instant newest = start;
-        for (Instant changeTime : changeTimes) {
-            if (changeTime.isAfter(newest) && !changeTime.isAfter(periodEnd)) {
-                newest = changeTime;
+        for (IngestionPageSummary page : pages) {
+            for (Instant changeTime : changeTimes.apply(page)) {
+                if (changeTime.isAfter(newest) && !changeTime.isAfter(periodEnd)) {
+                    newest = changeTime;
+                }
             }
         }
         return newest;
     }
 
-    /** Stores all reports of one period and returns when each was changed; asks again once if a pointer is refused. */
-    private List<Instant> readPeriod(OlisProviderPollState target, Instant periodStart, Instant periodEnd,
+    private static List<Instant> changeTimesInInbox(IngestionPageSummary page) {
+        List<Instant> changeTimes = new ArrayList<>(page.changeTimes());
+        page.missing().forEach(report -> changeTimes.remove(report.changedAt()));
+        return changeTimes;
+    }
+
+    /**
+     * Stores all reports of one period. The query is sent again from its first page when OLIS refuses a page pointer,
+     * once, and with fewer reports to a page when an answer is too large. Reports that are in the inbox already are
+     * recognised, so nothing is stored twice.
+     */
+    private List<IngestionPageSummary> readPeriod(OlisProviderPollState target, Instant periodStart, Instant periodEnd,
             RunTotals totals, String leaseOwner, String actor) {
+        int pageSize = LARGEST_PAGE;
         boolean askedAgain = false;
         while (true) {
             try {
-                return readPages(target, periodStart, periodEnd, totals, leaseOwner, actor);
+                return readPages(target, periodStart, periodEnd, pageSize, totals, leaseOwner, actor);
             } catch (PointerRefusedException refused) {
                 if (askedAgain) {
                     throw refused.answer();
                 }
                 askedAgain = true;
-                requireLease(leaseOwner, actor);
+            } catch (OlisTransportException | OlisParseException failure) {
+                if (pageSize == 1 || !SIZE_REFUSALS.contains(resolveErrorCategory(failure))) {
+                    throw failure;
+                }
+                pageSize /= 10;
             }
+            requireLease(leaseOwner, actor);
         }
     }
 
-    private List<Instant> readPages(OlisProviderPollState target, Instant periodStart, Instant periodEnd,
-            RunTotals totals, String leaseOwner, String actor) {
-        List<Instant> changeTimes = new ArrayList<>();
+    private List<IngestionPageSummary> readPages(OlisProviderPollState target, Instant periodStart, Instant periodEnd,
+            int pageSize, RunTotals totals, String leaseOwner, String actor) {
+        List<IngestionPageSummary> pages = new ArrayList<>();
         String pointer = null;
         for (int page = 0; page < maxPagesPerQuery; page++) {
             if (page > 0) {
                 requireLease(leaseOwner, actor);
             }
-            OlisPollIngestionCallback.IngestionPageSummary summary =
-                    readPage(target, buildTargetQuery(target, periodStart, periodEnd, pointer), actor);
+            IngestionPageSummary summary = readPage(
+                    target, buildTargetQuery(target, periodStart, periodEnd, pageSize, pointer), actor);
             totals.reportsReceived += summary.reportsReceived();
             totals.reportsIngested += summary.reportsIngested();
             totals.reportsDuplicate += summary.reportsDuplicate();
-            changeTimes.addAll(summary.changeTimes());
+            pages.add(summary);
             pointer = summary.continuationPointer() == null || summary.continuationPointer().isBlank()
                     ? null : summary.continuationPointer().trim();
             if (pointer == null) {
-                return changeTimes;
+                return pages;
             }
         }
         throw new OlisTransportException("TOO_MANY_PAGES", "TOO_MANY_PAGES",
                 "The OLIS answer did not end within the allowed number of pages");
     }
 
-    private OlisPollIngestionCallback.IngestionPageSummary readPage(
+    private IngestionPageSummary readPage(
             OlisProviderPollState target, OlisHl7QueryRequest request, String actor) {
         boolean furtherPage = request.getContinuationPointer() != null;
-        OlisPollIngestionCallback.IngestionPageSummary summary;
+        IngestionPageSummary summary;
         try {
             OlisSoapResponse response = queryGateway.executeSystemPollQuery(request, actor);
             if (!response.success()) {
@@ -503,9 +588,8 @@ public class OlisPollingOrchestrator {
                         response.faultCode() != null ? response.faultCode() : "SOAP_FAULT",
                         "OLIS SOAP polling target returned a SOAP fault");
             }
-            // The reports are committed before the start of the target moves.
-            summary = requiresNewTx.execute(status ->
-                    ingestionCallbackRef.get().ingestResponsePage(response.hl7ResponsePayload(), target, actor));
+            // Every report is committed by itself, before the start of the target moves.
+            summary = ingestionCallbackRef.get().ingestResponsePage(response.hl7ResponsePayload(), target, actor);
         } catch (OlisTransportException refused) {
             if (furtherPage && POINTER_REFUSALS.contains(refused.getErrorCategory())) {
                 throw new PointerRefusedException(refused);
@@ -513,7 +597,7 @@ public class OlisPollingOrchestrator {
             throw refused;
         }
         if (summary == null) {
-            return OlisPollIngestionCallback.IngestionPageSummary.EMPTY;
+            return IngestionPageSummary.EMPTY;
         }
         if (furtherPage && summary.reportsReceived() == 0) {
             // OLIS gives a pointer only when there is more, so "nothing found" means that it lost the rest.
@@ -524,12 +608,12 @@ public class OlisPollingOrchestrator {
     }
 
     /**
-     * Keeps how far a target was read.
+     * Keeps how far a target was read, and why a report of it is missing, if one is.
      *
      * @return {@code false} if the target was removed or got another start meanwhile; that change is left alone
      */
     private boolean saveProgress(
-            Long targetId, Instant knownStart, Instant newStart, boolean finished, String actor) {
+            Long targetId, Instant knownStart, Instant newStart, boolean finished, String trouble, String actor) {
         return Boolean.TRUE.equals(requiresNewTx.execute(status -> {
             OlisProviderPollState fresh = pollStateDao.find(targetId);
             if (fresh == null || !knownStart.equals(fresh.getLastPollTimestamp())) {
@@ -539,7 +623,7 @@ public class OlisPollingOrchestrator {
             fresh.setContinuationPointer(null);
             fresh.setLastRunStatus(finished ? "SUCCESS" : "IN_PROGRESS");
             if (finished) {
-                fresh.setLastErrorCategory(null);
+                fresh.setLastErrorCategory(trouble);
             }
             fresh.setLastUpdateUser(actor);
             fresh.setLastUpdateDate(clock.instant());
@@ -557,6 +641,7 @@ public class OlisPollingOrchestrator {
             OlisProviderPollState target,
             Instant windowStart,
             Instant windowEnd,
+            int pageSize,
             String continuationPointer) {
         if (isFacility(target)) {
             return OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z06)
@@ -564,6 +649,7 @@ public class OlisPollingOrchestrator {
                     .forProvider(target.getProviderNo())
                     .startTimestamp(windowStart)
                     .endTimestamp(windowEnd)
+                    .maxQuantity(pageSize)
                     .continuationPointer(continuationPointer)
                     .build();
         }
@@ -572,6 +658,7 @@ public class OlisPollingOrchestrator {
                 .forProvider(target.getProviderNo())
                 .startTimestamp(windowStart)
                 .endTimestamp(windowEnd)
+                .maxQuantity(pageSize)
                 .continuationPointer(continuationPointer)
                 .build();
     }
@@ -730,14 +817,15 @@ public class OlisPollingOrchestrator {
     }
 
     private static String buildRunSummary(
-            OlisPollRun.RunStatus status, boolean leaseLost, String lastErrorCategory) {
-        if (leaseLost) {
+            OlisPollRun.RunStatus status, RunTotals totals) {
+        if (totals.leaseLost) {
             return "Polling halted early because distributed lease renewal failed";
         }
         if (status == OlisPollRun.RunStatus.SUCCESS) {
-            return null;
+            return totals.reportsMissing == 0
+                    ? null : totals.reportsMissing + " report(s) are missing from the inbox; see the alerts";
         }
-        String safeCategory = sanitizeErrorCategory(lastErrorCategory);
+        String safeCategory = sanitizeErrorCategory(totals.lastErrorCategory);
         return sanitizeErrorSummary("Polling completed with status " + status.name()
                 + (safeCategory != null ? " (" + safeCategory + ")" : ""));
     }
@@ -748,6 +836,9 @@ public class OlisPollingOrchestrator {
             if (safe != null) {
                 return safe;
             }
+        }
+        if (ex instanceof OlisParseException unreadable && sanitizeErrorCategory(unreadable.getErrorCode()) != null) {
+            return sanitizeErrorCategory(unreadable.getErrorCode());
         }
         return "POLL_TARGET_FAILURE";
     }
@@ -801,6 +892,7 @@ public class OlisPollingOrchestrator {
         private int reportsReceived;
         private int reportsIngested;
         private int reportsDuplicate;
+        private int reportsMissing;
         private boolean leaseLost;
         private String lastErrorCategory;
     }

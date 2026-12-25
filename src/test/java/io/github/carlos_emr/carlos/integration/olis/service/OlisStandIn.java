@@ -42,7 +42,7 @@ final class OlisStandIn {
     }
 
     final List<OlisHl7QueryRequest> queries = new ArrayList<>();
-    final List<Report> reports = new ArrayList<>();
+    private final List<Report> reports = new ArrayList<>();
     /** What OLIS says to a pointer it no longer knows; the specification does not name the answer. */
     String unknownPointerStatus = "AE";
     /** The largest answer that CARLOS takes, counted in {@link Report#size()}. */
@@ -62,7 +62,11 @@ final class OlisStandIn {
     }
 
     void release(String orderNumber, Instant... changes) {
-        reports.add(new Report(orderNumber, List.of(changes), "ST", 1));
+        release(new Report(orderNumber, List.of(changes), "ST", 1));
+    }
+
+    void release(Report report) {
+        reports.add(report);
     }
 
     /** Answers the next query that matches in another way, once. */

@@ -134,7 +134,7 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
         placerGroup = "FAKE-PGN-" + UUID.randomUUID().toString().substring(0, 12);
         ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
-                measurementMap, filing, Clock.systemUTC());
+                measurementMap, filing, Clock.systemUTC(), transactions);
         tx.executeWithoutResult(status -> {
             em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
                     .executeUpdate();

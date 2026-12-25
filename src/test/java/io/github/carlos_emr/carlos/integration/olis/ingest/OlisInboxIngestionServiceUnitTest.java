@@ -79,6 +79,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Unit tests for {@link OlisInboxIngestionService} verifying OSCAR 19 storage/routing invariants
@@ -212,7 +213,8 @@ class OlisInboxIngestionServiceUnitTest {
                 labRoutingLookupDao,
                 measurementMapDao,
                 RecordedMeasurementFiling.into(storedMeasurements, storedMeasurementsExts),
-                fixedClock);
+                fixedClock,
+                mock(PlatformTransactionManager.class));
     }
 
     @Test

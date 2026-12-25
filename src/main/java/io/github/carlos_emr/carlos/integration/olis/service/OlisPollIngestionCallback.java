@@ -46,30 +46,43 @@ public interface OlisPollIngestionCallback {
      * @param reportsDuplicate    int duplicate reports skipped idempotently
      * @param continuationPointer String HL7 {@code DSC-1} continuation pointer if more pages follow (nullable)
      * @param changeTimes         List&lt;Instant&gt; when OLIS last changed each report ({@code OBR-22}), as far as known
+     * @param missing             List&lt;MissingReport&gt; reports of the page that did not get into the inbox
      */
     record IngestionPageSummary(
             int reportsReceived,
             int reportsIngested,
             int reportsDuplicate,
             String continuationPointer,
-            List<Instant> changeTimes) {
+            List<Instant> changeTimes,
+            List<MissingReport> missing) {
 
         /** Empty summary for zero-report responses. */
         public static final IngestionPageSummary EMPTY = new IngestionPageSummary(0, 0, 0, null);
 
         public IngestionPageSummary {
             changeTimes = List.copyOf(changeTimes);
+            missing = List.copyOf(missing);
         }
 
-        /** A page whose reports do not say when they were changed. */
+        /** A page that went in as a whole and whose reports do not say when they were changed. */
         public IngestionPageSummary(
                 int reportsReceived, int reportsIngested, int reportsDuplicate, String continuationPointer) {
-            this(reportsReceived, reportsIngested, reportsDuplicate, continuationPointer, List.of());
+            this(reportsReceived, reportsIngested, reportsDuplicate, continuationPointer, List.of(), List.of());
         }
     }
 
     /**
-     * Ingests an HL7 ER7 response payload inside the caller's transaction boundary.
+     * A report that OLIS sent and that is not in the inbox.
+     *
+     * @param orderNumber String number OLIS and the laboratory know the order by; no patient data
+     * @param changedAt   Instant {@code OBR-22}, {@code null} if unknown
+     * @param readable    boolean {@code true} if it could be read but not stored, so that asking again may help
+     */
+    record MissingReport(String orderNumber, Instant changedAt, boolean readable) {
+    }
+
+    /**
+     * Ingests an HL7 ER7 response payload. Every report is committed by itself before this returns.
      *
      * @param hl7ResponsePayload String raw HL7 response payload
      * @param target             OlisProviderPollState polling target metadata

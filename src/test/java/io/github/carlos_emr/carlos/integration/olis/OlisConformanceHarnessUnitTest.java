@@ -225,7 +225,8 @@ class OlisConformanceHarnessUnitTest {
                 hl7ResponseParser, fhirBundleParser, fhirToHl7Converter,
                 hl7TextMessageDao, hl7TextInfoDao, providerLabRoutingDao,
                 patientLabRoutingDao, labRoutingLookupDao, measurementMapDao,
-                RecordedMeasurementFiling.into(new ArrayList<>(), storedMeasurementsExts), FIXED_CLOCK);
+                RecordedMeasurementFiling.into(new ArrayList<>(), storedMeasurementsExts), FIXED_CLOCK,
+                mock(PlatformTransactionManager.class));
         pdfComposer = new OlisLabPdfComposer();
     }
 
