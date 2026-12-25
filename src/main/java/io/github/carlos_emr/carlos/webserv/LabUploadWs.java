@@ -156,15 +156,9 @@ public class LabUploadWs extends AbstractWs {
         requirePrivilege("_lab", "w");
         String returnMessage, audit;
 
-        LabType labType = LabType.EXCELLERIS;
-        /*
-         * Quick and dirty work around to enable the different lab handler
-         * for Exelleris lab versions used in Ontario.
-         * This wont be a forever solution.
-         */
-        if (CarlosProperties.getInstance().isOntarioBillingRegion()) {
-            labType = LabType.ExcellerisON;
-        }
+        // Excelleris files have one reader for Ontario and one, PATHL7, for the other provinces.
+        LabType labType = CarlosProperties.getInstance().isOntarioBillingRegion()
+                ? LabType.ExcellerisON : LabType.PATHL7;
 
         try {
             audit = importLab(fileName, contents, labType, oscarProviderNo);

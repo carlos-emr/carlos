@@ -51,10 +51,11 @@ class InsideLabUploadWrongTypeIntegrationTest extends LabUploadPageTestBase {
         assertThat(upload("ALPHA", pending)).as("there is no value to lose").isEqualTo("COMPLETED");
     }
 
-    @Test
-    void shouldRefuseTheFile_whenItHoldsNoLabMessage() throws Exception {
-        assertThat(upload("OTHER", "<Messages><Message>FAKE text, not a lab report</Message></Messages>"))
-                .isEqualTo("INVALID");
+    @ParameterizedTest
+    @ValueSource(strings = {"<Messages><Message>FAKE text, not a lab report</Message></Messages>",
+            "FAKE text, not a lab report", " \n", "PID|1||9999999999||FAKE^UPLOAD||19800102|F\r\n"})
+    void shouldRefuseTheFile_whenItHoldsNoLabMessage(String content) throws Exception {
+        assertThat(upload("OTHER", content)).isEqualTo("INVALID");
         assertNothingLeftBehind();
     }
 
