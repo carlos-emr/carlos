@@ -254,10 +254,16 @@ function validateHC() {
         dataType: 'json',
         contentType: 'application/json',
         success: function (data) {
-            showAlert(data.responseDescription);
+            showAlert(data.checked === false ? healthCardNotChecked(data) : data.responseDescription);
         },
         error: function (data) {
             showAlert(i18n.msgAjaxError);
         }
     });
+}
+
+// The Ministry's service refused the clinic's login or could not be reached: that says nothing about the card.
+function healthCardNotChecked(data) {
+    const reason = [data.ebsFaultDescription, data.ebsFaultCode && '(' + data.ebsFaultCode + ')'].filter(Boolean).join(' ');
+    return i18n.msgHealthCardNotChecked + (reason ? '\n' + i18n.msgHealthCardNotCheckedReason + ' ' + reason : '');
 }

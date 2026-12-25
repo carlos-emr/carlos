@@ -168,7 +168,7 @@
                 data-context-path="${pageContext.request.contextPath}"></script>
 
         <!-- Localized record labels -->
-        <script src="${pageContext.request.contextPath}/js/demographic/record-labels-and-alerts.js" integrity="sha384-7hqHuVhYyTypM+LI1XY39iGDvJkTdLBu1zCMKQaGZicen+EGGEqvapgqSVXQx0pj"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-labels-and-alerts.js" integrity="sha384-C6yguslzYD/xggEIkZPx/FhqblD+OeA/g7RlzWh+q/MrzaAMUql4Zw8N1QarjWWb"
                 data-msg-wrong-d-o-b="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.search.msgWrongDOB")) %>"
                 data-msg-name-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgNameRequired")) %>"
                 data-msg-wrong-date="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgWrongDate")) %>"
@@ -189,7 +189,9 @@
                 data-msg-confirm-clear-consent="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgConfirmClearConsent")) %>"
                 data-msg-confirm-enrolled-to-m-r-p="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgConfirmEnrolledToMRP")) %>"
                 data-msg-confirm-clear-enrolled-to="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgConfirmClearEnrolledTo")) %>"
-                data-msg-ajax-error="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgAjaxError")) %>"></script>
+                data-msg-ajax-error="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.demographiceditdemographic.msgAjaxError")) %>"
+                data-msg-health-card-not-checked="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.healthCard.notChecked")) %>"
+                data-msg-health-card-not-checked-reason="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.healthCard.notCheckedReason")) %>"></script>
 
         <script src="${pageContext.request.contextPath}/js/demographic/record-validation.js" integrity="sha384-N78LJUhPmYNYsDcYQrZIlZCi96CaVmPNKMY30DqZdxBJtZBUyT/KIhNq5GGSriw7"
                 data-check-referral="${recordScripts.checkReferral}"></script>
@@ -200,7 +202,7 @@
             <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-POuY8kWNtoWX3dAlvamHBKGI76nuFy7LlK5XabPkDLUcKtOZfJIA3G05Eops6loc"></script>
             <% } %>
         </security:oscarSec>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-Kg4QbsPpMqvKpSf0H47ORATAVHMtFoH2rbHWb4/75bst0GYh8c19ji9J2a/bBd8h"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-m4K/mH+EAfLDDOGHiitRZKzWNIvtj+5rq+IZSASB+NLgYGsZ3izW4d9tEGz2nbz6"
                 data-patient="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"
                 data-current-program="<%= SafeEncode.forHtmlAttribute(currentProgram) %>"
                 data-context-path="${pageContext.request.contextPath}"></script>
