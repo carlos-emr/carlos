@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 88,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4d8d404ef308ae7e90ace756f0abe195534bb7cd"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 66,
+    "sourceBlob": "c764907e643cf218a330b88b790f04bd6b24c13d"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "2d7c57f08379fcdf900bfcce181bddae219cf7bc23a975ff0ad5d97daeb5e155"
 }

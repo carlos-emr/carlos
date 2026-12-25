@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/web/ViewDhdrHistory2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 33,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3bb74445a9cdf5d8fda1949efe3378872d108652"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 33,
+    "sourceBlob": "cafbdcd78e0493ceb79ad70216cc6d83970e0ac8"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "2d7c57f08379fcdf900bfcce181bddae219cf7bc23a975ff0ad5d97daeb5e155"
 }

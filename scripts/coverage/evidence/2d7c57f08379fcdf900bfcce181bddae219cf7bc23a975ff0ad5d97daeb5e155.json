@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "df79089d13721e3e26538ddfb77a321e73778e2e",
+  "comparisonSha256": "14c8bc175407fc2df90d265ced065540852b49441bf990bcf61085635a2bfc69",
+  "baselineCommit": "0c14a4d7aec262b45b0bd4586b3babc246606c51",
+  "baselineSourceTree": "df79089d13721e3e26538ddfb77a321e73778e2e",
+  "baselineTestSourceTree": "55ab7e18f8b042a4a1cde10a526f2d05300d8f8e",
+  "baselineReportSha256": "d03b60ed2485d72d602281df9ba2e26e165c099a53667402340d0739f9fba3de",
+  "baselineLane": "Focused Maven Surefire run for #7527 at 0c14a4d7aec with Temurin 25.0.3 and JaCoCo 0.8.16. Includes schedule navigation, provider selection, DHDR web actions and CSRF filter tests.",
+  "baselineTestCounts": {
+    "tests": 1216,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.Alpha20MutationCsrfIntegrationTest",
+    "io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilterMultipartIntegrationTest",
+    "io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilterValidationFailureIntegrationTest",
+    "io.github.carlos_emr.carlos.app.CsrfGuardContainerPathIntegrationTest",
+    "io.github.carlos_emr.carlos.app.CsrfGuardContainerPathTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.app.MultiReadHttpServletRequestUnitTest",
+    "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderUnitTest",
+    "io.github.carlos_emr.carlos.commn.MultisiteSchedulePageStateRegressionTest",
+    "io.github.carlos_emr.carlos.integration.dhdr.web.DhdrWebActionsUnitTest",
+    "io.github.carlos_emr.carlos.provider.SchedulePageStatusUpdateRegressionTest",
+    "io.github.carlos_emr.carlos.provider.SchedulePageUnbillPostRegressionTest",
+    "io.github.carlos_emr.carlos.provider.web.ScheduleMonthWeekLinkRegressionTest",
+    "io.github.carlos_emr.carlos.provider.web.ScheduleNavigationAssetRegressionTest",
+    "io.github.carlos_emr.carlos.provider.web.ScheduleWeekLinkUnitTest",
+    "io.github.carlos_emr.carlos.providers.gate.ViewProviderControlWorkspaceRoutingUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleMoveValidatorUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeComposerUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolverUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRouteUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceContext2ActionUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceSettingsLoaderUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatus2ActionUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.sec.MalformedRequestParametersTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.ResponseFilterLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.web.JspPageEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.web.RemovedJspReferenceRegressionTest"
+  ],
+  "baselineTestReportsSha256": "69ca335dd6b598766ff5ea35c5e7407149774c98523da3690a6bc2472100a494",
+  "baselineTestReportsHashFormat": "SHA-256 of the report filename to SHA-256 mapping as JSON with sorted keys, compact separators and a final LF.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 66,
+      "sourceBlob": "c764907e643cf218a330b88b790f04bd6b24c13d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/web/ViewDhdrHistory2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 33,
+      "sourceBlob": "cafbdcd78e0493ceb79ad70216cc6d83970e0ac8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleResourceResolver.java": {
+      "lines": 99.47916666666667,
+      "instructions": 99.7148288973384,
+      "branches": 94.02173913043478,
+      "missedLines": [
+        113
+      ],
+      "missedBranchLines": [
+        112,
+        126,
+        132,
+        405,
+        438,
+        448,
+        471,
+        503
+      ],
+      "executableLines": 192,
+      "sourceBlob": "6d8ea984409f040392654d958b52f982b79fd4f8"
+    }
+  }
+}
