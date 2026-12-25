@@ -83,7 +83,7 @@ class FormProseWafExclusionRegressionTest {
     // JSP comments go first, so a stray "<!--" inside one is not read as an HTML opener.
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
-    private static final String ENCODE_TAG = "<carlos:encode";
+    private static final Pattern JSP_TAG = Pattern.compile("<[A-Za-z]+:[A-Za-z]+");
     // An attribute name starts only after a non-name character (the tag's attribute text
     // begins with whitespace), so each name character is scanned once even when no "=" follows.
     private static final Pattern ATTR = Pattern.compile(
@@ -114,6 +114,23 @@ class FormProseWafExclusionRegressionTest {
         for (String field : List.of("other", "otherSymptoms", "p1_other", "symptomOther", "p1OtherText")) {
             assertThat(PROSE_INPUT_NAME.matcher(field).find()).as(field).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("should read a field's name when its translated label holds a language tag")
+    void shouldReadTheFieldName_whenAnEarlierAttributeHoldsAJspTag() {
+        List<String[]> tags = findTags("<textarea id=\"p1_x\" aria-label=\"<fmt:message key='a.b'/> 2w\"\n"
+                + " name=\"p1_x\" rows=\"5\">typed</textarea>");
+
+        assertThat(tags).hasSize(1);
+        assertThat(attrs(tags.get(0)[1])).containsEntry("name", "p1_x").containsEntry("rows", "5");
+    }
+
+    @Test
+    @DisplayName("should cover every parental concerns box of the Rourke 2006 form")
+    void shouldExemptTheTwoWeekConcerns_forTheRourke2006Form() throws IOException {
+        assertThat(group(analyseAll()).get(List.of("/carlos/form/formname", "Rourke2006")))
+                .contains("p1_pConcern2w", "p2_pConcern4m");
     }
 
     /** What one JSP contributes: its save route, form_class, prose cell names, and includes. */
@@ -250,7 +267,7 @@ class FormProseWafExclusionRegressionTest {
 
     /**
      * (kind, attribute text) of every textarea/input/form start tag, in document order. A
-     * scriptlet or an encoder tag inside the attribute list is stepped over whole, so the '>'
+     * scriptlet or an empty JSP tag inside the attribute list is stepped over whole, so the '>'
      * that ends the tag is the first one outside them; any other '<' is an ordinary character.
      * A tag with no closing '>' is skipped and the scan resumes after its name. A hand-written
      * scan, like the generator's: the alternation a single regex needs backtracks super-linearly.
@@ -276,9 +293,8 @@ class FormProseWafExclusionRegressionTest {
                     }
                     j = k + 2;
                 } else {
-                    int afterEncoder = text.regionMatches(true, j, ENCODE_TAG, 0, ENCODE_TAG.length())
-                            ? skipEncoderTag(text, j) : -1;
-                    j = afterEncoder > 0 ? afterEncoder : j + 1;
+                    int afterTag = c == '<' ? skipEmptyJspTag(text, j) : -1;
+                    j = afterTag > 0 ? afterTag : j + 1;
                 }
             }
             if (end < 0) {
@@ -292,15 +308,17 @@ class FormProseWafExclusionRegressionTest {
     }
 
     /**
-     * Index just past the "/>" of the encoder tag opening at start, or -1 when the tag does not
-     * close that way: its body may hold a scriptlet, but no other '<' and no '>' before "/>".
+     * Index just past the "/>" of the empty JSP tag ({@code <prefix:name .../>}) opening at start,
+     * or -1 when no such tag opens there or it does not close that way: its body may hold a
+     * scriptlet, but no other '<' and no '>' before "/>".
      */
-    private static int skipEncoderTag(String text, int start) {
-        int j = start + ENCODE_TAG.length();
-        int n = text.length();
-        if (j < n && (Character.isLetterOrDigit(text.charAt(j)) || text.charAt(j) == '_')) {
+    private static int skipEmptyJspTag(String text, int start) {
+        Matcher tag = JSP_TAG.matcher(text).region(start, text.length());
+        if (!tag.lookingAt()) {
             return -1;
         }
+        int j = tag.end();
+        int n = text.length();
         while (j < n) {
             if (text.startsWith("<%", j)) {
                 int k = text.indexOf("%>", j + 2);

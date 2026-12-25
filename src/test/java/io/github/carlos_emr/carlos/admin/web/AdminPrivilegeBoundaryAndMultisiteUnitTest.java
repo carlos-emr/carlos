@@ -363,8 +363,8 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("the page's localised Add label skips the row's roleId; any other submit still has it checked")
-        void shouldSkipTheRowCheck_onlyForTheAddLabelOfTheUsersLanguage() throws Exception {
+        @DisplayName("the page's fixed Add word skips the row's roleId in every language; any other submit still has it checked")
+        void shouldSkipTheRowCheck_onlyForTheFixedAddWord() throws Exception {
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
             when(targetValidator.mayAssignRole(actor, "receptionist")).thenReturn(true);
             when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(false);
@@ -378,24 +378,21 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("roleId", "90");
             request.setParameter("roleOld", "doctor");
 
-            // A French page labels the button "Ajouter" (global.btnAdd): still Add, row not read.
+            // A French page labels the button "Ajouter" and still posts Add: the row is not read.
             request.addPreferredLocale(java.util.Locale.FRENCH);
-            request.setParameter("submit", "Ajouter");
+            request.setParameter("submit", "Add");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(ActionSupport.SUCCESS);
             verify(secuserroleDao, never()).findById(90);
 
-            // The same text on an English page is no button the page offers: the row is checked.
-            MockHttpServletRequest english = new MockHttpServletRequest("POST", "/admin/test");
-            english.addPreferredLocale(java.util.Locale.ENGLISH);
-            english.setParameters(request.getParameterMap());
-            servletCtx.when(ServletActionContext::getRequest).thenReturn(english);
+            // The label itself is no word the page posts: the row is checked.
+            request.setParameter("submit", "Ajouter");
             assertThatThrownBy(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao)::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
             // Without a roleId there is no row to check.
-            english.setParameter("roleId", "");
+            request.setParameter("roleId", "");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(ActionSupport.SUCCESS);
         }
@@ -480,12 +477,12 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
 
-            // Localized French Delete with missing roleId -> 400
+            // Delete from a French page with missing roleId -> 400
             response = new MockHttpServletResponse();
             servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
             request.removeAllParameters();
             request.addPreferredLocale(java.util.Locale.FRENCH);
-            request.setParameter("submit", "Supprimer");
+            request.setParameter("submit", "Delete");
             request.setParameter("providerId", "200");
             assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(ActionSupport.NONE);

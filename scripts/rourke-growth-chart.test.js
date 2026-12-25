@@ -22,7 +22,7 @@ function headCircumferencePoints(ages, values) {
   const script = PAGE.match(/<script language="JavaScript" type="text\/javascript">\s*<!--([\s\S]*?)\/\/-->/i)[1]
     .replace(/<%=age\(props\.getProperty\("birthDate"\),props\.getProperty\("(\w+)"\)\)%>/g,
       (expression, visit) => ages[visit] ?? '-1.0')
-    .replace(/<%=props\.getProperty\("(\w+)", ?""\)%>/g, (expression, name) => values[name] ?? '')
+    .replace(/<%=SafeEncode\.forJavaScript\(props\.getProperty\("(\w+)", ?""\)\)%>/g, (expression, name) => values[name] ?? '')
     .replace(/<%=\w+%>/g, 'mark.gif');
   assert.doesNotMatch(script, /<%/, 'the page writes a value this test does not model');
   const context = { document: { chart: { width: 1000, height: 1000 }, anchors: [{ innerHTML: '' }] } };
