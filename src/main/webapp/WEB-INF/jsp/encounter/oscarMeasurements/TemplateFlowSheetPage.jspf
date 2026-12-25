@@ -156,6 +156,7 @@
     // up-to-date hidden item would be reported as never recorded (#4433). Display uses the
     // displayed list.
     mi.getMeasurements(new ArrayList<String>(mFlowsheet.getMeasurementList()));
+    mi.getPreventions(loggedInInfo, mFlowsheet);
 
     try{
     	mFlowsheet.getMessages(mi);

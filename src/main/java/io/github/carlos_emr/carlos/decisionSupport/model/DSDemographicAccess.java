@@ -566,6 +566,7 @@ public class DSDemographicAccess {
             List<String> measurementLs = mFlowsheet.getMeasurementList();
 
             mi.getMeasurements(measurementLs);
+            mi.getPreventions(loggedInInfo, mFlowsheet);
             try {
                 mFlowsheet.getMessages(mi);
             } catch (Exception e) {

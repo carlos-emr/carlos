@@ -44,6 +44,7 @@ class FlowSheetEditorJspRegressionTest {
     private static final Path PRINT_FLOWSHEET_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp");
     private static final Path CHART_FLOWSHEET_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("TemplateFlowSheetPage.jspf");
+    private static final Path HEALTH_TRACKER_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("HealthTrackerPage.jspf");
     private static final Path PACKAGED_FAVICON =
             Path.of("src/main/webapp/images/favicon.ico");
 
@@ -75,6 +76,14 @@ class FlowSheetEditorJspRegressionTest {
             assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
                     .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedMeasurementList(mi)")
                     .doesNotContain("mFlowsheet.getVisibleMeasurementList()");
+        }
+    }
+
+    @Test
+    void shouldReadPreventions_beforeTheRemindersAreWorkedOut() throws IOException {
+        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP, HEALTH_TRACKER_PAGE}) {
+            assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
+                    .containsSubsequence("mi.getMeasurements(", "mi.getPreventions(", "mFlowsheet.getMessages(mi);");
         }
     }
 

@@ -212,6 +212,7 @@
 
     MeasurementInfo mi = new MeasurementInfo(demographic_no);
     mi.getMeasurements(new ArrayList<String>(measurements));
+    mi.getPreventions(loggedInInfo, mFlowsheet);
     try {
         mFlowsheet.getMessages(mi);
     } catch (Exception e) {

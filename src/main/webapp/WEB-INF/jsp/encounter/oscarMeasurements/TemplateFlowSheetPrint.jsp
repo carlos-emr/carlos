@@ -180,6 +180,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
     // up-to-date hidden item would be reported as never recorded (#4433). Display uses the
     // displayed list.
     mi.getMeasurements(new ArrayList<String>(mFlowsheet.getMeasurementList()));
+    mi.getPreventions(LoggedInInfo.getLoggedInInfoFromSession(request), mFlowsheet);
 
     try {
         mFlowsheet.getMessages(mi);

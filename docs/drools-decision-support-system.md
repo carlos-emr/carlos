@@ -243,12 +243,18 @@ Used by flowsheet-level DRL files and programmatic rules (from `Recommendation` 
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `getLastDateRecordedInMonths(String type)` | `int` | Months since the last recording of measurement type |
+| `getLastDateRecordedInMonths(String type)` | `int` | Months since the last recording of measurement type; for a prevention item, since its last dose or test given |
 | `getLastValueAsInt(String type)` | `int` | Last recorded numeric value for measurement type |
 | `addRecommendation(String type, String msg)` | `void` | Adds yellow recommendation indicator |
 | `addWarning(String type, String msg)` | `void` | Adds red warning indicator |
 | `getGender()` | `String` | Patient gender ("M" or "F") |
 | `getAge()` | `int` | Patient age in years |
+
+A prevention item (`prevention_type`) is answered from the patient's prevention record once the caller has
+run `getPreventions(LoggedInInfo, MeasurementFlowSheet)`, as the flowsheet pages, the Health Tracker and
+`DSDemographicAccess.flowsheetUptoDateAny()` do. Refused, ineligible and "never" entries do not count as
+given. A date recorded without a day or month counts from its earliest possible day, so the reminder comes
+early rather than late.
 
 ### MeasurementDSHelper (Per-Item Decision Support)
 

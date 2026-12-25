@@ -555,6 +555,8 @@ public class PreventionData {
                 h.put("prevention_date_no_time", blankIfNull(d2));
                 h.put("prevention_date_info", date);
                 h.put("cds_imported", prevention.isCdsImported());
+                // A dose given or a test done, not a refusal, an ineligible patient or "never remind".
+                h.put("complete", prevention.isComplete());
 
                 h.put("comments", "");
                 String age = date.isExact() ? "N/A" : "Unknown";
