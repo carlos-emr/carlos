@@ -20,24 +20,30 @@ import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.util.Hashtable;
 import java.util.Map;
 
 import org.apache.struts2.ActionSupport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,6 +55,7 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -70,9 +77,14 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     private FlowSheetCustomizationDao mockFlowSheetCustomizationDao;
     @Mock
     private FlowSheetUserCreatedDao mockFlowSheetUserCreatedDao;
+    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypes;
 
     @BeforeEach
     void setUpAction() {
+        // The clinic's measurement type table: weight is the only type it defines.
+        measurementTypes = mockConstruction(EctMeasurementTypeBeanHandler.class, (types, context) ->
+                when(types.getMeasurementType("WT"))
+                        .thenReturn(new EctMeasurementTypesBean(1, "WT", "Weight", "Weight", "in kg", "1")));
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(false);
         replaceSpringUtilsBean(FlowSheetCustomizationService.class, mockFlowSheetCustomizationService);
@@ -83,6 +95,33 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         when(mockFlowSheetCustomizationService.checkCascadingBlocked(
                 anyString(), anyString(), anyString(), nullable(String.class), anyString()))
                 .thenReturn(CascadeCheckResult.allowed());
+    }
+
+    @AfterEach
+    void closeMeasurementTypes() {
+        measurementTypes.close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "FAKE_REMOVED"})
+    void shouldRefuseMeasurement_whenItsTypeDoesNotExist(String measurement) throws Exception {
+        // "0" was the value of the "choose" entry in the editor's own list.
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_demographic", "w");
+        addRequestParameters(Map.of("method", "save", "flowsheet", "synthetic", "measurement", measurement,
+                "display_name", "", "guideline", "", "graphable", "yes", "value_name", ""));
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowSheet("synthetic")).thenReturn(new MeasurementFlowSheet());
+        when(config.getItemFromObject(any())).thenCallRealMethod();
+
+        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(executeAction(new FlowSheetCustom2Action())).isEqualTo(ActionSupport.ERROR);
+        }
+
+        assertThat(mockRequest.getAttribute("errorMessage"))
+                .isEqualTo("Choose a measurement from the list to add it to the flowsheet.");
+        verify(mockFlowSheetCustomizationDao, never()).persist(any());
     }
 
     @Test

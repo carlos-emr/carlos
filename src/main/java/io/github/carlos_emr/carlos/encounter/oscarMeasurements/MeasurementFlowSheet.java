@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
@@ -589,15 +590,19 @@ public class MeasurementFlowSheet {
 
     /**
      * The items this patient's flowsheet shows, in display order: the visible ones without an item
-     * a rule hides for the patient (by sex or age, for example).
+     * a rule hides for the patient (by sex or age, for example), and without a measurement whose
+     * type the clinic does not have, which can be neither shown nor entered.
      *
      * @param mi the patient's information after {@link #getMessages(MeasurementInfo)} ran the rules
      * @return the item names in display order
      */
     public List<String> getDisplayedMeasurementList(MeasurementInfo mi) {
+        EctMeasurementTypeBeanHandler measurementTypes = new EctMeasurementTypeBeanHandler();
         return getVisibleMeasurementList()
             .stream()
             .filter(id -> !mi.getHidden(id))
+            .filter(id -> getFlowSheetItem(id).getMeasurementType() == null
+                    || measurementTypes.getMeasurementType(id) != null)
             .collect(Collectors.toList());
     }
 

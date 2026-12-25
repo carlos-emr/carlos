@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.FlowsheetRuleValidator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
@@ -316,6 +317,16 @@ public class FlowSheetCustom2Action extends ActionSupport {
                     LogSafe.sanitize(String.valueOf(flowsheet)),
                     LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
             request.setAttribute("errorMessage", "Measurement is required to save a flowsheet customization.");
+            setResponseAttributes(flowsheet, demographicNo);
+            return ERROR;
+        }
+        // An item whose type the clinic does not have can be neither shown nor entered.
+        if (new EctMeasurementTypeBeanHandler().getMeasurementType(measurement) == null) {
+            logger.warn("Rejected flowsheet save with an unknown measurement type for flowsheet {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(String.valueOf(flowsheet)),
+                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
+            request.setAttribute("errorMessage", ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("flowsheet.chooseMeasurement"));
             setResponseAttributes(flowsheet, demographicNo);
             return ERROR;
         }

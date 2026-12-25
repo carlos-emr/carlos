@@ -62,6 +62,13 @@ class FlowSheetEditorJspRegressionTest {
     }
 
     @Test
+    void shouldAskForAMeasurement_beforeAddingOneToAFlowsheet() throws IOException {
+        String form = Files.readString(EDIT_FLOWSHEET_JSP, StandardCharsets.UTF_8).replaceAll("\\s+", " ");
+
+        assertThat(form).containsPattern("<select name=\"measurement\"[^>]* required[^>]*> <option value=\"\">");
+    }
+
+    @Test
     void shouldListOnlyDisplayableRows_onTheFlowsheetPageAndItsPrint() throws IOException {
         // The rules decide which rows a patient's flowsheet has, so the list is read after they ran.
         for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {

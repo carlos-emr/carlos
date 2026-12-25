@@ -90,6 +90,21 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLeaveOutMeasurement_whenItsTypeDoesNotExist() {
+        MeasurementFlowSheet sheet = parse("<flowsheet name='fake'>"
+                + "<item measurement_type='A1C' display_name='A1C'/>"
+                + "<item measurement_type='0' display_name='No measurement chosen'/>"
+                + "<item prevention_type='Flu' display_name='Flu Vaccine'/>"
+                + "<item measurement_type='WT' display_name='Weight'/>"
+                + "</flowsheet>");
+        sheet.setToHidden("WT");
+
+        assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo("1")))
+                .as("a row needs its measurement type; preventions have none, hidden items stay out")
+                .containsExactly("A1C", "Flu");
+    }
+
+    @Test
     void shouldLeaveOutRowsAndReminders_whenARuleHidesThemForThePatient() throws Exception {
         MeasurementFlowSheet sheet = parse(Files.readString(
                 SHIPPED_FLOWSHEETS.resolve("periodicHealthVisit.xml"), StandardCharsets.UTF_8));
