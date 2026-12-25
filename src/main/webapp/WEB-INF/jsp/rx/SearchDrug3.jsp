@@ -3927,19 +3927,20 @@ function checkEnterSendRx(){
 <%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
 function checkMedTerm(){
 	
-	var randId = 0;
-	var isAnyTermChecked = false;
+	var firstUnanswered = null;
 	jQuery("fieldset[id^='set_']").each(function() {
-	    randId = jQuery( this ).attr("id").replace('set_','');
-	    isAnyTermChecked = isMedTermChecked(randId);	
+	    var randId = jQuery( this ).attr("id").replace('set_','');
+	    // Every card is asked, so that each one without an answer is marked.
+	    if (!isMedTermChecked(randId) && firstUnanswered === null) {
+	        firstUnanswered = randId;
+	    }
 	});
 	
-	if(!isAnyTermChecked){
-		alert(jsMsg.reviewDrugSpecifyTerm);
-	}else{
+	if(firstUnanswered === null){
 		return true;
 	}
-	
+	alert(jsMsg.reviewDrugSpecifyTerm);
+	jQuery("#longTermY_" + firstUnanswered).focus();
 	return false;
 }// end checkMedTerm
 
