@@ -67,13 +67,10 @@ public final class CdsProcessPersistence {
         // CLI has one foreground worker and a bounded progress reader, never the
         // web server's full pool or abandoned-transaction recovery heuristics.
         source.setMaxTotal(4);
-        source.setMaxIdle(2);
         source.setMinIdle(0);
         source.setMaxWait(Duration.ofSeconds(30));
-        source.setValidationQuery("SELECT 1");
         source.setValidationQueryTimeout(Duration.ofSeconds(10));
         source.setTestOnBorrow(true);
-        source.setPoolPreparedStatements(false);
         return source;
     }
 

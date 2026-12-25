@@ -598,7 +598,7 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
         nodeOne.setConnectionProperties(
                 "sessionVariables=sql_mode='';jdbcCompliantTruncation=false");
         nodeOne.setMaxTotal(1);
-        nodeOne.setMaxIdle(1);
+        nodeOne.setMinIdle(1);
         String unicode = "\uD83D\uDE00".repeat(39);
         try (var owner = own(first)) {
             assertThat(nodeOne.getNumActive()).isZero(); // Dedicated owner is outside the pool.

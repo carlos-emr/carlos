@@ -78,6 +78,25 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepJdbcBackReferencesOnTheTrackedLease_whenReclamationIsEnabled() throws Exception {
+        try (var pool = newH2Pool()) {
+            pool.setRemoveAbandonedOnBorrow(true);
+            try (var lease = pool.getConnection();
+                    var statement = lease.prepareStatement("SELECT 1");
+                    var rows = statement.executeQuery()) {
+                assertThat(lease.unwrap(Connection.class)).isSameAs(lease);
+                assertThat(lease.getMetaData().getConnection()).isSameAs(lease);
+                assertThat(rows.getStatement()).isSameAs(statement);
+                assertThat(statement.getConnection()).isSameAs(lease);
+                pool.invalidateConnection(lease);
+                assertThat(rows.isClosed()).isTrue();
+                assertThat(statement.isClosed()).isTrue();
+                assertThatThrownBy(rows::next).isInstanceOf(SQLException.class);
+            }
+        }
+    }
+
+    @Test
     void shouldEvictAndUntrackConnection_whenInvalidated() throws Exception {
         try (CarlosDataSource pool = newH2Pool()) {
             Connection conn = pool.getConnection();

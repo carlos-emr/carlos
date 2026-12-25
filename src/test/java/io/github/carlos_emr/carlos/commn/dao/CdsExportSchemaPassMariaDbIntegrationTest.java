@@ -419,9 +419,7 @@ class CdsExportSchemaPassMariaDbIntegrationTest {
             // The legacy form table may be non-transactional; the capture pins it, as here.
             try (var pinned =
                     io.github.carlos_emr.carlos.demographic.cdsexport.support
-                            .CdsExportSourceReadLock.acquireUnpooled(
-                            java.sql.DriverManager.getConnection(
-                                    source.getUrl(), account, secret))) {
+                            .CdsExportSourceReadLock.acquireUnpooled(source.openUnpooledCdsMaintenanceConnection())) {
                 capture.executeWithoutResult(
                         status -> {
                             var none = new Object[1];

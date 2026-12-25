@@ -326,11 +326,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         try (var held =
                 io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
                         .guard(
-                                () ->
-                                        java.sql.DriverManager.getConnection(
-                                                source.getUrl(),
-                                                source.getUsername(),
-                                                source.getPassword()))) {
+                                source::openUnpooledCdsMaintenanceConnection)) {
             work.run();
         } catch (java.sql.SQLException failed) {
             throw new IllegalStateException("OWNED_SOURCE_SNAPSHOT_LOCK_FAILED", failed);

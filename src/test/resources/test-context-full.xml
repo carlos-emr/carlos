@@ -88,9 +88,7 @@
                 <prop key="db_username">sa</prop>
                 <prop key="db_password"></prop>
                 <prop key="db_max_active">10</prop>
-                <prop key="db_max_idle">5</prop>
                 <prop key="db_max_wait">10000</prop>
-                <prop key="db_validationQuery">SELECT 1</prop>
                 <prop key="db_remove_abandoned">false</prop>
                 <prop key="db_remove_abandoned_timeout">300</prop>
                 <prop key="db_log_abandoned">false</prop>
@@ -111,11 +109,8 @@
         <property name="password" value="${db_password}" />
         <property name="defaultAutoCommit" value="true" />
         <property name="maxTotal" value="${db_max_active}" />
-        <property name="maxIdle" value="${db_max_idle}" />
         <property name="maxWaitMillis" value="${db_max_wait}" />
         <property name="testOnBorrow" value="true" />
-        <property name="validationQuery" value="${db_validationQuery}" />
-        <property name="poolPreparedStatements" value="false" />
     </bean>
 
     <!-- Transaction-aware DataSource proxy for Hibernate/JPA mixed-mode support.

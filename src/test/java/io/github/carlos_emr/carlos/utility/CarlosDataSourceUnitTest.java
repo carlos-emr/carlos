@@ -471,13 +471,39 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
 
                 assertThatThrownBy(() -> poolA.invalidateConnection(unpooled))
                         .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("HikariCP pooled connection");
+                        .hasMessageContaining("does not belong to this pool");
+                try (var raw = poolB.createDataSource().getConnection()) {
+                    assertThatThrownBy(() -> poolA.invalidateConnection(raw))
+                            .isInstanceOf(IllegalStateException.class);
+                    assertThatThrownBy(() -> poolB.invalidateConnection(raw))
+                            .isInstanceOf(IllegalStateException.class);
+                    var ownerless = new CarlosDataSource.TrackingJdbcConnection(raw);
+                    assertThatThrownBy(() -> poolA.invalidateConnection(ownerless))
+                            .isInstanceOf(IllegalStateException.class);
+                    assertThat(raw.isValid(1)).isTrue();
+                }
             } finally {
                 poolA.invalidateConnection(connA);
                 poolB.invalidateConnection(connB);
             }
             assertThat(poolA.getNumActive()).isZero();
             assertThat(poolB.getNumActive()).isZero();
+        }
+    }
+
+    @Test
+    void shouldRejectReturnedLease_withoutEvictingTheNextBorrower() throws Exception {
+        try (var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:returned_" + UUID.randomUUID());
+            pool.setMaxTotal(1);
+            var returned = pool.getConnection();
+            returned.close();
+            try (var current = pool.getConnection()) {
+                assertThatThrownBy(() -> pool.invalidateConnection(returned))
+                        .isInstanceOf(IllegalStateException.class);
+                assertThat(current.isValid(1)).isTrue();
+                assertThat(pool.getNumActive()).isOne();
+            }
         }
     }
 

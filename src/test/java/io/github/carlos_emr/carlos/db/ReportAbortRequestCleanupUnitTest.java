@@ -156,7 +156,7 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
         SlowAbortPool(String scenario) {
             this.scenario = scenario;
             setMaxTotal(1);
-            setMaxIdle(1);
+            setMinIdle(1);
             setMaxWait(Duration.ofSeconds(10));
             setTestOnBorrow(true);
         }

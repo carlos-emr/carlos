@@ -1016,9 +1016,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     private io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
             legacyLock() throws java.sql.SQLException {
         return io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
-                .acquireUnpooled(
-                        java.sql.DriverManager.getConnection(
-                                source.getUrl(), source.getUsername(), source.getPassword()));
+                .acquireUnpooled(source.openUnpooledCdsMaintenanceConnection());
     }
 
     private void stableLegacy(Runnable work) {
@@ -1231,9 +1229,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
 
     /** One writer's update of the legacy row, given one second to get the table. */
     private int legacyWrite(String created) throws java.sql.SQLException {
-        try (var connection =
-                        java.sql.DriverManager.getConnection(
-                                source.getUrl(), source.getUsername(), source.getPassword());
+        try (var connection = source.openUnpooledCdsMaintenanceConnection();
                 var statement =
                         connection.prepareStatement(
                                 "update formRourke2009 set formCreated=? where ID=? and"
@@ -1259,10 +1255,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                         .guard(
                                 () -> {
                                     opened.incrementAndGet();
-                                    return java.sql.DriverManager.getConnection(
-                                            source.getUrl(),
-                                            source.getUsername(),
-                                            source.getPassword());
+                                    return source.openUnpooledCdsMaintenanceConnection();
                                 })) {
             // The guard of a capture locks nothing until a reader reads the table, and it has
             // no deadline: a writer is not held for the length of a capture.
@@ -1317,11 +1310,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                 pending =
                         writer.submit(
                                 () -> {
-                                    try (var connection =
-                                                    java.sql.DriverManager.getConnection(
-                                                            source.getUrl(),
-                                                            source.getUsername(),
-                                                            source.getPassword());
+                                    try (var connection = source.openUnpooledCdsMaintenanceConnection();
                                             var id = connection.createStatement();
                                             var ids = id.executeQuery("select CONNECTION_ID()")) {
                                         assertThat(ids.next()).isTrue();
@@ -1381,9 +1370,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     @Test
     void shouldRefuseAConnectionLostDuringTheLegacyReadLock_beforeItCanQualifySourceAbsence()
             throws Exception {
-        var connection =
-                java.sql.DriverManager.getConnection(
-                        source.getUrl(), source.getUsername(), source.getPassword());
+        var connection = source.openUnpooledCdsMaintenanceConnection();
         var held =
                 io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
                         .acquireUnpooled(connection);

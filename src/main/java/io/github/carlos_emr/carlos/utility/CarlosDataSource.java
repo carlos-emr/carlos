@@ -30,6 +30,9 @@ package io.github.carlos_emr.carlos.utility;
 import com.zaxxer.hikari.HikariDataSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.PrintWriter;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +46,7 @@ import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.NClob;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLClientInfoException;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
@@ -52,7 +56,6 @@ import java.sql.Savepoint;
 import java.sql.Statement;
 import java.sql.Struct;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -66,7 +69,11 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.apache.logging.log4j.Logger;
@@ -99,30 +106,28 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private String password;
     // Retained under this exact field name for driver-property precedence inspection tests.
     private final Properties connectionProperties = new Properties();
-    private List<String> connectionInitSqls;
+    private List<String> connectionInitSqls = List.of();
     private Boolean defaultAutoCommit;
     private int defaultTransactionIsolation = -1;
 
     // Pool sizing & HikariCP lifecycle tuning
     private int maxTotal = CarlosHikariPoolBridge.DEFAULT_MAX_POOL_SIZE;
-    private int maxIdle = -1;
-    private Integer explicitMinIdle;
+    private int minIdle;
     private long maxWaitMillis = CarlosHikariPoolBridge.DEFAULT_CONNECTION_TIMEOUT_MS;
     private long maxLifetimeMillis = CarlosHikariPoolBridge.DEFAULT_MAX_LIFETIME_MS;
     private long keepaliveTimeMillis = CarlosHikariPoolBridge.DEFAULT_KEEPALIVE_TIME_MS;
     private long leakDetectionThresholdMillis;
     private volatile boolean captureAcquisitionTraces = true;
 
-    // Legacy / compatibility configuration properties retained for Spring XML & CLI callers
-    private String validationQuery;
-    private Duration validationQueryTimeout = Duration.ofSeconds(-1);
-    private boolean testOnBorrow;
-    private boolean poolPreparedStatements;
-    private int maxOpenPreparedStatements = -1;
-    private boolean removeAbandonedOnBorrow;
-    private boolean removeAbandonedOnMaintenance;
-    private Duration removeAbandonedTimeout = Duration.ofSeconds(300);
-    private boolean logAbandoned;
+    // CARLOS lease policy. Hikari leak detection alone only reports long checkouts.
+    private volatile int validationSeconds = 5;
+    private volatile boolean testOnBorrow;
+    private volatile boolean removeAbandonedOnBorrow;
+    private volatile boolean removeAbandonedOnMaintenance;
+    private volatile Duration removeAbandonedTimeout = Duration.ofSeconds(300);
+    private volatile boolean logAbandoned;
+    private final Set<TrackingJdbcConnection> reclaimable = ConcurrentHashMap.newKeySet();
+    private ScheduledExecutorService maintenance;
 
     // Standard DataSource metadata
     private final AtomicReference<PrintWriter> logWriter = new AtomicReference<>();
@@ -180,11 +185,6 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         applyConfiguredUrl();
     }
 
-    /** Convenience alias for {@link #setUrl(String)}. */
-    public synchronized void setJdbcUrl(String jdbcUrl) {
-        setUrl(jdbcUrl);
-    }
-
     public synchronized String getUsername() {
         return username;
     }
@@ -237,21 +237,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     public synchronized List<String> getConnectionInitSqls() {
-        return connectionInitSqls == null ? Collections.emptyList() : Collections.unmodifiableList(connectionInitSqls);
+        return connectionInitSqls;
     }
 
-    public synchronized void setConnectionInitSqls(Collection<String> connectionInitSqls) {
-        if (connectionInitSqls == null || connectionInitSqls.isEmpty()) {
-            this.connectionInitSqls = null;
-        } else {
-            List<String> copy = new ArrayList<>(connectionInitSqls.size());
-            for (String sql : connectionInitSqls) {
-                if (sql != null && !sql.isBlank()) {
-                    copy.add(sql);
-                }
-            }
-            this.connectionInitSqls = copy.isEmpty() ? null : copy;
-        }
+    public synchronized void setConnectionInitSqls(Collection<String> sqls) {
+        connectionInitSqls = sqls == null ? List.of() : sqls.stream()
+                .filter(Objects::nonNull).map(String::trim).filter(sql -> !sql.isEmpty()).toList();
     }
 
     public synchronized Boolean getDefaultAutoCommit() {
@@ -275,33 +266,18 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     public synchronized void setMaxTotal(int maxTotal) {
+        if (maxTotal < 1) throw new IllegalArgumentException("Maximum pool size must be positive");
+        HikariDataSource pool = hikariDataSource.get();
+        if (pool != null) pool.getHikariConfigMXBean().setMaximumPoolSize(maxTotal);
         this.maxTotal = maxTotal;
     }
 
-    /** Convenience alias for {@link #setMaxTotal(int)}. */
-    public synchronized void setMaximumPoolSize(int maximumPoolSize) {
-        setMaxTotal(maximumPoolSize);
-    }
-
-    public synchronized int getMaxIdle() {
-        return maxIdle;
-    }
-
-    public synchronized void setMaxIdle(int maxIdle) {
-        this.maxIdle = maxIdle;
-    }
-
     public synchronized int getMinIdle() {
-        return explicitMinIdle == null ? 0 : explicitMinIdle;
+        return minIdle;
     }
 
     public synchronized void setMinIdle(int minIdle) {
-        this.explicitMinIdle = minIdle;
-    }
-
-    /** Convenience alias for {@link #setMinIdle(int)}. */
-    public synchronized void setMinimumIdle(int minimumIdle) {
-        setMinIdle(minimumIdle);
+        this.minIdle = minIdle;
     }
 
     public synchronized long getMaxWaitMillis() {
@@ -313,11 +289,14 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     public synchronized void setMaxWaitMillis(long maxWaitMillis) {
+        HikariDataSource pool = hikariDataSource.get();
+        if (pool != null) pool.getHikariConfigMXBean().setConnectionTimeout(
+                maxWaitMillis > 0 ? Math.max(250L, maxWaitMillis) : CarlosHikariPoolBridge.DEFAULT_CONNECTION_TIMEOUT_MS);
         this.maxWaitMillis = maxWaitMillis;
     }
 
     public synchronized void setMaxWait(Duration maxWaitDuration) {
-        this.maxWaitMillis = maxWaitDuration == null ? -1L : maxWaitDuration.toMillis();
+        setMaxWaitMillis(maxWaitDuration == null ? -1L : maxWaitDuration.toMillis());
     }
 
     /**
@@ -348,7 +327,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     /**
-     * Sets HikariCP's zero-per-borrow-overhead leak detection threshold in milliseconds (0 disables).
+     * Sets HikariCP's leak detection threshold in milliseconds (0 disables).
      *
      * @param leakDetectionThresholdMillis threshold in milliseconds before logging a leak warning
      */
@@ -376,48 +355,13 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         return captureAcquisitionTraces;
     }
 
-    public synchronized String getValidationQuery() {
-        return validationQuery;
+    public void setValidationQueryTimeout(Duration duration) {
+        if (duration.toSeconds() <= 0) throw new IllegalArgumentException("Validation timeout must be positive");
+        validationSeconds = Math.toIntExact(duration.toSeconds());
     }
 
-    public synchronized void setValidationQuery(String validationQuery) {
-        this.validationQuery = validationQuery;
-    }
-
-    public synchronized Duration getValidationQueryTimeoutDuration() {
-        return validationQueryTimeout;
-    }
-
-    public synchronized void setValidationQueryTimeout(Duration validationQueryTimeout) {
-        this.validationQueryTimeout = validationQueryTimeout == null ? Duration.ofSeconds(-1) : validationQueryTimeout;
-    }
-
-    public synchronized void setValidationQueryTimeout(int validationQueryTimeoutSeconds) {
-        this.validationQueryTimeout = Duration.ofSeconds(validationQueryTimeoutSeconds);
-    }
-
-    public synchronized boolean getTestOnBorrow() {
-        return testOnBorrow;
-    }
-
-    public synchronized void setTestOnBorrow(boolean testOnBorrow) {
-        this.testOnBorrow = testOnBorrow;
-    }
-
-    public synchronized boolean isPoolPreparedStatements() {
-        return poolPreparedStatements;
-    }
-
-    public synchronized void setPoolPreparedStatements(boolean poolPreparedStatements) {
-        this.poolPreparedStatements = poolPreparedStatements;
-    }
-
-    public synchronized int getMaxOpenPreparedStatements() {
-        return maxOpenPreparedStatements;
-    }
-
-    public synchronized void setMaxOpenPreparedStatements(int maxOpenPreparedStatements) {
-        this.maxOpenPreparedStatements = maxOpenPreparedStatements;
+    public void setTestOnBorrow(boolean enabled) {
+        testOnBorrow = enabled;
     }
 
     public synchronized boolean getRemoveAbandonedOnBorrow() {
@@ -441,11 +385,14 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     }
 
     public synchronized void setRemoveAbandonedTimeout(int removeAbandonedTimeoutSeconds) {
-        this.removeAbandonedTimeout = Duration.ofSeconds(removeAbandonedTimeoutSeconds);
+        setRemoveAbandonedTimeout(Duration.ofSeconds(removeAbandonedTimeoutSeconds));
     }
 
     public synchronized void setRemoveAbandonedTimeout(Duration removeAbandonedTimeout) {
-        this.removeAbandonedTimeout = removeAbandonedTimeout == null ? Duration.ofSeconds(300) : removeAbandonedTimeout;
+        if (removeAbandonedTimeout.isZero() || removeAbandonedTimeout.isNegative()) {
+            throw new IllegalArgumentException("Abandoned connection timeout must be positive");
+        }
+        this.removeAbandonedTimeout = removeAbandonedTimeout;
     }
 
     public synchronized boolean getLogAbandoned() {
@@ -476,16 +423,21 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             Boolean autoCommit = getDefaultAutoCommit();
             CarlosHikariPoolBridge.PoolSettings settings = new CarlosHikariPoolBridge.PoolSettings(
                     getMaxTotal(),
-                    explicitMinIdle,
-                    getMaxIdle(),
+                    minIdle,
                     maxWaitMillis,
                     maxLifetimeMillis,
                     keepaliveTimeMillis,
                     leakDetectionThresholdMillis,
                     autoCommit == null || autoCommit,
                     getDefaultTransactionIsolation(),
-                    CarlosHikariPoolBridge.copyInitSqls(connectionInitSqls));
+                    connectionInitSqls);
             HikariDataSource created = CarlosHikariPoolBridge.createPool(connectionFactory, settings);
+            if (removeAbandonedOnMaintenance) {
+                maintenance = Executors.newSingleThreadScheduledExecutor(
+                        Thread.ofPlatform().daemon().name(created.getPoolName() + "-lease-check").factory());
+                long interval = Math.clamp(removeAbandonedTimeout.toMillis(), 1000L, 30_000L);
+                maintenance.scheduleWithFixedDelay(this::reclaimIdleLeases, interval, interval, TimeUnit.MILLISECONDS);
+            }
             hikariDataSource.set(created);
             return created;
         }
@@ -516,6 +468,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     @Override
     public synchronized void close() throws SQLException {
         closed = true;
+        if (maintenance != null) maintenance.shutdownNow();
+        reclaimable.clear();
         HikariDataSource pool = hikariDataSource.getAndSet(null);
         if (pool != null && !pool.isClosed()) {
             pool.close();
@@ -531,43 +485,23 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
      *                               connection does not belong to this HikariCP pool
      */
     public void invalidateConnection(Connection connection) throws IllegalStateException {
-        if (connection == null) {
-            return;
+        if (!(connection instanceof TrackingJdbcConnection tracked) || tracked.ownerPool != this) {
+            throw new IllegalStateException("Connection does not belong to this pool");
         }
-        HikariDataSource pool = hikariDataSource.get();
-        if (pool == null || pool.isClosed()) {
-            throw new IllegalStateException("Connection pool is not open");
-        }
-        Connection evictionTarget = connection;
-        TrackingJdbcConnection trackedWrapper = null;
-        if (connection instanceof TrackingJdbcConnection tracked) {
-            if (tracked.ownerPool != null && tracked.ownerPool != this) {
-                throw new IllegalStateException("Connection does not belong to this pool");
-            }
-            trackedWrapper = tracked;
-            evictionTarget = tracked.pooledConnection != null ? tracked.pooledConnection : tracked.connection;
-        }
-        if (!(evictionTarget instanceof com.zaxxer.hikari.pool.ProxyConnection)) {
-            throw new IllegalStateException("Connection is not an active HikariCP pooled connection");
-        }
-        try {
-            pool.evictConnection(evictionTarget);
-        } finally {
-            if (trackedWrapper != null) {
-                trackedWrapper.untrackAfterClose();
-            }
-        }
+        tracked.evict();
     }
 
-    /** Alias for {@link #invalidateConnection(Connection)} matching HikariCP naming. */
-    public void evictConnection(Connection connection) throws IllegalStateException {
-        invalidateConnection(connection);
-    }
-
-    void evictPooledConnection(Connection pooledConnection) {
-        HikariDataSource pool = hikariDataSource.get();
-        if (pool != null && !pool.isClosed() && pooledConnection != null) {
-            pool.evictConnection(pooledConnection);
+    private void reclaimIdleLeases() {
+        long timeout = removeAbandonedTimeout.toNanos();
+        for (TrackingJdbcConnection tracked : reclaimable) {
+            try {
+                if (tracked.retireIfIdle(timeout) && logAbandoned) {
+                    logger.warn("Retired an abandoned JDBC connection after {} seconds of inactivity",
+                            TimeUnit.NANOSECONDS.toSeconds(timeout));
+                }
+            } catch (RuntimeException failure) {
+                if (!closed) logger.error("Failed to retire an abandoned JDBC connection", failure);
+            }
         }
     }
 
@@ -601,39 +535,20 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (driver != null) {
             return driver;
         }
-        if (driverClassName != null && !driverClassName.isBlank()) {
-            try {
-                Class<?> driverClass = loadDriverClass(driverClassName);
-                Object instance = driverClass.getDeclaredConstructor().newInstance();
-                if (!(instance instanceof Driver loadedDriver)) {
-                    throw new SQLException("Configured driver class does not implement java.sql.Driver");
-                }
-                return loadedDriver;
-            } catch (SQLException e) {
-                throw e;
-            } catch (Exception e) {
-                throw new SQLException("Unable to instantiate JDBC driver " + driverClassName, e);
-            }
-        }
-        if (url == null || url.isBlank()) {
-            throw new SQLException("JDBC URL is not configured");
-        }
-        if (MariaDbJdbcCompatibility.isMariaDbUrl(url)) {
+        if (url == null || url.isBlank()) throw new SQLException("JDBC URL is not configured");
+        boolean implicit = driverClassName == null || driverClassName.isBlank();
+        if (MariaDbCompatibilityDriver.class.getName().equals(driverClassName)
+                || (implicit && MariaDbJdbcCompatibility.isMariaDbUrl(url))) {
             return new MariaDbCompatibilityDriver();
         }
-        return DriverManager.getDriver(url);
-    }
-
-    private static Class<?> loadDriverClass(String className) throws ClassNotFoundException {
-        ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
-        if (contextLoader != null) {
-            try {
-                return Class.forName(className, true, contextLoader);
-            } catch (ClassNotFoundException ignored) {
-                // Fall back to the class loader that loaded CarlosDataSource.
+        // JDBC 4 drivers register via the service provider mechanism.
+        if (implicit) return DriverManager.getDriver(url);
+        for (Driver registered : DriverManager.drivers().toList()) {
+            if (registered.getClass().getName().equals(driverClassName) && registered.acceptsURL(url)) {
+                return registered;
             }
         }
-        return Class.forName(className, true, CarlosDataSource.class.getClassLoader());
+        throw new SQLException("No registered JDBC driver matches the configured class and URL");
     }
 
     /** New CDS metadata stays lossless before maintenance activation; ordinary SQL is unchanged. */
@@ -766,7 +681,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             trackedThreadConnectionSets.add(threadConnections);
         }
 
-        c = new TrackingJdbcConnection(c, pooledConnection, ownerPool, threadConnections);
+        TrackingJdbcConnection tracked = new TrackingJdbcConnection(c, pooledConnection, ownerPool, threadConnections);
+        c = tracked;
         StackTraceElement[] acquisitionTrace = captureTrace
                 ? Thread.currentThread().getStackTrace()
                 : EMPTY_STACK_TRACE;
@@ -774,6 +690,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             acquisitionTraces.put(c, acquisitionTrace);
         }
         int count = threadConnections.add(c);
+        if (tracked.activity != null) ownerPool.reclaimable.add(tracked);
 
         if (count > MAX_CONNECTION_WARN_SIZE) {
             String msg = "Thread is currently using " + count + " separate jdbc connections, it souldn't need more than " + MAX_CONNECTION_WARN_SIZE;
@@ -795,6 +712,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
      */
     public static void detachFromRequestCleanup(Connection connection) {
         if (connection instanceof TrackingJdbcConnection tracked && tracked.ownerConnections != null) {
+            tracked.detach();
             tracked.ownerConnections.remove(tracked);
         }
     }
@@ -872,14 +790,44 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     @Override
     public Connection getConnection() throws SQLException {
-        try {
-            Connection pooled = createDataSource().getConnection();
-            return trackConnection(cdsAdmission(pooled), pooled, this, captureAcquisitionTraces);
-        } catch (RuntimeException e) {
-            logger.error("Error:", e);
-            logDebugMapToError();
-            throw e;
+        DataSource source = createDataSource();
+        HikariDataSource pool = hikariDataSource.get();
+        if (removeAbandonedOnBorrow && pool != null && getNumActive() > pool.getMaximumPoolSize() - 3) {
+            reclaimIdleLeases();
         }
+        Connection pooled = checkout(source);
+        try {
+            return trackConnection(cdsAdmission(pooled), pooled, this, captureAcquisitionTraces);
+        } catch (RuntimeException | Error failure) {
+            try {
+                pooled.close();
+            } catch (SQLException | RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+    // Hikari skips the liveness check on recently returned connections. Retry only before
+    // exposing a lease to the caller, never after a statement or transaction has begun.
+    private Connection checkout(DataSource source) throws SQLException {
+        if (!testOnBorrow) return source.getConnection();
+        SQLException failure = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Connection candidate = source.getConnection();
+            try {
+                if (candidate.isValid(validationSeconds)) return candidate;
+                failure = new SQLException("JDBC connection failed checkout validation", "08006");
+            } catch (SQLException invalid) {
+                failure = invalid;
+            } catch (RuntimeException invalid) {
+                failure = new SQLException("JDBC checkout validation failed", "08006", invalid);
+            }
+            HikariDataSource pool = hikariDataSource.get();
+            if (pool == null || pool.isClosed()) throw failure;
+            pool.evictConnection(candidate);
+        }
+        throw failure;
     }
 
     @Override
@@ -993,9 +941,97 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         return false;
     }
 
+    /**
+     * Only pools with abandoned-lease recovery need this monitor. A query or streaming
+     * fetch may take longer than the idle limit. Count calls across the driver boundary
+     * without holding a lock during I/O, and measure idle time from completion.
+     */
+    private static final class LeaseActivity {
+        private long lastUsed = System.nanoTime();
+        private int inFlight;
+        private boolean retired;
+
+        synchronized boolean claimIfIdle(long timeout) {
+            if (retired || inFlight != 0 || System.nanoTime() - lastUsed < timeout) return false;
+            retired = true;
+            return true;
+        }
+
+        synchronized void retire() {
+            retired = true;
+        }
+
+        private synchronized boolean enter() {
+            if (retired) return false;
+            inFlight++;
+            return true;
+        }
+
+        private synchronized void leave() {
+            lastUsed = System.nanoTime();
+            inFlight--;
+        }
+
+        private <T> T watch(T target, Class<T> type, Object parent) {
+            return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                    (proxy, method, args) -> invoke(target, proxy, parent, method, args)));
+        }
+
+        private Object invoke(Object target, Object proxy, Object parent, Method method, Object[] args) throws Throwable {
+            String name = method.getName();
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (name) {
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> "Tracked " + target.getClass().getSimpleName();
+                };
+            }
+            if (!enter()) {
+                if (name.equals("close")) return null;
+                if (name.equals("isClosed")) return true;
+                throw new SQLException("JDBC lease retired", "08003");
+            }
+            try {
+                // Keep JDBC back-references on the same lease, including statement.getConnection().
+                if (name.equals("getConnection") && parent instanceof Connection) return parent;
+                if (name.equals("getStatement") && parent instanceof Statement) return parent;
+                if (name.equals("unwrap")) {
+                    Class<?> requested = (Class<?>) args[0];
+                    if (target instanceof Connection && requested.isInstance(parent)) return parent;
+                    if (requested.isInstance(proxy)) return proxy;
+                }
+                Object result = method.invoke(target, args);
+                if (name.equals("unwrap")) return result;
+                if (result instanceof CallableStatement call) return watch(call, CallableStatement.class, parent);
+                if (result instanceof PreparedStatement prepared) return watch(prepared, PreparedStatement.class, parent);
+                if (result instanceof Statement statement) return watch(statement, Statement.class, parent);
+                if (result instanceof DatabaseMetaData metadata) return watch(metadata, DatabaseMetaData.class, parent);
+                if (result instanceof ResultSet rows) return watch(rows, ResultSet.class, proxy);
+                return result;
+            } catch (InvocationTargetException wrapped) {
+                throw wrapped.getCause();
+            } finally {
+                leave();
+            }
+        }
+    }
+
     public static class TrackingJdbcConnection implements Connection {
 
-        private final Connection connection;
+        private static final Connection RETIRED = (Connection) Proxy.newProxyInstance(
+                Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+                    return switch (method.getName()) {
+                        case "isClosed" -> true;
+                        case "isValid", "isWrapperFor" -> false;
+                        case "close", "abort" -> null;
+                        case "setClientInfo" -> throw new SQLClientInfoException();
+                        default -> throw new SQLException("JDBC connection is closed", "08003");
+                    };
+                });
+
+        private volatile Connection connection;
+        private final LeaseActivity activity;
+        private boolean detached;
         private final Connection pooledConnection;
         private final CarlosDataSource ownerPool;
         private final OwnerState ownerConnections;
@@ -1010,7 +1046,9 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                 Connection pooledConnection,
                 CarlosDataSource ownerPool,
                 OwnerState ownerConnections) {
-            this.connection = connection;
+            activity = ownerPool != null && (ownerPool.removeAbandonedOnBorrow || ownerPool.removeAbandonedOnMaintenance)
+                    ? new LeaseActivity() : null;
+            this.connection = activity == null ? connection : activity.watch(connection, Connection.class, this);
             this.pooledConnection = pooledConnection;
             this.ownerPool = ownerPool;
             this.ownerConnections = ownerConnections;
@@ -1020,11 +1058,37 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             connection.clearWarnings();
         }
 
-        public void close() throws SQLException {
+        private synchronized void detach() {
+            detached = true;
+            if (ownerPool != null) ownerPool.reclaimable.remove(this);
+        }
+
+        private synchronized boolean retireIfIdle(long timeout) {
+            if (detached || aborted || connection == RETIRED || !activity.claimIfIdle(timeout)) return false;
+            evict();
+            return true;
+        }
+
+        // Hikari clears the pool entry on eviction. Closing its proxy afterwards
+        // can try to reset dirty session fields on a missing physical connection.
+        private synchronized void evict() {
+            if (connection == RETIRED) throw new IllegalStateException("Lease is already closed");
+            HikariDataSource pool = ownerPool.hikariDataSource.get();
+            if (pool == null || pool.isClosed()) throw new IllegalStateException("Connection pool is not open");
+            if (!(pooledConnection instanceof com.zaxxer.hikari.pool.ProxyConnection)) {
+                throw new IllegalStateException("Connection is not an active HikariCP pooled connection");
+            }
+            pool.evictConnection(pooledConnection);
+            untrackAfterClose();
+        }
+
+        public synchronized void close() throws SQLException {
+            if (connection == RETIRED) return;
+            if (aborted && ownerPool != null && !ownerPool.closed) {
+                evict();
+                return;
+            }
             try {
-                if (aborted && ownerPool != null) {
-                    ownerPool.evictPooledConnection(pooledConnection);
-                }
                 connection.close();
             } catch (SQLException | RuntimeException failure) {
                 if (isDelegateClosedAfterFailure(failure)) {
@@ -1057,6 +1121,11 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         }
 
         private void untrackAfterClose() {
+            if (ownerPool != null) {
+                if (activity != null) activity.retire();
+                connection = RETIRED;
+                ownerPool.reclaimable.remove(this);
+            }
             if (isPoolWrapper(this)) {
                 synchronized (DIAGNOSTICS_LOCK) {
                     acquisitionTraces.remove(this);
@@ -1267,7 +1336,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             connection.setNetworkTimeout(executor, milliseconds);
         }
 
-        public void abort(Executor executor) throws SQLException {
+        public synchronized void abort(Executor executor) throws SQLException {
+            if (connection == RETIRED) return;
             aborted = true;
             connection.abort(executor);
         }

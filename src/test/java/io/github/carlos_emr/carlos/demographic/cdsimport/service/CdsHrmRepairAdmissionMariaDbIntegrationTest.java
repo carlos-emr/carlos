@@ -299,7 +299,7 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldRetainOrdinaryAdmission_whenDbcpActuallyReclaimsTheJdbcIdleCopyTransaction()
+    void shouldRetainOrdinaryAdmission_whenThePoolReclaimsTheJdbcIdleCopyTransaction()
             throws Exception {
         CountDownLatch copying = new CountDownLatch(1);
         AtomicLong pooledId = new AtomicLong();
@@ -324,8 +324,8 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
         var fixing = workers.submit(helper::fixIt);
         assertThat(copying.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(ordinary.getRemoveAbandonedOnBorrow()).isTrue();
-        // Only the file operation is paused. Two pressure borrows satisfy DBCP's
-        // active>maxTotal-3 / idle<2 reclamation condition after its actual timeout.
+        // Only the file operation is paused. After the idle timeout the second
+        // pressure borrow reclaims the inactive transaction, leaving the independent guard intact.
         Thread.sleep(2200);
         try (Connection firstPressure = ordinary.getConnection();
                 Connection secondPressure = ordinary.getConnection()) {

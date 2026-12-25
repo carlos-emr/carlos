@@ -12,8 +12,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,7 +28,7 @@ import javax.sql.DataSource;
  * <p>Default pool lifetimes are aligned with CARLOS's MariaDB {@code wait_timeout = 600}
  * configuration: {@code maxLifetime = 540_000} ms (9 minutes) and
  * {@code keepaliveTime = 120_000} ms (2 minutes), preventing stale-connection errors
- * without paying a synchronous {@code SELECT 1} on every borrow.</p>
+ * between borrows. Callers can also request JDBC validation at checkout.</p>
  *
  * @since 2026-12-24
  */
@@ -69,8 +67,7 @@ public final class CarlosHikariPoolBridge {
      * properties into a {@link HikariConfig}.
      *
      * @param maxPoolSize maximum number of physical connections
-     * @param minIdle optional explicit minimum idle connection count (null to derive from maxIdle/maxPoolSize)
-     * @param maxIdle legacy maxIdle setting (used as fallback when {@code minIdle} is null)
+     * @param minIdle target number of idle connections
      * @param connectionTimeoutMs maximum milliseconds a caller waits for a connection
      * @param maxLifetimeMs maximum connection lifetime in milliseconds (0 disables)
      * @param keepaliveTimeMs background keepalive interval in milliseconds (0 disables)
@@ -81,8 +78,7 @@ public final class CarlosHikariPoolBridge {
      */
     public record PoolSettings(
             int maxPoolSize,
-            Integer minIdle,
-            int maxIdle,
+            int minIdle,
             long connectionTimeoutMs,
             long maxLifetimeMs,
             long keepaliveTimeMs,
@@ -109,7 +105,7 @@ public final class CarlosHikariPoolBridge {
         Objects.requireNonNull(settings, "settings must not be null");
 
         int effectiveMax = settings.maxPoolSize() > 0 ? settings.maxPoolSize() : DEFAULT_MAX_POOL_SIZE;
-        int effectiveMinIdle = resolveMinIdle(effectiveMax, settings.minIdle(), settings.maxIdle());
+        int effectiveMinIdle = Math.clamp(settings.minIdle(), 0, effectiveMax);
         long effectiveTimeout = settings.connectionTimeoutMs() > 0
                 ? Math.max(MIN_HIKARI_CONNECTION_TIMEOUT_MS, settings.connectionTimeoutMs())
                 : DEFAULT_CONNECTION_TIMEOUT_MS;
@@ -199,35 +195,6 @@ public final class CarlosHikariPoolBridge {
         return mxBean == null ? 0 : mxBean.getThreadsAwaitingConnection();
     }
 
-    /**
-     * Copies non-blank connection-init SQL statements into an immutable list.
-     *
-     * @param sqls nullable collection of SQL statements
-     * @return non-null immutable list of trimmed non-blank statements
-     */
-    public static List<String> copyInitSqls(Collection<String> sqls) {
-        if (sqls == null || sqls.isEmpty()) {
-            return List.of();
-        }
-        List<String> cleaned = new ArrayList<>(sqls.size());
-        for (String sql : sqls) {
-            if (sql != null && !sql.isBlank()) {
-                cleaned.add(sql.trim());
-            }
-        }
-        return List.copyOf(cleaned);
-    }
-
-    private static int resolveMinIdle(int maxPoolSize, Integer explicitMinIdle, int maxIdle) {
-        if (explicitMinIdle != null) {
-            return Math.max(0, Math.min(explicitMinIdle, maxPoolSize));
-        }
-        if (maxIdle > 0) {
-            return Math.min(maxIdle, maxPoolSize);
-        }
-        return maxPoolSize;
-    }
-
     private static long normalizeLifetime(long configuredMs) {
         if (configuredMs <= 0L) {
             return 0L;
@@ -291,6 +258,9 @@ public final class CarlosHikariPoolBridge {
         }
 
         @Override
+        @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+                value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE", "SQL_INJECTION_JDBC"},
+                justification = "Only the fixed session setup list captured at pool startup is executed here.")
         public Connection getConnection() throws SQLException {
             Connection connection = factory.createConnection();
             if (!initSqls.isEmpty()) {

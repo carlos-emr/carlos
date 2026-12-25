@@ -406,7 +406,11 @@ class CdsExportMedicationCaptureMariaDbIntegrationTest {
 
         // The same migrated flag has a numeric JDBC type when boolean projection is disabled.
         String jdbcUrl = source.getUrl() + (source.getUrl().contains("?") ? "&" : "?") + "tinyInt1isBit=false";
-        try (var connection = java.sql.DriverManager.getConnection(jdbcUrl, source.getUsername(), source.getPassword());
+        var credentials = new java.util.Properties();
+        credentials.setProperty("user", source.getUsername());
+        credentials.setProperty("password", source.getPassword());
+        try (var connection = new io.github.carlos_emr.carlos.utility.MariaDbCompatibilityDriver()
+                        .connect(jdbcUrl, credentials);
                 var statement = connection.prepareStatement("SELECT archived_before_lifecycle FROM drugs WHERE 1=0");
                 var rows = statement.executeQuery()) {
             var metadata = rows.getMetaData();
