@@ -238,7 +238,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 [[annotations]]
 path = "postman-soap-collection.json"
 SPDX-FileCopyrightText = "2025 Magenta Health"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
 path = [
@@ -249,7 +249,7 @@ SPDX-FileCopyrightText = [
   "2025 Magenta Health",
   "2026 CARLOS Contributors",
 ]
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Pre-fork January 2026 UI test screenshots that cannot carry inline comment headers.
 [[annotations]]
@@ -263,4 +263,4 @@ path = [
   "ui-tests/test-1/screenshots/test-1-07-demographic-patient2.png",
 ]
 SPDX-FileCopyrightText = "2026 Magenta Health"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -93,3 +93,16 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Honour the AGPL headers on these tools and tests. REUSE also reads SPDX
+# identifiers inside their example strings and generated stubs.
+[[annotations]]
+path = [
+  "ci/cleanroom/tests/test_cleanroom_v2.py",
+  "ci/cleanroom/tier_b_abi.py",
+  "legal/relicense_gpl3_headers.py",
+  "legal/tests/test_relicense_gpl3_headers.py",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

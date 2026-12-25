@@ -120,6 +120,7 @@ migration/
            V1.0.59.83__appointment_search.sql
            V1.0.59.85__mobile_authorizations.sql
            V1.0.59.92__widen_patient_alert.sql
+           V1.0.59.93__performance_indexes_round3.sql
            V1.0.59.98__use_numeric_rules_for_gad7_and_crl.sql
            V1.0.59.118__separate_independent_hrm_reports.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
@@ -140,6 +141,7 @@ migration/
            V1.0.59.89__olis_integration_and_audit.sql
            V1.0.59.90__smart_ereferral_econsult_foundation.sql
            V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
+           V1.0.59.94__on_performance_indexes_round2.sql
            V1.0.59.110__index_oneid_token_cleanup_by_login.sql
            V1.0.59.111__keep_ereferral_corrections_and_message_identity.sql
            V1.0.59.112__raise_olis_answer_limit.sql
@@ -157,6 +159,7 @@ migration/
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
            V1.0.59.84__align_wcb_provider_no.sql
+           V1.0.59.95__bc_performance_indexes_round2.sql
            V1.0.59.99__grant_system_provider_ticklers.sql
 ```
 
@@ -213,7 +216,8 @@ archive copy) becomes TEXT in `common/V1.0.59.92` (#6264, earlier numbered `V1.0
 (renumbered from unpublished `V1.0.59.84` after #6264; #7219 shares this migration).
 Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (CMS/DHDR),
 `on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
-`on/V1.0.59.91` (Track 2 hardening). `on/V1.0.59.116` adds the column that keeps the appointments a partner
+`on/V1.0.59.91` (Track 2 hardening). Performance index round 3 (common) and round 2 (ON/BC) occupy `common/V1.0.59.93`, `on/V1.0.59.94`, and `bc/V1.0.59.95`.
+`on/V1.0.59.116` adds the column that keeps the appointments a partner
 reports for an eReferral. `on/V1.0.59.117` records the size and time of HRM files, to notice a replaced file.
 `common/V1.0.59.118` marks an HRM report that shares its number with a different report of the patient, in
 an invisible column for the same reason as `V1.0.59.74`.

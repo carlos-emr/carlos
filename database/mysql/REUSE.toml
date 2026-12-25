@@ -7,7 +7,7 @@ version = 1
 [[annotations]]
 path = "**"
 SPDX-FileCopyrightText = "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # 2021 to 2025, including the DrugRef data.
 [[annotations]]
@@ -17,13 +17,13 @@ path = [
   "firstNationCommunities_lu_list.sql", "development-drugref.sql",
 ]
 SPDX-FileCopyrightText = "2021-2025 OSCAR, OpenO EMR and OpenOSP contributors"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # January 2026.
 [[annotations]]
 path = "updates/update-2026-01*"
 SPDX-FileCopyrightText = "2026 Magenta Health"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # February 2026 onward.
 [[annotations]]
@@ -35,22 +35,51 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
-# These say "version 2 or later" in their own words, which the tool cannot read.
+# The import utilities use long-form notices that REUSE cannot read.
 [[annotations]]
 path = ["importCPP.*", "importCasemgmt.*"]
 SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
 path = "OfficeCodes.sql"
 SPDX-FileCopyrightText = "2012 Peter Hutten-Czapski"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Migrations are checksummed by Flyway and cannot be edited.
 [[annotations]]
 path = "migration/**"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# These migration headers name the earlier GPL version. Override only those files
+# to preserve Flyway checksums and leave migrations with other licences alone.
+[[annotations]]
+path = [
+  "migration/common/V1.0.58__preserve_on_behalf_lab_filing_comments.sql",
+  "migration/common/V1.0.59.13__cds_import_review_history.sql",
+  "migration/common/V1.0.59.17__cds_review_source_provenance.sql",
+  "migration/common/V1.0.59.50.1__index_historical_roster_provider_period.sql",
+  "migration/common/V1.0.59.50.2__ensure_historical_roster_lookup.sql",
+  "migration/common/V1.0.59.56__preserve_medication_archive_history.sql",
+  "migration/common/V1.0.59.57__widen_bpmh_medication_history.sql",
+  "migration/common/V1.0.59.58__record_medication_components.sql",
+  "migration/common/V1.0.59.59__widen_medication_favorites.sql",
+  "migration/common/V1.0.59.60__widen_bpmh_note.sql",
+  "migration/common/V1.0.59.61__widen_prescription_method.sql",
+  "migration/common/V1.0.59.62__queue_lab_measurement_filing.sql",
+  "migration/common/V1.0.59.63__widen_oscar_lab_fields.sql",
+  "migration/common/V1.0.59.65__finish_oscar_text_widening.sql",
+  "migration/common/V1.0.59.71__phone_number_columns_and_archive.sql",
+  "migration/common/V1.0.59.74__record_reciprocal_relationships.sql",
+  "migration/common/V1.0.59.76__preserve_legacy_form_patient_details.sql",
+  "migration/common/V1.0.59__archive_security_mfa_setting.sql",
+  "migration/on/V1.0.59.50.3__index_ohip_billing_file_owners.sql",
+  "migration/on/V1.0.59.64__widen_oscar_billing_fields.sql",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Migrations built from the OSCAR schema and seed data.
 [[annotations]]
@@ -59,7 +88,7 @@ SPDX-FileCopyrightText = [
   "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors",
   "2026 CARLOS Contributors",
 ]
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Our SQL carrying code lists or fee schedules from others. "override" because the tool
 # mistakes a diagnosis name in the seed data for a copyright notice.
@@ -72,14 +101,14 @@ SPDX-FileCopyrightText = [
   "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors",
   "2026 CARLOS Contributors",
 ]
-SPDX-License-Identifier = "GPL-2.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"
+SPDX-License-Identifier = "GPL-3.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"
 
 [[annotations]]
 path = ["migration/on/V1.0.34__*", "migration/bc/V1.0.59.70__*"]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
-SPDX-License-Identifier = "GPL-2.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"
+SPDX-License-Identifier = "GPL-3.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"
 
 [[annotations]]
 path = "newBillingDiagnosticCodes.sql"
 SPDX-FileCopyrightText = "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors"
-SPDX-License-Identifier = "GPL-2.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"
+SPDX-License-Identifier = "GPL-3.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"

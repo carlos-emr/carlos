@@ -157,6 +157,9 @@ on/V1.0.59.89__olis_integration_and_audit.sql
 on/V1.0.59.90__smart_ereferral_econsult_foundation.sql
 on/V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
 common/V1.0.59.92__widen_patient_alert.sql
+common/V1.0.59.93__performance_indexes_round3.sql
+on/V1.0.59.94__on_performance_indexes_round2.sql
+bc/V1.0.59.95__bc_performance_indexes_round2.sql
 common/V1.0.59.98__use_numeric_rules_for_gad7_and_crl.sql
 bc/V1.0.59.99__grant_system_provider_ticklers.sql
 on/V1.0.59.110__index_oneid_token_cleanup_by_login.sql

@@ -245,6 +245,7 @@ class RewriteTest(unittest.TestCase):
 
     def test_shouldSkip_whenPathExcluded(self):
         for path in ("database/mysql/migration/common/V1.0.58__fake.sql",
+                     "src/main/java/db/migration/common/V1_0_59_72__Convert_phone_numbers.java",
                      ".github/workflows/fake.yml",
                      "src/main/webapp/library/fake/fake.js",
                      "docs/legal/relicensing/fake.md"):
