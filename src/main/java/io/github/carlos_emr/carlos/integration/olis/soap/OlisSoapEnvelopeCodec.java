@@ -151,7 +151,7 @@ public final class OlisSoapEnvelopeCodec {
                     "OLIS SOAP response body was empty");
         }
         if (rawBytes.length > effectiveCap) {
-            throw new OlisTransportException("SOAP_RESPONSE_TOO_LARGE", "RESPONSE_TOO_LARGE",
+            throw new OlisTransportException(OlisFailureCause.RESPONSE_TOO_LARGE, "RESPONSE_TOO_LARGE",
                     "OLIS SOAP response exceeded configured size cap");
         }
 
@@ -179,14 +179,15 @@ public final class OlisSoapEnvelopeCodec {
         Element fault = findFirstElementByLocalName(body, "Fault");
         if (fault != null) {
             String faultCode = extractTextByLocalName(fault, "faultcode");
-            String normalizedCode = sanitizeNonPhiToken(faultCode, "SOAP_FAULT");
+            String normalizedCode = sanitizeNonPhiToken(
+                    faultCode == null ? null : faultCode.substring(faultCode.lastIndexOf(':') + 1), "SOAP_FAULT");
             return new OlisSoapResponse(
                     false,
                     httpStatus,
                     null,
                     null,
                     normalizedCode,
-                    "SOAP_FAULT",
+                    OlisFailureCause.SOAP_FAULT,
                     durationMs);
         }
 

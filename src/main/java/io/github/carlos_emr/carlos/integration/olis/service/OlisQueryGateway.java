@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7RequestingHic;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisFailureCause;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapRequest;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransport;
@@ -211,7 +212,8 @@ public class OlisQueryGateway {
             return dispatchHl7Soap(request, safeActor, request.getRequestingPractitioner(),
                     providerDao.getProvider(safeActor));
         } catch (OlisValidationException ex) {
-            throw new OlisTransportException("QUERY_INCOMPLETE", "QUERY_NOT_SENT", ex.getMessage(), ex);
+            throw new OlisTransportException(
+                    OlisFailureCause.QUERY_INCOMPLETE, "QUERY_NOT_SENT", ex.getMessage(), ex);
         }
     }
 
@@ -313,20 +315,13 @@ public class OlisQueryGateway {
                     response.faultCode());
 
             Long txId = txRow != null ? txRow.getId() : null;
-            if (request.isConsentOverrideActive() && request.getDemographicNo() != null) {
-                consentOverrideCoordinator.recordHl7InlineOverride(
-                        actor,
-                        request.getDemographicNo(),
-                        request.getConsentBasis(),
-                        request.getConsentOverrideReason(),
-                        txId);
-            }
+            recordOverride(request, actor, txId);
             return response.withTransactionLogId(txId);
         } catch (OlisTransportException ex) {
             OlisTransactionLog.Outcome outcome = "TIMEOUT".equals(ex.getErrorCategory())
                     ? OlisTransactionLog.Outcome.TIMEOUT
                     : OlisTransactionLog.Outcome.TRANSPORT_ERROR;
-            auditLogService.recordTransaction(
+            OlisTransactionLog txRow = auditLogService.recordTransaction(
                     actor,
                     requestingPractitioner,
                     request.getDemographicNo(),
@@ -344,7 +339,21 @@ public class OlisQueryGateway {
                     0L,
                     ex.getErrorCategory(),
                     ex.getDiagnosticCode());
+            if (OlisFailureCause.mayHaveReachedOlis(ex)) {
+                recordOverride(request, actor, txRow != null ? txRow.getId() : null);
+            }
             throw ex;
+        }
+    }
+
+    private void recordOverride(OlisHl7QueryRequest request, String actor, Long transactionLogId) {
+        if (request.isConsentOverrideActive() && request.getDemographicNo() != null) {
+            consentOverrideCoordinator.recordHl7InlineOverride(
+                    actor,
+                    request.getDemographicNo(),
+                    request.getConsentBasis(),
+                    request.getConsentOverrideReason(),
+                    transactionLogId);
         }
     }
 

@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollLock;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisFailureCause;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -499,7 +500,9 @@ public class OlisPollingOrchestrator {
                     decision.type(),
                     decision.severity(),
                     "OLIS polling consecutive failures reached " + decision.consecutiveFailures()
-                            + " (category=" + (safeCategory != null ? safeCategory : "POLL_FAILURE") + ")",
+                            + " (category=" + (safeCategory != null ? safeCategory : "POLL_FAILURE")
+                            + (OlisFailureCause.inWords(safeCategory).isEmpty()
+                                    ? "" : ": " + OlisFailureCause.inWords(safeCategory)) + ")",
                     actor);
         }
     }
@@ -651,7 +654,7 @@ public class OlisPollingOrchestrator {
     }
 
     private static OlisAlertEvent.AlertType mapAlertType(String errorCategory) {
-        if ("TLS_OR_SIGNATURE_ERROR".equals(errorCategory)) {
+        if (OlisFailureCause.isCertificateProblem(errorCategory)) {
             return OlisAlertEvent.AlertType.TLS_OR_SIGNATURE_ERROR;
         }
         if ("AUTH_FAILURE".equals(errorCategory) || "UNAUTHORIZED".equals(errorCategory)) {

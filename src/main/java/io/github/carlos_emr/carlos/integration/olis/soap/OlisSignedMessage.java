@@ -67,7 +67,7 @@ final class OlisSignedMessage {
         } catch (GeneralSecurityException | OperatorCreationException | CMSException | IOException
                 | OlisCredentialVaultException ex) {
             throw new OlisTransportException(
-                    "TLS_OR_SIGNATURE_ERROR", "SIGNING_FAILED",
+                    OlisFailureCause.TLS_OR_SIGNATURE_ERROR, "SIGNING_FAILED",
                     "The OLIS request could not be signed with the signing certificate of the OLIS settings", ex);
         } finally {
             Arrays.fill(keystoreBytes, (byte) 0);

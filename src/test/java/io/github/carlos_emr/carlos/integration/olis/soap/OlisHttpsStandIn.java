@@ -59,6 +59,8 @@ final class OlisHttpsStandIn implements AutoCloseable {
             public void configure(HttpsParameters parameters) {
                 SSLParameters ssl = context.getDefaultSSLParameters();
                 ssl.setNeedClientAuth(true);
+                // The version the specification names; a refused client certificate ends its handshake.
+                ssl.setProtocols(new String[] {"TLSv1.2"});
                 parameters.setSSLParameters(ssl);
             }
         });

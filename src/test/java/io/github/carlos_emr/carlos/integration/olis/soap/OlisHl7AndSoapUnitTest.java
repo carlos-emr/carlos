@@ -196,7 +196,7 @@ public class OlisHl7AndSoapUnitTest {
         OlisSoapResponse fault = OlisSoapEnvelopeCodec.parseSoap11Response(
                 faultXml.getBytes(StandardCharsets.UTF_8), 1024 * 1024, 500, 12L);
         assertThat(fault.success()).isFalse();
-        assertThat(fault.faultCode()).isEqualTo("soapenv:Server");
+        assertThat(fault.faultCode()).isEqualTo("Server");
         assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
     }
 
