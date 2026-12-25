@@ -551,6 +551,32 @@ class OlisWebActionsUnitTest {
                 .contains("issued=ge" + start, "issued=le" + end);
     }
 
+    /** Some results are withheld and the list was cut off: the page shows it and offers the consent step. */
+    @Test
+    void shouldSayThatOlisHasMore_whenAShortenedListIsShown() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Demographic patient = fakePatient();
+        when(demographicDao.getDemographicById(1001)).thenReturn(patient);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(new OlisFhirQueryResult(
+                OlisTransactionLog.Outcome.BLOCKED_320, 200, List.of(), List.of(),
+                new OlisFhirConsentDetector.ConsentDetectionResult(true, false, List.of("320"), List.of("FAKE notice")),
+                "FAKE-REQ-004", "FAKE-CORR-004", "FAKE-GTWY-004", "FAKE-LOB-004", "FAKE-SUP-004",
+                false, "RESULT_TRUNCATED", null, 20, 0, 12L, 91L));
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("startDate", "2026-01-01");
+
+        assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
+
+        JsonNode reply = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(reply.path("ok").asBoolean()).isTrue();
+        assertThat(reply.path("truncated").asBoolean()).isTrue();
+        assertThat(reply.path("message").asText())
+                .isEqualTo(LocaleUtils.getMessage(request, "olis.search.results.shortened"))
+                .startsWith("This list is not complete");
+    }
+
     /** What OLIS answers when it has nothing for the search. */
     private static OlisFhirQueryResult emptyAnswer() {
         return new OlisFhirQueryResult(

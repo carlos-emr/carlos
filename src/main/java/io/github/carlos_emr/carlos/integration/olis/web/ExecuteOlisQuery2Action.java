@@ -314,6 +314,9 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             } else {
                 body.put("message", "OLIS query did not complete (" + result.outcome().name() + ").");
             }
+        } else if (result.isTruncated()) {
+            // Some results are withheld too, so the page shows the list and offers the consent step.
+            body.put("message", LocaleUtils.getMessage(request, "olis.search.results.shortened"));
         }
         body.put("reports", toReportDtos(reports, patient));
 

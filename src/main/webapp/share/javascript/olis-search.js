@@ -727,6 +727,9 @@
                 state.overrideApplied = !!overrideApplied;
                 state.lastTransactionLogId = data.transactionLogId ? String(data.transactionLogId) : '';
                 renderReports(data.reports || []);
+                if (data.truncated) {
+                    showStatus('warning', (notice ? notice.text + ' ' : '') + data.message);
+                }
 
                 if (importBtn) {
                     importBtn.disabled = !state.lastResultHandle;

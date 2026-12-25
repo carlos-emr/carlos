@@ -316,6 +316,30 @@ class OlisFhirQueryClientUnitTest {
         assertThat(result.consentDetection().notices()).isEmpty();
     }
 
+    /** The search page offers the consent step for such a reply, and also has to say that the list is shortened. */
+    @Test
+    void shouldStillReportTheShortenedList_whenResultsAreWithheldToo() {
+        Bundle page = bundleWithReports("FAKE-DR-321");
+        page.addLink().setRelation("next")
+                .setUrl("https://gateway.example.test/DiagnosticReport?page=2");
+        OperationOutcome withheld = new OperationOutcome();
+        withheld.addIssue()
+                .setSeverity(OperationOutcome.IssueSeverity.WARNING)
+                .setDetails(new CodeableConcept().addCoding(new Coding().setCode("320")));
+        page.addEntry().setResource(withheld);
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class)))
+                .thenReturn(successResponse(page, "req-321"));
+        OlisFhirQueryClient onePage = new OlisFhirQueryClient(gatewayClient, securityInfoManager,
+                new OlisFhirConsentDetector(), Clock.fixed(FIXED_NOW, ZoneOffset.UTC), 1, 50);
+
+        OlisFhirQueryResult result = onePage.executeQuery(httpRequest, loggedInInfo, baseCriteriaBuilder().build(),
+                "OLIS", "/DiagnosticReport", "https://gateway.example.test");
+
+        assertThat(result.outcome()).isEqualTo(OlisTransactionLog.Outcome.BLOCKED_320);
+        assertThat(result.isCompleted()).isTrue();
+        assertThat(result.isTruncated()).isTrue();
+    }
+
     @Test
     void shouldValidateOAuth2ScopeContract_forOlisObservationRead() {
         assertThat(OlisFhirQueryClient.hasRequiredScope(List.of("openid", "user/Observation.read"))).isTrue();

@@ -397,6 +397,34 @@ test('an answer the server did not get is said', async () => {
     assert.match(banner(page).className, /alert-danger/);
 });
 
+const SHORTENED = {ok: true, truncated: true, message: 'FAKE more in OLIS', reports: [HEMATOLOGY]};
+
+test('a shortened list is shown and said to be shortened', async () => {
+    const page = searchPage({query: [SHORTENED, {ok: true, truncated: false, reports: [HEMATOLOGY]}]});
+
+    page.press('olisQueryForm');
+    await page.settled();
+
+    assert.ok(page.shown().includes('FAKE CBC'));
+    assert.equal(banner(page).textContent, 'FAKE more in OLIS');
+    assert.match(banner(page).className, /alert-warning/);
+
+    page.press('olisQueryForm');
+    await page.settled();
+
+    assert.match(banner(page).className, /d-none/);
+});
+
+test('a repeated search with a shortened list keeps the word about the consent step', async () => {
+    const page = await pageWithViewletOpen(
+        {ok: true, finalOutcome: 'VIEWLET_CANCELLED', retrySearch: true, overrideGranted: false}, [SHORTENED]);
+
+    await answer(page, CANCELLED);
+
+    assert.equal(banner(page).textContent, 'FAKE cancelled FAKE more in OLIS');
+    assert.match(banner(page).className, /alert-warning/);
+});
+
 test('a repeated search that fails keeps the word about the consent step', async () => {
     const page = await pageWithViewletOpen(
         {ok: true, finalOutcome: 'VIEWLET_CANCELLED', retrySearch: true, overrideGranted: false},
