@@ -198,6 +198,7 @@ for (const [name, argument, boundary] of [
       h.fields.editor1 = { value: 'unsaved' };
       h.context.Event = { stop: () => events.push('stop') };
       h.context.teardown = () => events.push('teardown');
+      h.context.notesFirstPageLoading = false;
       const from = source.indexOf(`    function ${name}(`);
       const to = source.indexOf(boundary, from);
       assert.ok(from > 0 && to > from);

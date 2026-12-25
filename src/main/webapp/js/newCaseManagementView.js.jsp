@@ -62,6 +62,7 @@
 <fmt:message var="draftUnsavedChangesLabel" key="encounter.draftUnsavedChanges.msg"/>
 <fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
 <fmt:message var="draftSaveConflictLabel" key="encounter.draftSaveConflict.msg"/>
+<fmt:message var="hiddenDraftWarningLabel" key="encounter.hiddenDraftWarning.msg"/>
 <fmt:message var="measurementUnconfirmedLabel" key="oscarEncounter.measurements.confirmDraft"/>
 <fmt:message var="measurementRetryLabel" key="encounter.Index.btnRetryLoadNotes"/>
     var invalidObservationDateError = "${carlos:forJavaScriptBlock(invalidObservationDateLabel)}";
@@ -905,6 +906,12 @@
     // True while the batch that failed was a Load All, so the Retry link asks for the
     // whole chart again rather than for one page of it.
     var notesFailedLoadAll = false;
+    // The first page of notes brings an editor of its own. A new note is therefore not opened while that page
+    // loads (newNote waits for it), and the page is not loaded behind an open note: Save would join both texts.
+    var notesFirstPageLoading = false;
+    var newNoteAwaitsNotes = false;
+    // Load All Notes, pressed before the first page is there. Kept until it is, also when that takes a Retry.
+    var loadAllAwaitsNotes = false;
     // The filter in use for the notes on this page, as request parameters.
     var notesFilterParams = "";
 
@@ -1027,6 +1034,27 @@
     }
 
     /**
+     * Whether the next page to load is the first one while a note is already open: a new note, started after the
+     * first page failed. The chart is then loaded anew (viewFullChart), which saves or closes that note first.
+     */
+    function notesFirstPageMeetsOpenNote() {
+        return notesOffset + notesIncrement === 0 && $(caseNote) != null;
+    }
+
+    /**
+     * Opens the new note that was asked for while the first page was loading, now that the page is there or has
+     * failed. When the chart opened a new note itself, that is the one.
+     */
+    function notesOpenAwaitedNewNote() {
+        if (!newNoteAwaitsNotes) return;
+        newNoteAwaitsNotes = false;
+        var form = document.forms["caseManagementEntryForm"];
+        // Inert: the chart is closing, because its note is open in another window.
+        if (form.inert || ($(caseNote) != null && form.noteId.value === "0")) return;
+        newNote(null);
+    }
+
+    /**
      * The indicator's Retry link: asks for the batch that failed again, right now, without
      * waiting for a scroll, and re-arms the poll the failure cap may have cleared.
      *
@@ -1037,6 +1065,10 @@
      */
     function notesRetryLoad() {
         if (notesLoadsInFlight > 0) {
+            return;
+        }
+        if (notesFirstPageMeetsOpenNote()) {
+            viewFullChart(fullChart === "true");
             return;
         }
         notesFailedLoads = 0;
@@ -1121,7 +1153,7 @@
      * Loads the next batch of older notes (inserted at top of the list).
      */
     function notesIncrementAndLoadMore() {
-        if (notesLoadsInFlight > 0 || !notesRetrieveOk) {
+        if (notesLoadsInFlight > 0 || !notesRetrieveOk || notesFirstPageMeetsOpenNote()) {
             return;
         }
         var wrapper = $("encMainDivWrapper");
@@ -1138,6 +1170,11 @@
     }
 
     function notesLoadAll() {
+        loadAllAwaitsNotes = notesFirstPageLoading || notesFirstPageMeetsOpenNote();
+        if (loadAllAwaitsNotes) {
+            if (!notesFirstPageLoading) viewFullChart(fullChart === "true");
+            return;
+        }
         notesOffset += notesIncrement;
         notesRetrieveOk = false;
         if (notesOffset < MAXNOTES) {
@@ -1170,6 +1207,7 @@
         var loadId = ++notesLoadSequence;
         notesActiveLoadId = loadId;
         notesLoadsInFlight++;
+        notesFirstPageLoading = offset === 0;
         notesLastBatchSize = -1;
         $("notesLoading").show();
         var params = "method=viewNotesOpt&offset=" + offset + "&numToReturn=" + numToReturn + "&demographicNo=" + demoNo;
@@ -1214,6 +1252,7 @@
                         notesLastBatchSize = -1;
                         return;
                     }
+                    notesFirstPageLoading = false;
                     if (inserted && typeof initializeNoteBatch === 'function') {
                         initializeNoteBatch(notesContainer);
                     }
@@ -1240,6 +1279,7 @@
                             stopNotesScrollCheck();
                         }
                         notesShowLoadFailure(true);
+                        notesOpenAwaitedNewNote();
                         return;
                     }
                     notesFailedLoads = 0;
@@ -1261,6 +1301,11 @@
                     } else {
                         notesRestoreScrollAnchor(scrollAnchor);
                     }
+                    if (loadAllAwaitsNotes) {
+                        loadAllAwaitsNotes = false;
+                        if (notesRetrieveOk) notesLoadAll();
+                    }
+                    notesOpenAwaitedNewNote();
                 }
             });
     }
@@ -4853,13 +4898,14 @@ function updateCPPNote() {
     }
 
     var newNoteCounter = 0; // incremented to generate unique IDs for successive new notes
-    var reason;             // pre-populated reason text (e.g. from appointment reason code)
+    var reason = "";        // text a new note starts with (the appointment reason); the first page of notes brings it
+    var hiddenDraftWarning = "${carlos:forJavaScriptBlock(hiddenDraftWarningLabel)}";
 
     /**
      * Creates a new clinical note with a fresh textarea. Generates a unique note ID
      * using newNoteCounter, inserts the textarea into #encMainDiv, and binds keyup,
      * paste, input.autosize, and wheel passthrough handlers. Pre-populates with the
-     * appointment reason text if available.
+     * appointment reason text if available. While the first page of notes is loading, waits for it.
      *
      * @param {Event|null} e - The triggering event, or null if called programmatically
      */
@@ -4867,9 +4913,22 @@ function updateCPPNote() {
         startEditRequest(null);
         if (e != null)
             Event.stop(e);
+        if (notesFirstPageLoading) {
+            newNoteAwaitsNotes = true;
+            return false;
+        }
 
         // Resume the whole navigation so the requested new editor is opened after the save.
         if (deferNoteSaveUntilIssues(function () { newNote(null); })) return false;
+
+        // The chart opened on the provider's unsaved text, but the notes that bring it to the page did not load.
+        // Opening a new note removes that text where a clinic keeps one draft for each patient, so ask first.
+        var draftField = document.forms["caseManagementEntryForm"].elements?.encounterDraftId;
+        if ($(caseNote) == null && draftField && draftField.value) {
+            if (!confirm(hiddenDraftWarning)) return false;
+            // It is not the draft of the new note, whose first autosave must not replace it.
+            draftField.value = "";
+        }
 
         ++newNoteCounter;
         var newNoteIdx = "0" + newNoteCounter;

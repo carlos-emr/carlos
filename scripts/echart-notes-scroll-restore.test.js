@@ -126,6 +126,8 @@ function setup(pane) {
     notesLoadsInFlight: 0,
     notesLoadSequence: 0,
     notesActiveLoadId: 0,
+    notesFirstPageLoading: false,
+    loadAllAwaitsNotes: false,
     notesLastBatchSize: -1,
     notesRetrieveOk: false,
     // Failure bookkeeping (#3609) is covered by echart-notes-pagination-retry.test.js; here it
@@ -137,6 +139,7 @@ function setup(pane) {
     NOTES_MAX_FAILED_LOADS: 3,
     MAXNOTES: 1000000,
     notesShowLoadFailure() {},
+    notesOpenAwaitedNewNote() {},
     stopNotesScrollCheck() { context.pollStopped = true; },
     pollStopped: false,
     CarlosAjax: {

@@ -29,6 +29,7 @@ function markup(source) {
 }
 
 const chartNotes = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
+const layoutScript = fs.readFileSync(path.join(WEB, 'js/encounterLayout.js'), 'utf8');
 const PROVIDERS = [['900001', 'FAKE-Smith, Anna'], ['900002', 'FAKE-Jones, <b>Ben</b> & Co']];
 const ISSUES = [['12', 'FAKE Diabetes'], ['13', 'FAKE Asthma']];
 
@@ -36,14 +37,18 @@ function escape(text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 }
 
-/** What the server renders into #notCPP: always with an empty filter panel. */
-function chartNotesPanel() {
+/**
+ * What the server renders into #notCPP: always with an empty filter panel. `draftId` is the provider's stored draft,
+ * when the chart opens on one.
+ */
+function chartNotesPanel(draftId = '') {
   const start = chartNotes.indexOf('<div id="topContent"');
   const end = chartNotes.lastIndexOf('<script');
   let panel = markup(chartNotes.slice(start, end))
     .replace('data-patient=""', `data-patient="${PATIENT}"`)
     .replace('data-provider=""', 'data-provider="999998"')
     .replace('data-increment=""', 'data-increment="20"')
+    .replace('name="encounterDraftId" value=""', `name="encounterDraftId" value="${draftId}"`)
     .replace('data-chart-patient=""', `data-chart-patient="${PATIENT}"`);
   // The row the page repeats for each provider and issue, once for each FAKE one.
   for (const [name, rows] of [['filter_providers', PROVIDERS], ['issues', ISSUES]]) {
@@ -85,45 +90,55 @@ function firstNotes({text = '\n[25-Dec-2026 .: ]\n', id = '0', reason = '\n[25-D
     data-single-line="false" data-reason="${attribute(reason)}"></div>`;
 }
 
+/** The notes behind the first page, as one batch. */
+function olderNotes() {
+  return `<div id="nc202" class="note"><div id="n400"><div id="txt400">FAKE oldest note</div></div></div>
+    <div hidden data-note-batch data-size="1" data-offset="20" data-max-id="2" data-found="false" data-saved-id="0"
+    data-initial="false"></div>`;
+}
+
 function attribute(text) {
   return escape(text).replace(/"/g, '&quot;').replace(/\n/g, '&#10;');
 }
 
 /**
- * The date, type and issue fields below a note, as noteIssueList.jsp renders them: for an open editor, or as
- * the answer to a save that closed it (`saved`: the new number `id`, the editor it was saved `from`, its `text`).
+ * The date, type and issue fields below the open editor of note `id`, as noteIssueList.jsp renders them. After a
+ * save that kept the editor open, `savedFrom` is the number the note had before it got `id`.
  */
-function noteIssues(id, saved) {
-  const index = saved ? saved.id : id;
-  return `<div id="summary${index}"><div id="observation${index}">Encounter Date: ${saved
-    ? `<span id="obs${index}">25-Dec-2026</span>`
-    : '<img id="observationDate_cal" alt=""><input type="text" id="observationDate" name="observation_date" value="25-Dec-2026">'} rev 1</div>
-    <span id="encType${index}">${saved ? '"face to face encounter with client"' : `<select id="encTypeSelect${index}"
-    name="caseNote.encounter_type"><option selected value="face to face encounter with client">Office</option></select>`}</span>
-    <div id="noteIssues" data-saved-note-id="${saved ? index : ''}">${saved ? ''
-    : '<input id="issueAutocomplete" class="issueAutocomplete"><input type="button" id="asgnIssues" value="Assign">'}</div>
+function noteIssues(id, savedFrom) {
+  const saved = savedFrom === undefined ? '' : id;
+  return `<div id="summary${id}"><div id="observation${id}">Encounter Date: <img id="observationDate_cal" alt="">
+    <input type="text" id="observationDate" name="observation_date" value="15-Jul-2026 9:30"> rev 1</div>
+    <span id="encType${id}"><select id="encTypeSelect${id}" name="caseNote.encounter_type">
+    <option selected value="face to face encounter with client">Office</option></select></span>
+    <div id="noteIssues" data-saved-note-id="${saved}"><input id="issueAutocomplete" class="issueAutocomplete">
+    <input type="button" id="asgnIssues" value="Assign"></div>
     <div id="autosaveTime" role="status"></div>
-    <span hidden data-issue-fields data-original-id="${saved ? saved.from : ''}" data-saved-id="${saved ? index : ''}"
-    data-note-text="${saved ? attribute(saved.text) : ''}" data-index="${index}" data-select="encTypeSelect${index}"></span></div>`;
+    <span hidden data-issue-fields data-original-id="${saved && savedFrom}" data-saved-id="${saved}" data-preserve="${Boolean(saved)}"
+    data-note-text="" data-index="${id}" data-select="encTypeSelect${id}"></span></div>`;
 }
 
 const SCRIPTS = ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery-ui-1.14.2.min.js', 'js/jqueryNoConflict.js',
   'share/javascript/prototype-compat.js', 'share/javascript/carlos-ajax.js', 'share/calendar/calendar.js', 'share/calendar/lang/calendar-en.js', 'share/calendar/calendar-setup.js',
   'share/javascript/select.js', 'js/validateTextInputs.js', 'js/noteFormatToolbar.js'];
 
-function chartPage() {
+function chartPage(draftId) {
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/css/encounterStyles.css">${SCRIPTS.map(file => `<script src="/${file}"></script>`).join('')}
     <script data-chart-context="">window.carlosChartContext = '';</script>
     <script src="/js/newCaseManagementView.js.jsp"></script></head>
-    <body><div id="notCPP">${chartNotesPanel()}</div>${historyBox()}
-    <script>var appointmentNo = '0', unsavedNoteWarning = 'FAKE unsaved note warning', msgDraftSaved = 'Draft Saved';</script>
+    <body><div id="notCPP">${chartNotesPanel(draftId)}</div>${historyBox()}
+    <script>var appointmentNo = '0', unsavedNoteWarning = 'FAKE unsaved note warning', msgDraftSaved = 'Draft Saved',
+      fullChartMsg = 'View Full Chart', quickChartMsg = 'View Quick Chart';
+    'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').forEach((name, index) => { month[index] = name; });
+    ${/function assembleMainChartParams[\s\S]*?\n}/.exec(layoutScript)[0]}</script>
     <script src="/js/encounterControls.js"></script><script src="/js/chartNotes.js"></script></body></html>`;
 }
 
 /**
  * Opens the page. `answers.notes(params)` answers a request for a page of notes and `answers.entry(params, query)`
  * every request to the note editor; both return a response for Playwright's route.fulfill, or null to drop the
- * connection. `requests` records what the page sent.
+ * connection. Questions are answered with OK unless `answers.confirm` is false. The chart opens on the draft
+ * `answers.draftId` when there is one. `requests` records what the page sent.
  */
 async function openChart(browser, answers) {
   const page = await browser.newPage();
@@ -136,11 +151,14 @@ async function openChart(browser, answers) {
   page.on('console', message => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text());
   });
-  page.on('dialog', dialog => { dialogs.push(dialog.message()); return dialog.accept(); });
+  page.on('dialog', dialog => {
+    dialogs.push(dialog.message());
+    return answers.confirm === false ? dialog.dismiss() : dialog.accept();
+  });
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     const file = path.join(WEB, url.pathname);
-    if (url.pathname === '/chart') return route.fulfill({contentType: 'text/html', body: chartPage()});
+    if (url.pathname === '/chart') return route.fulfill({contentType: 'text/html', body: chartPage(answers.draftId)});
     if (url.pathname === '/js/newCaseManagementView.js.jsp') {
       return route.fulfill({contentType: 'text/javascript', body: chartScript()});
     }
@@ -164,4 +182,4 @@ async function openChart(browser, answers) {
   return {page, requests, errors, dialogs};
 }
 
-module.exports = {openChart, chartNotesPanel, firstNotes, noteIssues, messages, PATIENT};
+module.exports = {openChart, chartNotesPanel, firstNotes, olderNotes, noteIssues, messages, PATIENT};
