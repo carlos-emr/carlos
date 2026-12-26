@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0febe95be56efb8639f8ea4002f2c522e832990b",
+  "comparisonSha256": "2e4580b72fb710a339d2cd39f9b993aa8f1d06ff814cce8cd0f5168d6b704f3e",
+  "baselineCommit": "b805810b93a596e95938f5fa490afbd96a8ac925",
+  "baselineSourceTree": "0febe95be56efb8639f8ea4002f2c522e832990b",
+  "baselineReportSha256": "d72e4f719877f2f05d4fdda30efc89823cf59c5148942b9e571decbe3e845b85",
+  "baselineLane": "Focused OpenJDK 25 JaCoCo refresh for QueryByExampleSqlValidator AGPL-3.0-or-later header on PR #7562 (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 274,
+      "lines": 94.16058394160584,
+      "instructions": 97.05631399317406,
+      "branches": 81.95876288659794,
+      "sourceBlob": "567bbf597bf4ac4b379d7dc06bced19773e280fd"
+    }
+  }
+}
