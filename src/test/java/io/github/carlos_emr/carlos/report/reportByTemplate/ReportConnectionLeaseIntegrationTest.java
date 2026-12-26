@@ -235,8 +235,9 @@ class ReportConnectionLeaseIntegrationTest {
     @Test
     void shouldRetainTheOwnersTransaction_whenThePoolIsExhausted() throws Exception {
         try (var pool = pool(Map.of()); var observer = direct.getConnection()) {
+            // Keep the normal fixture deadline for cold startup. Only the
+            // second borrower should encounter an exhausted pool.
             pool.setMaxTotal(1);
-            pool.setMaxWaitMillis(500);
             try (var ddl = observer.createStatement()) {
                 ddl.execute("CREATE TABLE lease_owner (id INT PRIMARY KEY)");
             }
