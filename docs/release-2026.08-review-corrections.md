@@ -863,6 +863,8 @@ Steps for the upgrade are in the
   certificate has left. (P3-18)
 - The ONE ID audit now names the administrator who changed a login. (P3-20)
 - A gateway address typed with capitals, :443 or a closing slash no longer makes gateway sign-ins fail. (P3-22)
+- Signing in or out while another CARLOS window loads a page no longer turns that page into an error page. It happened
+  rarely, mostly to the sign-in page. (P2-558, #6897)
 
 ## Schedule and appointments
 

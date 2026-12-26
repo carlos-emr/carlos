@@ -30,7 +30,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import net.bull.javamelody.internal.model.Counter;
 import net.bull.javamelody.internal.model.CounterRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -41,9 +43,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
 
 import java.io.IOException;
@@ -57,6 +61,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Integration tests for {@link CarlosMonitoringFilter} and the reordered pre-monitoring edge
@@ -71,6 +76,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>Rate-limited (429) and non-canonical (400) requests never reach monitoring;</li>
  *   <li>JavaMelody's {@code /monitoring} {@code allowed-addr-pattern} evaluates the real client
  *       IP resolved by {@link XforwardHeaderFilter} rather than the loopback proxy address.</li>
+ *   <li>A session that ends while JavaMelody notes its user does not fail the finished page (#6897).</li>
  * </ul>
  *
  * @since 2026-12-06
@@ -349,6 +355,91 @@ class CarlosMonitoringFilterIntegrationTest {
 
         assertThat(jspWrapper).isNotNull();
         assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(jspWrapper)).isNotNull();
+    }
+
+    @ParameterizedTest(name = "session ends while JavaMelody {0} it")
+    @ValueSource(strings = {"reads", "writes"})
+    @DisplayName("should keep a finished page when the session ends before JavaMelody notes its user")
+    void shouldKeepFinishedPage_whenSessionEndsMeanwhile(String moment) throws Exception {
+        EndingSession session = new EndingSession("writes".equals(moment));
+        MockHttpServletRequest page = pageRequest(session);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        monitoringFilter.doFilter(page, response, (req, res) -> res.getWriter().write("FAKE sign-in page"));
+
+        assertThat(session.isInvalid()).as("the session must have ended during the request").isTrue();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEqualTo("FAKE sign-in page");
+    }
+
+    @Test
+    @DisplayName("should let JavaMelody note the user of a session that goes on")
+    void shouldNoteUserInSession_whenSessionGoesOn() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        monitoringFilter.doFilter(pageRequest(session), new MockHttpServletResponse(), (req, res) -> { });
+
+        assertThat(session.getAttribute("javamelody.remoteAddr")).isEqualTo("198.51.100.42");
+    }
+
+    @Test
+    @DisplayName("should pass on an IllegalStateException that the application throws")
+    void shouldPassOnFailure_whenApplicationThrowsIllegalState() {
+        assertThatThrownBy(() -> monitoringFilter.doFilter(pageRequest(new MockHttpSession()),
+                new MockHttpServletResponse(), (req, res) -> {
+                    throw new IllegalStateException("FAKE application failure");
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("FAKE application failure");
+    }
+
+    @ParameterizedTest(name = "monitored={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should give the application its own session, whose end it still notices")
+    void shouldKeepSessionStrict_forApplication(boolean monitored) throws Exception {
+        // JavaMelody turns a second instance off, which then only hands the request on.
+        CarlosMonitoringFilter filter = monitored ? monitoringFilter : new CarlosMonitoringFilter();
+        MockHttpSession session = new MockHttpSession();
+        AtomicReference<HttpSession> seen = new AtomicReference<>();
+
+        filter.doFilter(pageRequest(session), new MockHttpServletResponse(),
+                (req, res) -> seen.set(((HttpServletRequest) req).getSession(false)));
+
+        assertThat(seen.get()).isSameAs(session);
+    }
+
+    private static MockHttpServletRequest pageRequest(HttpSession session) {
+        MockHttpServletRequest page = new MockHttpServletRequest("GET", "/carlos/index");
+        page.setContextPath("/carlos");
+        page.setServletPath("/index");
+        page.setRemoteAddr("198.51.100.42");
+        page.setSession(session);
+        return page;
+    }
+
+    /** A session that a sign-out in another window ends just as JavaMelody uses it. */
+    private static final class EndingSession extends MockHttpSession {
+        private final boolean onWrite;
+
+        private EndingSession(boolean onWrite) {
+            this.onWrite = onWrite;
+        }
+
+        @Override
+        public Object getAttribute(String name) {
+            if (!onWrite && !isInvalid()) {
+                invalidate();
+            }
+            return super.getAttribute(name);
+        }
+
+        @Override
+        public void setAttribute(String name, Object value) {
+            if (onWrite && !isInvalid()) {
+                invalidate();
+            }
+            super.setAttribute(name, value);
+        }
     }
 
     private static Counter jspCounter() throws Exception {
