@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 602,
+    "executableLines": 557,
     "lines": 85.21594684385381,
     "instructions": 84.83896307934015,
     "branches": 80.0,
-    "sourceBlob": "00a62aa9191b0593172c03632014b22af9ba63fe"
+    "sourceBlob": "62c2f96adad927dac6277582bbf3cf406a3ca250"
   },
-  "evidenceSha256": "d6f59489891879f6026f6bc75169d7d32196f35bb9338de9a59dcc5e8a6c699e"
+  "evidenceSha256": "090d859ab4907fb8c548a320525f5e99ef7f408ecee063b69f3ee78f856043f8"
 }
