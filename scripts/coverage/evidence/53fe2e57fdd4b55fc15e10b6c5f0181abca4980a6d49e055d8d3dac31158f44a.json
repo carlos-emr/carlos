@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b0b68ca39d081859be4ce70f14a5b327cb57f1de",
+  "comparisonSha256": "6f5db3413d0cb22da147325e6a53fe82a44c7337c0f1b45d3ee29614465b1121",
+  "baselineCommit": "38092a805d0dd2f65059415b0ea1c08b256c313b",
+  "baselineSourceTree": "b0b68ca39d081859be4ce70f14a5b327cb57f1de",
+  "baselineReportSha256": "a81a4092a5d5804819f2c2f7b4d3b6d605e4536d81632128a1380f1bcdcb4167",
+  "baselineLane": "PR #7327 post-review verification (focused prescript + downstream H2 Surefire suite with JaCoCo 0.8.16: 8,202 tests, 0 failures, 0 errors, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/LegacySigPreviewService.java": {
+      "executableLines": 260,
+      "lines": 99.23076923076923,
+      "instructions": 98.31715210355988,
+      "branches": 86.94158075601375,
+      "sourceBlob": "8459e3a9d4f2e80538110ea9b9c42d32022c0c31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2196,
+      "lines": 89.29872495446266,
+      "instructions": 90.81097748997841,
+      "branches": 80.13651877133105,
+      "sourceBlob": "b51561e8cdfe48cc6395ffecc7c0038178434070"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseUnit.java": {
+      "executableLines": 249,
+      "lines": 97.99196787148594,
+      "instructions": 99.52928870292887,
+      "branches": 90.94827586206897,
+      "sourceBlob": "d1853ddbc63b9ef206a113a43e4c04e5311bb636"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigDispense.java": {
+      "executableLines": 150,
+      "lines": 98.0,
+      "instructions": 98.36888331242159,
+      "branches": 83.82352941176471,
+      "sourceBlob": "501f1c238d59c1dfc65c202e72694af8691dc1cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "executableLines": 1025,
+      "lines": 90.63414634146342,
+      "instructions": 91.94067190850608,
+      "branches": 83.2575068243858,
+      "sourceBlob": "727b69fa037c3f664bd6d0b5438a6a49d5ba88a0"
+    }
+  }
+}
