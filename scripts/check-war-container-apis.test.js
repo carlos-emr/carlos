@@ -226,6 +226,14 @@ test('the shared rules mirror Tomcat 11\'s class-loader filter and keep JSTL wit
   assert.ok(rules.requiredClasses.includes('jakarta/servlet/jsp/jstl/core/Config.class'));
 });
 
+test('rejects repackaged AspectJ classes including multi-release entries', () => withTempDir(directory => {
+  const war = build({ path: path.join(directory, 'carlos.war'),
+    jars: { ...JSTL, 'other.jar': ['META-INF/versions/17/org/aspectj/lang/Signature.class'] } });
+  const result = check(war);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /other.jar.*org\.aspectj/);
+}));
+
 test('ECJ and adapters are refused by name or content, even outside the class path', () => withTempDir(directory => {
   for (const exploded of [false, true]) {
     const war = build({ exploded, path: path.join(directory, exploded ? 'app' : 'app.war'),

@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -35,8 +36,7 @@ import jakarta.servlet.http.HttpSession;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.PhaseInterceptorChain;
 import org.apache.logging.log4j.Level;
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.Signature;
+import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,6 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-import org.springframework.core.annotation.OrderUtils;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
@@ -69,7 +68,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>Pins the security-hardening contract for issue #2810: REST WebService access logging through
  * the application logger must stay at DEBUG (off in production by default) and must only carry the
- * {@code service.method} name — never the joinpoint argument values, which can hold PHI or
+ * {@code service.method} name — never the invocation argument values, which can hold PHI or
  * OAuth-derived context. The intentional, access-controlled OscarLog audit record is still
  * written for each invocation.</p>
  *
@@ -84,15 +83,13 @@ class WebServiceLoggingAdviceUnitTest {
 
     /** Stand-in declaring type so the logged description reads like a real REST service. */
     private interface PharmacyService {
+        void getPharmacies();
     }
 
-    private ProceedingJoinPoint mockJoinPoint(String methodName) {
-        ProceedingJoinPoint joinpoint = mock(ProceedingJoinPoint.class);
-        Signature signature = mock(Signature.class);
-        when(joinpoint.getSignature()).thenReturn(signature);
-        when(signature.getDeclaringType()).thenReturn(PharmacyService.class);
-        when(signature.getName()).thenReturn(methodName);
-        return joinpoint;
+    private MethodInvocation mockInvocation() throws NoSuchMethodException {
+        MethodInvocation invocation = mock(MethodInvocation.class);
+        when(invocation.getMethod()).thenReturn(PharmacyService.class.getMethod("getPharmacies"));
+        return invocation;
     }
 
     private MockedStatic<PhaseInterceptorChain> stubCurrentRequest() {
@@ -121,9 +118,9 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("returns the proceed result and logs only the service.method name at DEBUG")
     void shouldReturnProceedResultAndLogMethodNameOnly_whenLoggingAtDebug() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+        MethodInvocation invocation = mockInvocation();
         Object expected = new Object();
-        when(joinpoint.proceed()).thenReturn(expected);
+        when(invocation.proceed()).thenReturn(expected);
 
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
@@ -131,16 +128,20 @@ class WebServiceLoggingAdviceUnitTest {
              MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
              MockedStatic<LogAction> ignoredLog = mockStatic(LogAction.class)) {
 
-            Object result = advice.logAccess(joinpoint);
+            Object result = advice.invoke(invocation);
 
             assertThat(result).isSameAs(expected);
-            verify(joinpoint).proceed();
+            verify(invocation).proceed();
 
-            assertThat(capture.messages()).contains("REST WS access: PharmacyService.getPharmacies");
-
-            // No INFO-level diagnostic logging, and no leak of parameter/argument values.
             assertThat(capture.events())
-                    .noneMatch(event -> event.getLevel() == Level.INFO);
+                    .anySatisfy(event -> {
+                        assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+                        assertThat(event.getMessage().getFormattedMessage())
+                                .isEqualTo("REST WS access: PharmacyService.getPharmacies");
+                    })
+                    .allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+
+            // No leak of parameter/argument values or legacy verbose phrasing.
             assertThat(capture.messages())
                     .noneMatch(message -> message.contains("12345SECRET"))
                     .noneMatch(message -> message.contains("Logging access for"));
@@ -150,15 +151,15 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("writes a non-failure OscarLog audit record for a successful call")
     void shouldWriteAuditRecord_whenCallSucceeds() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
-        when(joinpoint.proceed()).thenReturn("ok");
+        MethodInvocation invocation = mockInvocation();
+        when(invocation.proceed()).thenReturn("ok");
 
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
         try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            advice.logAccess(joinpoint);
+            advice.invoke(invocation);
 
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
@@ -169,9 +170,9 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("rethrows the original throwable and still records a FAILURE audit record")
     void shouldRethrowAndRecordFailure_whenTargetThrows() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+        MethodInvocation invocation = mockInvocation();
         RuntimeException boom = new RuntimeException("boom");
-        when(joinpoint.proceed()).thenThrow(boom);
+        when(invocation.proceed()).thenThrow(boom);
 
         WebServiceLoggingAdvice advice = new WebServiceLoggingAdvice();
 
@@ -179,16 +180,22 @@ class WebServiceLoggingAdviceUnitTest {
              MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest();
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            assertThatThrownBy(() -> advice.logAccess(joinpoint)).isSameAs(boom);
+            assertThatThrownBy(() -> advice.invoke(invocation)).isSameAs(boom);
 
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
             assertThat(captor.getValue().getAction()).isEqualTo("REST WS: FAILURE: PharmacyService.getPharmacies");
 
-            // Failure detail is logged at DEBUG, never INFO, and carries no argument values.
-            List<String> messages = capture.messages();
-            assertThat(capture.events()).noneMatch(event -> event.getLevel() == Level.INFO);
-            assertThat(messages).noneMatch(message -> message.contains("12345SECRET"));
+            // Failure detail is logged at DEBUG only and carries no argument values.
+            assertThat(capture.events())
+                    .anySatisfy(event -> {
+                        assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+                        assertThat(event.getMessage().getFormattedMessage()).isEqualTo("WS Failure");
+                        assertThat(event.getThrown()).isSameAs(boom);
+                    })
+                    .allSatisfy(event -> assertThat(event.getLevel()).isEqualTo(Level.DEBUG));
+            assertThat(capture.messages())
+                    .noneMatch(message -> message.contains("12345SECRET"));
         }
     }
 
@@ -210,13 +217,13 @@ class WebServiceLoggingAdviceUnitTest {
 
     /** Runs a successful call through the advice and returns the single audit record it wrote. */
     private OscarLog auditRecordForSuccessfulCall(HttpServletRequest request) throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
-        when(joinpoint.proceed()).thenReturn("ok");
+        MethodInvocation invocation = mockInvocation();
+        when(invocation.proceed()).thenReturn("ok");
 
         try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            assertThat(new WebServiceLoggingAdvice().logAccess(joinpoint)).isEqualTo("ok");
+            assertThat(new WebServiceLoggingAdvice().invoke(invocation)).isEqualTo("ok");
 
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
@@ -230,10 +237,10 @@ class WebServiceLoggingAdviceUnitTest {
         String base = "https://emr.example/ws/services/";
         String prefix = base + "a".repeat(76 - base.length()) + "\uD83D\uDE00";
         for (String url : List.of(prefix + "123", prefix + "1234")) {
-            ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+            MethodInvocation invocation = mockInvocation();
             try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(mock(HttpServletRequest.class), url);
                  MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-                new WebServiceLoggingAdvice().logAccess(joinpoint);
+                new WebServiceLoggingAdvice().invoke(invocation);
                 ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
                 logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
                 OscarLog entry = captor.getValue();
@@ -290,18 +297,27 @@ class WebServiceLoggingAdviceUnitTest {
     }
 
     @Test
+    void shouldKeepNotApplicable_whenSessionHasNoPrincipal() throws Throwable {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpSession session = mock(HttpSession.class);
+        when(request.getSession(false)).thenReturn(session);
+
+        assertThat(auditRecordForSuccessfulCall(request).getProviderNo()).isEqualTo("N/A");
+    }
+
+    @Test
     @DisplayName("records the authenticated provider on the FAILURE audit record too")
     void shouldRecordProvider_onFailureRecord() throws Throwable {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute(LOGGED_IN_INFO_KEY)).thenReturn(callerWithProviderNo("999998"));
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+        MethodInvocation invocation = mockInvocation();
         RuntimeException boom = new RuntimeException("boom");
-        when(joinpoint.proceed()).thenThrow(boom);
+        when(invocation.proceed()).thenThrow(boom);
 
         try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
 
-            assertThatThrownBy(() -> new WebServiceLoggingAdvice().logAccess(joinpoint)).isSameAs(boom);
+            assertThatThrownBy(() -> new WebServiceLoggingAdvice().invoke(invocation)).isSameAs(boom);
 
             ArgumentCaptor<OscarLog> captor = ArgumentCaptor.forClass(OscarLog.class);
             logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
@@ -341,8 +357,8 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("returns the result of a successful call although the audit record cannot be built")
     void shouldReturnResult_whenSuccessAuditRecordCannotBeBuilt() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
-        when(joinpoint.proceed()).thenReturn("ok");
+        MethodInvocation invocation = mockInvocation();
+        when(invocation.proceed()).thenReturn("ok");
         HttpServletRequest request = mock(HttpServletRequest.class);
 
         try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
@@ -351,9 +367,9 @@ class WebServiceLoggingAdviceUnitTest {
             // audit record is built, so this must not surface as a failed call.
             when(request.getParameterMap()).thenThrow(new IllegalStateException("synthetic request failure"));
 
-            assertThat(new WebServiceLoggingAdvice().logAccess(joinpoint)).isEqualTo("ok");
+            assertThat(new WebServiceLoggingAdvice().invoke(invocation)).isEqualTo("ok");
 
-            verify(joinpoint).proceed();
+            verify(invocation).proceed();
             logAction.verifyNoInteractions();
         }
     }
@@ -361,23 +377,23 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("rethrows the failure of the call although the FAILURE audit record cannot be built")
     void shouldRethrowOriginalFailure_whenFailureAuditRecordCannotBeBuilt() throws Throwable {
-        ProceedingJoinPoint joinpoint = mockJoinPoint("getPharmacies");
+        MethodInvocation invocation = mockInvocation();
         RuntimeException boom = new RuntimeException("boom");
-        when(joinpoint.proceed()).thenThrow(boom);
+        when(invocation.proceed()).thenThrow(boom);
         HttpServletRequest request = mock(HttpServletRequest.class);
 
         try (MockedStatic<PhaseInterceptorChain> _ = stubCurrentRequest(request);
              MockedStatic<LogAction> _ = mockStatic(LogAction.class)) {
             when(request.getParameterMap()).thenThrow(new IllegalStateException("synthetic request failure"));
 
-            assertThatThrownBy(() -> new WebServiceLoggingAdvice().logAccess(joinpoint)).isSameAs(boom);
+            assertThatThrownBy(() -> new WebServiceLoggingAdvice().invoke(invocation)).isSameAs(boom);
         }
     }
 
     @Test
-    @DisplayName("is ordered by @Order, which is what Spring reads to place an aspect in the advice chain")
+    @DisplayName("exposes the order used by Spring to sort advisors")
     void shouldCarryItsOrder_forSpringAdviceChain() {
-        assertThat(OrderUtils.getOrder(WebServiceLoggingAdvice.class)).isEqualTo(WebServiceLoggingAdvice.ORDER);
+        assertThat(new WebServiceLoggingAdvice().getOrder()).isEqualTo(WebServiceLoggingAdvice.ORDER);
     }
 
     /**

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
 # Repository settings, CI/tooling definitions, and AI instructions written for CARLOS in 2026.
@@ -108,6 +110,7 @@ path = [
   "debian/carlos-emr.triggers",
   "debian/changelog",
   "debian/control",
+  "debian/copyright",
   "debian/drugref-dependencies-lock.json",
   "debian/drugref-maven-checksums/checksums.sha512",
   "debian/drugref.pin",
@@ -123,12 +126,12 @@ path = ["debian/chromium.pin", "debian/fetch-chromium.sh"]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
-# The Maven build file dates to OSCAR (c2e5a4dc75d). Its <licenses> element
-# describes the project as a whole and is maintained separately.
+# The build file descends from OSCAR's Maven conversion (69c9d5578d6).
+# This entry covers the file itself. The licenses element describes the project.
 [[annotations]]
 path = "pom.xml"
 SPDX-FileCopyrightText = [
-  "OSCAR, OpenO EMR and OpenOSP contributors",
+  "OSCAR and OpenO EMR contributors",
   "2026 CARLOS Contributors",
 ]
 SPDX-License-Identifier = "GPL-3.0-or-later"

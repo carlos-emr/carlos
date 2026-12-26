@@ -56,6 +56,7 @@ src/*/java/*/util/UtilDateUtilities.java
 src/*/java/*/utility/*
 
 # Wiring, schemas, dependencies and the installed runtime exercised by CDS.
+src/*/java/*/config/ServiceBoundaryAdvisor*.java
 src/main/resources/spring*
 src/main/resources/struts*
 src/main/resources/carlos*.properties
