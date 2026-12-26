@@ -46,8 +46,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartScopeParser;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
@@ -149,7 +149,7 @@ public class EReferralDirectMessagingService {
     }
 
     private final SmartFeatureAvailability availability;
-    private final SmartPlatformConfigDao configDao;
+    private final EReferralConfigDao configDao;
     private final EReferralRequestDao requestDao;
     private final EReferralMessageLogDao messageLogDao;
     private final EReferralCommunicationDao communicationDao;
@@ -168,7 +168,7 @@ public class EReferralDirectMessagingService {
     /** Backward-compatible 13-arg constructor (unit tests without SecurityInfoManager). */
     public EReferralDirectMessagingService(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             EReferralRequestDao requestDao,
             EReferralMessageLogDao messageLogDao,
             EReferralCommunicationDao communicationDao,
@@ -200,7 +200,7 @@ public class EReferralDirectMessagingService {
     /** Full Spring-wired constructor enforcing #3903 chart authorization via {@link SecurityInfoManager}. */
     public EReferralDirectMessagingService(
             SmartFeatureAvailability availability,
-            SmartPlatformConfigDao configDao,
+            EReferralConfigDao configDao,
             EReferralRequestDao requestDao,
             EReferralMessageLogDao messageLogDao,
             EReferralCommunicationDao communicationDao,
@@ -289,7 +289,7 @@ public class EReferralDirectMessagingService {
             throw new EReferralMessageValidationException(
                     404, "not-supported", "NON_ONTARIO_REGION", "Ontario eReferral messaging is not enabled");
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<EReferralConfig> configOpt = configDao.findSingleton();
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             throw new EReferralMessageValidationException(
                     503, "not-supported", "DIRECT_MESSAGING_DISABLED", "eReferral direct messaging is disabled");
@@ -1248,7 +1248,7 @@ public class EReferralDirectMessagingService {
         }
     }
 
-    private static String resolveLocalEndpoint(SmartPlatformConfig config) {
+    private static String resolveLocalEndpoint(EReferralConfig config) {
         if (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank()) {
             return config.getFhirBaseUrl().trim();
         }

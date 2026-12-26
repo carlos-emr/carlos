@@ -65,6 +65,7 @@ class CdsExportSourceCatalogueUnitTest {
                 "hrm_sftp_config", "hrm_poll_lock", "hrm_poll_run", "hrm_poll_item", "hrm_alert_event",
                 "olis_config", "olis_provider_poll_state", "olis_poll_lock", "olis_poll_run",
                 "olis_transaction_log", "olis_consent_override_log", "olis_alert_event",
+                "fhir_smart_config", "fhir_smart_audit_log",
                 "fhir_smart_client", "fhir_smart_launch_context", "fhir_smart_authorization",
                 "fhir_smart_jti_replay", "fhir_smart_signing_key",
                 "ereferral_config", "ereferral_credential_vault",

@@ -22,8 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.service;
 
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
@@ -48,7 +49,7 @@ public class SmartEhrLaunchService {
     /** Maximum EHR launch handle lifetime (3 minutes). */
     public static final Duration DEFAULT_LAUNCH_TTL = Duration.ofMinutes(3);
 
-    private final SmartFeatureAvailability availability;
+    private final SmartPlatformConfigDao configDao;
     private final SmartLaunchContextDao launchContextDao;
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
@@ -58,9 +59,10 @@ public class SmartEhrLaunchService {
      * Issued launch token and expiry metadata returned to EHR launch callers.
      *
      * @param launchToken String opaque high-entropy handle (never persisted in plaintext)
+     * @param fhirBaseUrl String configured SMART issuer, if present
      * @param expiresAt   Instant launch handle expiry
      */
-    public record IssuedLaunch(String launchToken, Instant expiresAt) {
+    public record IssuedLaunch(String launchToken, Instant expiresAt, String fhirBaseUrl) {
         @Override
         public String toString() {
             return "IssuedLaunch[expiresAt=" + expiresAt + "]";
@@ -70,19 +72,19 @@ public class SmartEhrLaunchService {
     /**
      * Constructs the EHR launch handle service.
      *
-     * @param availability        SmartFeatureAvailability Ontario billing guard
+     * @param configDao        SmartPlatformConfigDao common platform configuration
      * @param launchContextDao    SmartLaunchContextDao persistence DAO
      * @param securityInfoManager SecurityInfoManager chart privilege evaluator
      * @param auditService        SmartAuditService PHIPA audit service
      * @param clock               Clock UTC clock
      */
     public SmartEhrLaunchService(
-            SmartFeatureAvailability availability,
+            SmartPlatformConfigDao configDao,
             SmartLaunchContextDao launchContextDao,
             SecurityInfoManager securityInfoManager,
             SmartAuditService auditService,
             Clock clock) {
-        this.availability = Objects.requireNonNull(availability, "availability");
+        this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.launchContextDao = Objects.requireNonNull(launchContextDao, "launchContextDao");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.auditService = auditService;
@@ -90,7 +92,7 @@ public class SmartEhrLaunchService {
     }
 
     /**
-     * Verifies Ontario activation, clinician authentication, and #3903 patient-chart privilege,
+     * Verifies SMART activation, clinician authentication, and #3903 patient-chart privilege,
      * then persists a hashed single-use EHR {@code launch} handle.
      *
      * @param loggedInInfo        LoggedInInfo authenticated clinician session
@@ -109,9 +111,8 @@ public class SmartEhrLaunchService {
             String serviceRequestId,
             Long oneIdBrowserGrantId,
             String correlationId) {
-        if (!availability.isOntarioBillingRegion()) {
-            throw new SmartProtocolException(404, "not_found", "SMART EHR launch is unavailable outside Ontario");
-        }
+        SmartPlatformConfig config = configDao.findSingleton().filter(SmartPlatformConfig::isSmartEnabled)
+                .orElseThrow(() -> new SmartProtocolException(404, "not_found", "SMART EHR launch is disabled"));
         if (loggedInInfo == null || loggedInInfo.getLoggedInSecurity() == null
                 || loggedInInfo.getLoggedInProviderNo() == null
                 || loggedInInfo.getLoggedInProviderNo().isBlank()) {
@@ -151,7 +152,7 @@ public class SmartEhrLaunchService {
 
         recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
                 "SUCCESS", correlationId, null);
-        return new IssuedLaunch(rawToken, expiresAt);
+        return new IssuedLaunch(rawToken, expiresAt, config.getFhirBaseUrl());
     }
 
     private void recordAudit(

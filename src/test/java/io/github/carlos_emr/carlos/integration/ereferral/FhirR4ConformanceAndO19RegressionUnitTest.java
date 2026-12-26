@@ -88,16 +88,18 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
         FhirValidator validator = r4.newValidator();
         validator.registerValidatorModule(new SchemaBaseValidator(r4));
 
-        // 1. CapabilityStatement from SMART discovery builder — 1:1 parity with FhirR4RestService.SUPPORTED_TYPES (M5)
+        // 1. CapabilityStatement from SMART discovery builder — 1:1 parity with FhirR4ResourcePolicy.COMMON (M5)
         String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(
-                "https://emr.example.test/carlos/fhir/r4");
+                "https://emr.example.test/carlos/fhir/r4", true, true);
         CapabilityStatement cap = r4.newJsonParser().parseResource(CapabilityStatement.class, capJson);
         assertValid(validator, cap, "CapabilityStatement");
         java.util.Set<String> advertisedTypes = cap.getRestFirstRep().getResource().stream()
                 .map(CapabilityStatement.CapabilityStatementRestResourceComponent::getType)
                 .collect(java.util.stream.Collectors.toSet());
         assertThat(advertisedTypes).containsExactlyInAnyOrderElementsOf(
-                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService.SUPPORTED_TYPES);
+                java.util.stream.Stream.concat(
+                        io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy.COMMON.stream(),
+                        io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy.REFERRAL.stream()).toList());
 
         // Validate newly added REST resource mappers (Appointment, Questionnaire, Organization, Location, HealthcareService)
         EReferralRequest sampleReq = new EReferralRequest();
@@ -122,10 +124,10 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
         clinic.setClinicProvince("ON");
         clinic.setClinicPostal("M5V 1A1");
         assertValid(validator,
-                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirOrganization(clinic),
+                io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper.toFhirOrganization(clinic),
                 "Mapped Organization");
         assertValid(validator,
-                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirLocation(clinic),
+                io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper.toFhirLocation(clinic),
                 "Mapped Location");
         assertValid(validator,
                 io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirHealthcareService(clinic),

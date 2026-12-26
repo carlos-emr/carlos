@@ -26,7 +26,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
@@ -196,7 +195,6 @@ public class SmartAuthorizationService {
         }
     }
 
-    private final SmartFeatureAvailability availability;
     private final SmartPlatformConfigDao configDao;
     private final SmartClientDao clientDao;
     private final SmartLaunchContextDao launchContextDao;
@@ -217,7 +215,6 @@ public class SmartAuthorizationService {
      * replay-protection wrapper (convenience constructor for unit tests).
      */
     public SmartAuthorizationService(
-            SmartFeatureAvailability availability,
             SmartPlatformConfigDao configDao,
             SmartClientDao clientDao,
             SmartLaunchContextDao launchContextDao,
@@ -230,7 +227,6 @@ public class SmartAuthorizationService {
             SmartAuditService auditService,
             Clock clock) {
         this(
-                availability,
                 configDao,
                 clientDao,
                 launchContextDao,
@@ -250,7 +246,6 @@ public class SmartAuthorizationService {
      * {@link SmartReplayProtectionService} ({@code REQUIRES_NEW}).
      */
     public SmartAuthorizationService(
-            SmartFeatureAvailability availability,
             SmartPlatformConfigDao configDao,
             SmartClientDao clientDao,
             SmartLaunchContextDao launchContextDao,
@@ -263,7 +258,6 @@ public class SmartAuthorizationService {
             SecurityInfoManager securityInfoManager,
             SmartAuditService auditService,
             Clock clock) {
-        this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.clientDao = Objects.requireNonNull(clientDao, "clientDao");
         this.launchContextDao = Objects.requireNonNull(launchContextDao, "launchContextDao");
@@ -293,7 +287,7 @@ public class SmartAuthorizationService {
     }
 
     /**
-     * Reports whether Ontario SMART-on-FHIR is enabled (zero SQL outside Ontario).
+     * Reports whether the clinic has enabled SMART-on-FHIR.
      *
      * @return Optional&lt;SmartPlatformConfig&gt; enabled configuration row or empty when disabled
      */
@@ -303,11 +297,8 @@ public class SmartAuthorizationService {
     }
 
     private Optional<SmartPlatformConfig> loadEnabledSmartConfigInternal() {
-        if (!availability.isOntarioBillingRegion()) {
-            return Optional.empty();
-        }
         return configDao.findSingleton()
-                .filter(c -> c.isEnabled() && c.isSmartEnabled());
+                .filter(SmartPlatformConfig::isSmartEnabled);
     }
 
     /**

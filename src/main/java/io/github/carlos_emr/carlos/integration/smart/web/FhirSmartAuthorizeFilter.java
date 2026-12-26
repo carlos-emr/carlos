@@ -131,7 +131,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
 
             String handle = SmartBrowser.handle(request, "request");
 
-            // Check CDS maintenance BEFORE any ereferral_config DB query so CdsJdbcAdmissionGuard
+            // Check CDS maintenance BEFORE any fhir_smart_config DB query so CdsJdbcAdmissionGuard
             // never aborts consent abandonment during maintenance.
             if (maintenanceFilter.blocksClinicalAccess(request)) {
                 SmartAuthorizationService.PendingConsent abandoned = handle == null

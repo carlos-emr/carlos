@@ -41,8 +41,9 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicat
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
-import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestEndpointDispatcher;
-import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestEndpointDispatcher;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -50,8 +51,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWor
 import io.github.carlos_emr.carlos.integration.ereferral.schedule.EReferralRetryScheduler;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -91,6 +92,7 @@ class FhirR4RestAndRetryUnitTest {
         patientA.setFirstName("FAKE-Alice");
         patientA.setLastName("FAKE-PatientA");
         patientA.setHin("9991112222");
+        patientA.setHcType("ON");
         patientA.setSex("F");
         when(demoDao.getDemographicById(1001)).thenReturn(patientA);
         when(demoDao.searchByHealthCard("9991112222")).thenReturn(List.of(patientA));
@@ -136,7 +138,7 @@ class FhirR4RestAndRetryUnitTest {
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         FhirR4RestService restService = new FhirR4RestService(
-                onAvail, demoDao, provDao, mock(DocumentDao.class),
+                referralPolicy(onAvail), demoDao, provDao, mock(DocumentDao.class),
                 reqDao, mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                 sec, null);
         FhirR4RestEndpointDispatcher dispatcher = new FhirR4RestEndpointDispatcher(restService);
@@ -191,7 +193,7 @@ class FhirR4RestAndRetryUnitTest {
     void shouldApplyExponentialBackoffDeadLetterAfterCeilingAndExecuteZeroSqlOutsideOntario() {
         SmartFeatureAvailability bcAvail = mock(SmartFeatureAvailability.class);
         when(bcAvail.isOntarioBillingRegion()).thenReturn(false);
-        SmartPlatformConfigDao bcCfgDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao bcCfgDao = mock(EReferralConfigDao.class);
         EReferralMessageLogDao bcMsgDao = mock(EReferralMessageLogDao.class);
 
         EReferralRetryWorkerService bcWorker = new EReferralRetryWorkerService(
@@ -204,11 +206,11 @@ class FhirR4RestAndRetryUnitTest {
         // Ontario active retry -> backoff then dead-letter + admin alert + manual requeue
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setEnabled(true);
         cfg.setDirectMessagingEnabled(true);
         cfg.setMaxRetryAttempts(2);
-        SmartPlatformConfigDao onCfgDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao onCfgDao = mock(EReferralConfigDao.class);
         when(onCfgDao.findSingleton()).thenReturn(Optional.of(cfg));
 
         EReferralMessageLog pending = new EReferralMessageLog();
@@ -341,7 +343,7 @@ class FhirR4RestAndRetryUnitTest {
         when(qrDao.findByEReferralRequestId(20L)).thenReturn(List.of(qrRow));
 
         FhirR4RestService rest = new FhirR4RestService(
-                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null);
+                referralPolicy(onAvail), demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null);
 
         SmartAuthorizationService.SmartPrincipal pat1001 = new SmartAuthorizationService.SmartPrincipal(
                 "g-b2", "smart-app", "999998", 1, 1001, null, null,
@@ -380,7 +382,7 @@ class FhirR4RestAndRetryUnitTest {
 
         // B2: null SecurityInfoManager fails closed
         FhirR4RestService noSecRest = new FhirR4RestService(
-                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null);
+                referralPolicy(onAvail), demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null);
         assertThatThrownBy(() -> noSecRest.readResource(pat1001, "DocumentReference", "501", "corr-nosec"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
@@ -400,11 +402,11 @@ class FhirR4RestAndRetryUnitTest {
                 .contains("\"Questionnaire\"");
         assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
                 rest.readResource(pat1001, "Organization",
-                        io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.LOCAL_ORGANIZATION_ID, "corr-m5-5")))
+                        io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper.LOCAL_ORGANIZATION_ID, "corr-m5-5")))
                 .contains("\"Organization\"").contains("FAKE Ontario Clinic");
         assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
                 rest.readResource(pat1001, "Location",
-                        io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.LOCAL_LOCATION_ID, "corr-m5-6")))
+                        io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper.LOCAL_LOCATION_ID, "corr-m5-6")))
                 .contains("\"Location\"").contains("Toronto");
         assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
                 rest.readResource(pat1001, "HealthcareService",
@@ -460,12 +462,12 @@ class FhirR4RestAndRetryUnitTest {
                     .containsExactly("fake-sr-1001");
 
             // M4: SendEReferralMessage2Action stages outbound EReferralMessageLog when directMessagingEnabled
-            SmartPlatformConfig cfg = new SmartPlatformConfig();
+            EReferralConfig cfg = new EReferralConfig();
             cfg.setId(1);
             cfg.setEnabled(true);
             cfg.setDirectMessagingEnabled(true);
             cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
-            SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+            EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
             when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
             EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
             EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
@@ -526,11 +528,11 @@ class FhirR4RestAndRetryUnitTest {
 
         // M4: EReferralOutboundRetryDeliveryHandler delegates to EReferralOutboundTransport & blocks revoked
         var transport = mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport.class);
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setEnabled(true);
         cfg.setDirectMessagingEnabled(true);
         cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
-        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
         EReferralRequest revokedRow = new EReferralRequest();
         revokedRow.setId(9L);
@@ -557,7 +559,7 @@ class FhirR4RestAndRetryUnitTest {
         SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
 
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setId(1);
         cfg.setEnabled(true);
         cfg.setDirectMessagingEnabled(true);
@@ -566,7 +568,7 @@ class FhirR4RestAndRetryUnitTest {
         cfg.setReadTimeoutSeconds(10);
         cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
         cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
-        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
 
         EReferralRequest reqRow = new EReferralRequest();
@@ -633,13 +635,13 @@ class FhirR4RestAndRetryUnitTest {
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setId(1);
         cfg.setEnabled(true);
         cfg.setDirectMessagingEnabled(true);
         cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
         cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
-        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao cfgDao = mock(EReferralConfigDao.class);
         when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
 
         EReferralRequest reqRow = new EReferralRequest();
@@ -776,7 +778,7 @@ class FhirR4RestAndRetryUnitTest {
                 .thenReturn(List.of(olderMatch1, olderMatch2));
 
         FhirR4RestService rest = new FhirR4RestService(
-                onAvail, mock(DemographicDao.class), mock(ProviderDao.class), mock(DocumentDao.class),
+                referralPolicy(onAvail), mock(DemographicDao.class), mock(ProviderDao.class), mock(DocumentDao.class),
                 reqDao, mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                 sec, null);
         FhirR4RestEndpointDispatcher dispatcher = new FhirR4RestEndpointDispatcher(rest);
@@ -831,5 +833,13 @@ class FhirR4RestAndRetryUnitTest {
         verify(reqDao, org.mockito.Mockito.times(2)).searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2);
         verify(reqDao, never()).findByDemographicNo(anyInt(), anyInt());
         verify(reqDao, never()).findRecent(anyInt());
+    }
+
+    private static FhirR4ResourcePolicy referralPolicy(SmartFeatureAvailability availability) {
+        EReferralConfigDao dao = mock(EReferralConfigDao.class);
+        EReferralConfig config = new EReferralConfig();
+        config.setEnabled(true);
+        when(dao.findSingleton()).thenReturn(Optional.of(config));
+        return new FhirR4ResourcePolicy(availability, dao);
     }
 }

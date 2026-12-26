@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -48,17 +47,14 @@ public class RevokeSmartGrants2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartFeatureAvailability availability;
     private final transient SmartGrantRevocationCollaborator revocationCollaborator;
 
     private String targetProviderNo;
 
     public RevokeSmartGrants2Action(
             SecurityInfoManager securityInfoManager,
-            SmartFeatureAvailability availability,
             SmartGrantRevocationCollaborator revocationCollaborator) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
-        this.availability = Objects.requireNonNull(availability, "availability");
         this.revocationCollaborator = Objects.requireNonNull(revocationCollaborator, "revocationCollaborator");
     }
 
@@ -79,10 +75,6 @@ public class RevokeSmartGrants2Action extends ActionSupport {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (!availability.isOntarioBillingRegion()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 

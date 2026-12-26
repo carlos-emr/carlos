@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanc
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
@@ -63,7 +64,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Unit tests for Batch 11a Tier 1 {@link FhirSmartProtocolFilter}, {@link SmartBrowser}, and
- * {@link SmartGrantRevocationCollaborator} (including Ontario-only zero-SQL guard and atomic
+ * {@link SmartGrantRevocationCollaborator} (including the regional ONE ID guard and atomic
  * UAO deactivation revocation). Uses synthetic FAKE-* data exclusively.
  *
  * @since 2026-12-21
@@ -80,7 +81,6 @@ class SmartRevocationAndFilterUnitTest {
         SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
         SmartAdminService adminSvc = mock(SmartAdminService.class);
         SmartPlatformConfig cfg = new SmartPlatformConfig();
-        cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
@@ -88,7 +88,7 @@ class SmartRevocationAndFilterUnitTest {
         when(authSvc.resolveRegisteredCorsOrigins()).thenReturn(Set.of("https://partner.example.test"));
         when(adminSvc.exportPublicJwks()).thenReturn(Map.of("keys", List.of()));
 
-        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
+        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), mock(FhirR4ResourcePolicy.class), FIXED_CLOCK);
         CdsImportMaintenanceFilter maintOff = mock(CdsImportMaintenanceFilter.class);
         when(maintOff.blocksClinicalAccess(any())).thenReturn(false);
         filter.setMaintenanceFilter(maintOff);
@@ -129,12 +129,11 @@ class SmartRevocationAndFilterUnitTest {
         SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
         SmartAdminService adminSvc = mock(SmartAdminService.class);
         SmartPlatformConfig cfg = new SmartPlatformConfig();
-        cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
         when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
 
-        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
+        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), mock(FhirR4ResourcePolicy.class), FIXED_CLOCK);
         FilterChain chain = mock(FilterChain.class);
 
         // Non-HTTPS rejected.
@@ -181,7 +180,6 @@ class SmartRevocationAndFilterUnitTest {
         SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
         SmartAdminService adminSvc = mock(SmartAdminService.class);
         SmartPlatformConfig cfg = new SmartPlatformConfig();
-        cfg.setEnabled(true);
         cfg.setSmartEnabled(true);
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
         when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
@@ -210,7 +208,7 @@ class SmartRevocationAndFilterUnitTest {
             }
         };
 
-        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(dispatcher), FIXED_CLOCK);
+        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(dispatcher), mock(FhirR4ResourcePolicy.class), FIXED_CLOCK);
         CdsImportMaintenanceFilter maintOff = mock(CdsImportMaintenanceFilter.class);
         when(maintOff.blocksClinicalAccess(any())).thenReturn(false);
         filter.setMaintenanceFilter(maintOff);
@@ -246,13 +244,13 @@ class SmartRevocationAndFilterUnitTest {
     }
 
     @Test
-    void shouldRevokeSmartGrantsAcrossAllCollaboratorMethods_andExecuteZeroSqlOutsideOntario() {
+    void shouldRevokeSmartGrantsAcrossAllCollaboratorMethods_andSkipOneIdTablesOutsideOntario() {
         SmartAuthorizationDao authDao = mock(SmartAuthorizationDao.class);
         SmartLaunchContextDao launchDao = mock(SmartLaunchContextDao.class);
         OneIdBrowserGrantDao oneIdGrantDao = mock(OneIdBrowserGrantDao.class);
         OneIdTokenCleanupQueueDao cleanupDao = mock(OneIdTokenCleanupQueueDao.class);
 
-        // Non-Ontario: ZERO SQL!
+        // Common revocation runs everywhere, but UAO deactivation must not query ONE ID.
         SmartGrantRevocationCollaborator bcCollab = new SmartGrantRevocationCollaborator(
                 new SmartFeatureAvailability(() -> "BC"), authDao, launchDao, FIXED_CLOCK);
         assertThat(bcCollab.revokeBySecurityNo(42, "PASSWORD_CHANGED")).isZero();
@@ -260,8 +258,11 @@ class SmartRevocationAndFilterUnitTest {
         assertThat(bcCollab.revokeByOneIdBrowserGrantId(77L, "ONEID_FULL_LOGOUT")).isZero();
         assertThat(bcCollab.revokeAllOneIdBacked("ONEID_MODE_DISABLED")).isZero();
         assertThat(bcCollab.revokeOnUaoDeactivation(oneIdGrantDao, cleanupDao, "dep".getBytes(StandardCharsets.UTF_8), "999998", "UAO-1")).isZero();
-        verify(authDao, never()).revokeBySecurityNo(any(), any(), any());
-        verify(launchDao, never()).invalidateBySecurityNo(any(), any());
+        verify(authDao).revokeBySecurityNo(42, "PASSWORD_CHANGED", NOW);
+        verify(launchDao).invalidateBySecurityNo(42, NOW);
+        verify(authDao).revokeByProviderNo("999998", "PROVIDER_DEACTIVATED", NOW);
+        org.mockito.Mockito.verifyNoInteractions(oneIdGrantDao, cleanupDao);
+        org.mockito.Mockito.clearInvocations(authDao, launchDao);
 
         // Ontario: all revocation methods execute atomically.
         SmartGrantRevocationCollaborator onCollab = new SmartGrantRevocationCollaborator(
@@ -295,7 +296,7 @@ class SmartRevocationAndFilterUnitTest {
         CdsImportMaintenanceFilter maintOn = mock(CdsImportMaintenanceFilter.class);
         when(maintOn.blocksClinicalAccess(any())).thenReturn(true);
 
-        FhirSmartProtocolFilter protoFilter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
+        FhirSmartProtocolFilter protoFilter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), mock(FhirR4ResourcePolicy.class), FIXED_CLOCK);
         protoFilter.setMaintenanceFilter(maintOn);
 
         MockHttpServletRequest protoReq = new MockHttpServletRequest("GET", "/carlos/fhir/r4/Patient/1001");

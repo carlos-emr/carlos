@@ -57,8 +57,8 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextR
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -88,7 +88,7 @@ class ContextualLaunchServiceUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-21T12:00:00Z");
     private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
-    private SmartPlatformConfigDao configDao;
+    private EReferralConfigDao configDao;
     private OneIdGrantEnforcementService enforcementService;
     private OneIdLaunchContextResolver launchContextResolver;
     private ContextManagementService cmsService;
@@ -102,7 +102,7 @@ class ContextualLaunchServiceUnitTest {
 
     @BeforeEach
     void setUp() {
-        configDao = mock(SmartPlatformConfigDao.class);
+        configDao = mock(EReferralConfigDao.class);
         enforcementService = mock(OneIdGrantEnforcementService.class);
         launchContextResolver = mock(OneIdLaunchContextResolver.class);
         cmsService = mock(ContextManagementService.class);
@@ -113,7 +113,7 @@ class ContextualLaunchServiceUnitTest {
         providerDao = mock(ProviderDao.class);
         securityInfoManager = mock(SecurityInfoManager.class);
 
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setId(1);
         cfg.setEnabled(true);
         cfg.setContextualLaunchEnabled(true);
@@ -173,7 +173,7 @@ class ContextualLaunchServiceUnitTest {
         when(providerDao.getProvider("999998")).thenReturn(prov);
 
         when(ehrLaunchService.createEhrLaunch(any(), eq(1001), eq("enc-1"), eq(null), eq(55L), eq("corr-1")))
-                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-opaque-launch-handle", NOW.plusSeconds(180)));
+                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-opaque-launch-handle", NOW.plusSeconds(180), "https://emr.example.test/carlos/fhir/r4"));
 
         ContextualLaunchResult result = launchService.prepareLaunch(
                 req,
@@ -232,7 +232,7 @@ class ContextualLaunchServiceUnitTest {
         assertThat(rejected.errorCategory()).isEqualTo("TARGET_ORIGIN_NOT_ALLOWED");
 
         // BC region -> ZERO SQL.
-        SmartPlatformConfigDao bcDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao bcDao = mock(EReferralConfigDao.class);
         ContextualLaunchService bcService = new ContextualLaunchService(
                 new SmartFeatureAvailability(() -> "BC"),
                 bcDao, enforcementService, launchContextResolver,
@@ -313,7 +313,7 @@ class ContextualLaunchServiceUnitTest {
         primaryDirectGrant.setStatus("ACTIVE");
         when(browserGrantDao.findByGrantHandleSha256(any())).thenReturn(Optional.of(primaryDirectGrant));
         when(ehrLaunchService.createEhrLaunch(any(), eq(1001), eq(null), eq(null), eq(55L), eq("corr-hybrid-ok")))
-                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-hybrid-launch", NOW.plusSeconds(180)));
+                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-hybrid-launch", NOW.plusSeconds(180), "https://emr.example.test/carlos/fhir/r4"));
 
         ContextualLaunchResult okRes = hybridService.prepareLaunch(
                 req, fakeClinician(42, "999998"),

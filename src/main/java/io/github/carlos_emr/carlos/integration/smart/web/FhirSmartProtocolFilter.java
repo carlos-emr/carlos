@@ -28,6 +28,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
+import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartDiscoveryDocumentBuilder;
@@ -114,6 +115,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     private final SmartAuthorizationService authorizationService;
     private final SmartAdminService adminService;
     private final List<FhirR4EndpointDispatcher> dispatchers;
+    private final FhirR4ResourcePolicy resourcePolicy;
     private final Clock clock;
     private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
     private AccountLivenessResolver accountLivenessResolver;
@@ -124,16 +126,21 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
      * @param authorizationService SmartAuthorizationService OAuth2/OIDC &amp; bearer verifier
      * @param adminService         SmartAdminService public JWKS exporter
      * @param dispatchers          List&lt;FhirR4EndpointDispatcher&gt; optional authenticated FHIR R4 handlers
+     * @param resourcePolicy       regional registration and discovery policy
      * @param clock                Clock UTC clock
      */
     public FhirSmartProtocolFilter(
             SmartAuthorizationService authorizationService,
             SmartAdminService adminService,
             List<FhirR4EndpointDispatcher> dispatchers,
+            FhirR4ResourcePolicy resourcePolicy,
             Clock clock) {
         this.authorizationService = Objects.requireNonNull(authorizationService, "authorizationService");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
-        this.dispatchers = dispatchers != null ? List.copyOf(dispatchers) : List.of();
+        this.resourcePolicy = Objects.requireNonNull(resourcePolicy, "resourcePolicy");
+        this.dispatchers = dispatchers.stream()
+                .filter(dispatcher -> !dispatcher.ontarioOnly() || resourcePolicy.isOntario())
+                .toList();
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
@@ -207,7 +214,9 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 JSON.writeValue(body, SmartDiscoveryDocumentBuilder.buildSmartConfiguration(fhirBaseUrl));
             } else if (METADATA_PATH.equals(path)) {
                 requireMethod(request, "GET");
-                String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(fhirBaseUrl);
+                var referral = resourcePolicy.activeReferralConfig();
+                String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(
+                        fhirBaseUrl, referral.isPresent(), referral.isPresent() && referral.get().isDirectMessagingEnabled());
                 body.write(capJson.getBytes(StandardCharsets.UTF_8));
                 contentType = "application/fhir+json; fhirVersion=4.0; charset=UTF-8";
             } else if (JWKS_PATH.equals(path)) {
@@ -479,13 +488,13 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
     /**
      * Derives a syntax-validated fallback FHIR R4 base URL from the servlet request when
-     * {@code ereferral_config.fhir_base_url} is not explicitly configured.
+     * {@code fhir_smart_config.fhir_base_url} is not explicitly configured.
      *
      * @param request HttpServletRequest incoming servlet request
      * @return String validated {@code <scheme>://<host>[:<port>][<contextPath>]/fhir/r4} URL
      */
     @SuppressFBWarnings(value = "SERVLET_SERVER_NAME",
-            justification = "Fallback only when ereferral_config.fhir_base_url is unconfigured; host is strictly validated against RFC hostname/IPv6 syntax")
+            justification = "Fallback only when fhir_smart_config.fhir_base_url is unconfigured; host is strictly validated against RFC hostname/IPv6 syntax")
     public static String deriveValidatedRequestFhirBaseUrl(HttpServletRequest request) {
         String scheme = request.isSecure() ? "https" : "http";
         String host = request.getServerName();

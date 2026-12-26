@@ -20,42 +20,42 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.integration.smart.dao;
+package io.github.carlos_emr.carlos.integration.ereferral.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartCredentialVaultEntry;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCredentialVaultEntry;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Persistence DAO for encrypted eReferral/SMART credential vault entries
+ * Persistence DAO for encrypted eReferral credential vault entries
  * ({@code ereferral_credential_vault}).
  *
  * @since 2026-12-21
  */
-public class SmartCredentialVaultDao extends AbstractDaoImpl<SmartCredentialVaultEntry> {
+public class EReferralCredentialVaultDao extends AbstractDaoImpl<EReferralCredentialVaultEntry> {
 
-    /** Constructs the DAO bound to {@link SmartCredentialVaultEntry}. */
-    public SmartCredentialVaultDao() {
-        super(SmartCredentialVaultEntry.class);
+    /** Constructs the DAO bound to {@link EReferralCredentialVaultEntry}. */
+    public EReferralCredentialVaultDao() {
+        super(EReferralCredentialVaultEntry.class);
     }
 
-    public Optional<SmartCredentialVaultEntry> findByCredentialKey(String credentialKey) {
+    public Optional<EReferralCredentialVaultEntry> findByCredentialKey(String credentialKey) {
         if (credentialKey == null || credentialKey.isBlank()) {
             return Optional.empty();
         }
-        List<SmartCredentialVaultEntry> rows = entityManager.createQuery(
-                "SELECT e FROM SmartCredentialVaultEntry e WHERE e.credentialKey = :key",
-                SmartCredentialVaultEntry.class)
+        List<EReferralCredentialVaultEntry> rows = entityManager.createQuery(
+                "SELECT e FROM EReferralCredentialVaultEntry e WHERE e.credentialKey = :key",
+                EReferralCredentialVaultEntry.class)
                 .setParameter("key", credentialKey)
                 .getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
-    public List<SmartCredentialVaultEntry> findActiveEntries() {
+    public List<EReferralCredentialVaultEntry> findActiveEntries() {
         return entityManager.createQuery(
-                "SELECT e FROM SmartCredentialVaultEntry e WHERE e.active = true ORDER BY e.credentialKey ASC",
-                SmartCredentialVaultEntry.class)
+                "SELECT e FROM EReferralCredentialVaultEntry e WHERE e.active = true ORDER BY e.credentialKey ASC",
+                EReferralCredentialVaultEntry.class)
                 .getResultList();
     }
 }

@@ -160,3 +160,4 @@ common/V1.0.59.92__widen_patient_alert.sql
 common/V1.0.59.93__performance_indexes_round3.sql
 on/V1.0.59.94__on_performance_indexes_round2.sql
 bc/V1.0.59.95__bc_performance_indexes_round2.sql
+common/V1.0.59.96__smart_fhir_common_foundation.sql

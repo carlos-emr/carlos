@@ -28,7 +28,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 
 /**
- * Persistence DAO for the singleton {@code ereferral_config} configuration row.
+ * Persistence DAO for the singleton {@code fhir_smart_config} configuration row.
  *
  * @since 2026-12-21
  */

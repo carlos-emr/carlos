@@ -1,0 +1,195 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.fhir.r4;
+
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import java.util.Locale;
+import java.util.Optional;
+import org.hl7.fhir.r4.model.Address;
+import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.DocumentReference;
+import org.hl7.fhir.r4.model.Enumerations;
+import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.Location;
+import org.hl7.fhir.r4.model.Organization;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.Practitioner;
+import org.hl7.fhir.r4.model.PractitionerRole;
+import org.hl7.fhir.r4.model.Reference;
+
+/** Projections backed by the common clinic and patient tables. */
+public final class ClinicalResourceMapper {
+
+    private ClinicalResourceMapper() {
+    }
+
+    /** Canonical FHIR Organization id for the local CARLOS clinic. */
+    public static final String LOCAL_ORGANIZATION_ID = "org-carlos-clinic";
+
+    /** Canonical FHIR Location id for the local CARLOS clinic. */
+    public static final String LOCAL_LOCATION_ID = "loc-carlos-clinic";
+
+    public static Patient toFhirPatient(Demographic demo) {
+        Patient patient = new Patient();
+        patient.setId(String.valueOf(demo.getDemographicNo()));
+        String hin = demo.getHin() == null ? "" : demo.getHin().replaceAll("[^0-9A-Za-z]", "");
+        if (!hin.isEmpty()) {
+            CanadianIdentifierSystems.forHealthCardType(demo.getHcType()).ifPresent(system ->
+                    patient.addIdentifier(new Identifier().setSystem(system).setValue(hin)));
+        }
+        var name = patient.addName();
+        if (demo.getLastName() != null && !demo.getLastName().isBlank()) {
+            name.setFamily(demo.getLastName().trim());
+        }
+        if (demo.getFirstName() != null && !demo.getFirstName().isBlank()) {
+            name.addGiven(demo.getFirstName().trim());
+        }
+        if (demo.getSex() != null) {
+            String sex = demo.getSex().trim().toUpperCase(Locale.ROOT);
+            switch (sex) {
+                case "M" -> patient.setGender(Enumerations.AdministrativeGender.MALE);
+                case "F" -> patient.setGender(Enumerations.AdministrativeGender.FEMALE);
+                case "O", "X" -> patient.setGender(Enumerations.AdministrativeGender.OTHER);
+                default -> patient.setGender(Enumerations.AdministrativeGender.UNKNOWN);
+            }
+        }
+        if (demo.getBirthDay() != null) {
+            patient.setBirthDate(demo.getBirthDay().getTime());
+        }
+        return patient;
+    }
+
+    public static Practitioner toFhirPractitioner(Provider provider, boolean ontario) {
+        Practitioner p = new Practitioner();
+        p.setId(provider.getProviderNo());
+        Optional<String> systemOpt = CanadianIdentifierSystems.forPractitionerType(
+                provider.getPractitionerNoType(), ontario);
+        if (systemOpt.isPresent() && provider.getPractitionerNo() != null && !provider.getPractitionerNo().isBlank()) {
+            p.addIdentifier(new Identifier()
+                    .setSystem(systemOpt.get())
+                    .setValue(provider.getPractitionerNo().trim()));
+        }
+        var name = p.addName();
+        if (provider.getLastName() != null && !provider.getLastName().isBlank()) {
+            name.setFamily(provider.getLastName().trim());
+        }
+        if (provider.getFirstName() != null && !provider.getFirstName().isBlank()) {
+            name.addGiven(provider.getFirstName().trim());
+        }
+        return p;
+    }
+
+    public static PractitionerRole toFhirPractitionerRole(Provider provider) {
+        PractitionerRole role = new PractitionerRole();
+        role.setId("pr-" + provider.getProviderNo());
+        role.setActive(true);
+        role.setPractitioner(new Reference("Practitioner/" + provider.getProviderNo()));
+        if (provider.getProviderType() != null && !provider.getProviderType().isBlank()) {
+            role.addCode(new CodeableConcept().setText(provider.getProviderType().trim()));
+        }
+        return role;
+    }
+
+    public static DocumentReference toFhirDocumentReference(Document doc, int demographicNo) {
+        DocumentReference dr = new DocumentReference();
+        dr.setId(String.valueOf(doc.getDocumentNo()));
+        dr.setStatus(Enumerations.DocumentReferenceStatus.CURRENT);
+        dr.setSubject(new Reference("Patient/" + demographicNo));
+        if (doc.getDoctype() != null && !doc.getDoctype().isBlank()) {
+            dr.setType(new CodeableConcept().setText(doc.getDoctype()));
+        }
+        if (doc.getDocdesc() != null && !doc.getDocdesc().isBlank()) {
+            dr.setDescription(doc.getDocdesc());
+        }
+        if (doc.getObservationdate() != null) {
+            dr.setDate(doc.getObservationdate());
+        }
+        var content = dr.addContent();
+        content.getAttachment().setContentType(
+                doc.getContenttype() != null ? doc.getContenttype() : "application/pdf");
+        if (doc.getDocfilename() != null) {
+            content.getAttachment().setTitle(doc.getDocfilename());
+        }
+        return dr;
+    }
+
+    public static Organization toFhirOrganization(Clinic clinic) {
+        Organization org = new Organization();
+        org.setId(LOCAL_ORGANIZATION_ID);
+        org.setActive(true);
+        String name = (clinic != null && clinic.getClinicName() != null && !clinic.getClinicName().isBlank())
+                ? clinic.getClinicName().trim()
+                : "CARLOS EMR Clinic";
+        org.setName(name);
+        if (clinic != null) {
+            Address addr = buildClinicAddress(clinic);
+            if (addr != null) {
+                org.addAddress(addr);
+            }
+        }
+        return org;
+    }
+
+    public static Location toFhirLocation(Clinic clinic) {
+        Location loc = new Location();
+        loc.setId(LOCAL_LOCATION_ID);
+        loc.setStatus(Location.LocationStatus.ACTIVE);
+        String name = (clinic != null && clinic.getClinicName() != null && !clinic.getClinicName().isBlank())
+                ? clinic.getClinicName().trim()
+                : "CARLOS EMR Clinic";
+        loc.setName(name);
+        loc.setManagingOrganization(new Reference("Organization/" + LOCAL_ORGANIZATION_ID));
+        if (clinic != null) {
+            Address addr = buildClinicAddress(clinic);
+            if (addr != null) {
+                loc.setAddress(addr);
+            }
+        }
+        return loc;
+    }
+
+    private static Address buildClinicAddress(Clinic clinic) {
+        Address addr = new Address();
+        boolean populated = false;
+        if (clinic.getClinicAddress() != null && !clinic.getClinicAddress().isBlank()) {
+            addr.addLine(clinic.getClinicAddress().trim());
+            populated = true;
+        }
+        if (clinic.getClinicCity() != null && !clinic.getClinicCity().isBlank()) {
+            addr.setCity(clinic.getClinicCity().trim());
+            populated = true;
+        }
+        if (clinic.getClinicProvince() != null && !clinic.getClinicProvince().isBlank()) {
+            addr.setState(clinic.getClinicProvince().trim());
+            populated = true;
+        }
+        if (clinic.getClinicPostal() != null && !clinic.getClinicPostal().isBlank()) {
+            addr.setPostalCode(clinic.getClinicPostal().trim());
+            populated = true;
+        }
+        return populated ? addr : null;
+    }
+}

@@ -49,8 +49,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevoca
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
-import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -108,7 +108,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private Map<String, EReferralQuestionnaireResponse> qrStore;
 
     private SmartFeatureAvailability onAvailability;
-    private SmartPlatformConfigDao configDao;
+    private EReferralConfigDao configDao;
     private EReferralRequestDao requestDao;
     private EReferralMessageLogDao messageLogDao;
     private EReferralCommunicationDao communicationDao;
@@ -127,14 +127,13 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         onAvailability = mock(SmartFeatureAvailability.class);
         when(onAvailability.isOntarioBillingRegion()).thenReturn(true);
 
-        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        EReferralConfig cfg = new EReferralConfig();
         cfg.setId(1);
         cfg.setEnabled(true);
-        cfg.setSmartEnabled(true);
         cfg.setDirectMessagingEnabled(true);
         cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
 
-        configDao = mock(SmartPlatformConfigDao.class);
+        configDao = mock(EReferralConfigDao.class);
         when(configDao.findSingleton()).thenReturn(Optional.of(cfg));
 
         requestDao = mock(EReferralRequestDao.class);
@@ -408,7 +407,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         // Zero SQL outside Ontario
         SmartFeatureAvailability bcAvail = mock(SmartFeatureAvailability.class);
         when(bcAvail.isOntarioBillingRegion()).thenReturn(false);
-        SmartPlatformConfigDao freshConfigDao = mock(SmartPlatformConfigDao.class);
+        EReferralConfigDao freshConfigDao = mock(EReferralConfigDao.class);
         EReferralDirectMessagingService bcService = new EReferralDirectMessagingService(
                 bcAvail, freshConfigDao, requestDao, messageLogDao, communicationDao, qrDao,
                 revocationService, new SdcQuestionnaireService(), null, null, null, null, fixedClock);

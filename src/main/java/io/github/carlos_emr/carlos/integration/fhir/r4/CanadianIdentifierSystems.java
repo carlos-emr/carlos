@@ -1,0 +1,65 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.fhir.r4;
+
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+
+/** Infoway identifier namespaces. Do not infer a health card issuer from the clinic location. */
+public final class CanadianIdentifierSystems {
+
+    private static final String ROOT = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-";
+    private static final Set<String> JURISDICTIONS = Set.of(
+            "on", "bc", "ab", "mb", "sk", "qc", "ns", "nb", "pe", "nl", "yt", "nt", "nu");
+
+    private CanadianIdentifierSystems() {
+    }
+
+    public static Optional<String> forHealthCardType(String type) {
+        String province = type == null ? "" : type.trim().toLowerCase(Locale.ROOT);
+        return JURISDICTIONS.contains(province) ? Optional.of(ROOT + province + "-patient-hcn") : Optional.empty();
+    }
+
+    public static Optional<String> forPractitionerType(String type, boolean ontario) {
+        String suffix = switch (type == null ? "" : type.trim().toUpperCase(Locale.ROOT)) {
+            case "MINC" -> "minc";
+            case "CPSO" -> "on-license-physician";
+            case "CNO" -> "on-license-nurse";
+            case "CPSBC" -> "bc-license-physician";
+            case "MSP" -> "bc-provider-msp";
+            case "CPSA" -> "ab-license-physician";
+            case "CPSM" -> "mb-license-physician";
+            case "CPSS" -> "sk-license-physician";
+            case "CMQ" -> "qc-license-physician";
+            case "CPSNS" -> "ns-license-physician";
+            case "CPSNB" -> "nb-license-physician";
+            case "CPSPEI" -> "pe-license-physician";
+            case "CPSNL" -> "nl-license-physician";
+            case "MD", "PHYSICIAN" -> ontario ? "on-license-physician" : null;
+            case "RN", "NP", "RPN" -> ontario ? "on-license-nurse" : null;
+            default -> null;
+        };
+        return Optional.ofNullable(suffix).map(value -> ROOT + value);
+    }
+}
