@@ -71,6 +71,47 @@ class FormXmlArchiveUnitTest {
     }
 
     @Test
+    void shouldWriteCompleteArchiveIncludingLegacyControlReferences() throws Exception {
+        Document doc = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().newDocument();
+        Element column = doc.createElement("Column");
+        doc.appendChild(column);
+        Path file = Files.createFile(archive.resolve("form.xml"));
+        for (int code = 0; code <= 0xffff; code++) {
+            if ((code >= 32 && code < 127) || (code > 159 && code != 0x2028 && code < 0xfffe)) {
+                continue;
+            }
+            String value = "é😀" + (char) code + "end";
+            column.setAttribute("name", value);
+            column.setTextContent(value);
+            String ref = switch (code) {
+                case 0 -> "";
+                case 9 -> "&#x9;";
+                case 10 -> "&#xA;";
+                case 13 -> "&#xD;";
+                case 0xfffe, 0xffff -> String.valueOf((char) code);
+                default -> "&#x" + Integer.toHexString(code) + ";";
+            };
+            String text = code == 9 || code == 10 ? value : "é😀" + ref + "end";
+            String expected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Column name=\"é😀"
+                    + ref + "end\">" + text + "</Column>";
+            assertThat(io.github.carlos_emr.carlos.util.UtilXML.toXML(doc)).isEqualTo(expected);
+            JDBCUtil.saveAsXML(doc, file.toString());
+            assertThat(Files.readAllBytes(file)).isEqualTo(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void shouldDeleteArchiveOnUnpairedSurrogate() throws Exception {
+        for (String value : List.of("a\ud800b", "a\udc00b")) {
+            Document doc = document(22);
+            doc.getDocumentElement().setTextContent(value);
+            Path file = Files.createFile(archive.resolve("form.xml"));
+            assertThatThrownBy(() -> JDBCUtil.saveAsXML(doc, file.toString())).isInstanceOf(TransformerException.class);
+            assertThat(file).doesNotExist();
+        }
+    }
+
+    @Test
     void shouldUseTheCurrentWholeSecond_whenNoVersionIsAtOrAfterIt() {
         assertThat(nextEditTime()).isEqualTo(new Date(SECOND));
         assertThat(nextEditTime(new Date(SECOND - 1))).isEqualTo(new Date(SECOND));

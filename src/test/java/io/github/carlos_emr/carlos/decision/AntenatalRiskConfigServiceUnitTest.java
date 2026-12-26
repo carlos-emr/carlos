@@ -70,6 +70,26 @@ class AntenatalRiskConfigServiceUnitTest {
     Path temporaryDirectory;
 
     @Test
+    void shouldPreserveIndentedRiskFileBytes() throws Exception {
+        Path target = temporaryDirectory.resolve(AntenatalRiskConfigService.FILE_NAME);
+        new AntenatalRiskConfigService(target).save(VALID_XML.replace("<section>", "<section><!--history-->"));
+        assertThat(Files.readAllBytes(target)).isEqualTo("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <riskFactors>
+                   <section><!--history-->
+                      <section_title>Other &amp; special &lt;risks&gt;</section_title>
+                      <subsection>
+                         <subsection_title>History</subsection_title>
+                         <risk href="https://example.test/risk" name="risk101">Stillbirth</risk>
+                         <entry name="weeks">Gestational weeks</entry>
+                         <heading href="/guidance/nutrition">Nutrition</heading>
+                      </subsection>
+                   </section>
+                </riskFactors>
+                """.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
     @DisplayName("should parse, validate and serialize valid existing content")
     void shouldSave_validExistingContent() throws Exception {
         Path target = temporaryDirectory.resolve(AntenatalRiskConfigService.FILE_NAME);

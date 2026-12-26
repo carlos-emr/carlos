@@ -1,0 +1,95 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.util;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec;
+import io.github.carlos_emr.carlos.messenger.docxfer.send.MsgSendDocument;
+import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+
+/** Exact persisted and transmitted XML from the release/2026.08 helpers (#7429). */
+@Tag("unit")
+class XmlSerializationUnitTest {
+    private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+    private static final String VALUE = "\"&<>'\r\n\té😀";
+    private static final String TEXT = "\"&amp;&lt;&gt;'&#xD;\n\té😀";
+    private static final String ATTRIBUTE = "&#34;&amp;&lt;&gt;'&#xD;&#xA;&#x9;é😀";
+
+    @Test
+    void shouldPreserveBothLabUploadResponses() {
+        // ON writes outcome alone. ALL appends audit to the same document.
+        for (String outcome : new String[]{"uploaded", "accessDenied", "", VALUE, "a\0b\013c\fd"}) {
+            Document doc = UtilXML.newDocument();
+            Element root = UtilXML.addNode(doc, "labUploadResult");
+            UtilXML.addNode(root, "outcome", outcome);
+            String text = switch (outcome) {
+                case VALUE -> TEXT;
+                case "a\0b\013c\fd" -> "ab\013c\fd";
+                default -> outcome;
+            };
+            String start = XML + "<labUploadResult><outcome>" + text + "</outcome>";
+            assertThat(UtilXML.toXML(doc)).isEqualTo(start + "</labUploadResult>");
+            UtilXML.addNode(root, "audit", "success");
+            assertThat(UtilXML.toXML(doc)).isEqualTo(start + "<audit>success</audit></labUploadResult>");
+        }
+    }
+
+    @Test
+    void shouldPreserveImmunizationScheduleAndEmbeddedElement() {
+        Document doc = UtilXML.newDocument();
+        Element row = UtilXML.addNode(doc, "row", "prefix");
+        Element comments = UtilXML.addNode(row, "comments", VALUE);
+        comments.appendChild(doc.createCDATASection("<&>"));
+        UtilXML.addNode(row, "empty", "");
+        UtilXML.addNode(row, "missing");
+        String child = "<comments>" + TEXT + "&lt;&amp;&gt;</comments>";
+        assertThat(UtilXML.toXML(doc)).isEqualTo(XML + "<row>prefix" + child + "<empty></empty><missing/></row>");
+        assertThat(UtilXML.getText(row)).isEqualTo("prefix" + XML + child + XML + "<empty></empty>" + XML + "<missing/>");
+    }
+
+    @Test
+    void shouldPreserveAddressBookAttachmentAndQuery() {
+        Document doc = UtilXML.newDocument();
+        Element book = doc.createElement("addressBook");
+        Element address = MsgCommxml.addNode(MsgCommxml.addNode(book, "group"), "address");
+        address.setAttribute("id", "7");
+        address.setAttribute("desc", VALUE);
+        assertThat(MsgCommxml.toXML(book)).isEqualTo(XML + "<addressBook><group><address desc=\""
+                + ATTRIBUTE + "\" id=\"7\"/></group></addressBook>");
+
+        Document attachment = new MsgSendDocument().parseChecks(
+                "<root><table><item itemId='1'/><item itemId='2'>é &amp; 😀</item></table></root>", "2,");
+        assertThat(MsgCommxml.toXML(attachment)).isEqualTo(
+                XML + "<root><table><item itemId=\"2\">é &amp; 😀</item></table></root>");
+
+        Element query = MsgCommxml.addNode(doc, "root");
+        MsgCommxml.addNode(query, "item").setAttribute("value", VALUE);
+        assertThat(MsgCommxml.toXML(query)).isEqualTo(XML + "<root><item value=\"" + ATTRIBUTE + "\"/></root>");
+    }
+
+    @Test
+    void shouldPreserveOlisNamespacesAndUtf8Payload() {
+        Document doc = UtilXML.newDocument();
+        Element envelope = doc.createElementNS("urn:soap", "s:Envelope");
+        doc.appendChild(envelope);
+        Element payload = doc.createElementNS("urn:hial", "h:Payload");
+        envelope.appendChild(payload);
+        payload.setTextContent(VALUE);
+        assertThat(OlisSoapEnvelopeCodec.serializeDocument(doc)).isEqualTo((XML
+                + "<s:Envelope xmlns:s=\"urn:soap\"><h:Payload xmlns:h=\"urn:hial\">" + TEXT
+                + "</h:Payload></s:Envelope>").getBytes(UTF_8));
+    }
+
+    @Test
+    void shouldPreserveLoneSurrogatesInWriterTextAndLegacyAttributeConversion() {
+        Document doc = UtilXML.newDocument();
+        Element root = UtilXML.addNode(doc, "r", "a\ud800b");
+        root.setAttribute("v", "a\ud800b");
+        assertThat(UtilXML.toXML(doc)).isEqualTo(XML + "<r v=\"a\u2462\">a\ud800b</r>");
+    }
+}
