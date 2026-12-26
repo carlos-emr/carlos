@@ -1600,14 +1600,6 @@
     "optional" : false,
     "integrity" : "sha512:18zQ5wGfGpl9451m3ArU7+FQQo/df0x0PJOITxYCo+kBNa00uuqW1bbZJa1sDISHyOeDBPCgiaEjg9SmLiyaYQ=="
   }, {
-    "groupId" : "org.aspectj",
-    "artifactId" : "aspectjweaver",
-    "version" : "1.9.25.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:w7mSifMFeVx+1mKg6GIZzoRY53l+OPYiIZjHTc1bz5wqAmqDWE6+LVFNF9oso4LIl6y5QOVcRxutAVRxnLS6Rg=="
-  }, {
     "groupId" : "org.assertj",
     "artifactId" : "assertj-core",
     "version" : "3.27.7",

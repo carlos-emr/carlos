@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,8 +32,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Decides which providers a Schedule Workspace view shows, and which groups and sites its selectors
- * offer (#7452). The columns follow the legacy day page ({@code appointmentprovideradminday.jsp}),
- * but a zoom always comes first here; that page ignores it when a single provider is saved:
+ * offer (#7452). A week always uses its own provider. The day columns follow the same order as
+ * the workspace's link to the legacy day page ({@code appointmentprovideradminday.jsp}):
  *
  * <ol>
  *   <li>a zoomed day sheet ({@code view=1&curProvider=}) shows that provider;</li>
@@ -155,8 +156,7 @@ public class ScheduleResourceResolver {
         String group = settings.myGroupNo();
         if (request.zoomed()) {
             // The provider asked for, before the one the saved view names, as in the month (resolveMonth).
-            // The legacy day sheet ignores the zoom there and shows the saved provider under an address that
-            // names another. mayView has checked the zoom before it gets here.
+            // mayView has checked the zoom before it gets here.
             return named(List.of(request.zoomProvider()), self);
         }
         // The mobile schedule shows the caller alone, whatever was saved on another device.
@@ -252,6 +252,43 @@ public class ScheduleResourceResolver {
      */
     public boolean mayView(LoggedInInfo loggedInInfo, ScheduleWorkspaceSettings settings, ScheduleSiteScope sites,
                            boolean mobile, String providerNo) {
+        return mayViewForGroup(loggedInInfo, settings.myGroupNo(), sites, mobile, providerNo);
+    }
+
+    /**
+     * Resolves a workspace link to the legacy day or week sheet. As in {@link #resolve}, the
+     * week provider takes priority over a zoom retained from the day view. Check only that column
+     * against the caller's team, group and site scope, without retrying a refused week as a zoom.
+     *
+     * @param loggedInInfo        the caller
+     * @param myGroupNo           the caller's saved group or provider number (may be {@code null})
+     * @param rememberedSite      the session's {@code site_selected}, or {@code null}
+     * @param multisites          whether multisite scheduling is enabled
+     * @param mobile              whether the session uses the mobile schedule
+     * @param dayProviderNo       the day zoom ({@code curProvider})
+     * @param weekProviderNo      the selected week's {@code provider_no}, or {@code null} for a day
+     * @return the authorized provider column (with server-resolved display name), or empty when
+     *         blank, unknown, or outside the caller's permitted scope
+     */
+    public Optional<ScheduleResource> resolveLegacyZoom(LoggedInInfo loggedInInfo, String myGroupNo,
+                                                         String rememberedSite, boolean multisites, boolean mobile,
+                                                         String dayProviderNo, String weekProviderNo) {
+        String requestedProviderNo = weekProviderNo != null ? weekProviderNo : dayProviderNo;
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null
+                || requestedProviderNo == null || requestedProviderNo.isBlank()) {
+            return Optional.empty();
+        }
+        String group = (myGroupNo == null || myGroupNo.isBlank())
+                ? ScheduleWorkspaceSettings.DEFAULT_GROUP : myGroupNo;
+        ScheduleSiteScope sites = siteScope(loggedInInfo, rememberedSite, multisites);
+        if (!mayViewForGroup(loggedInInfo, group, sites, mobile, requestedProviderNo)) {
+            return Optional.empty();
+        }
+        return named(List.of(requestedProviderNo), loggedInInfo.getLoggedInProviderNo()).stream().findFirst();
+    }
+
+    private boolean mayViewForGroup(LoggedInInfo loggedInInfo, String group, ScheduleSiteScope sites,
+                                    boolean mobile, String providerNo) {
         if (providerNo == null || providerNo.isBlank()) {
             return false;
         }
@@ -270,7 +307,6 @@ public class ScheduleResourceResolver {
         if (mobile) {
             return false;
         }
-        String group = settings.myGroupNo();
         Provider groupProvider = activeProvider(group);
         if (groupProvider != null) {
             return providerNo.equals(groupProvider.getProviderNo());

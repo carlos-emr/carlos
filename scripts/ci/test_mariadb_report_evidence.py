@@ -71,6 +71,23 @@ SCHEDULE_REQUIRED_CASES = {
     "shouldRetainTheDaoHardPageLimit_atMaximumNativePageSize",
 }
 
+SCHEDULE_CONTEXT_PERSISTER_REQUIRED_CASES = {
+    "shouldSaveBothChoices_whenTwoSessionsSaveFirstChoiceAtOnce",
+    "shouldCreateThenUpdate_whenProviderSavesTwice",
+    "shouldReturnStoredCollections_whenReadAfterTransaction",
+    "shouldKeepOtherColumns_whenPreferencePageSavesAtOnce",
+    "shouldReturnCommittedRow_whenAlreadyReadInTransaction",
+}
+
+SCHEDULE_MOVE_PERSISTER_REQUIRED_CASES = {
+    "shouldAskForOverlap_whenAnotherMoveTakesTheSlotWhileItWaits",
+    "shouldStoreTheMove_whenTheUserConfirmedTheOverlap",
+    "shouldAskForOverlap_whenAnOvernightVisitFromTheDayBeforeReachesTheSlot",
+    "shouldStoreTheMove_whenTheSlotHoldsOnlyACancelledAppointment",
+    "shouldRefuseTheMove_whenTheAppointmentChangedSinceTheCheck",
+    "shouldRefuseTheMove_whenTheTargetProviderIsNotOnFile",
+}
+
 REPORTING_REQUIRED_CASES = {
     'shouldCommitPatientNameAudit_withAnUnassignedOrMissingProvider(String)[1]',
     'shouldCommitPatientNameAudit_withAnUnassignedOrMissingProvider(String)[2]',
@@ -720,6 +737,8 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     "SiteRenameClockMariaDbIntegrationTest": SITE_CLOCK_REQUIRED_CASES,
                     "DemographicIdentifierPreservationMariaDbIntegrationTest": IDENTIFIER_REQUIRED_CASES,
                     "ScheduleSyncMariaDbIntegrationTest": SCHEDULE_REQUIRED_CASES,
+                    "ScheduleContextPersisterIntegrationTest": SCHEDULE_CONTEXT_PERSISTER_REQUIRED_CASES,
+                    "ScheduleMovePersisterIntegrationTest": SCHEDULE_MOVE_PERSISTER_REQUIRED_CASES,
                     "RxPrescribeMariaDbIntegrationTest": RX_REQUIRED_CASES,
                     "TicklerPatientAccessMariaDbIntegrationTest": TICKLER_REQUIRED_CASES,
                     "AppointmentUpdateDaoIntegrationTest": APPOINTMENT_REQUIRED_CASES,
@@ -1256,6 +1275,44 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 for optimized in (False, True):
                     self.assert_refused(self.invoke(optimized), f'Required MariaDB {mode} inbox case identities missing')
                 path.write_bytes(original)
+
+    def test_schedule_workspace_persister_races_are_required_on_the_generated_mariadb_lane(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        checks = {check["id"]: check for check in plan["checks"]}
+        generated = checks["java-native-generated"]
+        block = next(step for step in workflow.split("      - name: ")
+                     if step.startswith("Run MariaDB DAO integration tests (generated schema)\n")
+                     or "CARLOS_TEST_MARIADB_SCHEMA=generated" in step)
+        hosted = re.search(r"-Dtest=([^\s'\"\\]+)", block).group(1).split(",")
+        planned = next(arg.removeprefix("-Dtest=") for arg in generated["command"]
+                       if arg.startswith("-Dtest=")).split(",")
+        self.seed()
+        self.assertEqual(self.invoke().returncode, 0)
+        for family, cases in (
+            ("ScheduleContextPersisterIntegrationTest", SCHEDULE_CONTEXT_PERSISTER_REQUIRED_CASES),
+            ("ScheduleMovePersisterIntegrationTest", SCHEDULE_MOVE_PERSISTER_REQUIRED_CASES),
+        ):
+            with self.subTest(family=family):
+                self.assertIn(family, hosted)
+                self.assertIn(family, planned)
+                self.assertEqual(generated["requiredFamilies"][family], len(cases))
+                self.assertEqual(MODULE.REQUIRED["generated"][family], len(cases))
+                self.assertEqual(MODULE.REQUIRED_CASES[family], cases)
+                report = self.reports / f"TEST-{self.suite(family)}.xml"
+                original = report.read_text()
+                for name in sorted(cases):
+                    report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                    try:
+                        self.assert_refused(self.invoke(), f"Required MariaDB generated cases missing: {family}: {name}")
+                    finally:
+                        report.write_text(original)
+                report.unlink()
+                try:
+                    self.assert_refused(self.invoke(), f"Required MariaDB generated coverage missing: {family}")
+                finally:
+                    report.write_text(original)
 
 
 if __name__ == "__main__":
