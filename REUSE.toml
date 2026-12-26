@@ -1,4 +1,5 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
 # Repository settings, CI/tooling definitions, and AI instructions written for CARLOS in 2026.
@@ -109,6 +110,7 @@ path = [
   "debian/carlos-emr.triggers",
   "debian/changelog",
   "debian/control",
+  "debian/copyright",
   "debian/drugref-dependencies-lock.json",
   "debian/drugref-maven-checksums/checksums.sha512",
   "debian/drugref.pin",
