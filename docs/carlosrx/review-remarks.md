@@ -1,12 +1,12 @@
-# CARLOS Rx: remarks that are not worked in yet
+# CARLOS Rx: review findings
 
-Part of the paused [CARLOS Rx proposal](README.md), 23 December 2026. Two reviewers (separate passes of the AI assistant, [not people](README.md#what-was-done-and-what-was-not)) read the plan, the pictures and the mockup against the design reports: one for agreement and omissions, one from the point of view of a busy clinician. They left 75 remarks. A third checked every number of the plan against its source. What was wrong or missing in the text is corrected in the [plan](plan.md). What is left is here.
+Part of the original [CARLOS Rx proposal](README.md), 23 December 2026. Two reviewers (separate passes of the AI assistant, [not people](README.md#what-was-done-and-what-was-not)) read the plan, the pictures and the mockup against the design reports: one for agreement and omissions, one from the point of view of a busy clinician. They left 75 remarks. A third checked every number of the plan against its source. What was wrong or missing in the text is corrected in the [plan](plan.md). What is left is here.
 
-## The mockup shows something else than the plan says
+## Changes made to the preview
 
-This is step 3 of ["How to resume"](README.md#how-to-resume). It matters because the look is what the owner is asked about.
+The table records the original findings. All twelve changes are in the [interactive preview](mockup/README.md) and covered by its behaviour checks. The original comparison pictures in the plan predate these corrections.
 
-| Where | The mockup | The plan | Repair |
+| Where | Original preview | The plan | Change |
 | --- | --- | --- | --- |
 | Scene "May only read", Reprint list and print view | A helper can print a prescription that was never printed or faxed | A first print needs the right to prescribe | No Print button there, and the words "This prescription was never printed or faxed. Only a person who may prescribe can do that." |
 | Print view | "My stamp" is chosen for an Ontario clinic, and the paper has no date of birth | In Ontario the prescriber signs on the screen, and the date of birth prints (decisions 11 and 12 of the [plan](plan.md#before-carlos-rx-is-offered)) | Choose "Sign on the screen", print the date of birth, and tick "Show Patient DOB on Rx" in Preferences |

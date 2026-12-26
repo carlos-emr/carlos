@@ -5,16 +5,17 @@
 html, body { margin: 0; height: 100%; background: #dfe3e8; }
 
 /* ---------- the mockup's own controls: not part of the design ---------- */
+body:not(.bare, .full) { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .mk { font: 13px/1.4 Arial, Helvetica, sans-serif; background: #22303c; color: #fff; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-.mk-top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; flex-basis: 100%; }
-.mk-g { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .mk-g span { color: #b9cbd9; margin: 0 2px 0 6px; }
-.mk button { background: #3d5163; color: #fff; border: 1px solid #5b7288; border-radius: 3px; padding: 4px 9px; min-height: 28px; cursor: pointer; }
-.mk button[aria-pressed="true"] { background: #fff; color: #22303c; font-weight: 700; }
-.mk button:focus-visible { outline: 3px solid #ffd54a; outline-offset: 1px; }
-.mk-note { flex-basis: 100%; color: #dbe6ef; min-height: 18px; }
-.mk-sizes { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.mk-stage { padding: 12px; display: flex; justify-content: center; }
-.mk-frame { background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.3); width: 1366px; max-width: 100%; height: 768px; overflow: hidden; position: relative; contain: layout paint; }
+.mk button, .mk select { background: #3d5163; color: #fff; border: 1px solid #879baf; border-radius: 3px; padding: 4px 9px; min-height: 28px; cursor: pointer; }
+.mk select { background: #fff; color: #22303c; }
+.mk :focus-visible { outline: 3px solid #ffd54a; outline-offset: 1px; }
+.mk-note { color: #dbe6ef; flex: 1 1 250px; }
+.mk-sizes { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+@media (max-width: 990px) { .mk-sizes { display: none; } }
+@media (max-width: 760px) { .mk-note { display: none; } .mk b { flex-basis: 100%; } }
+.mk-stage { min-height: 0; padding: 6px; display: flex; justify-content: center; }
+.mk-frame { background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.3); width: 1366px; max-width: 100%; height: 768px; max-height: 100%; overflow: hidden; position: relative; contain: layout paint; }
 .mk-toast { position: absolute; left: 12px; bottom: 12px; z-index: 60; background: #22303c; color: #fff; padding: 8px 12px; border-radius: 4px; font: 13px/1.4 Arial, Helvetica, sans-serif; max-width: 420px; }
 .bare .mk { display: none; }
 .bare .mk-stage { padding: 0; display: block; }
@@ -202,7 +203,8 @@ main > .alert { margin-top: 6px; font-size: 13px; }
 .foot { padding: 8px 6px 0; }
 .rx .rep { border-color: var(--meds); margin: 2px 0 6px; } .rx .rep > .card-header { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; background: #f6eaf1; } .rx .rep h3 { font-size: 13px; } .rep > .card-header .btn { margin-left: auto; } .rq { display: inline-flex; gap: 5px; align-items: center; font-weight: 700; } .rx .rq .form-control { width: 190px; min-height: 24px; padding: 1px 6px; }
 .rep li ul { list-style: none; margin: 0; padding: 0 0 0 14px; } .list-group-item > .r { float: right; display: flex; flex-wrap: wrap; gap: 0 12px; margin-left: 10px; }
-.rx .selbar { position: sticky; bottom: 0; z-index: 15; justify-content: flex-end; margin-top: 6px; background: #cff4fc; border-color: #0c7f95; }
+#stop-advice:empty { display: none; }
+.rx .selbar { grid-area: 3 / 1; justify-content: flex-end; margin: 0; background: #cff4fc; border-color: #0c7f95; }
 
 /* ---------- side panel ---------- */
 .rx > .pan.offcanvas { --bs-offcanvas-width: 470px; --bs-offcanvas-padding-x: 10px; --bs-offcanvas-padding-y: 10px; --bs-offcanvas-color: #000; position: relative; justify-self: end; width: min(470px, 100%); height: 100%; min-height: 0; z-index: 28; border-left: 3px solid var(--pc, var(--meds)); box-shadow: -6px 0 18px rgba(0,0,0,.22); transition: none; }

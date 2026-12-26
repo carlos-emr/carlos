@@ -1,8 +1,8 @@
-# CARLOS Rx: a new prescribing module (paused proposal)
+# CARLOS Rx prescribing proposal
 
-**State: paused by the owner on 23 December 2026** ([issue #7479](https://github.com/carlos-emr/carlos/issues/7479)). This folder stores the work as it stood that day: a review of today's prescribing (Rx) pages, a proposal for a new module, a working mockup, and drafts for the defects that were found. No CARLOS code has changed, no defect ticket is filed, and CARLOS Rx itself does not exist yet.
+Work on [#7479](https://github.com/carlos-emr/carlos/issues/7479) has resumed. The [interactive preview](mockup/README.md) shows the proposed workflows with synthetic data. It cannot write prescriptions or send faxes. Changes to the current Rx screens are reviewed in separate pull requests against `release/2026.08`.
 
-Everything was read and tried on `release/2026.08` at `32c5f4f151`, with FAKE data only.
+The original review used `release/2026.08` at `32c5f4f151`. Its findings and screenshots describe that version. Clinical decisions and rollout still need review.
 
 ## What it is about
 
@@ -21,8 +21,8 @@ Everything was read and tried on `release/2026.08` at `32c5f4f151`, with FAKE da
 | [decisions.md](decisions.md) | What the owner decided, and how contradictions between the reports were settled. It wins over every other page here | Current |
 | [features.md](features.md) | 439 features of today's Rx, each with one outcome and a reason | Complete, not approved |
 | [defects/](defects/README.md) | 128 ticket drafts, ordered by repair, each with a rule and a test for CARLOS Rx | 119 checked by a second reader. None filed |
-| [mockup/](mockup/README.md) | The mockup, its sources and its checks | Works. The known differences from the plan are in [review-remarks.md](review-remarks.md) |
-| [review-remarks.md](review-remarks.md) | What the reviewers found and what is not worked in yet | Open |
+| [mockup/](mockup/README.md) | The mockup, its sources and its checks | Updated after review. See the [change list](review-remarks.md) |
+| [review-remarks.md](review-remarks.md) | Review findings and remaining questions | Preview corrected, questions open |
 | [design/data.md](design/data.md) | Stored records, saving, the one new table | Design, not built |
 | [design/engine.md](design/engine.md) | Allergy and interaction rules, directions, "current drug", kidney doses, DrugRef | Design, not built. The counts were measured |
 | [design/web.md](design/web.md) | Addresses, actions, pages, scripts, content security policy | Design, not built. The policy was tried on a real page |
@@ -45,9 +45,9 @@ Done:
 
 - The code of Rx, its 169 files and the 69 files elsewhere that use it, was read.
 - CARLOS 2026.08 was built and installed from its Debian packages on Ubuntu 26.04, and every Rx screen was used with FAKE patients. The gravest faults were made to happen there.
-- The mockup passes its 286 behaviour checks. The accessibility rules find nothing at 1027 x 580, and three small targets on one scene at 1366 x 768.
+- The preview passed 306 behaviour checks. Automated accessibility checks across 52 scenes reported no violations at 1027 × 580 or 1366 × 768. Some colour contrast checks need manual review.
 
-Not done: see ["What was not checked"](plan.md#what-was-not-checked). The most important points: no prescriber has seen the mockup, no fax was ever sent, British Columbia was only read, and the project's own test suites were not run because no code changed.
+The [original review limits](plan.md#what-was-not-checked) still matter. A pharmacist and a prescriber need to review the clinical rules. The preview uses simulated actions throughout.
 
 ## How to resume
 
@@ -59,7 +59,7 @@ Not done: see ["What was not checked"](plan.md#what-was-not-checked). The most i
    ```
 
    Read [#7327](https://github.com/carlos-emr/carlos/pull/7327) (directions reader) and [#7318](https://github.com/carlos-emr/carlos/pull/7318) (new chart) again: the plan depends on both. #7327 got a new reader on 23 December, after these pages were written ([details](decisions.md#changed-since-the-reports-were-written)).
-3. **Correct the mockup** with the table in [review-remarks.md](review-remarks.md), take the pictures again, and show it to the owner.
+3. **Review the updated preview.** The [changes](review-remarks.md) are in the interactive demo. The earlier comparison pictures in the plan are historical.
 4. **File the drafts** in [defects/](defects/README.md). Search the open issues first, since some may have been reported since. The page explains the order.
 5. **Start with step 1 of the [order of work](plan.md#order-of-work):** a home for the shared rules, proposed as the package `io.github.carlos_emr.carlos.medication` ([exit.md, section 2.2](design/exit.md#22-by-need-and-what-replaces-it)), and the test that keeps legacy names out of it ([tests.md, section 3](design/tests.md#3-the-arrow-test)). Then the repairs, one pull request each, repair 6 before repair 4.
 
