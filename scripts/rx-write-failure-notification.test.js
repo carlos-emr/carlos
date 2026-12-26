@@ -26,6 +26,38 @@ for (const name of ['ManagePharmacy2.jsp', 'SelectPharmacy2.jsp']) {
         assert.equal(released, 2);
     });
 }
+test('a new Discontinue target clears the old answer and refuses an empty reason before posting', () => {
+    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const code = source.slice(source.indexOf('function Discontinue('), source.indexOf('//represcribe long term meds'))
+        .replace(/<%[\s\S]*?%>/g, '42');
+    const fields = {
+        discontinueUI: {style: {}, offsetWidth: 400, offsetHeight: 220},
+        disDrugId: {value: '1'}, disDrug: {}, prescrip_2: {textContent: 'FAKE medication 2'},
+        disReason: {value: 'allergy', focus() {}}, disComment: {value: 'previous comment'},
+        disReasonRequired: {}, discontinueChanged: {},
+    };
+    const requests = [];
+    const context = {
+        document: {getElementById: id => fields[id], documentElement: {clientWidth: 1920}},
+        window: {innerHeight: 580}, ctx: '/carlos',
+        CarlosAjax: {request(url, options) { requests.push(new URLSearchParams(options.postBody)); }},
+    };
+    vm.runInNewContext(code, context);
+    context.Discontinue(null, {id: 'discont_2', getBoundingClientRect: () => ({left: 1700, top: 550, height: 16})});
+    assert.equal(fields.disDrugId.value, '2');
+    assert.equal(fields.disDrug.textContent, 'FAKE medication 2');
+    assert.equal(fields.disReason.value, '');
+    assert.equal(fields.disComment.value, '');
+    context.Discontinue2('2', '', '', fields.disDrug.textContent);
+    assert.equal(requests.length, 0);
+    assert.equal(fields.disReasonRequired.hidden, false);
+    context.Discontinue2(fields.disDrugId.value, 'doseChange', 'FAKE reason', fields.disDrug.textContent);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].get('drugId'), '2');
+    assert.equal(requests[0].get('reason'), 'doseChange');
+    assert.equal(requests[0].get('comment'), 'FAKE reason');
+});
+
 test('discontinuation failure keeps the dialog and explains partial persistence instead of signalling success', () => {
     const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
     const start = source.indexOf('function Discontinue2(');

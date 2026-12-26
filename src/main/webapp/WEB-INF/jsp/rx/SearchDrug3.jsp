@@ -1253,11 +1253,14 @@ function renderRxStage() {
 
 
 <div id="dragifm" style="top:0px;left:0px;"></div>
-    <div id="discontinueUI" style="position: absolute;display:none;width:500px;height:200px;background-color:white;padding:20px;border:1px solid grey">
-        <h3><fmt:message key="SearchDrug.discontinue.heading"/><span id="disDrug"></span></h3>
+    <div id="discontinueUI" style="display:none" role="dialog" aria-labelledby="discontinueHeading">
+        <h3 id="discontinueHeading"><fmt:message key="SearchDrug.discontinue.heading"/> <span id="disDrug"></span></h3>
         <input type="hidden" name="disDrugId" id="disDrugId"/>
-        <fmt:message key="oscarRx.discontinuedReason.msgReason"/>
-        <select name="disReason" id="disReason">
+        <label for="disReason"><fmt:message key="oscarRx.discontinuedReason.msgReason"/>
+            <span id="disReasonRequired" role="alert" class="text-danger ms-2" hidden><fmt:message key="SearchDrug.discontinue.reasonRequired"/></span>
+        </label>
+        <select name="disReason" id="disReason" required onchange="document.getElementById('disReasonRequired').hidden=true;">
+            <option value=""><fmt:message key="SearchDrug.discontinue.chooseReason"/></option>
             <option value="adverseReaction"><fmt:message key="oscarRx.discontinuedReason.AdverseReaction"/></option>
             <option value="allergy"><fmt:message key="oscarRx.discontinuedReason.Allergy"/></option>
             <option value="cost"><fmt:message key="oscarRx.discontinuedReason.Cost"/></option>
@@ -1276,11 +1279,8 @@ function renderRxStage() {
 
             <option value="other"><fmt:message key="oscarRx.discontinuedReason.Other"/></option>
         </select>
-
-
-        <br/>
-        <fmt:message key="oscarRx.discontinuedReason.msgComment"/><br/>
-        <textarea id="disComment" rows="3" cols="45"></textarea><br/>
+        <label for="disComment"><fmt:message key="oscarRx.discontinuedReason.msgComment"/></label>
+        <textarea id="disComment" rows="3" cols="45"></textarea>
         <p id="discontinueChanged" role="alert" hidden><fmt:message key="SearchDrug.discontinue.changed"/></p>
         <input type="button" onclick="document.getElementById('discontinueUI').style.display='none';" value="<fmt:message key="SearchDrug.discontinue.cancel"/>"/>
         <input type="button" onclick="Discontinue2(document.getElementById('disDrugId').value,document.getElementById('disReason').value,document.getElementById('disComment').value,document.getElementById('disDrug').textContent);" value="<fmt:message key="SearchDrug.discontinue.action"/>"/>
@@ -2076,48 +2076,34 @@ function renderRxStage() {
 
 
 
-    function Discontinue(event,element){
-       var id_str=(element.id).split("_");
-       var id=id_str[1];
-				var widVal = (document.getElementById('drugProfile').offsetWidth - 400);
-       var widStr=widVal+'px';
-       var heightDrugProfile=document.getElementById('discontinueUI').offsetHeight;
-       var posx=0,posy=0;
-       if(event.pageX||event.pageY){
-           posx=event.pageX;
-           posx=posx-widVal;
-           posy=event.pageY-heightDrugProfile/2;
-           posx = posx+'px';
-           posy = posy+'px';
-       }else if(event.clientX||event.clientY){
-           posx = event.clientX + document.body.scrollLeft
-			+ document.documentElement.scrollLeft;
-           posx=posx-widVal;
-	   posy = event.clientY + document.body.scrollTop
-			+ document.documentElement.scrollTop-heightDrugProfile/2;
-           posx = posx+'px';
-           posy = posy+'px';
-       }else{
-           var rect = document.getElementById('drugProfile').getBoundingClientRect(); var xy = [rect.left + window.scrollX, rect.top + window.scrollY];
-           posx = (xy[0]+200)+'px';
-           if(xy[1]>=0)
-               posy = xy[1]+'px';
-           else
-               posy=0+'px';
-       }
-       var styleStr= {left: posx, top: posy,width: widStr};
+    function Discontinue(event, element) {
+        const id = element.id.split('_')[1];
+        const panel = document.getElementById('discontinueUI');
+        const reason = document.getElementById('disReason');
+        document.getElementById('disDrugId').value = id;
+        document.getElementById('disDrug').textContent = document.getElementById('prescrip_' + id).textContent;
+        reason.value = '';
+        document.getElementById('disComment').value = '';
+        document.getElementById('disReasonRequired').hidden = true;
+        document.getElementById('discontinueChanged').hidden = true;
 
-        var drugName = document.getElementById('prescrip_'+id).textContent;
-       var disUI=document.getElementById('discontinueUI'); disUI.style.left=styleStr.left; disUI.style.top=styleStr.top; disUI.style.width=styleStr.width;
-       document.getElementById('disDrug').textContent = drugName;
-       document.getElementById('discontinueUI').style.display="";
-       document.getElementById('disDrugId').value=id;
-       document.getElementById('discontinueChanged').hidden=true;
-
-
+        // Measure the visible dialog in the same viewport coordinates as the Discon link.
+        panel.style.display = '';
+        const link = element.getBoundingClientRect();
+        const gap = 8;
+        const left = link.left - panel.offsetWidth - gap;
+        const top = link.top + (link.height - panel.offsetHeight) / 2;
+        panel.style.left = Math.max(gap, Math.min(left, document.documentElement.clientWidth - panel.offsetWidth - gap)) + 'px';
+        panel.style.top = Math.max(gap, Math.min(top, window.innerHeight - panel.offsetHeight - gap)) + 'px';
+        reason.focus();
     }
 
     function Discontinue2(id,reason,comment,drugSpecial){
+        if (!reason || !reason.trim()) {
+            document.getElementById('disReasonRequired').hidden = false;
+            document.getElementById('disReason').focus();
+            return;
+        }
         var url=ctx + "/rx/deleteRx?parameterValue=Discontinue"  ;
         var demoNo='<%=patient.getDemographicNo()%>';
         var data="drugId="+encodeURIComponent(id)+"&reason="+encodeURIComponent(reason)+"&comment="+encodeURIComponent(comment)+"&demoNo="+demoNo+"&drugSpecial="+encodeURIComponent(drugSpecial)+"&rand="+ Math.floor(Math.random()*10001);
