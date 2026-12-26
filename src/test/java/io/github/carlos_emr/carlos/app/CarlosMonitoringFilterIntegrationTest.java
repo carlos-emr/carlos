@@ -91,6 +91,7 @@ class CarlosMonitoringFilterIntegrationTest {
     Path tempDir;
 
     private CarlosMonitoringFilter monitoringFilter;
+    private HttpServletRequest requestOfJavaMelody;
     private XforwardHeaderFilter xforwardHeaderFilter;
     private RateLimitFilter rateLimitFilter;
     private CanonicalRequestPathFilter canonicalRequestPathFilter;
@@ -130,7 +131,14 @@ class CarlosMonitoringFilterIntegrationTest {
         canonicalRequestPathFilter = new CanonicalRequestPathFilter();
         canonicalRequestPathFilter.init(new MockFilterConfig(servletContext, "CanonicalRequestPath"));
 
-        monitoringFilter = new CarlosMonitoringFilter();
+        monitoringFilter = new CarlosMonitoringFilter() {
+            @Override
+            protected HttpServletRequest createRequestWrapper(HttpServletRequest request,
+                                                              HttpServletResponse response) {
+                requestOfJavaMelody = request;
+                return super.createRequestWrapper(request, response);
+            }
+        };
         MockFilterConfig monConfig = new MockFilterConfig(servletContext, "monitoring");
         monConfig.addInitParameter("system-actions-enabled", "false");
         monConfig.addInitParameter("allowed-addr-pattern", "127\\.0\\.0\\.1|0:0:0:0:0:0:0:1|::1");
@@ -406,6 +414,42 @@ class CarlosMonitoringFilterIntegrationTest {
                 (req, res) -> seen.set(((HttpServletRequest) req).getSession(false)));
 
         assertThat(seen.get()).isSameAs(session);
+    }
+
+    @Test
+    @DisplayName("should hide from JavaMelody only that its session attributes are gone")
+    void shouldPassOnEveryOtherSessionFailure_toJavaMelody() throws Exception {
+        MockHttpServletRequest page = pageRequest(null);
+        monitoringFilter.doFilter(page, new MockHttpServletResponse(), (req, res) -> { });
+
+        assertThat(requestOfJavaMelody.getSession(false)).as("nobody signed in").isNull();
+        HttpSession session = requestOfJavaMelody.getSession();
+        assertThat(session.getId()).isEqualTo(page.getSession(false).getId());
+
+        page.getSession(false).invalidate();
+        assertThatThrownBy(session::getCreationTime).isInstanceOf(IllegalStateException.class);
+
+        page.setSession(new MockHttpSession() {
+            @Override
+            public Object getAttribute(String name) {
+                throw new IllegalArgumentException("FAKE store failure");
+            }
+        });
+        HttpSession failing = requestOfJavaMelody.getSession(false);
+        assertThatThrownBy(() -> failing.getAttribute("FAKE"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("FAKE store failure");
+    }
+
+    @Test
+    @DisplayName("should time the JSPs of a request that did not come through its own filter method")
+    void shouldTimeJsps_forPlainRequest() {
+        MockHttpServletRequest page = pageRequest(null);
+
+        HttpServletRequest wrapped = monitoringFilter.createRequestWrapper(page, new MockHttpServletResponse());
+
+        assertThat(wrapped).isNotSameAs(page);
+        assertThat(wrapped.getRequestURI()).isEqualTo("/carlos/index");
     }
 
     private static MockHttpServletRequest pageRequest(HttpSession session) {
