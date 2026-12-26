@@ -505,7 +505,7 @@ public class FhirR4RestService {
         String identifier = params.get(PARAM_IDENTIFIER);
         String filterHin = extractIdentifierValue(identifier);
         int separator = identifier == null ? -1 : identifier.indexOf('|');
-        String system = separator < 0 ? null : identifier.substring(0, separator);
+        String system = separator < 0 ? null : identifier.substring(0, separator).trim();
         String filterFamily = normalize(params.get("family"));
         String filterGiven = normalize(params.get("given"));
         String filterBirthdate = normalize(params.get("birthdate"));
@@ -513,13 +513,25 @@ public class FhirR4RestService {
         List<Resource> out = new ArrayList<>();
         for (Demographic demo : candidates) {
             if (isPatientAllowed(principal, scopeCtx, demo.getDemographicNo())
-                    && (system == null || CanadianIdentifierSystems.forHealthCardType(demo.getHcType())
-                            .filter(system::equals).isPresent())
+                    && matchesPatientIdentifierSystem(demo, system)
                     && matchesPatientFilters(demo, filterHin, filterFamily, filterGiven, filterBirthdate)) {
                 out.add(ClinicalResourceMapper.toFhirPatient(demo));
             }
         }
         return out;
+    }
+
+    private static boolean matchesPatientIdentifierSystem(Demographic demo, String system) {
+        if (system == null) {
+            return true;
+        }
+        String hin = demo.getHin() == null ? "" : demo.getHin().replaceAll("[^0-9A-Za-z]", "");
+        if (hin.isEmpty()) {
+            return false;
+        }
+        return CanadianIdentifierSystems.forHealthCardType(demo.getHcType())
+                .filter(system::equals)
+                .isPresent();
     }
 
     private List<Demographic> loadPatientCandidates(
@@ -537,9 +549,12 @@ public class FhirR4RestService {
         String identifier = params.get(PARAM_IDENTIFIER);
         String family = params.get("family");
         if (identifier != null && !identifier.isBlank()) {
-            List<Demographic> byHin = demographicDao.searchByHealthCard(extractIdentifierValue(identifier));
-            if (byHin != null) {
-                candidates.addAll(byHin);
+            String hin = extractIdentifierValue(identifier);
+            if (hin != null) {
+                List<Demographic> byHin = demographicDao.searchByHealthCard(hin);
+                if (byHin != null) {
+                    candidates.addAll(byHin);
+                }
             }
         } else if (family != null && !family.isBlank()) {
             List<Demographic> byName = demographicDao.searchDemographicByName(family.trim(), 50, 0, null, false);

@@ -22,11 +22,15 @@
  */
 package io.github.carlos_emr.carlos.integration.fhir.r4;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
 /** Infoway identifier namespaces. Do not infer a health card issuer from the clinic location. */
+@SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII Canadian jurisdiction and practitioner regulator codes normalized using Locale.ROOT")
 public final class CanadianIdentifierSystems {
 
     private static final String ROOT = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-";

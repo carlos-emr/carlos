@@ -38,7 +38,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /admin/smart/revokeGrants}: POST-only admin mutator revoking active SMART-on-FHIR
- * tokens by provider or all ONE ID-backed grants ({@code _admin.smart w}).
+ * tokens and unconsumed launches by provider or across the clinic ({@code _admin.smart w}).
  *
  * @since 2026-12-21
  */
@@ -81,7 +81,7 @@ public class RevokeSmartGrants2Action extends ActionSupport {
         if (targetProviderNo != null && !targetProviderNo.isBlank()) {
             revocationCollaborator.revokeByProviderNo(targetProviderNo.trim(), "ADMIN_SMART_REVOKE");
         } else {
-            revocationCollaborator.revokeAllOneIdBacked("ADMIN_SMART_REVOKE_ALL");
+            revocationCollaborator.revokeAll("ADMIN_SMART_REVOKE_ALL");
         }
 
         redirectToClients(request, response);

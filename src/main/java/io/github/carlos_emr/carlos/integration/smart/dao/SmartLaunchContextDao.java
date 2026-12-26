@@ -126,6 +126,20 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
     }
 
     /**
+     * Invalidates all unconsumed launch contexts across the deployment.
+     *
+     * @param now Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateAll(Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.consumedAt IS NULL")
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
      * Invalidates all unconsumed ONE ID-backed launch contexts across the deployment.
      *
      * @param now Instant current UTC instant

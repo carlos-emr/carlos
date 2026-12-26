@@ -468,9 +468,26 @@ class SmartAuthorizationServerUnitTest {
         var match = get(filter, "/Patient", bearer, bcSystem + "|9991112222");
         assertThat(match.getStatus()).isEqualTo(200);
         assertThat(match.getContentAsString()).contains("FAKE-Patient");
+        var trimmedMatch = get(filter, "/Patient", bearer, "  " + bcSystem + "|9991112222");
+        assertThat(trimmedMatch.getStatus()).isEqualTo(200);
+        assertThat(trimmedMatch.getContentAsString()).contains("FAKE-Patient");
+        var systemOnlyMatch = get(filter, "/Patient", bearer, bcSystem + "|");
+        assertThat(systemOnlyMatch.getStatus()).isEqualTo(200);
+        assertThat(systemOnlyMatch.getContentAsString()).contains("FAKE-Patient");
+        demo.setHin("   ");
+        var blankHinSystemOnly = get(filter, "/Patient", bearer, bcSystem + "|");
+        assertThat(blankHinSystemOnly.getStatus()).isEqualTo(200);
+        assertThat(blankHinSystemOnly.getContentAsString()).doesNotContain("FAKE-Patient");
+        demo.setHin("9991112222");
         var mismatch = get(filter, "/Patient", bearer, root + "on-patient-hcn|9991112222");
         assertThat(mismatch.getStatus()).isEqualTo(200);
         assertThat(mismatch.getContentAsString()).doesNotContain("FAKE-Patient");
+        var userScoped = new SmartAuthorizationService.SmartPrincipal(
+                "FAKE-user-grant", CLIENT_ID, "999998", 42, 1001, null, null,
+                "user/Patient.rs", null, SmartLaunchContext.AUTH_METHOD_NATIVE_MFA);
+        assertThat(rest.searchResources(userScoped, "Patient", Map.of("identifier", bcSystem + "|"),
+                BASE_FHIR_URL, "corr-bc-sys", false).getEntry()).isEmpty();
+        verify(patients, never()).searchByHealthCard(any());
         assertThat(get(filter, "/Patient/1002", bearer).getStatus()).isEqualTo(403);
         assertThat(get(filter, "/Task/123", bearer).getStatus()).isEqualTo(404);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);

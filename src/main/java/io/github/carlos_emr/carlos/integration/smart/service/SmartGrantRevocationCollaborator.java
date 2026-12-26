@@ -122,6 +122,20 @@ public class SmartGrantRevocationCollaborator {
     }
 
     /**
+     * Revokes every active SMART authorization and unconsumed launch handle across the deployment,
+     * covering both native MFA and ONE ID-backed sessions.
+     *
+     * @param reason String non-PHI revocation reason token
+     * @return int number of revoked SMART authorization rows
+     */
+    @Transactional
+    public int revokeAll(String reason) {
+        Instant now = clock.instant();
+        launchContextDao.invalidateAll(now);
+        return authorizationDao.revokeAll(safeReason(reason), now);
+    }
+
+    /**
      * Revokes every ONE ID-backed SMART authorization across the deployment (used on ONE ID profile
      * activation, mode switch disablement, or bulk disable-and-reconcile).
      *

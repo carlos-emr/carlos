@@ -60,19 +60,23 @@
         </tbody>
     </table>
 
-    <c:if test="${canWriteSmart}">
-        <form method="post" action="<c:url value='/admin/smart/saveConfig'/>" class="card card-body mb-4">
+    <form method="post" action="<c:url value='/admin/smart/saveConfig'/>" class="card card-body mb-4">
+        <fieldset <c:if test="${not canWriteSmart}">disabled</c:if>>
             <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" id="smartEnabled" name="smartEnabled" value="true"
                        <c:if test="${smartConfig.smartEnabled}">checked</c:if>>
                 <label class="form-check-label" for="smartEnabled"><fmt:message key="ereferral.admin.flag.smartEnabled"/></label>
             </div>
-            <label for="fhirBaseUrl" class="form-label"><fmt:message key="ereferral.admin.label.fhirBaseUrl"/></label>
+            <label for="fhirBaseUrl" class="form-label"><fmt:message key="smart.admin.label.fhirBaseUrl"/></label>
             <input type="url" class="form-control mb-3" id="fhirBaseUrl" name="fhirBaseUrl" maxlength="512"
                    placeholder="https://emr.example.ca/carlos/fhir/r4" value="${carlos:forHtmlAttribute(smartConfig.fhirBaseUrl)}">
-            <button type="submit" class="btn btn-primary"><fmt:message key="global.btnSave"/></button>
-        </form>
+            <c:if test="${canWriteSmart}">
+                <button type="submit" class="btn btn-primary"><fmt:message key="global.btnSave"/></button>
+            </c:if>
+        </fieldset>
+    </form>
 
+    <c:if test="${canWriteSmart}">
         <form method="post" action="<c:url value='/admin/smart/saveClient'/>" class="card card-body mb-4">
             <h2 class="h5"><fmt:message key="smart.admin.register.title"/></h2>
             <div class="mb-2">
@@ -113,10 +117,17 @@
             <button type="submit" class="btn btn-primary"><fmt:message key="smart.admin.btn.saveClient"/></button>
         </form>
 
-        <div class="d-flex gap-3">
+        <div class="d-flex flex-wrap align-items-end gap-3">
             <form method="post" action="<c:url value='/admin/smart/rotateKey'/>">
                 <input type="hidden" name="algorithm" value="ES384">
                 <button type="submit" class="btn btn-outline-secondary"><fmt:message key="smart.admin.btn.rotateKey"/></button>
+            </form>
+            <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>" class="d-flex align-items-end gap-2">
+                <div>
+                    <label for="targetProviderNo" class="form-label mb-1"><fmt:message key="smart.admin.label.targetProviderNo"/></label>
+                    <input type="text" class="form-control form-control-sm" id="targetProviderNo" name="targetProviderNo" maxlength="16" required>
+                </div>
+                <button type="submit" class="btn btn-outline-warning"><fmt:message key="smart.admin.btn.revokeProviderGrants"/></button>
             </form>
             <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>">
                 <button type="submit" class="btn btn-outline-danger"><fmt:message key="smart.admin.btn.revokeGrants"/></button>

@@ -196,6 +196,17 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
                 .executeUpdate();
     }
 
+    public int revokeAll(String reason, Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
+                        + "a.revocationReason = :reason, a.lastUpdateDate = :now "
+                        + "WHERE a.status <> :revoked")
+                .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
+                .setParameter("reason", reason)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
     public int revokeAllOneIdBacked(String reason, Instant now) {
         return entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "

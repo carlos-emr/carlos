@@ -138,9 +138,12 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         this.authorizationService = Objects.requireNonNull(authorizationService, "authorizationService");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
         this.resourcePolicy = Objects.requireNonNull(resourcePolicy, "resourcePolicy");
-        this.dispatchers = dispatchers.stream()
-                .filter(dispatcher -> !dispatcher.ontarioOnly() || resourcePolicy.isOntario())
-                .toList();
+        this.dispatchers = dispatchers == null
+                ? List.of()
+                : dispatchers.stream()
+                        .filter(Objects::nonNull)
+                        .filter(dispatcher -> !dispatcher.ontarioOnly() || resourcePolicy.isOntario())
+                        .toList();
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 

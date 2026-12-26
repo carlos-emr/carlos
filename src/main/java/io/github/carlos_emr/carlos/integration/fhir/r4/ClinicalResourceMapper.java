@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.fhir.r4;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -41,6 +42,9 @@ import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.Reference;
 
 /** Projections backed by the common clinic and patient tables. */
+@SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII demographic sex code normalization using Locale.ROOT")
 public final class ClinicalResourceMapper {
 
     private ClinicalResourceMapper() {

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
@@ -61,6 +62,9 @@ public class CreateSmartLaunch2Action extends ActionSupport {
     }
 
     @Override
+    @SuppressFBWarnings(
+            value = "SERVLET_QUERY_STRING",
+            justification = "Strictly checks for presence of any query string only to reject the request with 403; never parses or trusts query parameters")
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
