@@ -87,8 +87,7 @@ public final class UniqueMedicationList {
             }
             // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
             // but must not become a "Current Medications" line through the legacy fallback.
-            if (drug.getCdsCurrentness() != null
-                    && (!"CURRENT".equals(drug.getCdsCurrentness()) || drug.isArchived())) {
+            if (drug.getCdsCurrentness() != null && !isActive(drug)) {
                 continue;
             }
             // An unidentified product is its own entry: equal blanks do not make two drugs the same.
@@ -112,12 +111,13 @@ public final class UniqueMedicationList {
                 || StringUtils.isNotBlank(drug.getRegionalIdentifier());
     }
 
-    /** Unarchived, and long-term or not yet past its end date. */
-    private static boolean isActive(Drug drug) {
-        if (drug.getCdsCurrentness() != null) {
-            return !drug.isArchived() && "CURRENT".equals(drug.getCdsCurrentness());
-        }
-        return !drug.isArchived() && (drug.isLongTerm() || drug.isCurrent());
+    /**
+     * An archive takes effect immediately, even on the last day of a course.
+     * Native medications without an end date do not expire. Imported rows use their CDS status.
+     */
+    static boolean isActive(Drug drug) {
+        return !drug.isArchived() && (drug.getCdsCurrentness() == null
+                ? drug.isLongTerm() || !drug.isExpired() : drug.isCurrent());
     }
 
     /** GCN {@code 0} is the "no code" value custom and drugref entries carry. */

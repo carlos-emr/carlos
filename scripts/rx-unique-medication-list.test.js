@@ -62,11 +62,11 @@ for (const confirmation of [undefined, 'true']) {
   });
 }
 
-// Drive the workflow with the chart already showing the six expected entries.
+// Drive the workflow with the chart already showing the seven expected entries.
 // A confirmed prerequisite must never turn an empty/broken consultation into a SKIP.
-function session(medications) {
+function session(medications, { profile = lines => lines, flowsheet = lines => lines } = {}) {
   const marker = 'FAKE-PW5211';
-  const lines = ['RENEWED', 'OVERLAP', 'RERX', 'STATUS', 'TWOREG 10 mg', 'TWOREG 20 mg']
+  const lines = ['RENEWED', 'OVERLAP', 'RERX', 'STATUS', 'TWOREG 10 mg', 'TWOREG 20 mg', 'CHANGED 20 mg']
     .map(name => `${marker}-${name}`);
   let closed = false;
   const steps = [];
@@ -84,9 +84,9 @@ function session(medications) {
       execute() {},
       value(query) {
         if (query.includes('INSERT INTO prescription')) return '1';
-        if (query.includes('AND archived=1')) return '2';
+        if (query.includes('AND archived=1')) return '6';
         if (query.includes('SELECT (SELECT COUNT(*)')) return '0';
-        if (query.includes('COUNT(*) FROM drugs')) return '10';
+        if (query.includes('COUNT(*) FROM drugs')) return '15';
         assert.fail(`Unexpected query: ${query}`);
       },
     },
@@ -101,10 +101,22 @@ function session(medications) {
       isClosed: () => closed,
       close: async () => { closed = true; },
     }),
-    context: { request: { get: async () => ({
-      status: () => 200,
-      json: async () => ({ summaryItem: lines.map(displayName => ({ displayName })) }),
-    }) } },
+    context: {
+      newPage: async () => ({
+        goto: async () => {},
+        locator: () => ({
+          first() { return this; },
+          waitFor: async () => {},
+          allTextContents: async () => profile(lines),
+          evaluateAll: async () => flowsheet(lines),
+        }),
+        close: async () => {},
+      }),
+      request: { get: async () => ({
+        status: () => 200,
+        json: async () => ({ summaryItem: lines.map(displayName => ({ displayName })) }),
+      }) },
+    },
     isFormClosed: () => closed,
   };
 }
@@ -121,10 +133,19 @@ test('enabled auto-include still fails for empty, incomplete and duplicate medic
   }
 });
 
-test('all four workflow steps pass when chart, consultation and REST lists agree', async () => {
+test('a recently archived medication or old dose fails the cross-check', async () => {
+  for (const reader of ['profile', 'flowsheet']) {
+    for (const old of ['STOPPED', 'CHANGED 10 mg', 'GONE']) {
+      const s = session(lines => lines.join('\n'), { [reader]: lines => [...lines, `${s.marker}-${old}`] });
+      await assert.rejects(workflow(s), new RegExp(`${reader} lists ${old} 1 time`));
+    }
+  }
+});
+
+test('all workflow steps pass when Rx, chart, consultation, flowsheet and REST lists agree', async () => {
   const s = session(lines => lines.join('\n'));
   await workflow(s);
-  assert.equal(s.steps.length, 4);
+  assert.equal(s.steps.length, 6);
   assert.equal(s.isFormClosed(), true);
   await s.cleanups[0]();
 });

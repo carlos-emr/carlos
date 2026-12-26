@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.data.RxInformation;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -336,6 +337,60 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         source.setArchivedReason(Drug.REPRESCRIBED);
         Drug reRx = drug(2, "Synthetic X");
         assertThat(uniqueIds(source, reRx)).containsExactly(2);
+    }
+
+    @Test
+    void shouldOmitStoppedAndReplacedDosesFromCurrentMedicationTextImmediately() {
+        Drug stopped = drug(1, "Synthetic stopped");
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.NO_LONGER_NECESSARY);
+        stopped.setArchivedDate(new java.util.Date(System.currentTimeMillis() - 3_600_000));
+        Drug priorDose = drug(2, "Synthetic changed");
+        priorDose.setArchived(true);
+        priorDose.setArchivedReason(Drug.REPRESCRIBED);
+        priorDose.setArchivedDate(stopped.getArchivedDate());
+        Drug renewal = drug(3, "Synthetic changed");
+        renewal.setTakeMin(2);
+        renewal.setTakeMax(2);
+        renewal.setSpecial("Synthetic changed\n2 tabs once daily");
+
+        // History still has the stopped drug and both doses.
+        assertThat(uniqueIds(stopped, priorDose, renewal)).containsExactly(3, 2, 1);
+        RxInformation consultation = new RxInformation();
+        assertThat(consultation.getCurrentMedication("1001")).isEqualTo("Synthetic changed  2 tabs once daily\n");
+
+        renewal.setArchived(true);
+        renewal.setArchivedReason(Drug.DELETED);
+        assertThat(consultation.getCurrentMedication("1001")).isEmpty();
+    }
+
+    @Test
+    void shouldKeepConcurrentRegimensAndActiveCoursesInCurrentMedicationText() {
+        Drug lastDay = drug(1, "Synthetic concurrent");
+        lastDay.setEndDate(daysFromToday(0));
+        Drug longTerm = drug(2, "Synthetic concurrent");
+        longTerm.setLongTerm(true);
+        longTerm.setEndDate(daysFromToday(-5));
+        longTerm.setFreqCode("BID");
+        longTerm.setSpecial("Synthetic concurrent twice daily");
+        Drug openEnded = drug(3, "Synthetic undated");
+        openEnded.setEndDate(null);
+        Drug expired = drug(4, "Synthetic expired");
+        expired.setEndDate(daysFromToday(-5));
+        Drug imported = drug(5, "Synthetic imported");
+        imported.setEndDate(daysFromToday(-5));
+        imported.setCdsCurrentness("CURRENT");
+        Drug suspended = drug(6, "Synthetic suspended");
+        suspended.setCdsCurrentness("SUSPENDED");
+        suspended.setLongTerm(true);
+        suspended.setEndDate(null);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(lastDay, longTerm, openEnded, expired, imported, suspended));
+
+        assertThat(new RxInformation().getCurrentMedication("1001").lines().toList()).satisfiesExactly(
+                line -> assertThat(line).startsWith("Synthetic imported"),
+                line -> assertThat(line).startsWith("Synthetic undated"),
+                line -> assertThat(line).isEqualTo("Synthetic concurrent twice daily"),
+                line -> assertThat(line).startsWith("Synthetic concurrent  1 tab once daily"));
     }
 
     @Test

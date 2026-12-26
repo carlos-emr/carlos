@@ -657,10 +657,22 @@ public class RxPrescriptionData {
      * prescription history is available separately through {@link #getPrescriptionsByPatient(int)}.
      */
     public Prescription[] getUniquePrescriptionsByPatient(int demographicNo) {
+        return getUniquePrescriptionsByPatient(demographicNo, false);
+    }
+
+    /** Current medications for consultations and flowsheets, without the history fallback. */
+    public Prescription[] getCurrentUniquePrescriptionsByPatient(int demographicNo) {
+        return getUniquePrescriptionsByPatient(demographicNo, true);
+    }
+
+    private Prescription[] getUniquePrescriptionsByPatient(int demographicNo, boolean currentOnly) {
         DrugDao dao = SpringUtils.getBean(DrugDao.class);
         List<Prescription> result = new ArrayList<>();
         var chart = dao.findByDemographicId(demographicNo);
         var drugs = UniqueMedicationList.select(chart);
+        if (currentOnly) {
+            drugs = drugs.stream().filter(UniqueMedicationList::isActive).toList();
+        }
         var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> chart);
         for (Drug drug : drugs) {
             Prescription prescription = toPrescription(drug, demographicNo, dispensing);
