@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c076415accffa5c40641b8e4422a379e72ca86cc",
+  "comparisonSha256": "9422d9de2e802dead4a9df48022d5f2ecd3f80930e72c05f4d5428624c977646",
+  "baselineCommit": "b3c5de2ae3e6208bab134592773b27231c666392",
+  "baselineSourceTree": "c076415accffa5c40641b8e4422a379e72ca86cc",
+  "baselineReportSha256": "25e6f99e90d4df420e26f19b77a1c361929c04595e224355d2a84f99c803ab78",
+  "baselineLane": "Focused XML and SOAP checks for #7429 review fixes (131 tests passed on JDK 25.0.5.1)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/DomXml.java": {
+      "executableLines": 176,
+      "lines": 97.72727272727273,
+      "instructions": 96.8361581920904,
+      "branches": 90.625,
+      "sourceBlob": "4562e39478a684324a71327e3ab7d3e5cdaee2fb"
+    }
+  }
+}
