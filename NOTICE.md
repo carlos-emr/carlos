@@ -80,8 +80,11 @@ The optional [WSDL comparison](docs/soap-wsdl-provider.md) resolves
 vendored or included in the CARLOS WAR. Before distributing any of these
 libraries, review the IBM/Microsoft and W3C schema terms, required notices, and
 the three icons under `open-icon-library` in `hisrc-basicjaxb-runtime` 2.1.0
-(two with GPL 2.0 metadata and one with LGPL 2.1 metadata). The comparison uses
-CARLOS's existing wsdl4j 1.6.3 (CPL-1.0) dependency for the JSR 110 model.
+(two with GPL 2.0 metadata and one with LGPL 2.1 metadata). The trial uses
+BasicJAXB runtime classes without those images. The control uses CARLOS's
+existing wsdl4j 1.6.3 (CPL-1.0) dependency. By default the trial uses only its
+`javax.wsdl` API classes in a temporary directory. No extracted API or
+BasicJAXB files are redistributed by the comparison.
 
 ## Images
 

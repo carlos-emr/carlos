@@ -8,12 +8,12 @@ mkdir -p "$out"
 stage=$(mktemp -d "$out/run.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 classpath_goal=org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath
-tests=PublishedWsdlContractUnitTest,PublishedSoapWireIntegrationTest,SoapInboundHardeningIntegrationTest
+tests=PublishedWsdlContractUnitTest,WsdlModelContractUnitTest,PublishedSoapWireIntegrationTest,SoapInboundHardeningIntegrationTest
 tests+=,XmlWireProfileSoapIntegrationTest,AuthenticationInWSS4JInterceptorUnitTest
 tests+=,EdtClientBuilderTransportUnitTest,OlisHl7AndSoapUnitTest,OlisSoapTransportIntegrationTest,OlisCredentialVaultServiceUnitTest
 tests+=,OAuthRestContextIsolationUnitTest,RestServiceSurfaceRegistrationUnitTest,XmlWireProfileIntegrationTest
 
-mvn -B -ntp "$@" -Dtest="$tests" -Dtest.forkCount=1 -Dmaven.javadoc.skip=true package \
+mvn -B -ntp "$@" -Dtest="$tests" -Dhapi.home="$stage" -Dtest.forkCount=1 -Dmaven.javadoc.skip=true package \
     "$classpath_goal" -DincludeScope=test -Dmdep.outputFile="$stage/test.cp"
 mvn -B -ntp "$@" "$classpath_goal" -DexcludeScope=runtime -Dmdep.outputFile="$stage/extras.cp"
 mvn -B -ntp "$@" -f scripts/ci/wsdl/pom.xml "$classpath_goal" -DincludeScope=runtime \
@@ -29,12 +29,56 @@ jar --extract --file "${wars[0]}" --dir "$stage" WEB-INF/classes WEB-INF/lib
 web="$stage/WEB-INF"
 python3 scripts/ci/wsdl/providers.py "$stage/test.cp" "$stage/easy.cp" "$web"
 
-# Supply only test and provided scopes (including embedded Tomcat) alongside the packaged
-# application. Use CARLOS's JAXB, activation, logging and IO versions in both runs.
-cp="$stage/classes:target/test-classes:$web/classes:$web/lib/*:$(cat "$stage/extras.cp")"
-easy=$(tr ':' '\n' < "$stage/easy.cp" | grep -E '/(easywsdl-|easycommons-|hisrc-basicjaxb-|xmlunit-)[^/]*\.jar$' | paste -sd ':' -)
+# Run the same selected tests on each classpath, including the Ministry HTTPS fixtures.
+# Resolve class names first so a stale selector cannot silently drop one of the tests.
+IFS=, read -r -a selected <<< "$tests"
+classes=()
+for test in "${selected[@]}"; do
+    mapfile -t matches < <(find target/test-classes -name "$test.class")
+    if (( ${#matches[@]} != 1 )); then
+        echo "Expected one compiled test named $test" >&2
+        exit 1
+    fi
+    file=${matches[0]#target/test-classes/}
+    name=${file%.class}
+    classes+=("${name//\//.}")
+done
+# Only test and provided scopes are supplied alongside WEB-INF. Retain the WAR's JAXB,
+# SOAP, logging and IO libraries and add just the EasyWSDL-specific dependencies.
+launcher=$(tr ':' '\n' < "$stage/easy.cp" | grep '/junit-platform-launcher-.*[.]jar$')
+cp="$stage/classes:target/test-classes:$web/classes:$web/lib/*:$(cat "$stage/extras.cp"):$launcher"
+# EasyWSDL's JAXB model needs BasicJAXB's runtime interfaces. Keep its unrelated
+# explorer and image resources off the test path without changing the Maven artifact.
+basic=$(tr ':' '\n' < "$stage/easy.cp" | grep '/hisrc-basicjaxb-runtime-.*[.]jar$')
+mkdir "$stage/basic"
+jar --extract --file "$basic" --dir "$stage/basic" org/jvnet/basicjaxb
+easy=$(tr ':' '\n' < "$stage/easy.cp" | grep -E '/(easywsdl-|easycommons-)[^/]*[.]jar$' | paste -sd ':' -)
+easy="$easy:$stage/basic"
 javac -proc:none -cp "$cp:$easy" -d "$stage/classes" scripts/ci/wsdl/*.java
-main=io.github.carlos_emr.carlos.webserv.EasyWsdlProbe
-jvm=(-Djava.io.tmpdir="$stage" -XX:+EnableDynamicAgentLoading -Djdk.attach.allowAttachSelf=true -Duser.language=en -Duser.country=CA)
-java "${jvm[@]}" -cp "$cp" "$main" --control
-java "${jvm[@]}" -cp "$cp:$easy" "$main"
+pkg=io.github.carlos_emr.carlos.webserv
+jvm=(-Djava.io.tmpdir="$stage" -Dhapi.home="$stage" -XX:+EnableDynamicAgentLoading -Djdk.attach.allowAttachSelf=true
+     -Djava.awt.headless=true -Duser.language=en -Duser.country=CA -Xmx2048m
+     --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED)
+java "${jvm[@]}" -cp "$cp" "$pkg.ProviderLinkage" --control
+java "${jvm[@]}" -cp "$cp" "$pkg.EasyWsdlProbe" --control "${classes[@]}"
+
+# This is a temporary test classpath. Never package or publish the extracted API.
+# Leave the WAR intact and remove the upstream implementation from the trial entirely.
+legacy=("$web"/lib/wsdl4j-*.jar)
+if (( ${#legacy[@]} != 1 )); then
+    echo 'Expected a single reference wsdl4j JAR in the control WAR' >&2
+    exit 1
+fi
+mv "${legacy[0]}" "$stage/reference.jar"
+if [[ -n "${WSDL_API_JAR:-}" ]]; then
+    api="$WSDL_API_JAR"
+else
+    api="$stage/api"
+    mkdir "$api"
+    jar --extract --file "$stage/reference.jar" --dir "$api" javax/wsdl
+    echo 'Using the existing javax.wsdl API from the control for this local trial only'
+fi
+trial="$cp:$api:$easy"
+jvm+=("-Djavax.wsdl.factory.WSDLFactory=$pkg.EasyWsdlFactory")
+java "${jvm[@]}" -cp "$trial" "$pkg.ProviderLinkage" --trial
+java "${jvm[@]}" -cp "$trial" "$pkg.EasyWsdlProbe" --trial "${classes[@]}"

@@ -35,45 +35,54 @@ import javax.wsdl.PortType;
 import javax.wsdl.Service;
 import javax.wsdl.WSDLException;
 import javax.wsdl.extensions.ElementExtensible;
+import javax.wsdl.extensions.UnknownExtensibilityElement;
 import javax.wsdl.extensions.schema.Schema;
 import javax.wsdl.extensions.soap.SOAPAddress;
 import javax.wsdl.extensions.soap.SOAPBinding;
 import javax.wsdl.extensions.soap.SOAPBody;
 import javax.wsdl.extensions.soap.SOAPFault;
+import javax.wsdl.extensions.soap.SOAPHeader;
 import javax.wsdl.extensions.soap.SOAPOperation;
+import javax.xml.XMLConstants;
 import javax.xml.namespace.QName;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
 import java.io.OutputStream;
 import java.io.Writer;
-import java.util.Map;
-import java.util.Set;
 
 /** Convert a live CXF definition into EasyWSDL's JAXB model. No original XML is required. */
 final class EasyWsdlWriter implements javax.wsdl.xml.WSDLWriter {
-    private final Map<Definition, Document> templates;
-    private final Set<QName> written;
-
-    EasyWsdlWriter(Map<Definition, Document> templates, Set<QName> written) {
-        this.templates = templates;
-        this.written = written;
-    }
-
     @Override
     public Document getDocument(Definition definition) throws WSDLException {
         Document model = document(definition);
-        Document template = templates.get(definition);
-        if (template == null) return model;
-        Document result = PublishedLayout.render(template, model);
-        written.add(definition.getQName());
+        if (!(definition instanceof ContractModel.Contract contract) || contract.template == null) return model;
+        Document result = PublishedLayout.render(contract.template, model);
+        EasyWsdlFactory.written.add(definition.getQName());
         return result;
     }
 
     @Override public void setFeature(String name, boolean enabled) { throw new IllegalArgumentException(name); }
     @Override public boolean getFeature(String name) { throw new IllegalArgumentException(name); }
     @Override public void writeWSDL(Definition d, Writer out) throws WSDLException {
-        throw new WSDLException(WSDLException.CONFIGURATION_ERROR, "Only DOM output is supported");
+        serialize(d, new StreamResult(out));
     }
+
     @Override public void writeWSDL(Definition d, OutputStream out) throws WSDLException {
-        throw new WSDLException(WSDLException.CONFIGURATION_ERROR, "Only DOM output is supported");
+        serialize(d, new StreamResult(out));
+    }
+
+    private void serialize(Definition definition, StreamResult target) throws WSDLException {
+        try {
+            var factory = TransformerFactory.newDefaultInstance();
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+            factory.newTransformer().transform(new DOMSource(getDocument(definition)), target);
+        } catch (TransformerException failure) {
+            throw new WSDLException(WSDLException.OTHER_ERROR, "Serializing WSDL", failure);
+        }
     }
 
     private static final ObjectFactory WSDL = new ObjectFactory();
@@ -87,7 +96,7 @@ final class EasyWsdlWriter implements javax.wsdl.xml.WSDLWriter {
             }
             var result = new DescriptionImpl();
             result.setTargetNamespace(source.getTargetNamespace());
-            result.setQName(source.getQName());
+            if (source.getQName() != null) result.setQName(source.getQName());
             for (Object prefix : source.getNamespaces().keySet()) {
                 result.addNamespace((String) prefix, source.getNamespace((String) prefix));
             }
@@ -101,12 +110,26 @@ final class EasyWsdlWriter implements javax.wsdl.xml.WSDLWriter {
             for (Object portType : source.getPortTypes().values()) entries.add(portType((PortType) portType));
             for (Object binding : source.getBindings().values()) entries.add(binding((Binding) binding));
             for (Object service : source.getServices().values()) entries.add(service((Service) service));
-            return WSDLFactory.newInstance().newWSDLWriter().getDocument(result);
+            var document = WSDLFactory.newInstance().newWSDLWriter().getDocument(result);
+            for (Object extension : source.getExtensibilityElements()) {
+                if (!(extension instanceof UnknownExtensibilityElement ext)) {
+                    throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported definitions extension");
+                }
+                document.getDocumentElement().appendChild(document.importNode(policy(ext, "Policy"), true));
+            }
+            return document;
         } catch (WSDLException e) {
             throw e;
         } catch (Exception e) {
             throw new WSDLException(WSDLException.INVALID_WSDL, "Writing " + source.getQName(), e);
         }
+    }
+
+    private static org.w3c.dom.Element policy(UnknownExtensibilityElement ext, String name) throws WSDLException {
+        if (!new QName("http://schemas.xmlsoap.org/ws/2004/09/policy", name).equals(ext.getElementType())) {
+            throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported policy extension");
+        }
+        return ext.getElement();
     }
 
     private static TMessage message(Message source) {
@@ -215,13 +238,28 @@ final class EasyWsdlWriter implements javax.wsdl.xml.WSDLWriter {
                     yield SOAP.createFault(result);
                 }
                 case SOAPBody body -> {
-                    if (body.getNamespaceURI() != null || body.getParts() != null || body.getEncodingStyles() != null) {
+                    if (body.getNamespaceURI() != null || body.getEncodingStyles() != null) {
                         throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported SOAP body attributes");
                     }
                     var result = SOAP.createTBody();
                     result.setUse(UseChoice.fromValue(body.getUse()));
+                    if (body.getParts() != null) {
+                        for (Object part : body.getParts()) result.getParts().add((String) part);
+                    }
                     yield SOAP.createBody(result);
                 }
+                case SOAPHeader header -> {
+                    if (header.getNamespaceURI() != null || header.getEncodingStyles() != null
+                            || !header.getSOAPHeaderFaults().isEmpty()) {
+                        throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported SOAP header attributes");
+                    }
+                    var result = SOAP.createTHeader();
+                    result.setMessage(header.getMessage());
+                    result.setPart(header.getPart());
+                    result.setUse(UseChoice.fromValue(header.getUse()));
+                    yield SOAP.createHeader(result);
+                }
+                case UnknownExtensibilityElement policy -> policy(policy, "PolicyReference").cloneNode(true);
                 case SOAPAddress address -> {
                     var result = SOAP.createTAddress();
                     result.setLocation(address.getLocationURI());

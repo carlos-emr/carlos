@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -12,9 +15,9 @@ import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.cxf.Bus;
 import org.apache.cxf.binding.soap.SoapMessage;
-import org.apache.cxf.endpoint.Server;
 import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.jaxws.JaxWsServerFactoryBean;
+import org.apache.cxf.jaxws.EndpointImpl;
+import org.apache.cxf.service.invoker.Invoker;
 import org.apache.cxf.message.FaultMode;
 import org.apache.cxf.message.MessageContentsList;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
@@ -29,6 +32,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.config.RuntimeBeanReference;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
@@ -43,7 +47,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -55,6 +58,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 /**
@@ -68,9 +72,8 @@ import static org.mockito.Mockito.mockStatic;
 class PublishedSoapWireIntegrationTest {
     private static final String NS = "http://ws.oscarehr.org/";
     private static final String VALID = "fixture-only";
-    private final GenericApplicationContext rest = new GenericApplicationContext();
+    private final GenericApplicationContext services = new GenericApplicationContext();
     private final Tomcat tomcat = new Tomcat();
-    private final List<Server> servers = new ArrayList<>();
     private final Set<String> operations = new HashSet<>();
     private final ConcurrentLinkedQueue<String> invocations = new ConcurrentLinkedQueue<>();
     private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
@@ -100,65 +103,85 @@ class PublishedSoapWireIntegrationTest {
         authority = "http://127.0.0.1:" + port;
         configureBus(servlet.getBus());
 
-        var authentication = authentication();
-        for (var endpoint : PublishedWsdlContractUnitTest.endpoints().toList()) {
-            Object[] args = endpoint.get();
-            String service = (String) args[0];
-            var factory = new JaxWsServerFactoryBean();
-            factory.setBus(servlet.getBus());
-            factory.setAddress("/" + service);
-            factory.setServiceClass((Class<?>) args[1]);
-            factory.setWsdlURL("classpath:" + args[2]);
-            factory.getInInterceptors().add(new SoapRequestGuardInInterceptor());
-            if (secured(service)) factory.getInInterceptors().add(authentication);
-            if (service.equals("SystemInfoService")) factory.getInInterceptors().add(new LoopbackOnlyInInterceptor());
-            factory.setInvoker((exchange, input) -> {
-                String name = exchange.getBindingOperationInfo().getName().getLocalPart();
-                invocations.add(service + "." + name);
-                if (service.equals("LoginService") && ((List<?>) input).contains("declared-fault")) {
-                    exchange.getInMessage().put(FaultMode.class, FaultMode.CHECKED_APPLICATION_FAULT);
-                    throw new Fault(new NotAuthorisedException("Invalid Username/Password"));
-                }
-                Object value = switch (name) {
-                    case "getMaxListReturnSize", "getServerTimeGmtOffset" -> 1;
-                    case "isAlive" -> "alive";
-                    default -> null;
-                };
-                return new MessageContentsList(value);
-            });
-            var server = factory.create();
-            servers.add(server);
-            for (var operation : server.getEndpoint().getBinding().getBindingInfo().getOperations()) {
-                operations.add(service + "." + operation.getName().getLocalPart());
+        startServices(servlet.getBus());
+    }
+
+    private Invoker invoker(String service) {
+        return (exchange, input) -> {
+            String name = exchange.getBindingOperationInfo().getName().getLocalPart();
+            invocations.add(service + "." + name);
+            if (service.equals("LoginService") && ((List<?>) input).contains("declared-fault")) {
+                exchange.getInMessage().put(FaultMode.class, FaultMode.CHECKED_APPLICATION_FAULT);
+                throw new Fault(new NotAuthorisedException("Invalid Username/Password"));
             }
-        }
-        assertThat(servers).hasSize(13);
-        startRest(servlet.getBus());
+            Object value = switch (name) {
+                case "getMaxListReturnSize", "getServerTimeGmtOffset" -> 1;
+                case "isAlive" -> "alive";
+                default -> null;
+            };
+            return new MessageContentsList(value);
+        };
     }
 
     /**
-     * Use the three production server definitions, providers and interceptors on the SOAP bus.
-     * Select one resource per server so no clinical service dependencies need to be constructed.
+     * Start the SOAP and REST server definitions from the deployed Spring configuration.
+     * Only the transport layer is needed. Keep clinical beans and account lookups out of the test.
      */
-    private void startRest(Bus bus) {
+    private void startServices(Bus bus) throws Exception {
         var source = new DefaultListableBeanFactory();
         new XmlBeanDefinitionReader(source).loadBeanDefinitions("classpath:spring_ws.xml", "classpath:applicationContextREST.xml");
-        rest.getBeanFactory().registerSingleton(Bus.DEFAULT_BUS_ID, bus);
-        for (String name : List.of("jaxb", "jacksonObjectMapper", "jsonProvider", "smartDateModule",
-                "oauthJacksonObjectMapper", "oauthJsonProvider", "oauthJaxbProvider", "oauthRequestGuardInInterceptor")) {
-            rest.registerBeanDefinition(name, source.getBeanDefinition(name));
+        var beans = services.getBeanFactory();
+        beans.registerSingleton(Bus.DEFAULT_BUS_ID, bus);
+        beans.registerSingleton("authenticationInWSS4JInterceptor", authentication());
+        for (String name : List.of("soapEndpointSwitchInInterceptor", "soapRequestGuardInInterceptor",
+                "loopbackOnlyInInterceptor", "labUploadHttpServerPolicy", "jaxb", "jacksonObjectMapper", "jsonProvider",
+                "smartDateModule", "oauthJacksonObjectMapper", "oauthJsonProvider", "oauthJaxbProvider",
+                "oauthRequestGuardInInterceptor")) {
+            services.registerBeanDefinition(name, source.getBeanDefinition(name));
         }
+
+        Map<String, Class<?>> contracts = new TreeMap<>();
+        for (var endpoint : PublishedWsdlContractUnitTest.endpoints().toList()) {
+            Object[] args = endpoint.get();
+            contracts.put("/" + args[0], (Class<?>) args[1]);
+        }
+        for (String name : source.getBeanDefinitionNames()) {
+            var endpoint = source.getBeanDefinition(name);
+            var properties = endpoint.getPropertyValues();
+            if (!properties.contains("wsdlLocation")) continue;
+            String address = (String) properties.get("address");
+            var implementor = contracts.remove(address);
+            assertThat(implementor).as(address).isNotNull();
+            var reference = (RuntimeBeanReference) endpoint.getConstructorArgumentValues()
+                    .getIndexedArgumentValues().get(0).getValue();
+            beans.registerSingleton(reference.getBeanName(), mock(implementor));
+            properties.add("bus", bus);
+            properties.add("implementorClass", implementor);
+            properties.add("invoker", invoker(address.substring(1)));
+            services.registerBeanDefinition(name, endpoint);
+        }
+        assertThat(contracts).as("unpublished Spring endpoints").isEmpty();
         for (String name : List.of("jaxrServer", "restServices", "oauthEndpoints")) {
             var server = source.getBeanDefinition(name);
             Object resource = name.equals("oauthEndpoints") ? new AuthorizeResource() : new StatusService();
             server.getPropertyValues().add("serviceBeans", List.of(resource));
             server.getPropertyValues().add("bus", bus);
-            rest.registerBeanDefinition(name, server);
+            services.registerBeanDefinition(name, server);
         }
-        rest.refresh();
+        services.refresh();
+        var endpoints = services.getBeansOfType(EndpointImpl.class);
+        assertThat(endpoints).hasSize(13);
+        for (var endpoint : endpoints.values()) {
+            assertThat(endpoint.isPublished()).as(endpoint.getAddress()).isTrue();
+            assertThat(endpoint.getBus()).isSameAs(bus);
+            var binding = endpoint.getServer().getEndpoint().getBinding().getBindingInfo();
+            for (var operation : binding.getOperations()) {
+                operations.add(endpoint.getAddress().substring(1) + "." + operation.getName().getLocalPart());
+            }
+        }
     }
 
-    void configureBus(Bus bus) throws Exception {
+    private void configureBus(Bus bus) {
         bus.setProperty("jaxb-reader-validation-event-handler", new StrictXmlValidationHandler());
         bus.getInInterceptors().add(new XmlProfileInInterceptor());
         bus.getOutInterceptors().add(new XmlProfileOutInterceptor());
@@ -193,8 +216,7 @@ class PublishedSoapWireIntegrationTest {
     @AfterAll
     void stop() throws Exception {
         client.close();
-        rest.close();
-        servers.forEach(Server::destroy);
+        services.close();
         try {
             tomcat.stop();
         } finally {

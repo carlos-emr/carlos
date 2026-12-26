@@ -3,7 +3,7 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.xml.bind.JAXBElement;
-import org.apache.cxf.wsdl11.WSDLManagerImpl;
+import org.xml.sax.InputSource;
 import org.ow2.easywsdl.wsdl.api.WSDLReader;
 import org.ow2.easywsdl.wsdl.impl.wsdl11.DescriptionImpl;
 import org.ow2.easywsdl.wsdl.org.xmlsoap.schemas.wsdl.TBinding;
@@ -30,118 +30,177 @@ import javax.wsdl.Types;
 import javax.wsdl.WSDLException;
 import javax.wsdl.extensions.ElementExtensible;
 import javax.wsdl.extensions.ExtensionRegistry;
+import javax.wsdl.extensions.UnknownExtensibilityElement;
 import javax.wsdl.extensions.soap.SOAPAddress;
 import javax.wsdl.extensions.soap.SOAPBinding;
 import javax.wsdl.extensions.soap.SOAPBody;
 import javax.wsdl.extensions.soap.SOAPFault;
+import javax.wsdl.extensions.soap.SOAPHeader;
 import javax.wsdl.extensions.soap.SOAPOperation;
-import javax.wsdl.factory.WSDLFactory;
+import javax.wsdl.xml.WSDLLocator;
 import javax.xml.namespace.QName;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.List;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.net.URI;
 
 import static javax.xml.XMLConstants.W3C_XML_SCHEMA_NS_URI;
 import static javax.xml.XMLConstants.XMLNS_ATTRIBUTE_NS_URI;
 
-/**
- * Probe for the closed set of published CARLOS contracts. EasyWSDL reads the document.
- * CXF supplies the mutable Definition factory and extension registry. EasyWSDL writes the DOM.
- * Deliberately uses the existing JSR 110 API without declaring any javax.wsdl types.
- */
-final class EasyWsdlManager extends WSDLManagerImpl {
-    private final Map<String, String> published = new HashMap<>();
-    private final Set<String> loaded = new HashSet<>();
-    private final Map<Definition, Document> templates = new IdentityHashMap<>();
-    private final Set<QName> written = ConcurrentHashMap.newKeySet();
+/** Read CARLOS WSDL 1.1 contracts through CXF's locator, stream, or DOM entry points. */
+final class EasyWsdlReader implements javax.wsdl.xml.WSDLReader {
+    private static final String POLICY = "http://schemas.xmlsoap.org/ws/2004/09/policy";
+    private static final String WSDL = "http://schemas.xmlsoap.org/wsdl/";
+    private final Map<String, Boolean> features = new HashMap<>(Map.of(
+            "javax.wsdl.verbose", false, "javax.wsdl.importDocuments", false));
+    private ExtensionRegistry registry = SoapExtensions.registry();
 
-    // Only the model and registry come from the existing provider. A fallback to its reader
-    // or writer would invalidate the experiment.
-    @Override
-    public WSDLFactory getWSDLFactory() {
-        WSDLFactory models = super.getWSDLFactory();
-        return new WSDLFactory() {
-            @Override public Definition newDefinition() { return models.newDefinition(); }
-            @Override public ExtensionRegistry newPopulatedExtensionRegistry() {
-                return models.newPopulatedExtensionRegistry();
-            }
-            @Override public javax.wsdl.xml.WSDLReader newWSDLReader() {
-                throw new UnsupportedOperationException("Use the EasyWSDL manager for published contracts");
-            }
-            @Override public EasyWsdlWriter newWSDLWriter() {
-                return new EasyWsdlWriter(templates, written);
-            }
-        };
+    @Override public ExtensionRegistry getExtensionRegistry() { return registry; }
+    @Override public void setExtensionRegistry(ExtensionRegistry value) { registry = value; }
+    @Override public String getFactoryImplName() { return EasyWsdlFactory.class.getName(); }
+    @Override public void setFactoryImplName(String value) {
+        if (!getFactoryImplName().equals(value)) throw new UnsupportedOperationException(value);
     }
 
-    Set<QName> written() {
-        return Set.copyOf(written);
+    @Override public boolean getFeature(String name) {
+        if (!features.containsKey(name)) throw new IllegalArgumentException(name);
+        return features.get(name);
+    }
+    @Override public void setFeature(String name, boolean enabled) {
+        if (!features.containsKey(name)) throw new IllegalArgumentException(name);
+        features.put(name, enabled);
     }
 
-    EasyWsdlManager() throws Exception {
-        for (var endpoint : PublishedWsdlContractUnitTest.endpoints().toList()) {
-            String path = (String) endpoint.get()[2];
-            var resource = getClass().getResource("/" + path);
-            if (resource == null) throw new IllegalStateException("Missing classpath contract " + path);
-            published.put(resource.toExternalForm(), path);
-            published.put("classpath:" + path, path);
+    @Override public Definition readWSDL(String location) throws WSDLException {
+        return readWSDL(null, location);
+    }
+
+    @Override public Definition readWSDL(String base, String location) throws WSDLException {
+        try {
+            String path = base == null ? location : URI.create(base).resolve(location).toString();
+            if (path.startsWith("classpath:wsdl/published/") && path.matches("classpath:wsdl/published/[A-Za-z]+[.]wsdl")) {
+                var resource = getClass().getResource("/" + path.substring("classpath:".length()));
+                if (resource == null) throw new WSDLException(WSDLException.INVALID_WSDL, "Missing " + path);
+                try (var stream = resource.openStream()) {
+                    return readWSDL(resource.toExternalForm(), new InputSource(stream));
+                }
+            }
+            var snapshot = snapshot(path);
+            if (snapshot == null) throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported WSDL location");
+            try (var stream = Files.newInputStream(snapshot)) {
+                return readWSDL(path, new InputSource(stream));
+            }
+        } catch (WSDLException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new WSDLException(WSDLException.PARSER_ERROR, "Reading local WSDL", failure);
         }
     }
 
-    Set<String> loaded() {
-        return Set.copyOf(loaded);
+    private static Path snapshot(String location) {
+        if (location != null && location.startsWith("file:")) {
+            for (String name : List.of("edt/EDTService", "hcv/HCValidationService")) {
+                Path file = Path.of("archive/config/MCEDT-WSDL-SNAPSHOT/" + name + "_2021-11-05.wsdl");
+                if (file.toUri().equals(URI.create(location))) return file;
+            }
+        }
+        return null;
     }
 
-    @Override
-    public Definition getDefinition(Element element) throws WSDLException {
-        throw new WSDLException(WSDLException.INVALID_WSDL, "Only classpath contracts are supported");
-    }
-
-    @Override
-    protected Definition loadDefinition(String location) throws WSDLException {
-        String path = published.get(location);
-        if (path == null) throw new WSDLException(WSDLException.INVALID_WSDL, "Unrecognised contract " + location);
-        var resource = getClass().getResource("/" + path);
-        try (var stream = resource.openStream()) {
+    @Override public Definition readWSDL(String base, InputSource input) throws WSDLException {
+        if (input == null || input.getByteStream() == null && input.getCharacterStream() == null) {
+            throw new WSDLException(WSDLException.INVALID_WSDL, "A resolved stream is required");
+        }
+        try {
             var parser = XmlUtils.createSecureDocumentBuilderFactory();
             parser.setNamespaceAware(true);
-            Document document = parser.newDocumentBuilder().parse(stream, resource.toExternalForm());
-            Definition result = adapt(document);
-            loaded.add(path);
-            return result;
-        } catch (WSDLException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new WSDLException(WSDLException.PARSER_ERROR, "Reading " + location, e);
+            return readWSDL(base, parser.newDocumentBuilder().parse(input));
+        } catch (WSDLException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new WSDLException(WSDLException.PARSER_ERROR, "Reading WSDL stream", failure);
         }
     }
 
-    Definition adapt(Document source) throws WSDLException {
+    @Override public Definition readWSDL(WSDLLocator locator) throws WSDLException {
+        try {
+            var input = locator.getBaseInputSource();
+            return readWSDL(locator.getBaseURI(), input);
+        } finally {
+            locator.close();
+        }
+    }
+
+    @Override public Definition readWSDL(WSDLLocator locator, Element element) throws WSDLException {
+        try {
+            return readWSDL(locator.getBaseURI(), element);
+        } finally {
+            locator.close();
+        }
+    }
+
+    @Override public Definition readWSDL(String base, Element root) throws WSDLException {
+        if (root.getOwnerDocument().getDocumentElement() != root) {
+            throw new WSDLException(WSDLException.INVALID_WSDL, "Expected the WSDL document root");
+        }
+        return readWSDL(base, root.getOwnerDocument());
+    }
+
+    @Override public Definition readWSDL(String base, Document document) throws WSDLException {
+        if (document.getDoctype() != null || document.getDocumentElement() == null
+                || !"definitions".equals(document.getDocumentElement().getLocalName())
+                || !WSDL.equals(document.getDocumentElement().getNamespaceURI())) {
+            throw new WSDLException(WSDLException.INVALID_WSDL, "Expected a WSDL 1.1 document");
+        }
+        if (base != null) document.setDocumentURI(base);
+        return adapt(document, snapshot(base));
+    }
+
+    private Definition adapt(Document source, Path snapshot) throws WSDLException {
         try {
             var reader = org.ow2.easywsdl.wsdl.WSDLFactory.newInstance().newWSDLReader();
             reader.setFeature(WSDLReader.FeatureConstants.IMPORT_DOCUMENTS, false);
-            if (source.getElementsByTagNameNS("*", "import").getLength() != 0
-                    || source.getElementsByTagNameNS("*", "include").getLength() != 0
-                    || source.getElementsByTagNameNS("*", "redefine").getLength() != 0) {
-                throw new WSDLException(WSDLException.INVALID_WSDL, "Only self-contained WSDLs are supported");
-            }
+            checkImports(source, snapshot);
             var original = (Document) source.cloneNode(true);
             var description = (DescriptionImpl) reader.read(source);
-            var definition = getWSDLFactory().newDefinition();
-            definition.setExtensionRegistry(getExtensionRegistry());
+            var definition = new ContractModel.Contract(registry);
             definition.setDocumentBaseURI(source.getDocumentURI());
             new Mapping(definition).convert(source, description.getModel());
             // JAXB can ignore unknown content. Fail before CXF sees a partial model.
-            PublishedLayout.assertEquivalent(original, EasyWsdlWriter.document(definition));
-            templates.put(definition, original);
+            var written = EasyWsdlWriter.document(definition);
+            if (snapshot == null) {
+                PublishedLayout.assertEquivalent(original, written);
+                definition.template = original;
+                if (definition.getQName() != null) EasyWsdlFactory.loaded.add(definition.getQName());
+            } else {
+                PublishedLayout.assertSnapshot(original, written);
+            }
             return definition;
         } catch (WSDLException e) {
             throw e;
         } catch (Exception e) {
             throw new WSDLException(WSDLException.INVALID_WSDL, "Cannot map EasyWSDL contract", e);
+        }
+    }
+
+    // EasyWSDL never fetches imports. Only the two archived contracts may refer to
+    // sibling schemas, which the CXF schema extension can resolve against the base URI.
+    private static void checkImports(Document source, Path snapshot) throws WSDLException {
+        if (source.getElementsByTagNameNS("*", "include").getLength() != 0
+                || source.getElementsByTagNameNS("*", "redefine").getLength() != 0) {
+            throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported schema composition");
+        }
+        var imports = source.getElementsByTagNameNS("*", "import");
+        for (int i = 0; i < imports.getLength(); i++) {
+            var node = (Element) imports.item(i);
+            String file = node.getAttribute("schemaLocation");
+            if (snapshot == null || !W3C_XML_SCHEMA_NS_URI.equals(node.getNamespaceURI())
+                    || !file.matches("[A-Za-z0-9_-]+[.]xsd[0-9]+[.]xsd")
+                    || !Files.isRegularFile(snapshot.resolveSibling(file), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                throw new WSDLException(WSDLException.INVALID_WSDL, "Unsupported import");
+            }
         }
     }
 
@@ -153,13 +212,31 @@ final class EasyWsdlManager extends WSDLManagerImpl {
 
         void convert(Document source, TDefinitions model) throws WSDLException {
             target.setTargetNamespace(model.getTargetNamespace());
-            target.setQName(name(model.getName()));
+            if (model.getName() != null) target.setQName(name(model.getName()));
+            for (Object extension : model.getAny()) policy(target, extension, "Policy");
             var attributes = source.getDocumentElement().getAttributes();
             for (int i = 0; i < attributes.getLength(); i++) {
                 var attribute = attributes.item(i);
                 if (XMLNS_ATTRIBUTE_NS_URI.equals(attribute.getNamespaceURI())) {
                     String prefix = attribute.getPrefix() == null ? "" : attribute.getLocalName();
                     target.addNamespace(prefix, attribute.getNodeValue());
+                }
+            }
+
+            // The Ministry snapshots bind the same prefix locally to several message
+            // namespaces. Register distinct aliases so a JSR 110 writer can resolve each QName.
+            var parts = source.getElementsByTagNameNS(WSDL, "part");
+            for (int i = 0; i < parts.getLength(); i++) {
+                var part = (Element) parts.item(i);
+                var attrs = part.getAttributes();
+                for (int n = 0; n < attrs.getLength(); n++) {
+                    var attr = attrs.item(n);
+                    if (!XMLNS_ATTRIBUTE_NS_URI.equals(attr.getNamespaceURI())) continue;
+                    var uri = attr.getNodeValue();
+                    if (target.getPrefix(uri) != null) continue;
+                    String prefix = attr.getLocalName();
+                    while (target.getNamespace(prefix) != null) prefix += "_";
+                    target.addNamespace(prefix, uri);
                 }
             }
 
@@ -293,9 +370,29 @@ final class EasyWsdlManager extends WSDLManagerImpl {
         }
 
         private void soap(Class<?> parent, ElementExtensible destination, TExtensibleDocumented source) throws WSDLException {
-            if (source.getAny().size() != 1 || !(source.getAny().getFirst() instanceof JAXBElement<?> element)) {
-                throw unsupported(source);
+            if (source.getAny().isEmpty()) throw unsupported(source);
+            for (Object child : source.getAny()) {
+                if (child instanceof JAXBElement<?> element) {
+                    soapElement(parent, destination, element);
+                } else if (parent == BindingInput.class) {
+                    policy(destination, child, "PolicyReference");
+                } else {
+                    throw unsupported(child);
+                }
             }
+        }
+
+        private static void policy(ElementExtensible destination, Object extension, String local) throws WSDLException {
+            if (!(extension instanceof Element xml) || !POLICY.equals(xml.getNamespaceURI())
+                    || !local.equals(xml.getLocalName())) throw unsupported(extension);
+            var result = new UnknownExtensibilityElement();
+            result.setElementType(new QName(POLICY, local));
+            result.setElement(xml);
+            destination.addExtensibilityElement(result);
+        }
+
+        private void soapElement(Class<?> parent, ElementExtensible destination, JAXBElement<?> element) throws WSDLException {
+            if (!(WSDL + "soap/").equals(element.getName().getNamespaceURI())) throw unsupported(element);
             var extension = target.getExtensionRegistry().createExtension(parent, element.getName());
             switch (element.getValue()) {
                 case org.ow2.easywsdl.wsdl.org.xmlsoap.schemas.wsdl.soap.TBinding binding -> {
@@ -314,8 +411,20 @@ final class EasyWsdlManager extends WSDLManagerImpl {
                     result.setUse(fault.getUse().value());
                 }
                 case org.ow2.easywsdl.wsdl.org.xmlsoap.schemas.wsdl.soap.TBody body -> {
-                    if (!body.getParts().isEmpty() || body.getNamespace() != null) throw unsupported(body);
-                    ((SOAPBody) extension).setUse(body.getUse().value());
+                    if (!body.getEncodingStyle().isEmpty() || body.getNamespace() != null) throw unsupported(body);
+                    var result = (SOAPBody) extension;
+                    result.setUse(body.getUse().value());
+                    if (!body.getParts().isEmpty()) result.setParts(List.copyOf(body.getParts()));
+                }
+                case org.ow2.easywsdl.wsdl.org.xmlsoap.schemas.wsdl.soap.THeader header -> {
+                    if (!header.getHeaderfault().isEmpty() || !header.getEncodingStyle().isEmpty()
+                            || header.getNamespace() != null) throw unsupported(header);
+                    var message = resolve(target.getMessage(header.getMessage()), header.getMessage());
+                    resolve(message.getPart(header.getPart()), header.getPart());
+                    var result = (SOAPHeader) extension;
+                    result.setMessage(header.getMessage());
+                    result.setPart(header.getPart());
+                    result.setUse(header.getUse().value());
                 }
                 case org.ow2.easywsdl.wsdl.org.xmlsoap.schemas.wsdl.soap.TAddress address ->
                         ((SOAPAddress) extension).setLocationURI(address.getLocation());

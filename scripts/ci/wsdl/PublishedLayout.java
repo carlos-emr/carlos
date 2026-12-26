@@ -50,6 +50,32 @@ final class PublishedLayout {
         compare(reference.getDocumentElement(), model.getDocumentElement(), false);
     }
 
+    // JSR 110 exposes messages and ports through maps. Snapshot source order differs
+    // from the writer's iteration order for just those two collections. The frozen
+    // writer test separately pins their actual output order.
+    static void assertSnapshot(Document original, Document candidate) throws WSDLException {
+        var expected = (Document) original.cloneNode(true);
+        var actual = (Document) candidate.cloneNode(true);
+        for (String local : List.of("message", "port")) {
+            sortByName(expected, local);
+            sortByName(actual, local);
+        }
+        assertEquivalent(expected, actual);
+    }
+
+    private static void sortByName(Document document, String local) {
+        var nodes = document.getElementsByTagNameNS("http://schemas.xmlsoap.org/wsdl/", local);
+        if (nodes.getLength() < 2) return;
+        var elements = new ArrayList<Element>();
+        for (int i = 0; i < nodes.getLength(); i++) elements.add((Element) nodes.item(i));
+        var first = elements.getFirst();
+        var parent = first.getParentNode();
+        var marker = parent.insertBefore(document.createComment("order"), first);
+        elements.sort(java.util.Comparator.comparing(item -> item.getAttribute("name")));
+        for (var element : elements) parent.insertBefore(element, marker);
+        parent.removeChild(marker);
+    }
+
     private static void compare(Element expected, Element actual, boolean updateLocation) throws WSDLException {
         if (!name(expected).equals(name(actual))) throw mismatch(expected, actual.getNodeName());
         var attributes = expected.getAttributes();

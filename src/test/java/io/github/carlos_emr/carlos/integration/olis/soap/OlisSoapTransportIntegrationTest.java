@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.integration.olis.soap;
 
 import com.sun.net.httpserver.HttpsConfigurator;
@@ -37,7 +40,7 @@ import static org.mockito.Mockito.mockStatic;
 
 /** Verify the bytes sent by the actual CXF Dispatch, including signatures after SAAJ serialization. */
 @Tag("integration")
-public class OlisSoapTransportIntegrationTest {
+class OlisSoapTransportIntegrationTest {
     private static final int LIMIT = 1024;
     private static final String SUCCESS = "<h:HIALResponse><h:ServerTransactionID>fixture-1</h:ServerTransactionID>"
             + "<h:Payload>MSH|fixture</h:Payload></h:HIALResponse>";
@@ -50,7 +53,7 @@ public class OlisSoapTransportIntegrationTest {
     private record Request(Certificate peer, String action, byte[] body) { }
 
     @Test
-    public void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingCxfDispatch() throws Exception {
+    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingCxfDispatch() throws Exception {
         var client = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), false);
         var server = OlisHl7AndSoapUnitTest.generateEphemeralTestMaterial(Instant.now(), true);
         var certificate = store(client).getCertificate("fake-olis-alias");
