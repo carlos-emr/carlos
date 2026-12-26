@@ -16,6 +16,33 @@ A dedicated [DOM serializer](dom-serialization.md) preserves the XML format used
 lab upload responses, OLIS messages, form archives, messenger, report queries,
 immunizations and antenatal risk settings.
 
+## Clinic reports and rules
+
+CARLOS now compiles JasperReports templates and Drools rules with the Java 25
+runtime compiler. Startup requires the `jdk.compiler` module, an unpacked WAR
+and a writable Tomcat work directory. JSP compilation is unchanged.
+
+Before upgrading, unpack the new WAR in a staging directory. Run this command
+from that directory with Java 25, your Tomcat installation's `lib/*` (for
+example `/usr/share/tomcat11/lib/*` on Debian/Ubuntu or `$CATALINA_HOME/lib/*`
+in a container image, so container-provided Servlet/JSP/EL APIs resolve without
+bundling them into `WEB-INF/lib`), and your own file paths. Only check trusted
+clinic files. Reports and rules can contain executable code.
+
+```sh
+java -cp 'WEB-INF/classes:WEB-INF/lib/*:/usr/share/tomcat11/lib/*' \
+  io.github.carlos_emr.carlos.report.ClinicCompilerCheck \
+  /site/label.xml /site/invoice.jrxml /site/prevention.drl
+```
+
+The check compiles each file without filling reports or firing rules. It
+prints the file name and compiler diagnostic for each failure and returns
+a nonzero status if any file fails. The JDK rejects Java imports of missing
+packages even when unused. Remove obsolete imports such as
+`net.sf.jasperreports.engine.images.*`, correct other errors and rerun the
+check before switching over. Verify flowsheet colours and recommendations
+and print a label, Rourke page and billing report with test data in staging.
+
 ## Annual review lists and prevention reminders
 
 Before replacing the old web application, [back up and transfer the clinic's
@@ -27,6 +54,15 @@ one row of a custom prevention selection, so check compatibility before rollback
 
 ## Changes to know before upgrading or rolling back
 
+- **Spring configuration.** CARLOS has removed AspectJ. REST auditing and CDS
+  authorization now use Spring advisors with Spring's infrastructure-only
+  auto-proxy creator. A second auto-proxy creator in the same context stops
+  startup because it can duplicate audit rows or move authorization checks
+  inside a transaction. Before upgrading, remove any extra proxy creator from
+  site-specific Spring configuration, convert any site-specific `@Aspect`
+  beans to Spring `Advisor` beans, and mark any custom auto-proxied `Advisor`
+  bean definitions with `BeanDefinition.ROLE_INFRASTRUCTURE` (ordinary
+  `Advisor` beans are no longer auto-proxied).
 - **PIN sign-in and rollback.** The first time a provider signs in where their
   PIN is required, CARLOS stores the PIN again as a BCrypt hash, and every PIN
   set or changed from now on is stored the same way. Earlier versions cannot read these hashes. After

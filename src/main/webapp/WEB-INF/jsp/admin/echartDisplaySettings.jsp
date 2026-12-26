@@ -1,5 +1,4 @@
 <%--
-
     SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
