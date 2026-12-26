@@ -44,14 +44,15 @@ entry in CARLOS. From a checkout built with JDK 25, run
 
 ```sh
 mvn dependency:get -Dartifact=net.sf.saxon:Saxon-HE:11.6
-java -cp target/classes scripts/CompareDomXml.java "$HOME/.m2/repository"
+java -cp target/classes scripts/CompareDomXml.java "$HOME/.m2/repository" 50000
 ```
 
 Supply the actual local repository directory if Maven uses a different one.
-The comparison uses seeds 7429 and 202608, 10,000 documents per seed, both
-indentation settings and both character and UTF-8 results. It compares bytes
-directly, strings by UTF-16 value and refusals by whether serialization failed.
-The run on JDK 25.0.3 produced **80,000 comparisons and zero differences**.
+The final argument sets the number of documents per seed (default 10,000).
+With seeds 7429 and 202608, 50,000 documents per seed, both indentation settings
+and both character and UTF-8 results, the extended run on JDK 25.0.3 produced
+**400,000 comparisons and zero differences**. It compares bytes directly,
+strings by UTF-16 value and refusals by whether serialization failed.
 The corpus mixes parsed namespace-aware and namespace-unaware input, constructed
 DOMs, leaf and mixed content, controls, malformed surrogate cases, adjacent
 text and CDATA, namespaces, long attributes, comments and processing
@@ -94,7 +95,54 @@ equality of entire signed requests or PDF files containing timestamps.
 | SOAP | `PublishedWsdlContractUnitTest` compares generated contracts to all 13 published WSDLs. Local CXF endpoint tests cover Allergy, Booking, Demographic, LabUpload, Measurement, Prescription, Prevention, Program, Provider, Schedule and SystemInfo. Separate shared tests cover authentication, fault mapping, access rules and transport. |
 | Configuration | Struts global configuration and action class references, startup listener and clinical startup coordinator tests. |
 
-Deployment coverage remains open. The local endpoint tests do not fetch each
-live `?wsdl`, exercise Login and Document through a deployed service, or repeat
-every WS-Security failure and the SAAJ rejection against each endpoint. A full
-CARLOS startup with the development database and Tomcat is also outstanding.
+### Ubuntu 26.04 installed application
+
+Built the CARLOS and DrugRef Debian packages with the prebuilt WAR inputs
+from this branch and DrugRef 1.0.2. The install used faster zstd compression.
+Both packages' uncompressed control and data archives matched the standard
+`dpkg-buildpackage` output byte for byte. The test used carlos-ctl 1.5.2 and
+the published Beta 11 ModSecurity backport. The maintenance branch's Debian
+changelog still identifies local builds as `2026.09.0~snapshot33`.
+
+The isolated Docker container had no systemd process. During provisioning a
+temporary status check verified that the CARLOS account had no processes,
+no Java or Tomcat process was running and port 18080 had no listener.
+After provisioning, the package's incomplete-install marker was absent,
+all 130 migrations validated and the Ontario demo database contained 3,000
+synthetic patients. The test started the packaged services directly, including
+Tomcat 11.0.30 on OpenJDK 25.0.5.1. This exercise does not qualify systemd policy,
+boot sequencing or service restarts.
+
+For the baseline, a separate copy of the same deployment used the original
+release classes and the three removed jars. The JVM's loaded classes confirmed
+Saxon on the baseline and the JDK's XSLTC factory on the replacement.
+All 13 live `?wsdl` requests returned HTTP 200 on Tomcat's loopback connector
+and the `SystemInfoService.isAlive` SOAP operation returned `alive`. The raw
+bytes of all 14 response bodies matched across deployments. Each WSDL also
+matched the published XML after parsing and canonicalization with whitespace
+trimmed.
+
+The focused Ubuntu run selected 104 classes covering XML, SOAP, WSDL, XSLT,
+JAXB, Jasper, FHIR and SVG. Surefire reported 2,595 tests, one failure (the
+same chunked SOAP status assertion) and six skips. The skipped MariaDB tests
+passed when run with their own server and generated schema. An earlier full
+Maven run stopped on two PDF tests because the builder lacked HarfBuzz. After
+installing the font dependencies both classes passed all 18 tests. The full
+run did not resume.
+
+Playwright 1.61.1 with packaged Chromium 161.0.8214.0 exercised the HTTPS
+deployment. With the measurement dictionaries initialized and the CDS schema
+present, application health, REST XML, report templates, fixed Jasper reports,
+the antenatal review planner and CDS patient export passed the same run.
+The planner saved and reopened the checked fields. The exported patient XML
+validated against the CDS schema. The cleanup audit reported no residue.
+Messenger inbox actions passed on the original deployment and on the first
+replacement run. The next two replacement runs reported a blank page after
+mark-unread and unarchive respectively. A diagnostic rerun that waited for
+main-frame navigation before checking the page passed all 11 assertions.
+The shipped browser check is unchanged.
+
+Still open are valid deployed calls to the other 12 services, the complete
+WS-Security failure matrix, and the fault delivered to a client when SAAJ
+rejects a request. The development container's full `make install --run-tests`
+remains unverified.
