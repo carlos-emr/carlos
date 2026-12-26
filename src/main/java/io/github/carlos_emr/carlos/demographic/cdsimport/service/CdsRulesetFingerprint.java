@@ -205,6 +205,7 @@ public record CdsRulesetFingerprint(String sha256) {
         "report/data/QueryByExampleSqlValidator",
         "commn/model/Provider",
         "utility/CarlosDataSource",
+        "utility/CarlosConnectionCheckout",
         "utility/CarlosConnectionFactory",
         "utility/CarlosDriverConnectionFactory",
         "utility/CarlosHikariPoolBridge",

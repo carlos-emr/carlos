@@ -62,6 +62,7 @@ def main():
         'demographic/cdsimport/service/CdsImportMaintenanceService.java',
         'demographic/cdsimport/service/CdsImportTargetSafetyService.java',
         'demographic/cdsimport/service/CdsTargetReceiptService.java',
+        'utility/CarlosConnectionCheckout.java',
         'utility/CarlosConnectionFactory.java',
         'utility/CarlosDataSource.java',
         'utility/CarlosDriverConnectionFactory.java',

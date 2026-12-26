@@ -49,7 +49,6 @@ import java.sql.ResultSet;
 import java.sql.SQLClientInfoException;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
-import java.sql.SQLTimeoutException;
 import java.sql.SQLWarning;
 import java.sql.SQLXML;
 import java.sql.Savepoint;
@@ -69,11 +68,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.WeakHashMap;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
@@ -90,7 +86,6 @@ import org.apache.logging.log4j.Logger;
  */
 public class CarlosDataSource implements DataSource, AutoCloseable {
     private static final StackTraceElement[] EMPTY_STACK_TRACE = new StackTraceElement[0];
-    private static final String SQL_STATE_CONNECTION_FAILURE = "08006";
 
     private final AtomicReference<io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState> cdsAdmissionState = new AtomicReference<>();
     private volatile boolean cdsMetadataGuardReady;
@@ -121,6 +116,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private long leakDetectionThresholdMillis;
     private volatile boolean captureAcquisitionTraces = true;
 
+    private final CarlosConnectionCheckout checkout = new CarlosConnectionCheckout();
     private final CarlosHikariPoolBridge.ReturnPolicy returnPolicy = new CarlosHikariPoolBridge.ReturnPolicy();
     private volatile int validationSeconds = 5;
     private volatile boolean testOnBorrow;
@@ -767,7 +763,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     @Override
     public Connection getConnection() throws SQLException {
-        Connection pooled = testOnBorrow ? checkoutValidated() : createDataSource().getConnection();
+        Connection pooled = checkout.borrow(this, maxWaitMillis, testOnBorrow, validationSeconds);
         boolean handedOff = false;
         try {
             Connection tracked = trackConnection(pooled, this, captureAcquisitionTraces);
@@ -780,75 +776,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         }
     }
 
-    // Hikari has no per-call timeout. Only the optional extra validation path needs
-    // a separate deadline across pool initialization, repeated borrows and driver I/O.
-    // A late success belongs to the worker and must never be leaked to the next request.
-    private Connection checkoutValidated() throws SQLException {
-        long budget = CarlosHikariPoolBridge.normalizeConnectionTimeout(maxWaitMillis);
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budget);
-        var result = new CompletableFuture<Connection>();
-        Thread worker = Thread.startVirtualThread(() -> {
-            try {
-                Connection candidate = borrowValidated(deadline);
-                if (!result.complete(candidate)) {
-                    evictOrClose(candidate, null);
-                }
-            } catch (Throwable failure) {
-                result.completeExceptionally(failure);
-            }
-        });
-        try {
-            return result.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
-        } catch (InterruptedException | TimeoutException timeout) {
-            if (!result.cancel(false)) {
-                result.thenAccept(connection -> evictOrClose(connection, null));
-            }
-            worker.interrupt();
-            if (timeout instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-                throw new SQLException("Interrupted during JDBC checkout", SQL_STATE_CONNECTION_FAILURE, timeout);
-            }
-            throw new SQLTimeoutException("JDBC checkout deadline exceeded", SQL_STATE_CONNECTION_FAILURE, timeout);
-        } catch (ExecutionException failure) {
-            throw switch (failure.getCause()) {
-                case SQLException sql -> sql;
-                case RuntimeException runtime -> throw runtime;
-                case Error error -> throw error;
-                default -> new SQLException("JDBC checkout failed", failure.getCause());
-            };
-        }
-    }
-
-    private Connection borrowValidated(long deadline) throws SQLException {
-        DataSource source = createDataSource();
-        int maxAttempts = Math.max(2, getMaxTotal() + 1);
-        SQLException failure = null;
-        for (int attempt = 0; attempt < maxAttempts && System.nanoTime() - deadline < 0L; attempt++) {
-            Connection candidate = source.getConnection();
-            boolean valid = false;
-            try {
-                if (candidate.isValid(validationSeconds)) {
-                    valid = true;
-                    return candidate;
-                }
-                failure = new SQLException("JDBC connection failed checkout validation", SQL_STATE_CONNECTION_FAILURE);
-            } catch (SQLException invalid) {
-                failure = invalid;
-            } catch (RuntimeException invalid) {
-                failure = new SQLException("JDBC checkout validation failed", SQL_STATE_CONNECTION_FAILURE, invalid);
-            } finally {
-                if (!valid) {
-                    evictOrClose(candidate, failure);
-                }
-            }
-            if (isClosed() || Thread.currentThread().isInterrupted()) {
-                break;
-            }
-        }
-        throw failure != null ? failure : new SQLTimeoutException("JDBC checkout deadline exceeded", SQL_STATE_CONNECTION_FAILURE);
-    }
-
-    private void evictOrClose(Connection candidate, SQLException primaryFailure) {
+    void evictOrClose(Connection candidate, SQLException primaryFailure) {
         if (CarlosHikariPoolBridge.tryEvict(hikariDataSource.get(), candidate)) {
             return;
         }

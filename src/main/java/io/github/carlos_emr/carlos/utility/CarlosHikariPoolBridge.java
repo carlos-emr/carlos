@@ -11,6 +11,8 @@ import com.zaxxer.hikari.HikariPoolMXBean;
 import com.zaxxer.hikari.SQLExceptionOverride;
 import com.zaxxer.hikari.pool.ProxyConnection;
 import java.io.PrintWriter;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
@@ -82,10 +84,51 @@ public final class CarlosHikariPoolBridge {
         }
 
         void close(Connection connection) throws SQLException {
-            ScopedValue.where(returning, true).call(() -> {
-                connection.close();
-                return null;
-            });
+            try {
+                ScopedValue.where(returning, true).call(() -> {
+                    connection.close();
+                    return null;
+                });
+            } catch (ResetFailure failure) {
+                // Hikari has discarded the session. Preserve the original driver failure.
+                if (failure.getCause() instanceof Error error) throw error;
+                throw (RuntimeException) failure.getCause();
+            }
+        }
+
+        /**
+         * Hikari catches only SQLException before recycling in finally. Translate
+         * unchecked driver failures below Hikari, while the return policy can
+         * still evict. Statement execution and row access need no extra wrapper.
+         */
+        Connection guard(Connection physical) {
+            return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
+                    new Class<?>[] {Connection.class}, (proxy, method, args) -> {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return switch (method.getName()) {
+                                case "equals" -> proxy == args[0];
+                                case "hashCode" -> System.identityHashCode(proxy);
+                                default -> physical.toString();
+                            };
+                        }
+                        try {
+                            return method.invoke(physical, args);
+                        } catch (InvocationTargetException wrapped) {
+                            Throwable cause = wrapped.getCause();
+                            if (returning.isBound() && (cause instanceof RuntimeException || cause instanceof Error)) {
+                                throw new ResetFailure(cause);
+                            }
+                            throw cause;
+                        }
+                    });
+        }
+
+        private static final class ResetFailure extends SQLException {
+            private static final long serialVersionUID = 1L;
+
+            ResetFailure(Throwable cause) {
+                super("JDBC session reset failed", "08006", cause);
+            }
         }
     }
 
@@ -146,7 +189,8 @@ public final class CarlosHikariPoolBridge {
 
         HikariConfig config = new HikariConfig();
         config.setPoolName("carlos-hikari-" + POOL_SEQUENCE.incrementAndGet());
-        config.setDataSource(new ConnectionFactoryDataSource(connectionFactory, settings.connectionInitSqls()));
+        config.setDataSource(new ConnectionFactoryDataSource(
+                () -> returnPolicy.guard(connectionFactory.createConnection()), settings.connectionInitSqls()));
         config.setMaximumPoolSize(effectiveMax);
         config.setMinimumIdle(effectiveMinIdle);
         config.setConnectionTimeout(effectiveTimeout);

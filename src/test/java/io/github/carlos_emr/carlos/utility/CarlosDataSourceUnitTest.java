@@ -29,6 +29,7 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -545,6 +547,97 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldBoundBothBorrowers_whenFirstPhysicalOpenStalls(boolean validate) throws Exception {
+        var opening = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var opened = new CountDownLatch(1);
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    opening.countDown();
+                    // A driver handshake may ignore cancellation and finish after both callers leave.
+                    while (true) {
+                        try {
+                            if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException("Stalled test");
+                            break;
+                        } catch (InterruptedException ignored) {
+                            // Only the test can release the driver.
+                        }
+                    }
+                    var connection = factory.createConnection();
+                    opened.countDown();
+                    return connection;
+                };
+            }
+        }; var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            pool.setUrl("jdbc:h2:mem:startup_" + UUID.randomUUID());
+            pool.setMaxTotal(1);
+            pool.setMaxWaitMillis(500);
+            pool.setTestOnBorrow(validate);
+            try {
+                var first = executor.submit(() -> pool.getConnection());
+                assertThat(opening.await(3, TimeUnit.SECONDS)).isTrue();
+                var second = executor.submit(() -> pool.getConnection());
+                for (var borrower : java.util.List.of(first, second)) {
+                    assertThatThrownBy(() -> borrower.get(3, TimeUnit.SECONDS))
+                            .hasCauseInstanceOf(SQLTimeoutException.class);
+                }
+                assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+            } finally {
+                release.countDown();
+            }
+            assertThat(opened.await(3, TimeUnit.SECONDS)).isTrue();
+            pool.setMaxWaitMillis(3_000);
+            try (var recovered = pool.getConnection()) {
+                assertThat(recovered.isValid(1)).isTrue();
+                assertThat(pool.getNumActive()).isOne();
+            }
+            assertThat(pool.getNumActive()).isZero();
+        }
+    }
+
+    @Test
+    void shouldRestoreTheCallerInterruptAndDiscardLateSuccess_whenColdCheckoutIsInterrupted() throws Exception {
+        var borrowing = new CountDownLatch(1);
+        var discarded = new CountDownLatch(1);
+        var late = mock(Connection.class);
+        doAnswer(call -> {
+            discarded.countDown();
+            return null;
+        }).when(late).close();
+        var source = mock(DataSource.class);
+        when(source.getConnection()).thenAnswer(call -> {
+            borrowing.countDown();
+            try {
+                Thread.sleep(Duration.ofSeconds(10));
+                throw new AssertionError("Checkout worker was never interrupted");
+            } catch (InterruptedException cancelled) {
+                return late;
+            }
+        });
+        try (var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        }; var executor = Executors.newSingleThreadExecutor()) {
+            var caller = new AtomicReference<Thread>();
+            var result = executor.submit(() -> {
+                caller.set(Thread.currentThread());
+                assertThatThrownBy(pool::getConnection).isInstanceOf(SQLException.class)
+                        .hasCauseInstanceOf(InterruptedException.class);
+                return Thread.currentThread().isInterrupted();
+            });
+            assertThat(borrowing.await(3, TimeUnit.SECONDS)).isTrue();
+            caller.get().interrupt();
+            assertThat(result.get(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(discarded.await(3, TimeUnit.SECONDS)).isTrue();
+            verify(late).close();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+    }
+
     @Test
     void shouldReleaseTheOnlySlot_whenCheckoutValidationFailsTwice() throws Exception {
         var armed = new java.util.concurrent.atomic.AtomicBoolean();
@@ -832,14 +925,22 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"rollback", "setAutoCommit", "clearWarnings"})
-    void shouldDiscardThePhysicalSession_whenReturnCleanupFailsWithNonfatalSqlState(String step) throws Exception {
+    @CsvSource({
+            "rollback, sql", "setAutoCommit, sql", "clearWarnings, sql",
+            "rollback, runtime", "setAutoCommit, runtime", "clearWarnings, runtime",
+            "rollback, error"
+    })
+    void shouldDiscardThePhysicalSession_whenReturnCleanupFails(String step, String kind) throws Exception {
         var driver = new AtomicReference<Connection>();
         try (var pool = singleSlotPool(driver); var observer = DriverManager.getConnection(pool.getUrl())) {
             var lease = pool.getConnection();
             long original = sessionId(lease);
             startTransaction(lease);
-            var failure = new SQLException("Failed " + step, "HY000");
+            Throwable failure = switch (kind) {
+                case "sql" -> new SQLException("Failed " + step, "HY000");
+                case "runtime" -> new IllegalStateException("Failed " + step);
+                default -> new AssertionError("Failed " + step);
+            };
             switch (step) {
                 case "rollback" -> doThrow(failure).when(driver.get()).rollback();
                 case "setAutoCommit" -> doThrow(failure).when(driver.get()).setAutoCommit(true);
@@ -859,6 +960,23 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
                 next.commit();
             }
             assertNoRows(observer);
+        }
+    }
+
+    @Test
+    void shouldKeepTheSessionReusable_whenAnUncheckedDriverFailureOccursOutsideCleanup() throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver)) {
+            long original;
+            try (var lease = pool.getConnection()) {
+                original = sessionId(lease);
+                var failure = new IllegalStateException("Driver read failed");
+                doThrow(failure).when(driver.get()).getCatalog();
+                assertThatThrownBy(lease::getCatalog).isSameAs(failure);
+            }
+            try (var next = pool.getConnection()) {
+                assertThat(sessionId(next)).isEqualTo(original);
+            }
         }
     }
 
