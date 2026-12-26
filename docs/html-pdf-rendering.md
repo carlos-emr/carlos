@@ -519,8 +519,8 @@ every cell, so assert on phrases and glyph positions (`TestPdfs.glyphs`), not on
   `SAXParserFactory.newInstance()` finds and sets no limit: on JDK 25 that means depth 100,
   200 attributes and 100,000 characters of entity references, predefined ones included. It also
   loads a DTD for any `html` root (its bundled HTML5 entity set, or the XHTML DTD a legacy document
-  type names), builds the DOM with whatever `TransformerFactory.newInstance()` finds (Saxon, which
-  is on CARLOS's class path, registers itself as one) and gives the parser an error handler that
+  type names), builds the DOM with whatever `TransformerFactory.newInstance()` finds (now
+  the JDK transformer in CARLOS) and gives the parser an error handler that
   only logs. Hence `XhtmlDom` (section 5).
   **Do not call `setDocumentFromString` in production code.**
 - It **drops a whole declaration that uses a CSS2 system colour** (`border: solid windowtext 1.0pt`

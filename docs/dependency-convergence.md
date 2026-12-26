@@ -36,6 +36,10 @@ JasperReports, POI and Tomcat.
 (SLF4J, the Commons libraries, Guava and others) in the CXF, HAPI and Drools trees, which would
 turn each library bump into a list of unrelated pins.
 
+The FHIR utilities and test validation paths exclude Saxon (#7429). Enforcer bans
+both Saxon and its XML resolver in every scope. The WAR check rejects bundled Saxon
+classes and transformer service registrations. See [DOM serialization](dom-serialization.md).
+
 ### Known downgrades
 
 `requireUpperBoundDeps` lists each reviewed downgrade it ignores, with the reason, in
@@ -43,7 +47,6 @@ turn each library bump into a list of unrelated pins.
 
 | Artifact | Resolved | Asked for | Why it stays |
 |----------|----------|-----------|--------------|
-| `net.sf.saxon:Saxon-HE` | 11.6 | 13.0 (FHIR core) | deliberate pin: XML serialization must not change; `XmlUtilsUnitTest` |
 | `com.fasterxml.woodstox:woodstox-core` | 7.2.0 | 7.2.2 (CXF) | release-line maintenance pin holding the version this line resolved |
 | `com.github.javaparser:javaparser-core` | 3.25.10 | 3.27.0 (Drools) | release-line maintenance pin holding the version this line resolved |
 | `org.apache.logging.log4j:log4j-api` | `${log4j2.version}` | 2.26.1 (Struts) | Log4j moves as one family |

@@ -9,6 +9,13 @@
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
 - The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.5.0. The prescribing change requires DrugRef 1.0.2.
 
+## XML processing
+
+The JDK now supplies the JAXP transformer. CARLOS no longer bundles Saxon-HE.
+A dedicated [DOM serializer](dom-serialization.md) preserves the XML format used for
+lab upload responses, OLIS messages, form archives, messenger, report queries,
+immunizations and antenatal risk settings.
+
 ## Annual review lists and prevention reminders
 
 Before replacing the old web application, [back up and transfer the clinic's
