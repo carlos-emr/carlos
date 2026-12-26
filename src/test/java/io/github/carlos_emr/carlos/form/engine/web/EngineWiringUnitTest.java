@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import jakarta.persistence.EntityManager;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -42,6 +43,8 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AssignableTypeFilter;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The engine as the application starts it: every component is found by the scan of {@code spring_managers.xml}, and Struts
@@ -83,6 +86,18 @@ class EngineWiringUnitTest {
         context.getBeanFactory().registerSingleton("transactionManager", jpa.transactions);
         context.scan(ENGINE);
         context.refresh();
+
+        // These package-private components use field injection. Construction alone cannot detect a missing @PersistenceContext.
+        new TransactionTemplate(jpa.transactions).executeWithoutResult(status -> {
+            for (String name : Set.of("formPersistence", "chartQueries")) {
+                Object field = ReflectionTestUtils.getField(context.getBean(name), "em");
+                assertThat(field).as("%s persistence context", name).isInstanceOfSatisfying(EntityManager.class, em -> {
+                    assertThat(em.getEntityManagerFactory()).isSameAs(jpa.transactions.getEntityManagerFactory());
+                    assertThat(em.isJoinedToTransaction()).isTrue();
+                    assertThat(em.createQuery("select 1", Integer.class).getSingleResult()).isEqualTo(1);
+                });
+            }
+        });
 
         for (Class<?> part : Set.of(FormLifecycle.class, FormCatalog.class, FormHistory.class, FormAudit.class)) assertThat(context.getBeansOfType(part)).as(part.getName()).hasSize(1);
         // The name in web.xml.
