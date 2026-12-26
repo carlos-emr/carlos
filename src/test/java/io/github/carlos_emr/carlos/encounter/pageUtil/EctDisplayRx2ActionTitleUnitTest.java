@@ -24,6 +24,9 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -87,10 +90,12 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"true,/carlosrx/prescribe", "false,/rx/choosePatient"})
-    void shouldOpenFirstPrescriptionFromBothHeadings_usingSignedInProvider(String enabled, String path) {
+    @CsvSource({"true,/carlosrx/prescribe,/carlosrx/allergies", "false,/rx/choosePatient,/rx/showAllergy"})
+    void shouldOpenEmptyRxAndAllergyLists_usingSignedInProvider(String enabled, String path, String allergyPath) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_allergy"), eq("r"), isNull())).thenReturn(true);
+        createAndRegisterMock(AllergyDao.class);
         var dao = createAndRegisterMock(UserPropertyDAO.class);
         var choice = new UserProperty();
         choice.setValue(enabled);
@@ -105,6 +110,7 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
         bean.providerNo = "999997";
 
         try (var servlet = mockStatic(org.apache.struts2.ServletActionContext.class);
+             var patients = mockStatic(RxPatientData.class);
              var entries = mockConstruction(RxPrescriptionData.class, (source, context) ->
                      when(source.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[0]));
              var preferences = mockConstruction(CppPreferencesUIBean.class)) {
@@ -115,6 +121,16 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
             assertThat(action.getInfo(bean, request, display)).isTrue();
             assertThat(display.getLeftPopup().url()).isEqualTo("/clinic" + path + "?providerNo=999997&demographicNo=11");
             assertThat(display.getRightPopup()).isEqualTo(display.getLeftPopup());
+
+            var patient = mock(RxPatientData.Patient.class);
+            patients.when(() -> RxPatientData.getPatient(actor, 11)).thenReturn(patient);
+            when(patient.getActiveAllergies()).thenReturn(new Allergy[0]);
+            var allergyAction = spy(new EctDisplayAllergy2Action());
+            doReturn("Allergies").when(allergyAction).getText(anyString());
+            var allergies = new NavBarDisplayDAO();
+            assertThat(allergyAction.getInfo(bean, request, allergies)).isTrue();
+            assertThat(allergies.getLeftPopup().url()).isEqualTo("/clinic" + allergyPath + "?demographicNo=11");
+            assertThat(allergies.getRightPopup()).isEqualTo(allergies.getLeftPopup());
         }
     }
 

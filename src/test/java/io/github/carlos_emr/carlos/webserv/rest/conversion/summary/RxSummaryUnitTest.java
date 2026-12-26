@@ -25,6 +25,12 @@ package io.github.carlos_emr.carlos.webserv.rest.conversion.summary;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.managers.AllergyManager;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
@@ -41,6 +47,33 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 
 @Tag("unit")
 class RxSummaryUnitTest {
+    @Test
+    void shouldOpenTheSamePatientsAllergiesInTheSelectedModule() {
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        var dao = mock(UserPropertyDAO.class);
+        var choice = new UserProperty();
+        when(dao.getProp("999998", RxPageResolver.PROPERTY)).thenReturn(choice);
+        var manager = mock(AllergyManager.class);
+        var allergy = mock(Allergy.class);
+        when(allergy.getId()).thenReturn(7);
+        when(manager.getActiveAllergies(user, 11)).thenReturn(List.of(allergy));
+
+        try (var context = new AnnotationConfigApplicationContext(); var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+            context.registerBean(AllergyManager.class, () -> manager);
+            context.registerBean(AllergiesSummary.class);
+            context.refresh();
+            var summary = context.getBean(AllergiesSummary.class);
+            assertThat(summary.getSummary(user, 11, "allergies").getSummaryItem().getFirst().getAction())
+                    .isEqualTo("../rx/showAllergy?demographicNo=11");
+            choice.setValue("true");
+            assertThat(summary.getSummary(user, 11, "allergies").getSummaryItem().getFirst().getAction())
+                    .isEqualTo("../carlosrx/allergies?demographicNo=11");
+        }
+    }
+
+
     @Test void shouldRefuseCurrentImportedNullEndDate_andNeverReturnAPartialStartAnchor() {
         var manager=mock(PrescriptionManager.class);
         var projection=mock(CdsLegacyProjectionService.class);

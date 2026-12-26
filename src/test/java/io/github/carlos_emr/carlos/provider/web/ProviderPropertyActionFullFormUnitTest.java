@@ -28,7 +28,10 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatient2Action;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -41,6 +44,11 @@ import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import jakarta.persistence.PersistenceException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.apache.struts2.ServletActionContext;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.WebApplicationContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -265,18 +273,65 @@ class ProviderPropertyActionFullFormUnitTest {
         verifyNoInteractions(dao);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"true", "false"})
-    void shouldSwitchCarlosRxOnlyForSignedInProvider_whenChoiceChanges(String value) {
+    @Test
+    void shouldOpenThePatientsRxAfterOptIn_andRejectAStalePopupAfterOptOut() throws Exception {
         request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
         request.setParameter("provider_no", "999997");
-        request.setParameter(RxPageResolver.PROPERTY, value);
-        request.setParameter(RxPageResolver.PROPERTY + "_shown", "true".equals(value) ? "false" : "true");
+        // Persist only the signed-in provider's choice between the POST and the following GET.
+        var saved = new UserProperty();
+        Mockito.doAnswer(call -> {
+            saved.setValue(call.getArgument(2));
+            return null;
+        }).when(dao).saveProp(eq("999998"), eq(RxPageResolver.PROPERTY), anyString());
+        when(dao.getProp("999998", RxPageResolver.PROPERTY)).thenReturn(saved);
+        when(security.hasPrivilege(viewer, "_demographic", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_rx", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_rx", "r", 2)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(viewer, 2)).thenReturn(true);
+        var context = mock(WebApplicationContext.class);
+        when(context.getBean(UserPropertyDAO.class)).thenReturn(dao);
+        request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
+        request.getSession().setAttribute("user", "999998");
 
-        save();
+        for (boolean enabled : new boolean[] {true, false}) {
+            request.setParameter(RxPageResolver.PROPERTY, Boolean.toString(enabled));
+            request.setParameter(RxPageResolver.PROPERTY + "_shown", Boolean.toString(!enabled));
+            save();
+            verify(dao).saveProp("999998", RxPageResolver.PROPERTY, Boolean.toString(enabled));
+            verify(dao, never()).saveProp(eq("999997"), eq(RxPageResolver.PROPERTY), anyString());
 
-        verify(dao).saveProp("999998", RxPageResolver.PROPERTY, value);
-        verify(dao, never()).saveProp(eq("999997"), eq(RxPageResolver.PROPERTY), anyString());
+            var open = new MockHttpServletRequest("GET", "/clinic/carlosrx/prescribe");
+            open.setSession(request.getSession());
+            open.setServletPath("/carlosrx/prescribe");
+            open.setParameter("demographicNo", "2");
+            var response = new MockHttpServletResponse();
+            var chain = new MockFilterChain();
+            try (var spring = mockStatic(SpringUtils.class)) {
+                spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+                spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+                new CarlosRxFilter().doFilter(open, response, chain);
+                if (enabled) {
+                    assertThat(chain.getRequest()).isNotNull();
+                    assertOpenPatient((HttpServletRequest) chain.getRequest(), response);
+                } else {
+                    assertThat(chain.getRequest()).isNull();
+                    assertThat(response.getStatus()).isEqualTo(403);
+                    assertThat(RxPageResolver.prescribe(viewer)).isEqualTo("/rx/choosePatient");
+                }
+            }
+        }
+    }
+
+    private void assertOpenPatient(HttpServletRequest open, MockHttpServletResponse response) throws Exception {
+        try (var servlet = mockStatic(ServletActionContext.class); var patients = mockStatic(RxPatientData.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(open);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            var patient = mock(RxPatientData.Patient.class);
+            patients.when(() -> RxPatientData.getPatient(viewer, 2)).thenReturn(patient);
+            var action = new RxChoosePatient2Action();
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(action.getDemographicNo()).isEqualTo("2");
+        }
     }
 
     @ParameterizedTest
