@@ -730,4 +730,32 @@ test('acceptance CLI entrypoint reports usage errors cleanly and page-agent.js p
     assert.match(unknownVerb.stderr, /Acceptance harness/);
 });
 
+test('the acceptance browser opens registered forms only at the configured local installation', async () => {
+    const {createProgram} = require('./native-forms/acceptance/programs');
+    const setup = url => createProgram('original', {programs: {original: {
+        adapter: 'oscar19', provider: 1, regions: {ON: {url, database: {name: 'fake'}}}
+    }}}, 'ON');
+    assert.throws(() => setup('file://127.0.0.1/forms'), /local HTTP/);
+    assert.throws(() => setup('https://example.invalid/forms'), /local HTTP/);
+    const program = setup('http://127.0.0.1:8080/oscar');
+    let opened = 0, destination;
+    program.context = {newPage: async () => {
+        opened++;
+        return {
+            on() {}, async goto(url) { destination = new URL(url); return {status: () => 200}; },
+            waitForLoadState: async () => {}, url: () => destination.href
+        };
+    }};
+    program.names = () => name => name;
+    for (const v of ['http://127.0.0.1:9090/form', 'https://example.invalid/form', 'file:///form']) {
+        program.registered = () => ({v});
+        await assert.rejects(program.open({}, 5), /outside the configured installation/);
+    }
+    assert.equal(opened, 0);
+    program.registered = () => ({v: '../form/visit.jsp?demographic_no='});
+    await program.open({}, 5);
+    assert.equal(opened, 1);
+    assert.equal(destination.pathname, '/oscar/form/visit.jsp');
+    assert.equal(destination.searchParams.get('demographic_no'), '5');
+});
 

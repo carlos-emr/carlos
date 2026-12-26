@@ -878,7 +878,7 @@ test('both legacy editors load the pinned revision component after the shared ti
     ['form/form-completion.js', '?v=3'],
     ['share/javascript/forms/form-saved-revision.js', '?v=2'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=6'],
-    ['share/javascript/forms/form-revision-autosave.js', '?v=6'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=7'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],
   ];
   for (const year of [2017, 2020]) {
@@ -965,4 +965,57 @@ test('an unavailable storage response preserves the draft and shows the localize
       assertRetained(f, advice);
     }
   }
+});
+
+test('Rourke resumes one idle timer only after editing a cancelled or retained manual save', async () => {
+  for (const year of [2017, 2020]) {
+    for (const cancelled of [true, false]) {
+      const f = dirtyVisit(year);
+      const [previousTick] = f.intervals;
+      previousTick();
+      f.form.cancel = cancelled;
+      f.ctx.onSave();
+      if (!cancelled) {
+        f.note.value = 'Later entry';
+        f.manual[0].respond(saved(year, 13));
+      }
+      await settle();
+      assert.equal(f.warns(), true);
+      f.handlers.keydown(new Event('keydown'));
+      f.handlers.change(new Event('change'));
+      previousTick();
+      assert.equal(f.intervals.size, 0);
+      assert.equal(f.requests.length, 0);
+
+      f.note.value = 'Reviewed entry';
+      f.handlers.input(new Event('input'));
+      f.handlers.change(new Event('change'));
+      assert.equal(f.intervals.size, 1);
+      const [tick] = f.intervals;
+      tick();
+      assert.equal(f.requests.length, 0);
+      tick();
+      assert.equal(f.requests.length, 1);
+      assert.equal(f.requests[0].body.get('note'), 'Reviewed entry');
+      assert.equal(f.requests[0].body.get('formId'), cancelled ? '12' : '13');
+      f.requests[0].answer(14);
+      assert.equal(f.warns(), false);
+    }
+  }
+});
+
+test('editing after a failed manual retry cannot resume an unconfirmed write', async () => {
+  const f = dirtyVisit();
+  f.form.cancel = true;
+  f.ctx.onSave();
+  f.form.cancel = false;
+  f.ctx.onSave();
+  f.manual[0].ontimeout();
+  await settle();
+  f.note.value = 'Still needs review';
+  f.edit();
+  assert.equal(f.intervals.size, 0);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.status.innerText, 'Not confirmed');
+  assert.equal(f.warns(), true);
 });

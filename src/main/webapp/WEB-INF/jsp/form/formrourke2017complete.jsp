@@ -122,7 +122,7 @@
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-saved-revision.js?v=2" integrity="sha384-cuOQ5Vy6HpQKMsGVvUfVuZeFZCto7rsLNYngaKZivx7Uiv7i8M7js7nL0+ws5yBe"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=6" integrity="sha384-gbAJsIEKbmQDabhdIUrssEOmQyqlxH8C/SYZji4qK+GeMalH/AjP20Uv/hntv5tG"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=6" integrity="sha384-OiPt3/0PjWKXApMZciAh1cpNJhpuyxDHoxNjvcYknO9TcABN3QFYbihMLOMPqT9O"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=7" integrity="sha384-tydtoPBb3T6XO/rtzD+3bTtvARl5MTVu33cAZbbh50mt4UTlevHsSzItmb3VAp0Z"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
     <guides:legacyRourkeAge birthDate="${frmProperties.c_birthDate}" chooseByAge="false"/>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">

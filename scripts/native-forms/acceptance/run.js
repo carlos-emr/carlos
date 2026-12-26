@@ -35,6 +35,8 @@
  * NF_ACCEPTANCE_CONFIG names a JSON file outside the repository with the addresses, databases and commands of the
  * programs and the evidence folder. The evidence holds licensed wording and stays outside the repository too. Its entry
  * "register" may name {"documents": [...], "rules": "..."} of forms whose corrections are kept elsewhere, like the Rourke records.
+ * Use trusted local configuration and rule files. They supply the commands, SQL and regular expressions for the run.
+ * Each installation needs a loopback HTTP or HTTPS URL. Registered form addresses must resolve to that same origin.
  * Exit status: 0 nothing unexplained, 1 a failed or missing case, 2 wrong use.
  */
 const fs = require('node:fs');

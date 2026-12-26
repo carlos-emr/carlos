@@ -27,6 +27,7 @@
 class RevisionedFormAutosave extends FormsTimedAutosave {
     #editVersion = 0;
     #reviewRequired = false;
+    #pausedControls = null;
     #manualAttempt = 0;
     manualPending = false;
     saveBlocked = '';
@@ -37,18 +38,33 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         if (captureRevision) {
             // The general timer marks any keydown. Only edits count towards the
             // clinical snapshot. Tab and keyboard activation of Print must not save.
-            const edited = () => this.formChangedEvent();
+            const edited = event => this.formChangedEvent(event);
             this.formElement.addEventListener('input', edited);
             this.formElement.addEventListener('change', edited);
         }
     }
 
-    formChangedEvent() {
+    // Do not replay a cancelled submission or a retained edit just because the clock ticks.
+    // The next edit starts a new idle period. A change on blur may describe the same values.
+    pauseUntilEdit() {
+        clearInterval(this.intervalId);
+        this.#pausedControls = this.captureControls();
+    }
+
+    formChangedEvent(event) {
+        if (this.#pausedControls && !this.manualPending && !this.saveBlocked && !this.#reviewRequired) {
+            // Confirming a preselected hint counts even though its checkbox has not moved.
+            if (event && this.#pausedControls()) return;
+            this.#pausedControls = null;
+            this.idleTime = 0;
+            this.intervalId = setInterval(() => this.timerIncrement(), this.autosaveInterval);
+        }
         this.#editVersion++;
         this.changed = true;
     }
 
     timerIncrement() {
+        if (this.#pausedControls) return;
         this.hasEdits();
         super.timerIncrement();
     }
@@ -290,7 +306,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         } catch {
             // A request may have committed even if the reply was lost. Never replay it.
             if (snapshot) return this.stopWrites(form.dataset.unconfirmedSave);
-            clearInterval(this.intervalId);
+            this.pauseUntilEdit();
             this.changed = true;
             this.announce(form.dataset.failedSave);
             return;
@@ -305,12 +321,13 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
 
     finishManual(snapshot, result) {
         const messages = this.formElement.dataset;
-        clearInterval(this.intervalId);
         if (!snapshot.acknowledge(result.formId)) {
+            this.pauseUntilEdit();
             this.changed = true;
             this.announceRetainedDraft(result);
             return;
         }
+        clearInterval(this.intervalId);
         this.changed = false;
         this.saveBlocked = messages.savedForm;
         this.setMessageDivs(messages.savedForm);
@@ -330,7 +347,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         const attempt = this.#manualAttempt;
         const warnLater = () => {
             // A late panel response must never replace advice from a subsequent save.
-            if (this.#manualAttempt === attempt && !this.saving && !this.saveBlocked) this.announce(warning);
+            if (this.#manualAttempt === attempt && this.#pausedControls && !this.saving && !this.saveBlocked) this.announce(warning);
         };
         let refreshed;
         try {

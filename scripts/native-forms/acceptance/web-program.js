@@ -243,7 +243,9 @@ class WebProgram {
         Object.assign(this, {id, config, region, site: config.regions[region], version: config.version, sourceMode: 'browser',
             saveWording: '^\\s*save\\s*$', printWording: 'print|pdf', saveTimeout: 5000, sheet: 'body', blocked: [], errors: [], failures: []});
         if (!this.site) throw new Error(`${id} has no ${region} installation`);
-        if (!LOCAL.has(new URL(this.site.url).hostname)) throw new Error(`${this.site.url} is not on this machine`);
+        const site = new URL(this.site.url);
+        if (!LOCAL.has(site.hostname) || !['http:', 'https:'].includes(site.protocol)) throw new Error('Expected a local HTTP or HTTPS installation');
+        this.origin = site.origin;
         this.db = new Database(this.site.database);
     }
 
@@ -282,9 +284,11 @@ class WebProgram {
     view(tab, workflow, patient) { return new View(this, tab, workflow, patient); }
 
     async open(workflow, patient, {record = 0, page = null, query = {}} = {}) {
-        const url = this.address(workflow, patient, {record, page, query});
+        // A registered form can supply an absolute address. Check it after the adapter resolves it.
+        const url = new URL(this.address(workflow, patient, {record, page, query}));
+        if (url.origin !== this.origin || !['http:', 'https:'].includes(url.protocol)) throw new Error('Form address is outside the configured installation');
         const tab = await this.context.newPage(), view = this.view(tab, workflow, patient);
-        const response = await tab.goto(url, {waitUntil: 'load'});
+        const response = await tab.goto(url.href, {waitUntil: 'load'});
         await settle(tab);
         // Some questionnaires open with their instructions; the questions and Save come with a link.
         for (const step of workflow.opens || []) {
