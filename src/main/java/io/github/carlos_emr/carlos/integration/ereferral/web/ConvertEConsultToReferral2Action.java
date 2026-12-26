@@ -52,6 +52,8 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code POST /ereferral/convertToReferral}: POST-only clinician mutator converting an Ontario
@@ -70,6 +72,7 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
     private final transient Clock clock;
     private transient SmartPlatformConfigDao configDao;
     private transient EReferralMessageLogDao messageLogDao;
+    private transient TransactionTemplate transactionTemplate;
 
     private String serviceRequestId;
 
@@ -86,6 +89,8 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.configDao = resolveOptionalBean(SmartPlatformConfigDao.class);
         this.messageLogDao = resolveOptionalBean(EReferralMessageLogDao.class);
+        PlatformTransactionManager txManager = resolveOptionalBean(PlatformTransactionManager.class);
+        this.transactionTemplate = txManager != null ? new TransactionTemplate(txManager) : null;
     }
 
     public void setConfigDao(SmartPlatformConfigDao configDao) {
@@ -94,6 +99,10 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
 
     public void setMessageLogDao(EReferralMessageLogDao messageLogDao) {
         this.messageLogDao = messageLogDao;
+    }
+
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
     @StrutsParameter
@@ -125,27 +134,33 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         }
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        if (foundOpt.isEmpty() || foundOpt.get().isRevoked()) {
+        if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0) {
+            if (!SmartPrivileges.hasPatientChartAccess(
+                    securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            if (!securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_con", SecurityInfoManager.WRITE, String.valueOf(entity.getDemographicNo()))) {
+                throw new SecurityException("missing required sec object (_con)");
+            }
+        }
+        if (entity.isRevoked()) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        int updated = requestDao.convertToReferralIfActive(
-                serviceRequestId, loggedInInfo.getLoggedInProviderNo(), now);
-        if (updated == 0) {
+        Boolean converted = convertAndRecordAtomically(entity, loggedInInfo.getLoggedInProviderNo(), now);
+        if (!Boolean.TRUE.equals(converted)) {
             // Already a referral, or withdrawn in the meantime, for example by a double click. The page shows which.
             redirectToDetail(request, response, serviceRequestId);
             return NONE;
         }
-
-        recordConversion(entity, loggedInInfo.getLoggedInProviderNo(), now);
 
         if (auditService != null) {
             auditService.record(
@@ -156,6 +171,22 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
 
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
+    }
+
+    private Boolean convertAndRecordAtomically(EReferralRequest entity, String providerNo, LocalDateTime now) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> convertAndRecord(entity, providerNo, now));
+        }
+        return convertAndRecord(entity, providerNo, now);
+    }
+
+    private Boolean convertAndRecord(EReferralRequest entity, String providerNo, LocalDateTime now) {
+        int updated = requestDao.convertToReferralIfActive(serviceRequestId, providerNo, now);
+        if (updated == 0) {
+            return Boolean.FALSE;
+        }
+        recordConversion(entity, providerNo, now);
+        return Boolean.TRUE;
     }
 
     /**

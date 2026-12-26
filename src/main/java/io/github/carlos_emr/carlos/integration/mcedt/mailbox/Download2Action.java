@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
@@ -155,14 +154,13 @@ public class Download2Action extends ActionSupport {
      * @throws Exception when any page of the list could not be read
      */
     private Collection<DetailDataCustom> newFiles(String serviceId) throws Exception {
-        String type = StringUtils.trimToNull(this.getResourceType());
         EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(serviceId);
         BigInteger newestFetched = MailboxCheckpoint.newest(serviceId);
         // By file number: a file that arrives while the pages are read moves others to the next page.
         Map<BigInteger, DetailDataCustom> files = new TreeMap<>();
         BigInteger pages = BigInteger.ONE;
         for (BigInteger page = BigInteger.ONE; page.compareTo(pages) <= 0; page = page.add(BigInteger.ONE)) {
-            Detail list = delegate.list(type, ResourceStatus.DOWNLOADABLE, page);
+            Detail list = delegate.list(null, ResourceStatus.DOWNLOADABLE, page);
             if (list == null || list.getResultSize() == null) {
                 String refusal = ministryMessage(list);
                 if (refusal == null && page.equals(BigInteger.ONE)) {
@@ -286,7 +284,7 @@ public class Download2Action extends ActionSupport {
             //----------start to save file
             boolean received = false;
             for (DownloadData d : downloadResult.getData()) {
-                if (d.getContent() == null) continue;
+                if (d == null || d.getContent() == null) continue;
                 String notice = saveInInbox(d);
                 if (notice != null) {
                     addActionMessage(notice);
@@ -374,6 +372,9 @@ public class Download2Action extends ActionSupport {
 
             //----------start to save file
             for (DownloadData d : downloadResult.getData()) {
+                if (d == null || d.getContent() == null) {
+                    continue;
+                }
                 String notice = saveInInbox(d);
                 if (notice != null) {
                     addActionMessage(notice);

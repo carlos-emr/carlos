@@ -91,7 +91,7 @@ class SmartRevocationAndFilterUnitTest {
         when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
         when(authSvc.resolveRegisteredCorsOrigins()).thenReturn(Set.of("https://partner.example.test"));
         when(adminSvc.exportPublicJwks()).thenReturn(Map.of("keys", List.of()));
-        when(adminSvc.idTokenSigningAlgorithm()).thenReturn("RS256");
+        when(adminSvc.idTokenSigningAlgorithm()).thenReturn(List.of("RS256"));
 
         FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
         CdsImportMaintenanceFilter maintOff = mock(CdsImportMaintenanceFilter.class);
@@ -302,6 +302,7 @@ class SmartRevocationAndFilterUnitTest {
         cfg.setSmartEnabled(true);
         when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
         when(authSvc.resolveFhirBaseUrl(any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.requireRegisteredCallback(any(), any())).thenAnswer(inv -> inv.getArgument(1));
         return authSvc;
     }
 
@@ -544,5 +545,37 @@ class SmartRevocationAndFilterUnitTest {
         assertThat(SmartBrowser.isClinicianAssuranceVerified(
                 staff, io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_NATIVE_MFA))
                 .isTrue();
+    }
+
+    @Test
+    void shouldAnnotateSmartGrantRevocationEntryPoints_withReadCommittedIsolation() {
+        List<Class<?>> revocationServices = List.of(
+                SmartGrantRevocationCollaborator.class,
+                io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
+        for (Class<?> serviceClass : revocationServices) {
+            for (java.lang.reflect.Method method : serviceClass.getDeclaredMethods()) {
+                org.springframework.transaction.annotation.Transactional tx =
+                        method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+                if (tx != null && !tx.readOnly()) {
+                    assertThat(tx.isolation())
+                            .as("%s.%s should use READ_COMMITTED to avoid MariaDB 11.8 Error 1020",
+                                    serviceClass.getSimpleName(), method.getName())
+                            .isEqualTo(org.springframework.transaction.annotation.Isolation.READ_COMMITTED);
+                }
+            }
+        }
+        for (String methodName : List.of("withdrawKey", "activateDraft", "updateModeSwitches")) {
+            java.lang.reflect.Method found = java.util.Arrays.stream(
+                            io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService.class
+                                    .getDeclaredMethods())
+                    .filter(m -> m.getName().equals(methodName))
+                    .findFirst().orElseThrow();
+            org.springframework.transaction.annotation.Transactional tx =
+                    found.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+            assertThat(tx).as("OneIdProfileConfigService." + methodName).isNotNull();
+            assertThat(tx.isolation())
+                    .isEqualTo(org.springframework.transaction.annotation.Isolation.READ_COMMITTED);
+        }
     }
 }

@@ -294,6 +294,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.eq(1001)))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
 
         revocationService = new EReferralRevocationService(
                 requestDao, communicationDao, qrDao, null, fixedClock);
@@ -817,6 +819,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private void convert(String srId) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
         var action = new ConvertEConsultToReferral2Action(
                 securityInfoManager, onAvailability, requestDao, null, fixedClock);
         action.setConfigDao(configDao);
@@ -827,6 +830,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private MockHttpServletRequest show(ActionSupport action, String path) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
         assertThat(run(action, request)).isEqualTo("success");
         return request;
@@ -1188,6 +1192,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         for (String privilege : List.of("r", "w")) {
             when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq(privilege),
                     org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq(privilege),
+                    org.mockito.ArgumentMatchers.eq("1001"))).thenReturn(true);
         }
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
@@ -1755,5 +1761,125 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private static String onClinicClock(String instant) {
         return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").format(Instant.parse(instant).atZone(ZoneId.systemDefault()));
+    }
+
+    @Test
+    @DisplayName("should revoke referral when revoke-service-request carries only urn:uuid focus without ServiceRequest entry")
+    void shouldRevokeReferral_whenRevokeNoticeCarriesOnlyUrnUuidFocus() {
+        String srId = "fake-sr-urn-focus-only";
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add-urn-focus",
+                buildFakeServiceRequest(srId, "eReferral"));
+        assertThat(requestStore.get(srId).isRevoked()).isFalse();
+
+        String focusOnlyRevokeJson = """
+                {"resourceType": "Bundle", "type": "message",
+                 "entry": [
+                   {"fullUrl": "urn:uuid:mh-rev-focus-only",
+                    "resource": {"resourceType": "MessageHeader", "id": "mh-rev-focus-only",
+                     "eventCoding": {"system": "https://ehealthontario.ca/fhir/CodeSystem/message-event-code",
+                                     "code": "revoke-service-request"},
+                     "destination": [{"name": "RMS Target", "endpoint": "https://emr.example.test/carlos/fhir/r4"}],
+                     "source": {"name": "RMS Source", "endpoint": "https://source.example.test/fhir/r4"},
+                     "focus": [{"reference": "urn:uuid:%s"}]}}]}
+                """.formatted(srId);
+
+        var outcome = messagingService.processInboundMessage(
+                focusOnlyRevokeJson, "fake-client", "999998", 1001, "corr-urn-rev");
+        assertThat(outcome.httpStatus()).isEqualTo(200);
+        assertThat(requestStore.get(srId).isRevoked()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should recompute linked ConsultationRequest appointment date/time when appointments are added and cancelled")
+    void shouldRecomputeConsultationAppointment_whenAppointmentsAddedAndCancelled() {
+        var consultDao = mock(io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao.class);
+        var consult = new io.github.carlos_emr.carlos.commn.model.ConsultationRequest();
+        org.springframework.test.util.ReflectionTestUtils.setField(consult, "id", 55);
+        when(consultDao.find(Integer.valueOf(55))).thenReturn(consult);
+
+        messagingService = new EReferralDirectMessagingService(
+                onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
+                revocationService, new SdcQuestionnaireService(), null, consultDao, null,
+                securityInfoManager, null, fixedClock);
+        DemographicDao demographicDao = mock(DemographicDao.class);
+        when(demographicDao.getDemographicById(any())).thenAnswer(inv ->
+                chartHins.containsKey(inv.getArgument(0, Integer.class)) ? chart(inv.getArgument(0)) : null);
+        when(demographicDao.searchByHealthCard(anyString())).thenAnswer(inv -> chartHins.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(inv.getArgument(0)))
+                .map(entry -> chart(entry.getKey()))
+                .toList());
+        messagingService.setDemographicDao(demographicDao);
+
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add-consult-appt",
+                buildFakeServiceRequest("fake-sr-appt", "eReferral"));
+        requestStore.get("fake-sr-appt").setConsultationRequestId(55);
+
+        String earlier = "2026-12-20T14:00:00Z";
+        String later = "2026-12-22T16:30:00Z";
+        receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-appt-early",
+                appointment("fake-appt-early", Appointment.AppointmentStatus.BOOKED, earlier));
+        receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-appt-late",
+                appointment("fake-appt-late", Appointment.AppointmentStatus.BOOKED, later));
+        Date laterDate = Date.from(Instant.parse(later));
+        Date earlierDate = Date.from(Instant.parse(earlier));
+        assertThat(consult.getAppointmentDate()).isEqualTo(laterDate);
+        assertThat(consult.getAppointmentTime())
+                .isEqualTo(io.github.carlos_emr.carlos.utility.TimeOfDay.of(laterDate));
+
+        // Cancel the later appointment -> ConsultationRequest reverts to the earlier active appointment.
+        receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-appt-late-cancel",
+                appointment("fake-appt-late", Appointment.AppointmentStatus.CANCELLED, later));
+        assertThat(consult.getAppointmentDate()).isEqualTo(earlierDate);
+        assertThat(consult.getAppointmentTime())
+                .isEqualTo(io.github.carlos_emr.carlos.utility.TimeOfDay.of(earlierDate));
+
+        // Cancel the remaining appointment -> ConsultationRequest clears both fields to null.
+        receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-appt-early-cancel",
+                appointment("fake-appt-early", Appointment.AppointmentStatus.CANCELLED, earlier));
+        assertThat(consult.getAppointmentDate()).isNull();
+        assertThat(consult.getAppointmentTime()).isNull();
+    }
+
+    @Test
+    @DisplayName("should enforce patient chart access before 409 revoked check and run conversion inside one transaction")
+    void shouldCheckPatientAccessBeforeRevoked_andRunConversionInSingleTransaction() throws Exception {
+        String srId = "fake-sr-conv-auth";
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-add-conv-auth",
+                buildFakeServiceRequest(srId, "eConsult"));
+        requestStore.get(srId).setRevoked(true);
+
+        // Closed chart on a revoked referral must throw SecurityException (403) before 409 revoked check.
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
+        var closedAction = new ConvertEConsultToReferral2Action(
+                securityInfoManager, onAvailability, requestDao, null, fixedClock);
+        closedAction.setConfigDao(configDao);
+        closedAction.setMessageLogDao(messageLogDao);
+        closedAction.setServiceRequestId(srId);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> run(closedAction, new MockHttpServletRequest("POST", "/ereferral/convertToReferral")))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        // Active referral conversion runs convertToReferralIfActive + messageLog persist inside one TX.
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        requestStore.get(srId).setRevoked(false);
+        when(requestDao.convertToReferralIfActive(eq(srId), any(), any())).thenReturn(1);
+        var txManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var txStatus = mock(org.springframework.transaction.TransactionStatus.class);
+        when(txManager.getTransaction(any())).thenReturn(txStatus);
+
+        var okAction = new ConvertEConsultToReferral2Action(
+                securityInfoManager, onAvailability, requestDao, null, fixedClock);
+        okAction.setConfigDao(configDao);
+        okAction.setMessageLogDao(messageLogDao);
+        okAction.setTransactionManager(txManager);
+        okAction.setServiceRequestId(srId);
+        assertThat(run(okAction, new MockHttpServletRequest("POST", "/ereferral/convertToReferral")))
+                .isEqualTo("none");
+        var order = org.mockito.Mockito.inOrder(txManager, requestDao, messageLogDao);
+        order.verify(txManager).getTransaction(any());
+        order.verify(requestDao).convertToReferralIfActive(eq(srId), any(), any());
+        order.verify(messageLogDao).persist(any(EReferralMessageLog.class));
+        order.verify(txManager).commit(txStatus);
     }
 }

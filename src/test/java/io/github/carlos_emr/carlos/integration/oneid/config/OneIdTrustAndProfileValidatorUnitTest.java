@@ -638,4 +638,54 @@ class OneIdTrustAndProfileValidatorUnitTest {
         assertThat(profile.getActiveDecryptionKeyAlias()).isNull();
         assertThat(profile.getGatewayMtlsKeyAlias()).isNull();
     }
+
+    @Test
+    @DisplayName("should enforce bounded size, length, and printable ASCII rules on permittedAcrValues and permittedAmrValues")
+    void shouldValidatePermittedAssuranceValues_whenBoundedAndPrintableAscii() {
+        OneIdRegistrationProfile profile = validPstProfile();
+        profile.configureAssuranceValues(List.of("urn:fake:acr:2", "urn:fake:acr:3"), List.of("otp", "hwk"));
+        assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
+
+        // Passing null leaves the existing list intact; passing empty clears it.
+        profile.configureAssuranceValues(null, List.of());
+        assertThat(profile.getPermittedAcrValues()).containsExactly("urn:fake:acr:2", "urn:fake:acr:3");
+        assertThat(profile.getPermittedAmrValues()).isEmpty();
+
+        // Exceeding MAX_ASSURANCE_VALUES is rejected.
+        List<String> tooMany = new java.util.ArrayList<>();
+        for (int i = 0; i <= OneIdRegistrationProfileValidator.MAX_ASSURANCE_VALUES; i++) {
+            tooMany.add("urn:fake:acr:" + i);
+        }
+        profile.configureAssuranceValues(tooMany, null);
+        assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).errors())
+                .anyMatch(e -> e.contains("permittedAcrValues")
+                        && e.contains("cannot exceed " + OneIdRegistrationProfileValidator.MAX_ASSURANCE_VALUES));
+
+        // Blank, oversized, control-character, and non-ASCII entries are rejected without echoing input.
+        String[] refused = {
+                " ",
+                "a".repeat(OneIdRegistrationProfileValidator.MAX_ASSURANCE_VALUE_LENGTH + 1),
+                "FAKE\nvalue",
+                "FAKE\tvalue",
+                "FAKE-\u00e9",
+        };
+        for (String bad : refused) {
+            OneIdRegistrationProfile badAcr = validPstProfile();
+            badAcr.configureAssuranceValues(List.of(bad), List.of());
+            OneIdRegistrationProfileValidator.ValidationResult acrResult =
+                    validator.validateForIdentityActivation(badAcr, defaultPstTrustRoots());
+            assertThat(acrResult.isValid()).as("permittedAcrValues '%s'", bad).isFalse();
+            assertThat(acrResult.errors()).anyMatch(e -> e.contains("permittedAcrValues"));
+            if (!bad.isBlank()) {
+                assertThat(acrResult.errors()).noneMatch(e -> e.contains(bad));
+            }
+
+            OneIdRegistrationProfile badAmr = validPstProfile();
+            badAmr.configureAssuranceValues(List.of(), List.of(bad));
+            OneIdRegistrationProfileValidator.ValidationResult amrResult =
+                    validator.validateForIdentityActivation(badAmr, defaultPstTrustRoots());
+            assertThat(amrResult.isValid()).as("permittedAmrValues '%s'", bad).isFalse();
+            assertThat(amrResult.errors()).anyMatch(e -> e.contains("permittedAmrValues"));
+        }
+    }
 }

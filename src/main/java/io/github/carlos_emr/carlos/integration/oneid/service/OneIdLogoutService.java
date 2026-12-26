@@ -50,11 +50,17 @@ import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.net.ssl.SSLContext;
 import java.net.URLEncoder;
@@ -69,6 +75,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Orchestrates distinct Disconnect, Self-Unlink, Full CARLOS Logout (including bounded 3s RFC 7009
@@ -235,6 +242,53 @@ public class OneIdLogoutService {
         }
     }
 
+    private OneIdRateLimiter rateLimiter;
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    public void setRateLimiter(OneIdRateLimiter rateLimiter) {
+        this.rateLimiter = rateLimiter;
+    }
+
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
+    private OneIdRateLimiter resolveRateLimiter() {
+        if (rateLimiter != null) {
+            return rateLimiter;
+        }
+        try {
+            return SpringUtils.getBean(OneIdRateLimiter.class);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private PlatformTransactionManager resolveTransactionManager() {
+        if (transactionManager != null) {
+            return transactionManager;
+        }
+        try {
+            return SpringUtils.getBean(PlatformTransactionManager.class);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private <T> T runInReadCommittedTransactionIfAvailable(Supplier<T> work) {
+        PlatformTransactionManager txManager = resolveTransactionManager();
+        if (txManager == null) {
+            return work.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        }
+        return template.execute(status -> work.get());
+    }
+
     /**
      * Disconnects ONE ID for the current browser session ({@code POST /oneId/disconnect}).
      *
@@ -369,7 +423,6 @@ public class OneIdLogoutService {
      * @param remoteIp      String client IP
      * @return UnlinkOutcome result
      */
-    @Transactional
     public UnlinkOutcome unlinkSelf(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -383,11 +436,38 @@ public class OneIdLogoutService {
         Integer secNo = info.getLoggedInSecurity().getSecurityNo();
         Security security = secNo == null ? null : securityDao.find(secNo.intValue());
         String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
-        if (security == null || !NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, localPassword)) {
+        if (security == null) {
             String refusalRef = auditService.record(deploymentId, "ONEID_UNLINK_PROOF_FAILED", "DENIED",
                     "INVALID_LOCAL_PASSWORD", secNo, secNo, null, remoteIp, null,
                     "wrong local password entered to remove the ONE ID link");
             return new UnlinkOutcome(false, "INVALID_LOCAL_PASSWORD", refusalRef);
+        }
+        OneIdRateLimiter limiter = resolveRateLimiter();
+        String proofRefusal;
+        try (OneIdLocalProofReservation reservation =
+                OneIdLocalProofReservation.reserve(limiter, security, remoteIp)) {
+            if (reservation.refusalCode() != null) {
+                proofRefusal = reservation.refusalCode();
+            } else if (!NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, localPassword)) {
+                reservation.recordFailedAttempt();
+                int failures = limiter != null ? limiter.recordLocalProofFailure(secNo) : 0;
+                boolean locked = failures >= OneIdRateLimiter.MAX_LOCAL_PROOF_FAILURES
+                        || NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName());
+                proofRefusal = locked ? OneIdLocalProofReservation.LOCKED_OUT : "INVALID_LOCAL_PASSWORD";
+            } else {
+                if (limiter != null) {
+                    limiter.clearLocalProofFailures(secNo);
+                }
+                proofRefusal = null;
+            }
+        }
+        if (proofRefusal != null) {
+            String refusalRef = auditService.record(deploymentId, "ONEID_UNLINK_PROOF_FAILED", "DENIED",
+                    proofRefusal, secNo, secNo, null, remoteIp, null,
+                    OneIdLocalProofReservation.LOCKED_OUT.equals(proofRefusal)
+                            ? "local password proof for ONE ID unlink refused due to lockout"
+                            : "wrong local password entered to remove the ONE ID link");
+            return new UnlinkOutcome(false, proofRefusal, refusalRef);
         }
         Instant now = clock.instant();
         String supportRef = accountLinkService.unlinkAccount(new OneIdAccountLinkService.UnlinkRequest(
@@ -696,7 +776,6 @@ public class OneIdLogoutService {
      * @param remoteIp       String caller IP
      * @return BackchannelLogoutOutcome HTTP 200 on success, 404 when disabled, or 400 on invalid token
      */
-    @Transactional
     public BackchannelLogoutOutcome handleBackchannelLogout(String rawLogoutToken, String remoteIp) {
         if (cdsMaintenanceService != null && cdsMaintenanceService.isClinicalAccessBlocked()) {
             return new BackchannelLogoutOutcome(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "maintenance_active");
@@ -714,6 +793,7 @@ public class OneIdLogoutService {
         String deploymentId = config.getDeploymentIdAsString();
 
         try {
+            // Validate logout_token (including any outbound JWKS fetch) outside any database transaction.
             OneIdProfileRuntimeLoader.ProfileSecrets secrets = profileLoader.decryptSecrets(config);
             Map<String, RSAPrivateKey> decryptionKeys = loadOptionalDecryptionKeys(profile, secrets);
             SSLContext overrideSsl = loadOptionalOidcMtls(profile, secrets);
@@ -722,17 +802,25 @@ public class OneIdLogoutService {
                     profile, config.getProfileGeneration(), rawLogoutToken, decryptionKeys, overrideSsl);
 
             Instant now = clock.instant();
-            int revokedCount = 0;
-            if (verified.brokerSidExact() != null && verified.brokerSidExact().length > 0) {
-                List<OneIdBrowserGrant> bySid = browserGrantDao.findActiveByBrokerSid(
-                        config.getDeploymentId(), verified.brokerSidExact());
-                revokedCount += revokeMatchingGrants(bySid, now);
-            }
-            if (verified.subjectExact() != null && verified.subjectExact().length > 0) {
-                List<OneIdBrowserGrant> bySub = browserGrantDao.findActiveByIdentity(
-                        config.getDeploymentId(), verified.issuerExact(), verified.subjectExact());
-                revokedCount += revokeMatchingGrants(bySub, now);
-            }
+            boolean hasSid = verified.brokerSidExact() != null && verified.brokerSidExact().length > 0
+                    && !new String(verified.brokerSidExact(), StandardCharsets.UTF_8).isBlank();
+            boolean hasSub = verified.subjectExact() != null && verified.subjectExact().length > 0
+                    && !new String(verified.subjectExact(), StandardCharsets.UTF_8).isBlank();
+            int revokedCount = runInReadCommittedTransactionIfAvailable(() -> {
+                int revoked = 0;
+                // OIDC Back-Channel Logout 1.0 §2.6: when sid is present, revoke only that broker session;
+                // only when sid is absent revoke all sessions matching (iss, sub).
+                if (hasSid) {
+                    List<OneIdBrowserGrant> bySid = browserGrantDao.findActiveByBrokerSid(
+                            config.getDeploymentId(), verified.brokerSidExact());
+                    revoked += revokeMatchingGrants(bySid, now);
+                } else if (hasSub) {
+                    List<OneIdBrowserGrant> bySub = browserGrantDao.findActiveByIdentity(
+                            config.getDeploymentId(), verified.issuerExact(), verified.subjectExact());
+                    revoked += revokeMatchingGrants(bySub, now);
+                }
+                return revoked;
+            });
 
             auditService.record(
                     deploymentId,

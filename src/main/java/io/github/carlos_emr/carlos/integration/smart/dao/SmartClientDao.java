@@ -68,13 +68,22 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
      * @return boolean false when there is no such application
      */
     public boolean setEnabled(String clientId, boolean enabled, String actor, Instant now) {
-        return entityManager.createQuery("UPDATE SmartClient c SET c.enabled = :enabled, c.lastUpdateUser = :actor, "
-                        + "c.lastUpdateDate = :now WHERE c.clientId = :clientId")
+        Optional<SmartClient> match = findByClientId(clientId);
+        if (match.isEmpty()) {
+            return false;
+        }
+        SmartClient client = match.get();
+        int updated = entityManager.createQuery("UPDATE SmartClient c SET c.enabled = :enabled, c.lastUpdateUser = :actor, "
+                        + "c.lastUpdateDate = :now WHERE c.id = :id")
                 .setParameter("enabled", enabled)
                 .setParameter("actor", actor)
                 .setParameter("now", now)
-                .setParameter("clientId", clientId)
-                .executeUpdate() > 0;
+                .setParameter("id", client.getId())
+                .executeUpdate();
+        if (updated > 0) {
+            entityManager.detach(client);
+        }
+        return updated > 0;
     }
 
     /**

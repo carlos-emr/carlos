@@ -1005,10 +1005,14 @@ public class OneIdAuthorizationFlowService {
                     decryptionKeys,
                     oidcMtls);
         } catch (OneIdTokenValidationException validationError) {
+            quarantineExchangeTokensSafely(deploymentId, attempt.getIntendedSecurityNo(),
+                    config.getProfileGeneration(), profile, exchangeResult, now);
             persistAttemptStatus(attempt, STATUS_FAILED, null, null);
             return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     validationError.getReason().name(), remoteIp, validationError.getMessage());
         } catch (RuntimeException postRedemptionFailure) {
+            quarantineExchangeTokensSafely(deploymentId, attempt.getIntendedSecurityNo(),
+                    config.getProfileGeneration(), profile, exchangeResult, now);
             persistAttemptStatus(attempt, STATUS_EXCHANGE_UNKNOWN, null, null);
             return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     "UNKNOWN_REMOTE_OUTCOME", remoteIp, "unexpected post-redemption failure");
@@ -1565,6 +1569,38 @@ public class OneIdAuthorizationFlowService {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private void quarantineExchangeTokensSafely(
+            String deploymentId,
+            Integer securityNo,
+            long profileGeneration,
+            OneIdRegistrationProfile profile,
+            OneIdTokenExchangeClient.TokenExchangeResult exchangeResult,
+            Instant now) {
+        String accessToken = exchangeResult.rawAccessToken() != null
+                ? exchangeResult.rawAccessToken() : exchangeResult.cleanupAccessToken();
+        String refreshToken = exchangeResult.rawRefreshToken() != null
+                ? exchangeResult.rawRefreshToken() : exchangeResult.cleanupRefreshToken();
+        if (accessToken == null && refreshToken == null) {
+            return;
+        }
+        try {
+            runInNewTransaction(() -> {
+                tokenCleanupService.quarantineRejectedRawTokens(
+                        deploymentId,
+                        securityNo,
+                        profileGeneration,
+                        profile,
+                        accessToken,
+                        refreshToken,
+                        now.plus(Duration.ofMinutes(15)));
+                return null;
+            });
+        } catch (RuntimeException quarantineFailure) {
+            logger.warn("Unable to quarantine rejected ONE ID raw tokens for revocation: {}",
+                    quarantineFailure.getClass().getSimpleName());
+        }
     }
 
     private static String mintHex32() {

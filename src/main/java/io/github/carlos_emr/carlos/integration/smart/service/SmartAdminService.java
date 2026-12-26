@@ -438,17 +438,29 @@ public class SmartAdminService {
     }
 
     /**
-     * Signature type of the identity tokens CARLOS issues now, for the discovery document. Without a key
-     * it is the type the first key will have.
+     * Signature types of the identity tokens CARLOS publishes verification keys for (distinct, newest first),
+     * for the discovery documents. Without a published key it falls back to the active key or the type the
+     * first key will have.
+     *
+     * @return List&lt;String&gt; distinct JWS signing algorithms for published verification keys
      */
     @Transactional(readOnly = true)
-    public String idTokenSigningAlgorithm() {
+    public List<String> idTokenSigningAlgorithm() {
         if (!availability.isOntarioBillingRegion()) {
-            return SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM;
+            return List.of(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM);
         }
-        return signingKeyDao.findPrimaryActiveKey()
+        List<String> published = publishedKeys().stream()
+                .map(pk -> pk.key().getAlgorithm())
+                .filter(alg -> alg != null && !alg.isBlank())
+                .distinct()
+                .toList();
+        if (!published.isEmpty()) {
+            return published;
+        }
+        return List.of(signingKeyDao.findPrimaryActiveKey()
                 .map(SmartSigningKey::getAlgorithm)
-                .orElse(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM);
+                .filter(alg -> alg != null && !alg.isBlank())
+                .orElse(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM));
     }
 
     /**

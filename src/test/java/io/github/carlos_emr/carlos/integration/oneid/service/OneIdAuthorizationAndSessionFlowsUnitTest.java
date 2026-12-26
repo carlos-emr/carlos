@@ -770,6 +770,52 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         verify(tokenExchangeClient).exchangeCode(any(), any(), eq("authcode77"), any(), any(), anyBoolean(), any());
     }
 
+    @Test
+    @DisplayName("should quarantine live raw broker tokens when token validation throws after code exchange succeeded")
+    void shouldQuarantineRawBrokerTokens_whenTokenValidationFailsAfterCodeExchange(@TempDir Path keyFolder) throws Exception {
+        OneIdKeyFileFixture.addKey(keyFolder.resolve("keys.p12"), "new", "-validity", "30");
+        String password = OneIdKeyFileFixture.STORE_PASSWORD;
+        when(profileLoader.decryptSecrets(any())).thenReturn(new OneIdProfileRuntimeLoader.ProfileSecrets(
+                password, null, null, null, null, null, null));
+        OneIdTokenExchangeClient.TokenExchangeResult exchanged = new OneIdTokenExchangeClient.TokenExchangeResult(
+                OneIdTokenExchangeClient.ExchangeStatus.SUCCESS,
+                200, null, "FAKE-id-token", "FAKE-raw-access-token", "FAKE-raw-refresh-token",
+                600L, Set.of("openid"), null, null, null);
+        when(tokenExchangeClient.exchangeCode(any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(exchanged);
+
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        profile.setSigningKeystorePath("keys.p12");
+        profile.setActiveSigningKeyAlias("new");
+        keystoreAccess = new OneIdKeystoreAccess(new OneIdDeploymentTrustRoots(DEPLOY_ID, null, null, keyFolder,
+                null, null, "https://emr.example/carlos", true), Clock.systemUTC());
+
+        // Case 1: OneIdTokenValidationException
+        when(tokenValidator.validateTokenPair(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any(),
+                any(OneIdTokenValidator.GatewayAudience.class), any(), any()))
+                .thenThrow(new io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidationException(
+                        io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidationException.Reason.CLAIM_NONCE_MISMATCH,
+                        "FAKE nonce mismatch"));
+        OneIdAuthorizationFlowService.CallbackOutcome validationFail = returnFromOneId(newFlowService(), profile);
+        assertThat(validationFail.success()).isFalse();
+        assertThat(validationFail.reasonCode()).isEqualTo("CLAIM_NONCE_MISMATCH");
+        verify(tokenCleanupService).quarantineRejectedRawTokens(
+                eq(DEPLOY_ID), any(), eq(1L), eq(profile),
+                eq("FAKE-raw-access-token"), eq("FAKE-raw-refresh-token"), any());
+
+        // Case 2: unexpected RuntimeException
+        org.mockito.Mockito.clearInvocations(authAttemptDao, tokenCleanupService);
+        when(tokenValidator.validateTokenPair(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any(),
+                any(OneIdTokenValidator.GatewayAudience.class), any(), any()))
+                .thenThrow(new IllegalStateException("FAKE unexpected parser crash"));
+        OneIdAuthorizationFlowService.CallbackOutcome runtimeFail = returnFromOneId(newFlowService(), profile);
+        assertThat(runtimeFail.success()).isFalse();
+        assertThat(runtimeFail.reasonCode()).isEqualTo("UNKNOWN_REMOTE_OUTCOME");
+        verify(tokenCleanupService).quarantineRejectedRawTokens(
+                eq(DEPLOY_ID), any(), eq(1L), eq(profile),
+                eq("FAKE-raw-access-token"), eq("FAKE-raw-refresh-token"), any());
+    }
+
     /** Sends a user to ONE ID and back, and expects the failure page with a reference and one audit row. */
     private void assertRefusedReturnFromOneId(String reasonCode, String auditDetail) {
         OneIdAuthorizationFlowService.CallbackOutcome outcome =

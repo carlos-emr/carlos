@@ -209,6 +209,20 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
         assertRecorded("refused", REFERRAL, "1001", wanted + ": revoked");
     }
 
+    @ParameterizedTest
+    @CsvSource({"PACKET, pdf packet", "SUMMARY, pdf summary", "MESSAGE, message"})
+    @DisplayName("should enforce patient chart access before returning revoked status")
+    void shouldRefuseClosedChartBeforeRevokedStatus_onRevokedReferral(Page page, String wanted) {
+        referral.setRevoked(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> open(page, REFERRAL)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        assertRecorded("no right", REFERRAL, "1001", wanted + ": _demographic");
+        verify(communicationDao, never()).persist(any());
+    }
+
     @Test
     @DisplayName("should keep typed text that is no referral id out of the log")
     void shouldLeaveIdOut_whenItIsNone() {

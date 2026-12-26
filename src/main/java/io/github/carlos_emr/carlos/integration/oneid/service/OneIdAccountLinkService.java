@@ -627,8 +627,12 @@ public class OneIdAccountLinkService {
         OneIdRegistrationProfile profile = request.profile();
         OneIdVerifiedTokens tokens = request.verifiedTokens();
         if (profile != null && profile.isAuthTimeTrusted() && tokens != null && tokens.brokerAuthTime() != null) {
-            Duration age = Duration.between(tokens.brokerAuthTime(), now);
-            boolean fresh = !age.isNegative() && age.getSeconds() <= profile.getMaxFreshAuthAgeSeconds();
+            if (profile.getPermittedAcrValues().isEmpty() && profile.getPermittedAmrValues().isEmpty()) {
+                return Optional.empty();
+            }
+            long ageSeconds = Duration.between(tokens.brokerAuthTime(), now).getSeconds();
+            boolean fresh = ageSeconds >= -profile.getClockSkewSeconds()
+                    && ageSeconds <= profile.getMaxFreshAuthAgeSeconds();
             boolean acrOk = profile.getPermittedAcrValues().isEmpty()
                     || (tokens.acrValue() != null && profile.getPermittedAcrValues().contains(tokens.acrValue()));
             boolean amrOk = profile.getPermittedAmrValues().isEmpty()

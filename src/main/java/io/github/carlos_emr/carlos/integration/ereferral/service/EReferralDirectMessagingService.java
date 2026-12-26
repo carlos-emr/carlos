@@ -59,12 +59,14 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.charset.StandardCharsets;
 import java.text.Collator;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -570,7 +572,9 @@ public class EReferralDirectMessagingService {
                 }
             }
         }
-        String serviceRequestId = resolveTargetServiceRequestId(bundle, header);
+        String serviceRequestId = eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST
+                ? resolveRevokeTargetServiceRequestId(bundle, header)
+                : resolveTargetServiceRequestId(bundle, header);
         return serviceRequestId == null ? null : "ServiceRequest/" + serviceRequestId;
     }
 
@@ -605,7 +609,7 @@ public class EReferralDirectMessagingService {
                 patient, sr, ontarioHcn, caller.boundDemographicNo(), localEndpoint);
         authorizeCallerForPatient(caller, targetDemo);
 
-        Optional<EReferralRequest> existingOpt = requestDao.findByFhirServiceRequestId(srId);
+        Optional<EReferralRequest> existingOpt = requestDao.findByFhirServiceRequestIdForUpdate(srId);
         if (existingOpt.isPresent()) {
             EReferralRequest existing = existingOpt.get();
             authorizeCallerForPatient(caller, existing.getDemographicNo());
@@ -791,7 +795,7 @@ public class EReferralDirectMessagingService {
             String actor,
             CallerAuthorization caller,
             String correlationId) {
-        String srId = resolveTargetServiceRequestId(bundle, header);
+        String srId = resolveRevokeTargetServiceRequestId(bundle, header);
         if (srId == null && hasResource(bundle, ServiceRequest.class)) {
             throw unclearRequest();
         }
@@ -902,8 +906,8 @@ public class EReferralDirectMessagingService {
     /** The referral a record is based on, or the one that has the id of the record itself. */
     private Optional<EReferralRequest> findReferralOf(ServiceRequest sr, Bundle bundle, CallerAuthorization caller) {
         Optional<EReferralRequest> origin = serviceRequestIdsOf(sr.getBasedOn(), bundle, caller).stream()
-                .findFirst().flatMap(requestDao::findByFhirServiceRequestId);
-        return origin.isPresent() ? origin : requestDao.findByFhirServiceRequestId(extractResourceId(sr));
+                .findFirst().flatMap(requestDao::findByFhirServiceRequestIdForUpdate);
+        return origin.isPresent() ? origin : requestDao.findByFhirServiceRequestIdForUpdate(extractResourceId(sr));
     }
 
     private DispatchOutcome handleProcessRequestTask(
@@ -1102,31 +1106,51 @@ public class EReferralDirectMessagingService {
         if (EReferralAppointments.changesAny(stored, reported)) {
             authorizeCallerForPatient(forChanges.get(), entity.getDemographicNo());
         }
-        // The consultation shows one appointment only: the one of the newest message.
-        if (!EReferralAppointments.holdsNewerThan(stored, reportedAt)) {
-            appointments.forEach(appointment -> syncConsultationAppointment(appointment, entity));
-        }
-        entity.setAppointmentsJson(EReferralAppointments.merge(stored, reported));
+        String merged = EReferralAppointments.merge(stored, reported);
+        entity.setAppointmentsJson(merged);
+        syncConsultationAppointment(entity);
         return allApplied;
     }
 
-    private void syncConsultationAppointment(Appointment appointment, EReferralRequest entity) {
-        if (consultationRequestDao == null || entity.getConsultationRequestId() == null || !appointment.hasStart()) {
+    private void syncConsultationAppointment(EReferralRequest entity) {
+        if (consultationRequestDao == null || entity.getConsultationRequestId() == null) {
             return;
         }
         ConsultationRequest consult = consultationRequestDao.find(entity.getConsultationRequestId());
         if (consult == null) {
             return;
         }
-        boolean kept = switch (appointment.getStatus()) {
-            case CANCELLED, ENTEREDINERROR, NOSHOW -> false;
-            // The consultation can already show the next visit.
-            case FULFILLED -> consult.getAppointmentDate() == null;
-            default -> true;
-        };
-        if (kept) {
-            consult.setAppointmentDate(appointment.getStart());
-            consult.setAppointmentTime(appointment.getStart());
+        Instant latestActive = null;
+        Instant latestFulfilled = null;
+        for (EReferralAppointments.Entry entry : EReferralAppointments.read(entity.getAppointmentsJson())) {
+            if (entry.start() == null || entry.start().isBlank()) {
+                continue;
+            }
+            String status = entry.status() == null ? "" : entry.status().trim().toLowerCase(Locale.ROOT);
+            if ("cancelled".equals(status) || "entered-in-error".equals(status) || "noshow".equals(status)) {
+                continue;
+            }
+            Instant start;
+            try {
+                start = Instant.parse(entry.start());
+            } catch (RuntimeException ignored) {
+                continue;
+            }
+            if ("fulfilled".equals(status)) {
+                if (latestFulfilled == null || start.isAfter(latestFulfilled)) {
+                    latestFulfilled = start;
+                }
+            } else if (latestActive == null || start.isAfter(latestActive)) {
+                latestActive = start;
+            }
+        }
+        Instant chosen = latestActive != null ? latestActive : latestFulfilled;
+        Date synced = chosen != null ? Date.from(chosen) : null;
+        Date syncedTime = io.github.carlos_emr.carlos.utility.TimeOfDay.of(synced);
+        if (!Objects.equals(consult.getAppointmentDate(), synced)
+                || !Objects.equals(consult.getAppointmentTime(), syncedTime)) {
+            consult.setAppointmentDate(synced);
+            consult.setAppointmentTime(synced);
             consultationRequestDao.merge(consult);
         }
     }
@@ -2064,6 +2088,50 @@ public class EReferralDirectMessagingService {
             }
         }
         return null;
+    }
+
+    /**
+     * Resolves the target ServiceRequest id for a {@code revoke-service-request} message.
+     * Supports focus-only revocation notices whose {@code MessageHeader.focus} uses an unresolved
+     * {@code urn:uuid:<id>} reference when no {@code ServiceRequest} entry is present in the bundle.
+     */
+    private static String resolveRevokeTargetServiceRequestId(Bundle bundle, MessageHeader header) {
+        String srId = resolveTargetServiceRequestId(bundle, header);
+        if (srId != null) {
+            return srId;
+        }
+        if (hasResource(bundle, ServiceRequest.class)) {
+            return null;
+        }
+        Set<String> uuidCandidates = new LinkedHashSet<>();
+        for (Reference focus : header.getFocus()) {
+            if (focus.getResource() != null || !focus.hasReference()) {
+                continue;
+            }
+            String ref = focus.getReference().trim();
+            if (!ref.toLowerCase(Locale.ROOT).startsWith(UUID_ADDRESS)
+                    || referencesOtherBundleEntry(bundle, ref)) {
+                continue;
+            }
+            String candidate = ref.substring(UUID_ADDRESS.length()).trim();
+            if (!candidate.isEmpty() && !candidate.contains("/") && candidate.length() <= MAX_ID_LEN) {
+                uuidCandidates.add(candidate);
+            }
+        }
+        return uuidCandidates.size() == 1 ? uuidCandidates.iterator().next() : null;
+    }
+
+    private static boolean referencesOtherBundleEntry(Bundle bundle, String ref) {
+        if (bundle == null || ref == null) {
+            return false;
+        }
+        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
+            if (entry.hasFullUrl() && ref.equalsIgnoreCase(entry.getFullUrl().trim())
+                    && !(entry.getResource() instanceof ServiceRequest)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

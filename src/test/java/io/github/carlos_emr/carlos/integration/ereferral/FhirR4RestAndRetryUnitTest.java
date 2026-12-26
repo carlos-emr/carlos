@@ -508,12 +508,15 @@ class FhirR4RestAndRetryUnitTest {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_admin.ereferral"), eq("w"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(false);
         when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(sec.hasPrivilegeReadOnlyOrThrow(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilegeReadOnlyOrThrow(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
 
         EReferralRequest rowAllowed = new EReferralRequest();
         rowAllowed.setId(1L);
@@ -725,6 +728,7 @@ class FhirR4RestAndRetryUnitTest {
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
@@ -937,5 +941,34 @@ class FhirR4RestAndRetryUnitTest {
                 && wanted.status().others() && wanted.status().blank() && !wanted.status().words().contains("active")
                 && wanted.taskStatus() == null && wanted.workflowKinds() == null
                 && Set.of("EXT-OLD-150").equals(wanted.identifiers());
+    }
+
+    @Test
+    @DisplayName("should still clean up expired SMART authorizations and launch contexts when direct messaging is disabled")
+    void shouldCleanupExpiredSmartRows_evenWhenDirectMessagingIsDisabled() {
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setId(1);
+        cfg.setEnabled(true);
+        cfg.setSmartEnabled(true);
+        cfg.setDirectMessagingEnabled(false);
+        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
+
+        EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
+        var authDao = mock(io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao.class);
+        var launchDao = mock(io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao.class);
+
+        EReferralRetryWorkerService worker = new EReferralRetryWorkerService(
+                onAvail, cfgDao, msgLogDao, null, fixedClock);
+        worker.setAuthorizationDao(authDao);
+        worker.setLaunchContextDao(launchDao);
+
+        assertThat(worker.processDueRetries().processed()).isZero();
+        verify(launchDao).deleteExpiredBefore(any());
+        verify(authDao).deleteExpiredBefore(any());
+        verify(msgLogDao, never()).findDueRetries(any(), anyInt());
     }
 }

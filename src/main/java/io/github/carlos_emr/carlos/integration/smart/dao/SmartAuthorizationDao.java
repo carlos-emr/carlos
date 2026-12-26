@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuthorization;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import java.time.Instant;
 import java.util.List;
@@ -126,17 +127,41 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
      * @return int number of revoked rows
      */
     public int revokeByClientId(String clientId, String reason, Instant now) {
-        return entityManager.createQuery(
+        if (clientId == null || clientId.isBlank()) {
+            return 0;
+        }
+        // Acquire row locks before filtering exact-case clientId in Java (utf8mb4_general_ci ignores case)
+        // so concurrent refresh-token exchanges commit before the candidate set is finalized.
+        List<SmartAuthorization> matched = entityManager.createQuery(
+                "SELECT a FROM SmartAuthorization a "
+                        + "WHERE a.clientId = :clientId AND a.status IN (:issued, :active) "
+                        + "ORDER BY a.id ASC",
+                SmartAuthorization.class)
+                .setParameter("clientId", clientId)
+                .setParameter("issued", SmartAuthorization.STATUS_CODE_ISSUED)
+                .setParameter("active", SmartAuthorization.STATUS_ACTIVE)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList()
+                .stream()
+                .filter(a -> clientId.equals(a.getClientId()))
+                .toList();
+        if (matched.isEmpty()) {
+            return 0;
+        }
+        List<Long> ids = matched.stream().map(SmartAuthorization::getId).toList();
+        int updated = entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
                         + "a.revocationReason = :reason, a.lastUpdateDate = :now "
-                        + "WHERE a.clientId = :clientId AND a.status IN (:issued, :active)")
-                .setParameter("clientId", clientId)
+                        + "WHERE a.id IN :ids AND a.status IN (:issued, :active)")
+                .setParameter("ids", ids)
                 .setParameter("issued", SmartAuthorization.STATUS_CODE_ISSUED)
                 .setParameter("active", SmartAuthorization.STATUS_ACTIVE)
                 .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
                 .setParameter("reason", reason)
                 .setParameter("now", now)
                 .executeUpdate();
+        matched.forEach(entityManager::detach);
+        return updated;
     }
 
     /**

@@ -14,12 +14,20 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.Socket;
+import java.net.SocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -30,6 +38,12 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import org.apache.logging.log4j.Logger;
 
 /**
@@ -223,9 +237,43 @@ public class SmartJwksCacheService {
     private static Download fetchFromPartner(String jwksUri) {
         return withinLimit(() -> {
             URI uri = ORIGIN_VALIDATOR.validateHttpsUri(jwksUri, "jwks_uri");
-            ORIGIN_VALIDATOR.resolveAndValidatePublicAddresses(uri, "jwks_uri");
-            return read((HttpURLConnection) uri.toURL().openConnection());
+            InetAddress[] pinnedAddresses = ORIGIN_VALIDATOR.resolveAndValidatePublicAddresses(uri, "jwks_uri");
+            SSLSocketFactory delegate = defaultSslSocketFactory();
+            IOException lastFailure = null;
+            for (InetAddress address : pinnedAddresses) {
+                try {
+                    return read(openPinnedConnection(uri, new InetAddress[] {address}, delegate));
+                } catch (IOException ex) {
+                    lastFailure = ex;
+                }
+            }
+            throw lastFailure != null ? lastFailure : new IOException("No validated IP addresses available");
         }, DOWNLOAD_LIMIT);
+    }
+
+    /**
+     * Opens an HTTPS connection directly (bypassing any JVM proxy) with an {@link SSLSocketFactory}
+     * pinned to the pre-validated {@code pinnedAddresses} so DNS is never re-resolved on connect.
+     */
+    static HttpsURLConnection openPinnedConnection(
+            URI uri, InetAddress[] pinnedAddresses, SSLSocketFactory delegate) throws IOException {
+        if (pinnedAddresses == null || pinnedAddresses.length == 0) {
+            throw new IOException("No validated IP addresses available");
+        }
+        if (!(uri.toURL().openConnection(Proxy.NO_PROXY) instanceof HttpsURLConnection connection)) {
+            throw new IOException("jwks_uri must open an HTTPS connection");
+        }
+        connection.setSSLSocketFactory(
+                new PinnedTlsSocketFactory(delegate, uri.getHost(), pinnedAddresses, STEP_TIMEOUT_MS));
+        return connection;
+    }
+
+    private static SSLSocketFactory defaultSslSocketFactory() throws IOException {
+        try {
+            return SSLContext.getDefault().getSocketFactory();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException("Default TLS SSLContext is unavailable", e);
+        }
     }
 
     /** The result of a download, or null when it fails or takes longer than the limit in all. */
@@ -262,6 +310,181 @@ public class SmartJwksCacheService {
             }
         } finally {
             connection.disconnect();
+        }
+    }
+
+    /**
+     * {@link SSLSocketFactory} wrapper that restricts enabled protocols strictly to TLS 1.2 / TLS 1.3
+     * and pins outbound TCP connections to the pre-validated {@link InetAddress} list to prevent
+     * DNS-rebinding SSRF TOCTOU races while preserving TLS SNI and HTTPS hostname verification.
+     */
+    static final class PinnedTlsSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+        private final String pinnedHost;
+        private final InetAddress[] pinnedAddrs;
+        private final int connectTimeoutMs;
+
+        PinnedTlsSocketFactory(
+                SSLSocketFactory delegate, String pinnedHost, InetAddress[] pinnedAddrs, int connectTimeoutMs) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+            this.pinnedHost = Objects.requireNonNull(pinnedHost, "pinnedHost");
+            this.pinnedAddrs = Objects.requireNonNull(pinnedAddrs, "pinnedAddrs").clone();
+            if (this.pinnedAddrs.length == 0) {
+                throw new IllegalArgumentException("pinnedAddrs must not be empty");
+            }
+            this.connectTimeoutMs = connectTimeoutMs;
+        }
+
+        @Override
+        public String[] getDefaultCipherSuites() {
+            return delegate.getDefaultCipherSuites();
+        }
+
+        @Override
+        public String[] getSupportedCipherSuites() {
+            return delegate.getSupportedCipherSuites();
+        }
+
+        /**
+         * The JDK's HTTPS client connects this socket before wrapping it in TLS via
+         * {@link #createSocket(Socket, String, int, boolean)}. Connecting directly to the pinned
+         * address guarantees DNS is never re-resolved after validation.
+         */
+        @Override
+        public Socket createSocket() throws IOException {
+            return new Socket() {
+                @Override
+                public void connect(SocketAddress endpoint, int timeout) throws IOException {
+                    if (!(endpoint instanceof InetSocketAddress isa) || !matchesPinnedHost(isa.getHostString())) {
+                        throw new IOException("Host does not match pinned JWKS endpoint");
+                    }
+                    super.connect(new InetSocketAddress(pinnedAddrs[0], isa.getPort()), timeout);
+                }
+            };
+        }
+
+        @Override
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            requirePinnedHost(host);
+            return harden((SSLSocket) delegate.createSocket(s, host, port, autoClose), host);
+        }
+
+        @Override
+        public Socket createSocket(String host, int port) throws IOException {
+            requirePinnedHost(host);
+            return connectPinned(host, port, null, 0);
+        }
+
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+            requirePinnedHost(host);
+            return connectPinned(host, port, localHost, localPort);
+        }
+
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            requirePinnedAddress(host);
+            return harden((SSLSocket) delegate.createSocket(host, port), pinnedHost);
+        }
+
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort)
+                throws IOException {
+            requirePinnedAddress(address);
+            return harden((SSLSocket) delegate.createSocket(address, port, localAddress, localPort), pinnedHost);
+        }
+
+        private void requirePinnedHost(String host) throws IOException {
+            if (!matchesPinnedHost(host)) {
+                throw new IOException("Host does not match pinned JWKS endpoint");
+            }
+        }
+
+        private boolean matchesPinnedHost(String host) {
+            return host != null && equalsAsciiIgnoreCase(stripBrackets(pinnedHost), stripBrackets(host));
+        }
+
+        private void requirePinnedAddress(InetAddress address) throws IOException {
+            for (InetAddress pinned : pinnedAddrs) {
+                if (pinned.equals(address)) {
+                    return;
+                }
+            }
+            throw new IOException("Address does not match pinned JWKS endpoint");
+        }
+
+        private static boolean equalsAsciiIgnoreCase(String a, String b) {
+            if (a.length() != b.length()) {
+                return false;
+            }
+            for (int i = 0; i < a.length(); i++) {
+                char ca = a.charAt(i);
+                char cb = b.charAt(i);
+                if (ca >= 'A' && ca <= 'Z') {
+                    ca = (char) (ca + ('a' - 'A'));
+                }
+                if (cb >= 'A' && cb <= 'Z') {
+                    cb = (char) (cb + ('a' - 'A'));
+                }
+                if (ca != cb) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static String stripBrackets(String host) {
+            if (host.startsWith("[") && host.endsWith("]") && host.length() > 2) {
+                return host.substring(1, host.length() - 1);
+            }
+            return host;
+        }
+
+        private SSLSocket connectPinned(String host, int port, InetAddress localHost, int localPort)
+                throws IOException {
+            IOException lastFailure = null;
+            for (InetAddress addr : pinnedAddrs) {
+                Socket plain = new Socket();
+                try {
+                    if (localHost != null) {
+                        plain.bind(new InetSocketAddress(localHost, localPort));
+                    }
+                    plain.connect(new InetSocketAddress(addr, port), connectTimeoutMs);
+                    return harden((SSLSocket) delegate.createSocket(plain, host, port, true), host);
+                } catch (IOException ex) {
+                    lastFailure = ex;
+                    try {
+                        plain.close();
+                    } catch (IOException ignored) {
+                        // Ignore close failure on unsuccessful candidate address
+                    }
+                }
+            }
+            throw lastFailure != null ? lastFailure : new IOException("No validated IP addresses available");
+        }
+
+        private SSLSocket harden(SSLSocket socket, String host) {
+            List<String> allowed = new ArrayList<>(2);
+            for (String proto : socket.getSupportedProtocols()) {
+                if ("TLSv1.3".equals(proto) || "TLSv1.2".equals(proto)) {
+                    allowed.add(proto);
+                }
+            }
+            if (!allowed.isEmpty()) {
+                socket.setEnabledProtocols(allowed.toArray(String[]::new));
+            }
+            SSLParameters params = socket.getSSLParameters();
+            params.setEndpointIdentificationAlgorithm("HTTPS");
+            String bareHost = stripBrackets(host != null ? host : pinnedHost);
+            if (!bareHost.isBlank() && !bareHost.contains(":")) {
+                try {
+                    params.setServerNames(List.of(new SNIHostName(bareHost)));
+                } catch (IllegalArgumentException ignored) {
+                    // IP literal hosts cannot be encoded as SNIHostName
+                }
+            }
+            socket.setSSLParameters(params);
+            return socket;
         }
     }
 }

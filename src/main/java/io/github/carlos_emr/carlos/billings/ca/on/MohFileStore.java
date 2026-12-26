@@ -187,13 +187,11 @@ public final class MohFileStore {
     // FindSecBugs PATH_TRAVERSAL_IN: every name is validated for containment before it is written
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "every name is validated for containment before it is written")
     public static String storeDownload(byte[] content, String ministryName, File inboxDirectory) throws IOException {
-        String lower = ministryName.toLowerCase(Locale.ROOT);
-        int end = ministryName.length() - (lower.endsWith(".zip") || lower.endsWith(".xml") ? 4 : 0);
+        java.util.Objects.requireNonNull(content, "content must not be null");
         STORE_LOCK.lock();
         try {
             for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
-                String name = number == 1 ? ministryName
-                        : numberedName(ministryName.substring(0, end), number) + ministryName.substring(end);
+                String name = number == 1 ? ministryName : numberedName(ministryName, number);
                 Path target = PathValidationUtils.validatePath(name, inboxDirectory).toPath();
                 if (writeUnderName(content, target)) {
                     return target.getFileName().toString();
@@ -207,22 +205,31 @@ public final class MohFileStore {
 
     /**
      * Returns {@code name} for {@code number} 1, otherwise {@code name-number}, shortening
-     * the name so the result fits {@link #MAX_STORED_NAME_LENGTH}: a longer stored name
-     * would not match the one {@code raheader.filename} records. The leading letter, which
-     * says what kind of Ministry file it is, is kept.
+     * the stem so the result (including any preserved {@code .zip} or {@code .xml} extension) fits
+     * {@link #MAX_STORED_NAME_LENGTH}: a longer stored name would not match the one
+     * {@code raheader.filename} records. The leading letter, which says what kind of Ministry file
+     * it is, is kept.
      *
      * @param name the requested file name
      * @param number 1 for the name itself, 2 and up for its numbered forms
      * @return the candidate name, at most {@link #MAX_STORED_NAME_LENGTH} characters
      */
     public static String numberedName(String name, int number) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        int extLen = (lower.endsWith(".zip") || lower.endsWith(".xml")) ? 4 : 0;
+        String stem = name.substring(0, name.length() - extLen);
+        String ext = name.substring(name.length() - extLen);
         if (number == 1) {
-            return name.length() > MAX_STORED_NAME_LENGTH ? name.substring(0, MAX_STORED_NAME_LENGTH) : name;
+            if (name.length() <= MAX_STORED_NAME_LENGTH) {
+                return name;
+            }
+            int room = MAX_STORED_NAME_LENGTH - ext.length();
+            return stem.substring(0, Math.min(stem.length(), room)) + ext;
         }
         String suffix = "-" + number;
-        int room = MAX_STORED_NAME_LENGTH - suffix.length();
-        String base = name.length() > room ? name.substring(0, room) : name;
-        return base + suffix;
+        int room = MAX_STORED_NAME_LENGTH - suffix.length() - ext.length();
+        String base = stem.length() > room ? stem.substring(0, room) : stem;
+        return base + suffix + ext;
     }
 
     /**
@@ -250,6 +257,7 @@ public final class MohFileStore {
 
     /** The counterpart of {@link #storeUnderName} for a file that is held in memory. */
     private static boolean writeUnderName(byte[] content, Path target) throws IOException {
+        java.util.Objects.requireNonNull(content, "content must not be null");
         try {
             Files.createFile(target);
         } catch (FileAlreadyExistsException taken) {

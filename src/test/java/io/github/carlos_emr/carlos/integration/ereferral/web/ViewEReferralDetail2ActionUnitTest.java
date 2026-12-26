@@ -156,8 +156,22 @@ class ViewEReferralDetail2ActionUnitTest {
         assertThat(request.getAttribute("ereferralMessagesDelivered")).isEqualTo(delivered);
     }
 
+    @Test
+    @DisplayName("should refuse details when patient-scoped _con privilege is denied")
+    void shouldRefuseDetail_whenPatientScopedConsultationPrivilegeDenied() {
+        allowChart(true);
+        when(security.hasPrivilege(any(), eq("_con"), eq("r"), eq(String.valueOf(PATIENT)))).thenReturn(false);
+
+        assertThatThrownBy(() -> details().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_con)");
+        verifyNoInteractions(demographicDao);
+    }
+
     private void allowChart(boolean allowed) {
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), eq(String.valueOf(PATIENT))))
+                .thenReturn(allowed);
+        when(security.hasPrivilege(any(), eq("_con"), any(), eq(String.valueOf(PATIENT))))
                 .thenReturn(allowed);
         when(security.isAllowedAccessToPatientRecord(any(), eq(PATIENT))).thenReturn(allowed);
     }

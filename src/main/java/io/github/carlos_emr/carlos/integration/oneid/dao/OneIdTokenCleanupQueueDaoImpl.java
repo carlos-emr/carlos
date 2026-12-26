@@ -187,6 +187,25 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
     }
 
     @Override
+    public int transitionHeldToPendingByDeploymentAndFlowMode(byte[] deploymentId, String flowMode, Instant now) {
+        if (deploymentId == null || flowMode == null || flowMode.isBlank() || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdTokenCleanupQueue q "
+                                + "SET q.accessTokenStatus = :pending, q.nextRetryAt = :now, q.updatedAt = :now "
+                                + "WHERE q.deploymentId = :deploymentId AND q.accessTokenStatus = :held "
+                                + "AND q.grantId IN (SELECT g.id FROM OneIdBrowserGrant g "
+                                + "WHERE g.deploymentId = :deploymentId AND g.flowMode = :flowMode)")
+                .setParameter("pending", PENDING)
+                .setParameter("now", now)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("held", HELD)
+                .setParameter("flowMode", flowMode)
+                .executeUpdate();
+    }
+
+    @Override
     public int transitionHeldToPendingByEndedGrant(Instant now, int limit) {
         if (now == null || limit <= 0) {
             return 0;

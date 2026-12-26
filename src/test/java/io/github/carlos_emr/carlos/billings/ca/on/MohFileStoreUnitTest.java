@@ -205,6 +205,21 @@ class MohFileStoreUnitTest {
         assertThat(numbered).hasSize(MohFileStore.MAX_STORED_NAME_LENGTH).endsWith("-12").startsWith("PA");
         assertThat(MohFileStore.numberedName("X1234.001", 1)).isEqualTo("X1234.001");
         assertThat(MohFileStore.numberedName(thirtyCharacters + "yz", 1)).isEqualTo(thirtyCharacters);
+
+        String longXml = "LU_" + "A".repeat(35) + ".XML";
+        String numberedXml = MohFileStore.numberedName(longXml, 12);
+        assertThat(numberedXml).hasSize(MohFileStore.MAX_STORED_NAME_LENGTH).endsWith("-12.XML").startsWith("LU_");
+
+        String longZip = "BATCH_" + "B".repeat(35) + ".zip";
+        String numberedZip = MohFileStore.numberedName(longZip, 2);
+        assertThat(numberedZip).hasSize(MohFileStore.MAX_STORED_NAME_LENGTH).endsWith("-2.zip").startsWith("BATCH_");
+    }
+
+    @Test
+    void shouldRejectNullDownloadContent_withoutCreatingAnEmptyFile() {
+        assertThatThrownBy(() -> MohFileStore.storeDownload(null, "X1234.001", tempDir.toFile()))
+                .isInstanceOf(NullPointerException.class);
+        assertThat(tempDir.resolve("X1234.001")).doesNotExist();
     }
 
     @Test

@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -76,7 +77,7 @@ public class SmartGrantRevocationCollaborator {
      * @param reason     String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int revokeBySecurityNo(Integer securityNo, String reason) {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {
             return 0;
@@ -93,7 +94,7 @@ public class SmartGrantRevocationCollaborator {
      * @param reason     String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int revokeByProviderNo(String providerNo, String reason) {
         if (!availability.isOntarioBillingRegion() || providerNo == null || providerNo.isBlank()) {
             return 0;
@@ -112,7 +113,7 @@ public class SmartGrantRevocationCollaborator {
      * @param reason   String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int revokeByClientId(String clientId, String reason) {
         if (!availability.isOntarioBillingRegion() || clientId == null || clientId.isBlank()) {
             return 0;
@@ -127,7 +128,7 @@ public class SmartGrantRevocationCollaborator {
      * @param reason              String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int revokeByOneIdBrowserGrantId(Long oneIdBrowserGrantId, String reason) {
         if (!availability.isOntarioBillingRegion() || oneIdBrowserGrantId == null) {
             return 0;
@@ -144,7 +145,7 @@ public class SmartGrantRevocationCollaborator {
      * @param reason String non-PHI revocation reason token
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int revokeAllOneIdBacked(String reason) {
         if (!availability.isOntarioBillingRegion()) {
             return 0;
@@ -165,7 +166,7 @@ public class SmartGrantRevocationCollaborator {
      * @param uaoUpi          String deactivated UAO UPI
      * @return int number of revoked SMART authorization rows
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int revokeOnUaoDeactivation(
             OneIdBrowserGrantDao browserGrantDao,
             OneIdTokenCleanupQueueDao cleanupQueueDao,

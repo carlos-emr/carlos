@@ -167,12 +167,18 @@ public class ViewEReferralDetail2Action extends ActionSupport {
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            EReferralAccessAudit.chartClosed(
-                    loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.DETAILS);
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0) {
+            if (!SmartPrivileges.hasPatientChartAccess(
+                    securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+                EReferralAccessAudit.chartClosed(
+                        loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.DETAILS);
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            if (!securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_con", SecurityInfoManager.READ, String.valueOf(entity.getDemographicNo()))) {
+                EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.DETAILS, "_con");
+                throw new SecurityException("missing required sec object (_con)");
+            }
         }
 
         // Shown for a revoked referral as well: the name comes from the chart, not from the referral.
@@ -203,8 +209,10 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralPartnerNotTold", entity.isRevoked() && EReferralRevocationService
                 .isPartnerNotTold(messageLogDao.findByServiceRequestRef(serviceRequestId), config));
         showForms(request, qrs);
+        String patientScope = entity.getDemographicNo() != null && entity.getDemographicNo() > 0
+                ? String.valueOf(entity.getDemographicNo()) : null;
         request.setAttribute("ereferralCanWrite",
-                Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
+                Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, patientScope)));
         EReferralAccessAudit.done(loggedInInfo, LogConst.READ, entity, EReferralAccessAudit.DETAILS);
         return SUCCESS;
     }

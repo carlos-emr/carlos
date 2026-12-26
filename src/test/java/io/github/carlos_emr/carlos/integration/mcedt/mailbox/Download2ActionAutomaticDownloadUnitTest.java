@@ -230,6 +230,26 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         assertThat(inbox.resolve("PL999999.001-2")).hasContent("FAKE content of 200");
     }
 
+    @Test
+    void shouldIgnoreResourceTypeFilter_whenFetchingFilesForAutomaticDownload() throws Exception {
+        mailboxes.get(FIRST_NUMBER).holds(10);
+
+        submit(Map.of(), action -> action.setResourceType("ER"));
+
+        org.mockito.Mockito.verify(mailboxes.get(FIRST_NUMBER).delegate)
+                .list(org.mockito.ArgumentMatchers.isNull(), eq(ResourceStatus.DOWNLOADABLE), eq(BigInteger.ONE));
+    }
+
+    @Test
+    void shouldSkipDownloadDataWithNullContent_duringUserDownload() throws Exception {
+        mailboxes.get(FIRST_NUMBER).holds(300).withNullContent(300);
+
+        Page page = submit(Map.of("method", "userDownload", "resourceId", "300"));
+
+        assertThat(page.errors()).isEmpty();
+        assertThat(inboxFiles()).isEmpty();
+    }
+
     /** What one answer of the action put on the page, and the file the page will ask for next. */
     private record Page(List<String> errors, List<String> messages, String next) { }
 
@@ -251,6 +271,11 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
     }
 
     private Page submit(Map<String, String> parameters) throws Exception {
+        return submit(parameters, action -> { });
+    }
+
+    private Page submit(Map<String, String> parameters, java.util.function.Consumer<Download2Action> configureAction)
+            throws Exception {
         var request = new MockHttpServletRequest("POST", "/mcedt/kaiautodl");
         request.setSession(session);
         parameters.forEach(request::setParameter);
@@ -262,6 +287,7 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance(anyString()))
                     .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
             var action = spy(new Download2Action());
+            configureAction.accept(action);
             doAnswer(call -> new MessageFormat(texts.getProperty(call.getArgument(0)))
                     .format(call.<String[]>getArgument(1))).when(action).getText(anyString(), any(String[].class));
             action.execute();
@@ -289,6 +315,7 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         private final List<Integer> files = new ArrayList<>();
         private int failingPage;
         private int fileWithoutContent;
+        private int fileWithNullContent;
         private String refusal;
         private String name = "FAKE%d.txt";
 
@@ -311,6 +338,11 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
 
         Mailbox withoutContent(int id) {
             fileWithoutContent = id;
+            return this;
+        }
+
+        Mailbox withNullContent(int id) {
+            fileWithNullContent = id;
             return this;
         }
 
@@ -358,7 +390,9 @@ class Download2ActionAutomaticDownloadUnitTest extends CarlosUnitTestBase {
                 var file = new DownloadData();
                 file.setResourceID(id);
                 file.setDescription(name.formatted(id));
-                file.setContent(("FAKE content of " + id).getBytes(StandardCharsets.UTF_8));
+                if (id.intValueExact() != fileWithNullContent) {
+                    file.setContent(("FAKE content of " + id).getBytes(StandardCharsets.UTF_8));
+                }
                 reply.getData().add(file);
             }
             return reply;

@@ -77,6 +77,12 @@ public final class OneIdRegistrationProfileValidator {
     /** Longest resource profile address accepted. */
     public static final int MAX_RESOURCE_PROFILE_LENGTH = 512;
 
+    /** Most permitted {@code acr} or {@code amr} assurance values one registration can list. */
+    public static final int MAX_ASSURANCE_VALUES = 16;
+
+    /** Longest permitted {@code acr} or {@code amr} assurance value accepted. */
+    public static final int MAX_ASSURANCE_VALUE_LENGTH = 256;
+
     /**
      * An absolute {@code http} or {@code https} address made only of characters a URI may hold
      * unescaped: no white space, quote, angle bracket or control character.
@@ -202,6 +208,8 @@ public final class OneIdRegistrationProfileValidator {
         validateScopes(profile.getApprovedIdentityScopes(), true, "approvedIdentityScopes", errors);
         validateScopes(profile.getApprovedGatewayScopes(), false, "approvedGatewayScopes", errors);
         validateResourceProfiles(profile.getApprovedResourceProfiles(), errors);
+        validateAssuranceValues(profile.getPermittedAcrValues(), "permittedAcrValues", errors);
+        validateAssuranceValues(profile.getPermittedAmrValues(), "permittedAmrValues", errors);
 
         if (profile.getAccessTokenReplayMode() != OneIdAccessTokenReplayMode.JWT_JTI) {
             errors.add("accessTokenReplayMode must be JWT_JTI; OPAQUE activation is refused");
@@ -422,6 +430,37 @@ public final class OneIdRegistrationProfileValidator {
                 errors.add("approvedResourceProfiles must not repeat an entry");
             }
         }
+    }
+
+    /**
+     * Checks {@code permittedAcrValues} and {@code permittedAmrValues} allowlists against bounded
+     * entry count, length, and printable non-control ASCII characters.
+     */
+    private static void validateAssuranceValues(List<String> values, String fieldName, List<String> errors) {
+        if (values.size() > MAX_ASSURANCE_VALUES) {
+            errors.add(fieldName + " cannot exceed " + MAX_ASSURANCE_VALUES + " entries");
+        }
+        for (String value : values) {
+            if (value == null || value.isBlank()) {
+                errors.add(fieldName + " must not contain blank entries");
+                continue;
+            }
+            String trimmed = value.trim();
+            if (trimmed.length() > MAX_ASSURANCE_VALUE_LENGTH || !isPrintableAscii(trimmed)) {
+                errors.add(fieldName + " entries must be at most " + MAX_ASSURANCE_VALUE_LENGTH
+                        + " printable ASCII characters");
+            }
+        }
+    }
+
+    private static boolean isPrintableAscii(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x20 || c > 0x7E) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

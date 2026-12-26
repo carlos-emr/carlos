@@ -636,6 +636,22 @@ public class OneIdRegistrationProfile {
                 ? new ArrayList<>() : new ArrayList<>(permittedAmrValues);
     }
 
+    /**
+     * Updates the configured {@code acr} and {@code amr} assurance allowlists when provided.
+     * A {@code null} argument leaves the existing list unchanged; an empty list clears it.
+     *
+     * @param acrValues List&lt;String&gt; replacement {@code acr} allowlist, or {@code null} to keep existing
+     * @param amrValues List&lt;String&gt; replacement {@code amr} allowlist, or {@code null} to keep existing
+     */
+    public void configureAssuranceValues(List<String> acrValues, List<String> amrValues) {
+        if (acrValues != null) {
+            this.permittedAcrValues = new ArrayList<>(acrValues);
+        }
+        if (amrValues != null) {
+            this.permittedAmrValues = new ArrayList<>(amrValues);
+        }
+    }
+
     public OneIdAccessTokenReplayMode getAccessTokenReplayMode() {
         return accessTokenReplayMode;
     }

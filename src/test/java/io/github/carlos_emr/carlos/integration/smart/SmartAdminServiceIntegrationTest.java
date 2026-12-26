@@ -259,9 +259,14 @@ class SmartAdminServiceIntegrationTest {
         // The packaged MariaDB compares this column without regard to case, unlike H2.
         session.createNativeMutationQuery(
                 "ALTER TABLE fhir_smart_client ALTER COLUMN client_id VARCHAR_IGNORECASE(128) NOT NULL").executeUpdate();
+        session.createNativeMutationQuery(
+                "ALTER TABLE fhir_smart_authorization ALTER COLUMN client_id VARCHAR_IGNORECASE(128) NOT NULL").executeUpdate();
         saveClient("FAKE App");
+        String activeGrant = grantOf("FAKE-client", SmartAuthorization.STATUS_ACTIVE);
 
         assertThat(clients.findByClientId("fake-CLIENT")).isEmpty();
+        assertThat(clients.setEnabled("fake-CLIENT", false, "999998", START)).isFalse();
+        assertThat(authorizations.revokeByClientId("fake-CLIENT", "ADMIN", START)).isZero();
         assertThatThrownBy(() -> service.registerClient(administrator, "fake-CLIENT", "FAKE other App",
                 SmartClient.AUTH_CLIENT_SECRET_BASIC, "FAKE-other-secret-0123456789", null, null,
                 List.of("https://other.example.test/callback"), "launch patient/Patient.rs"))
@@ -269,10 +274,18 @@ class SmartAdminServiceIntegrationTest {
                 .extracting("field", "messageKey").containsExactly("clientId", "smart.admin.error.clientIdCase");
 
         session.clear();
+        assertThat(client().isEnabled()).isTrue();
+        assertThat(grant(activeGrant).getStatus()).isEqualTo(SmartAuthorization.STATUS_ACTIVE);
         assertThat(service.listClients(administrator)).extracting(SmartClient::getClientId, SmartClient::getDisplayName)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("FAKE-client", "FAKE App"));
         saveClient("FAKE App renamed");
         assertThat(client().getDisplayName()).isEqualTo("FAKE App renamed");
+
+        assertThat(clients.setEnabled("FAKE-client", false, "999998", START)).isTrue();
+        assertThat(authorizations.revokeByClientId("FAKE-client", "ADMIN", START)).isEqualTo(1);
+        session.clear();
+        assertThat(client().isEnabled()).isFalse();
+        assertThat(grant(activeGrant).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
     }
 
     @ParameterizedTest(name = "[{index}] {0}")

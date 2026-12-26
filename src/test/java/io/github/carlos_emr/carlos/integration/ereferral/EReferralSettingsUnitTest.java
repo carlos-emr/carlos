@@ -156,6 +156,7 @@ class EReferralSettingsUnitTest {
     void shouldStoreCredentialEncrypted_whenAdministratorEntersIt() throws Exception {
         assertThat(save(action -> {
             action.setDirectMessagingEnabled(true);
+            action.setFhirBaseUrl(BASE_URL);
             action.setPartnerCredential(" " + CREDENTIAL + "\n");
         })).isEqualTo("none");
 
@@ -194,6 +195,7 @@ class EReferralSettingsUnitTest {
 
         save(action -> {
             action.setDirectMessagingEnabled(true);
+            action.setFhirBaseUrl(BASE_URL);
             action.setPartnerCredential("");
         });
 
@@ -221,7 +223,10 @@ class EReferralSettingsUnitTest {
         store(CREDENTIAL);
         vault.get().setEncryptedValue("FAKE-not-readable-with-this-key");
 
-        String result = save(action -> action.setDirectMessagingEnabled(true));
+        String result = save(action -> {
+            action.setDirectMessagingEnabled(true);
+            action.setFhirBaseUrl(BASE_URL);
+        });
 
         assertRefused(result, "partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
         assertThat(saved.get()).isNull();
@@ -271,6 +276,7 @@ class EReferralSettingsUnitTest {
 
         String result = save(action -> {
             action.setDirectMessagingEnabled(true);
+            action.setFhirBaseUrl(BASE_URL);
             action.setPccgEndpointUrl(path);
         });
 
@@ -509,6 +515,28 @@ class EReferralSettingsUnitTest {
 
         assertThat(saved.get()).isNull();
         verify(signingKeyDao, never()).persist(any());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("should refuse contextual launch and direct messaging when fhirBaseUrl is blank")
+    void shouldRefuseContextualLaunchAndDirectMessaging_withoutBaseUrl(String address) throws Exception {
+        store(CREDENTIAL);
+
+        assertRefused(save(action -> {
+            action.setEnabled(true);
+            action.setContextualLaunchEnabled(true);
+            action.setFhirBaseUrl(address);
+        }), "fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
+        assertThat(saved.get()).isNull();
+
+        assertRefused(save(action -> {
+            action.setEnabled(true);
+            action.setDirectMessagingEnabled(true);
+            action.setFhirBaseUrl(address);
+        }), "fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
+        assertThat(saved.get()).isNull();
     }
 
     private static boolean isQueued(EReferralMessageLog row) {

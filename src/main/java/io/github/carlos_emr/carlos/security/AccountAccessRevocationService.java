@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -220,7 +221,7 @@ public class AccountAccessRevocationService {
      *             renders, or {@code null} to invalidate every session
      * @return Revoked counts of invalidated sessions, deleted SOAP tokens, and deleted OAuth tokens
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Revoked revokeLogin(LoggedInInfo actor, Integer securityNo, String providerNo,
                                Reason reason, HttpSession keep) {
         return doRevokeLogin(actor, securityNo, providerNo, reason, keep);
@@ -255,7 +256,7 @@ public class AccountAccessRevocationService {
     }
 
     /** Saves a forced password reset, archives the replaced login row and removes its persisted grants atomically. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean resetPasswordAndRevoke(Integer securityNo, String version, String passwordHash) {
         Security stored = securityDao.findForUpdate(securityNo);
         if (stored == null) {
@@ -275,7 +276,7 @@ public class AccountAccessRevocationService {
     }
 
     /** Updates only the verified, signed-in login and removes its grants in the same transaction. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean updateOwnCredentials(LoggedInInfo actor, Security verified, String passwordHash,
                                         String pin, HttpServletRequest request) {
         Security signedIn = actor.getLoggedInSecurity();
@@ -324,7 +325,7 @@ public class AccountAccessRevocationService {
      * @return boolean {@code false} when the login disappeared or its credentials or MFA secret
      *         changed after {@code verified} was loaded; nothing is changed then
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean resetMfaAndRevoke(LoggedInInfo actor, Security verified, HttpSession keep) {
         Objects.requireNonNull(verified, "verified login must not be null");
         String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
@@ -359,7 +360,7 @@ public class AccountAccessRevocationService {
      * @param keep HttpSession the administrator's own session to keep, or {@code null}
      * @return Security the deleted login (detached), or {@code null} when no such login exists
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Security deleteLoginAndRevoke(LoggedInInfo actor, Integer securityNo, HttpSession keep) {
         Security current = securityDao.findForUpdate(securityNo);
         if (current == null) {
@@ -379,7 +380,7 @@ public class AccountAccessRevocationService {
     }
 
     /** Deletes grants in the credential transaction and expires in-memory access after it commits. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revokeAfterAdminEdit(LoggedInInfo actor, Integer securityNo, String oldProviderNo,
                                      String newProviderNo) {
         revokeAfterCommit(actor, securityNo, oldProviderNo, newProviderNo, Reason.ADMIN_EDIT, null, null);
@@ -478,7 +479,7 @@ public class AccountAccessRevocationService {
      * @param keep HttpSession the caller's own current session to keep alive while rendering, or {@code null}
      * @return Revoked aggregate counts across all logins of the provider
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Revoked revokeProvider(LoggedInInfo actor, String providerNo, Reason reason, HttpSession keep) {
         return doRevokeProvider(actor, providerNo, reason, keep);
     }
@@ -606,7 +607,7 @@ public class AccountAccessRevocationService {
      * @param keep HttpSession the caller's own current session, or {@code null}
      * @return Revoked counts of terminated sessions and tokens, or zeros when status did not toggle
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Revoked revokeIfDeactivated(LoggedInInfo actor, String providerNo, String statusBefore,
                                        String statusAfter, HttpSession keep) {
         if (INACTIVE_PROVIDER_STATUS.equals(statusAfter) && !INACTIVE_PROVIDER_STATUS.equals(statusBefore)) {
@@ -626,7 +627,7 @@ public class AccountAccessRevocationService {
      * @param request HttpServletRequest the current HTTP request carrying the session to keep and rotate
      * @return Revoked counts of terminated sibling sessions and tokens
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Revoked rotateAfterOwnPasswordChange(LoggedInInfo actor, HttpServletRequest request) {
         if (actor == null || actor.getLoggedInSecurity() == null) {
             return new Revoked(0, 0, 0);
@@ -640,7 +641,7 @@ public class AccountAccessRevocationService {
     }
 
     /** Revokes the login that was written, which can differ from the actor's login. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Revoked rotateAfterOwnPasswordChange(LoggedInInfo actor, Security updated, HttpServletRequest request) {
         Objects.requireNonNull(updated, "updated login must not be null");
         return rotateAfterPasswordChange(actor, updated.getId(), updated.getProviderNo(), request);

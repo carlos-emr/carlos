@@ -341,12 +341,12 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         // Until the application and its address are sure, an error is answered here. After that the
         // application gets it (RFC 6749 section 4.1.2.1), as it does for a clinician who declines.
         Map<String, String> callback = recognizedParams(request, Set.of("client_id", "redirect_uri"));
-        String redirectUri = callback.get("redirect_uri");
-        authorizationService.requireRegisteredCallback(callback.get("client_id"), redirectUri);
+        String registeredRedirectUri = authorizationService.requireRegisteredCallback(
+                callback.get("client_id"), callback.get("redirect_uri"));
         try {
             stageConsent(request, response, sessionSecurity, correlationId);
         } catch (SmartProtocolException refused) {
-            SmartCallback.send(response, SmartCallback.withError(redirectUri, refused.getErrorCode(),
+            SmartCallback.send(response, SmartCallback.withError(registeredRedirectUri, refused.getErrorCode(),
                     refused.getSafeDescription(), returnableState(request), fhirBaseUrl));
         }
     }

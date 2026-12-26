@@ -230,6 +230,25 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
     }
 
     @Override
+    public int revokeAllNonRevokedByDeploymentAndFlowMode(byte[] deploymentId, String flowMode, Instant now) {
+        if (deploymentId == null || flowMode == null || flowMode.isBlank() || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.encryptedLaunchContext = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
+                                + "WHERE g.deploymentId = :deploymentId "
+                                + "AND g.flowMode = :flowMode AND g.status <> :revoked")
+                .setParameter("revoked", STATUS_REVOKED)
+                .setParameter("now", now)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("flowMode", flowMode)
+                .executeUpdate();
+    }
+
+    @Override
     public int revokeByDeploymentProviderAndUao(
             byte[] deploymentId, String providerNo, String uaoUpi, Instant now) {
         if (deploymentId == null || providerNo == null || providerNo.isBlank()

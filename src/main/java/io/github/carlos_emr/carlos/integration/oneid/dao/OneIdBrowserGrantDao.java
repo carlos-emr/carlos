@@ -135,6 +135,18 @@ public interface OneIdBrowserGrantDao extends AbstractDao<OneIdBrowserGrant> {
     int revokeAllNonRevokedByDeployment(byte[] deploymentId, Instant now);
 
     /**
+     * Revokes all non-revoked grants of a specific {@code flowMode} within {@code deploymentId}
+     * (e.g., revoking only {@code STEP_UP_SUPPLEMENT} grants when step-up mode is turned off while
+     * leaving {@code DIRECT_LOGIN} grants active).
+     *
+     * @param deploymentId byte[] UTF-8 deployment id
+     * @param flowMode     String grant flow mode ({@code DIRECT_LOGIN} or {@code STEP_UP_SUPPLEMENT})
+     * @param now          Instant revocation timestamp
+     * @return int number of revoked grants
+     */
+    int revokeAllNonRevokedByDeploymentAndFlowMode(byte[] deploymentId, String flowMode, Instant now);
+
+    /**
      * Revokes the non-revoked grants of one provider that are bound to an organisation the
      * provider's assignment to has just been deactivated, within {@code deploymentId}.
      *

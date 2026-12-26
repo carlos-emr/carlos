@@ -251,6 +251,33 @@ class ContextualLaunchServiceUnitTest {
     }
 
     @Test
+    void shouldFailClosed_whenFhirBaseUrlIsBlank() {
+        SmartPlatformConfig blankIssuerConfig = new SmartPlatformConfig();
+        blankIssuerConfig.setEnabled(true);
+        blankIssuerConfig.setContextualLaunchEnabled(true);
+        blankIssuerConfig.setOtnhubLaunchUrl("https://otnhub.example.test/econsult/launch");
+        blankIssuerConfig.setAllowedPartnerOrigins("https://otnhub.example.test");
+        blankIssuerConfig.setFhirBaseUrl("   ");
+        when(configDao.findSingleton()).thenReturn(Optional.of(blankIssuerConfig));
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setScheme("https");
+        req.setServerName("attacker.example.test");
+        req.setServerPort(443);
+        req.setSecure(true);
+
+        ContextualLaunchResult result = launchService.prepareLaunch(
+                req,
+                fakeClinician(42, "999998"),
+                new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-no-iss"));
+
+        assertThat(result.status()).isEqualTo(ContextualLaunchResult.Status.UNAVAILABLE);
+        assertThat(result.errorCategory()).isEqualTo("FHIR_BASE_URL_UNCONFIGURED");
+        verify(enforcementService, never()).resolveGatewayGrant(any());
+        verify(ehrLaunchService, never()).createEhrLaunch(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any());
+    }
+
+    @Test
     void shouldMapOntarioHinAndPractitionerCollegeSystems() {
         assertThat(ContextualLaunchService.ONTARIO_HIN_OID).isEqualTo("2.16.840.1.113883.4.59");
         assertThat(ContextualLaunchService.resolvePractitionerIdentifierSystem(fakeProvider("1", "CPSO", "11111")))

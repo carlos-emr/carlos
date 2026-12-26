@@ -293,6 +293,12 @@ public class ContextualLaunchService {
                     launchRequest.correlationId(), "TARGET_ORIGIN_NOT_ALLOWED");
             return ContextualLaunchResult.unavailable("TARGET_ORIGIN_NOT_ALLOWED");
         }
+        String fhirIssuer = resolveFhirIssuer(config);
+        if (fhirIssuer == null) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "FAILED",
+                    launchRequest.correlationId(), "FHIR_BASE_URL_UNCONFIGURED");
+            return ContextualLaunchResult.unavailable("FHIR_BASE_URL_UNCONFIGURED");
+        }
 
         // Resolve active ONE ID gateway grant; trigger step-up returning to /econsult/resume if absent.
         OneIdGrantEnforcementService.GatewayGrantDecision gatewayDecision =
@@ -355,7 +361,6 @@ public class ContextualLaunchService {
                 grantResolution.grantId(),
                 launchRequest.correlationId());
 
-        String fhirIssuer = resolveFhirIssuer(config, httpRequest);
         String launchUrl = buildLaunchUrl(
                 validatedTarget.toString(),
                 fhirIssuer,
@@ -623,16 +628,12 @@ public class ContextualLaunchService {
         return sb.toString();
     }
 
-    private static String resolveFhirIssuer(SmartPlatformConfig config, HttpServletRequest request) {
-        if (config.getFhirBaseUrl() != null && !config.getFhirBaseUrl().isBlank()) {
-            String trimmed = config.getFhirBaseUrl().trim();
-            return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+    private static String resolveFhirIssuer(SmartPlatformConfig config) {
+        if (config.getFhirBaseUrl() == null || config.getFhirBaseUrl().isBlank()) {
+            return null;
         }
-        if (request == null) {
-            return "https://localhost/carlos/fhir/r4";
-        }
-        return io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter
-                .deriveValidatedRequestFhirBaseUrl(request);
+        String trimmed = config.getFhirBaseUrl().trim();
+        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 
     private static String mapFhirGender(String sex) {

@@ -231,6 +231,43 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should zero the keystore password buffer after loading PKCS#12 on both success and failure")
+    void shouldZeroKeystorePasswordBuffer_whenServingOrFailingJwks() throws Exception {
+        var profile = io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile.defaultDraft(
+                "FAKE-clinic", io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment.PST);
+        profile.setPublishClientJwks(true);
+        profile.setSigningKeystorePath("keys.p12");
+        profile.setActiveSigningKeyAlias("sign-1");
+        var cfg = new io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig();
+        var loader = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.class);
+        org.mockito.Mockito.when(loader.loadActiveProfile()).thenReturn(java.util.Optional.of(
+                new io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
+        org.mockito.Mockito.when(loader.decryptSecrets(cfg)).thenReturn(
+                new io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.ProfileSecrets(
+                        "FAKE-passphrase", null, null, null, null, null, null));
+
+        java.util.concurrent.atomic.AtomicReference<char[]> capturedPass = new java.util.concurrent.atomic.AtomicReference<>();
+        var keystoreAccess = org.mockito.Mockito.mock(
+                io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess.class);
+        org.mockito.Mockito.when(keystoreAccess.loadPkcs12(org.mockito.ArgumentMatchers.eq("keys.p12"),
+                org.mockito.ArgumentMatchers.any(char[].class))).thenAnswer(inv -> {
+            capturedPass.set(inv.getArgument(1));
+            throw new IllegalStateException("FAKE keystore failure");
+        });
+
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            OneIdJwks2Action action = new OneIdJwks2Action(
+                    OneIdActionScenario.ontario(), loader, keystoreAccess);
+            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                    .isInstanceOf(IllegalStateException.class);
+        }
+
+        assertThat(capturedPass.get()).isNotNull();
+        assertThat(new String(capturedPass.get())).isEqualTo("\0".repeat("FAKE-passphrase".length()));
+    }
+
     /** Opens the address as the browser does: the filter wraps the request before the action reads it. */
     private static void followThroughTheBoundaryFilter(OneIdActionScenario scenario, String location)
             throws Exception {

@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -149,7 +150,7 @@ public class OneIdLifecycleInvalidationService {
      * @param actorProviderNo String admin provider_no
      * @param remoteIp        String admin client IP
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void onSecurityDeleted(
             Integer securityNo, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {
@@ -171,7 +172,7 @@ public class OneIdLifecycleInvalidationService {
      * @param actorProviderNo String admin provider_no
      * @param remoteIp        String admin client IP
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void onSecurityUpdated(
             Integer securityNo,
             String oldProviderNo,
@@ -201,7 +202,7 @@ public class OneIdLifecycleInvalidationService {
      * @param actorProviderNo String admin provider_no
      * @param remoteIp        String admin client IP
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void onMfaReset(Integer securityNo, String actorProviderNo, String remoteIp) {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {
             return;
@@ -216,7 +217,7 @@ public class OneIdLifecycleInvalidationService {
      * @param actorProviderNo String admin provider_no
      * @param remoteIp        String admin client IP
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void onProviderOrRoleChanged(String providerNo, String actorProviderNo, String remoteIp) {
         if (!availability.isOntarioBillingRegion() || providerNo == null || providerNo.isBlank()) {
             return;
@@ -244,7 +245,7 @@ public class OneIdLifecycleInvalidationService {
      * @param remoteIp        String admin client IP
      * @return ReconciliationSummary counts and audit supportRef
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReconciliationSummary disableAndReconcileLinks(
             Integer actorSecurityNo, String reasonCode, String remoteIp) {
         String deploymentId = profileLoader.getTrustRoots().getDeploymentId();
@@ -377,7 +378,7 @@ public class OneIdLifecycleInvalidationService {
      * @param keptGrantHandle String handle of the Direct ONE ID grant of the session to keep, or
      *                        {@code null} when every session of the login has to end
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void onAccountGrantsRevoked(Integer securityNo, String reasonCode, Integer actorSecurityNo,
             String actorProviderNo, String remoteIp, String keptGrantHandle) {
         if (!availability.isOntarioBillingRegion() || securityNo == null) {

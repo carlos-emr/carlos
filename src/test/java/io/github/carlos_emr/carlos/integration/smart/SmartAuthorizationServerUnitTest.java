@@ -314,6 +314,7 @@ class SmartAuthorizationServerUnitTest {
         assertThat(discovery.get("authorization_endpoint")).isEqualTo(BASE_FHIR_URL + "/smart/authorize");
         assertThat(discovery.get("token_endpoint")).isEqualTo(TOKEN_URL);
         assertThat((List<String>) discovery.get("code_challenge_methods_supported")).containsExactly("S256");
+        assertThat(discovery.get("authorization_response_iss_parameter_supported")).isEqualTo(Boolean.TRUE);
         assertThat((List<String>) discovery.get("token_endpoint_auth_methods_supported"))
                 .containsExactly("private_key_jwt", "client_secret_basic");
         assertThat((List<String>) discovery.get("token_endpoint_auth_signing_alg_values_supported"))
@@ -322,6 +323,16 @@ class SmartAuthorizationServerUnitTest {
         assertThat((List<String>) discovery.get("capabilities"))
                 .contains("launch-ehr", "permission-v2", "permission-v1", "sso-openid-connect", "authorize-post")
                 .doesNotContain("launch-standalone");
+
+        Map<String, Object> oidc = SmartDiscoveryDocumentBuilder.buildOpenIdConfiguration(
+                BASE_FHIR_URL, List.of("ES384", "RS256"));
+        assertThat(oidc.get("authorization_response_iss_parameter_supported")).isEqualTo(Boolean.TRUE);
+        assertThat((List<String>) oidc.get("token_endpoint_auth_methods_supported"))
+                .containsExactly("private_key_jwt", "client_secret_basic");
+        assertThat((List<String>) oidc.get("token_endpoint_auth_signing_alg_values_supported"))
+                .containsExactly("RS384", "ES384");
+        assertThat((List<String>) oidc.get("id_token_signing_alg_values_supported"))
+                .containsExactly("ES384", "RS256");
 
         String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(BASE_FHIR_URL);
         var capTree = new com.fasterxml.jackson.databind.ObjectMapper().readTree(capJson);
@@ -1120,6 +1131,42 @@ class SmartAuthorizationServerUnitTest {
         assertThatThrownBy(() -> authService.decideConsent(handle, fakeClinician(501, "999998"), approved, "corr"))
                 .isInstanceOf(SmartProtocolException.class);
         assertThat(authsById).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should consume the EHR launch handle on clinician denial and terminal refusal so it cannot be replayed")
+    void shouldConsumeLaunchContext_whenConsentDeniedOrRefused() {
+        LoggedInInfo staff = fakeClinician(42, "999998");
+
+        // DB-stored redirect_uri is returned by requireRegisteredCallback rather than raw caller input.
+        String callerRedirectUri = new StringBuilder(REDIRECT_URI).toString();
+        String registeredCallback = authService.requireRegisteredCallback(CLIENT_ID, callerRedirectUri);
+        assertThat(registeredCallback).isEqualTo(REDIRECT_URI).isNotSameAs(callerRedirectUri);
+
+        // Clinician denial consumes the launch handle and prevents replay.
+        String deniedLaunch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-deny").launchToken();
+        var deniedStaged = stage(deniedLaunch, "launch patient/Patient.rs");
+        var deniedOutcome = authService.decideConsent(deniedStaged.handle(), staff, false, "corr-deny");
+        assertThat(deniedOutcome.authorizationCode()).isNull();
+        assertThat(deniedOutcome.errorCode()).isEqualTo("access_denied");
+        assertThat(deniedOutcome.redirectUri()).isEqualTo(REDIRECT_URI);
+        verify(launchContextDao).consumeAtomically(eq(deniedStaged.launchContextId()), eq(NOW));
+        assertThatThrownBy(() -> stage(deniedLaunch, "launch patient/Patient.rs"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(400);
+                    assertThat(ex.getErrorCode()).isEqualTo("invalid_request");
+                });
+
+        // Terminal refusal via refuseConsent also consumes the launch handle and prevents replay.
+        String refusedLaunch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-refuse").launchToken();
+        var refusedStaged = stage(refusedLaunch, "launch patient/Patient.rs");
+        authService.refuseConsent(refusedStaged.handle(), "999998", "CHART_ACCESS_DENIED", "corr-refuse");
+        verify(launchContextDao).consumeAtomically(eq(refusedStaged.launchContextId()), eq(NOW));
+        assertThatThrownBy(() -> stage(refusedLaunch, "launch patient/Patient.rs"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(400);
+                    assertThat(ex.getErrorCode()).isEqualTo("invalid_request");
+                });
     }
 
     private void registerNow(String allowedScopes, String redirectUri) {

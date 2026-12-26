@@ -162,7 +162,11 @@ public class EReferralRetryWorkerService {
         }
         try {
             Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
-            if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
+            if (configOpt.isEmpty() || !configOpt.get().isEnabled()) {
+                return new RetrySweepSummary(0, 0, 0, 0);
+            }
+            cleanupExpiredSmartRows();
+            if (!configOpt.get().isDirectMessagingEnabled()) {
                 return new RetrySweepSummary(0, 0, 0, 0);
             }
             int maxRetries = Math.max(1, configOpt.get().getMaxRetryAttempts());
@@ -203,7 +207,6 @@ public class EReferralRetryWorkerService {
                     rescheduled++;
                 }
             }
-            cleanupExpiredSmartRows();
             return new RetrySweepSummary(processed, delivered, rescheduled, deadLettered);
         } finally {
             lease.set(false);

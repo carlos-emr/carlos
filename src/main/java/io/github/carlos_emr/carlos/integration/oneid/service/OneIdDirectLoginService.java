@@ -1249,8 +1249,10 @@ public class OneIdDirectLoginService {
         boolean pin = NativeLocalAuthBridge.requiresPin(security, remoteIp);
         boolean freshPhishingResistant = OneIdStepUpService.evaluateFreshAuthEvidence(profile, grant, now);
         // Require local password on shared/unclassified workstations whenever neither MFA nor PIN
-        // applies unless registration explicitly attests fresh phishing-resistant auth_time+acr+amr.
-        boolean localPassword = !forcedReset && !mfaCode && !pin && !freshPhishingResistant;
+        // applies unless registration explicitly attests fresh phishing-resistant auth_time+acr+amr,
+        // and always require local password proof before first-time MFA enrollment.
+        boolean localPassword = (!forcedReset && !mfaCode && !pin && !freshPhishingResistant)
+                || (!forcedReset && mfaEnrollment);
         boolean auaRequired = auaRequiredSupplier.getAsBoolean();
         return new ProofRequirements(
                 forcedReset, mfaCode, mfaEnrollment, mfaUnreadable, pin, localPassword, auaRequired);

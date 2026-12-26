@@ -141,15 +141,24 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         }
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        if (foundOpt.isEmpty() || foundOpt.get().isRevoked()) {
+        if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0) {
+            if (!SmartPrivileges.hasPatientChartAccess(
+                    securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            if (!securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_con", SecurityInfoManager.WRITE, String.valueOf(entity.getDemographicNo()))) {
+                throw new SecurityException("missing required sec object (_con)");
+            }
+        }
+        if (entity.isRevoked()) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
         if (!messagingService.decideOnCorrection(

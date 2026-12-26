@@ -132,11 +132,32 @@ class SmartSigningKeyUnitTest {
                 "jwks_uri", BASE + "/smart/jwks",
                 "response_types_supported", List.of("code"),
                 "subject_types_supported", List.of("public"),
+                "authorization_response_iss_parameter_supported", Boolean.TRUE,
+                "token_endpoint_auth_methods_supported", List.of("private_key_jwt", "client_secret_basic"),
+                "token_endpoint_auth_signing_alg_values_supported", List.of("RS384", "ES384"),
                 "id_token_signing_alg_values_supported", List.of("RS256")));
 
         MockHttpServletResponse post = get("POST", "/fhir/r4/.well-known/openid-configuration");
         assertThat(post.getStatus()).isEqualTo(405);
         assertThat(json(post)).as("not a FHIR answer").containsKey("error").doesNotContainKey("resourceType");
+    }
+
+    @Test
+    @DisplayName("should advertise every distinct signing algorithm across active and recently retired published keys")
+    void shouldAdvertiseAllPublishedAlgorithms_duringCrossAlgorithmKeyRotation() throws Exception {
+        SmartSigningKey retired = envelopes.generateSigningKey("RS256", "999998", NOW.minusSeconds(300));
+        retired.setRetiredAt(NOW.minusSeconds(60));
+        SmartSigningKey active = envelopes.generateSigningKey("ES384", "999998", NOW);
+        when(keys.findPrimaryActiveKey()).thenReturn(Optional.of(active));
+        when(keys.findActiveKeys()).thenReturn(List.of(active, retired));
+
+        for (String name : List.of("smart-configuration", "openid-configuration")) {
+            Map<String, Object> doc = json(get("GET", "/fhir/r4/.well-known/" + name));
+            assertThat(doc.get("id_token_signing_alg_values_supported")).as(name)
+                    .isEqualTo(List.of("ES384", "RS256"));
+            assertThat(doc.get("authorization_response_iss_parameter_supported")).as(name)
+                    .isEqualTo(Boolean.TRUE);
+        }
     }
 
     private static Map<String, Object> json(MockHttpServletResponse response) throws Exception {

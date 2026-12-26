@@ -286,8 +286,9 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         if (req.getParameter("authTimeTrusted") != null || req.getParameter("authTimeTrustedSubmitted") != null) {
             p.setAuthTimeTrusted("true".equalsIgnoreCase(req.getParameter("authTimeTrusted")));
         }
-        setWordsIfSubmitted(req.getParameter("permittedAcrValues"), p::setPermittedAcrValues);
-        setWordsIfSubmitted(req.getParameter("permittedAmrValues"), p::setPermittedAmrValues);
+        p.configureAssuranceValues(
+                parseWordsIfSubmitted(req.getParameter("permittedAcrValues")),
+                parseWordsIfSubmitted(req.getParameter("permittedAmrValues")));
         bindSeconds(req, Map.of(
                 "maxIdleSeconds", p::setMaxIdleSeconds,
                 "maxGrantLifetimeSeconds", p::setMaxGrantLifetimeSeconds,
@@ -433,6 +434,11 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         }
     }
 
+    /** Parses the words of a submitted field, each once; returns {@code null} when not submitted, or empty when cleared. */
+    private static List<String> parseWordsIfSubmitted(String value) {
+        return parsePartsIfSubmitted(value, "\\s+");
+    }
+
     /** Stores the words of a submitted field, each once; a field submitted empty clears the list. */
     private static void setWordsIfSubmitted(String value, java.util.function.Consumer<List<String>> setter) {
         setPartsIfSubmitted(value, "\\s+", setter);
@@ -443,14 +449,22 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         setPartsIfSubmitted(value, "[\\r\\n]+", setter);
     }
 
+    private static List<String> parsePartsIfSubmitted(String value, String separator) {
+        if (value == null) {
+            return null;
+        }
+        return Arrays.stream(value.split(separator))
+                .map(String::trim)
+                .filter(part -> !part.isEmpty())
+                .distinct()
+                .toList();
+    }
+
     private static void setPartsIfSubmitted(
             String value, String separator, java.util.function.Consumer<List<String>> setter) {
-        if (value != null) {
-            setter.accept(Arrays.stream(value.split(separator))
-                    .map(String::trim)
-                    .filter(part -> !part.isEmpty())
-                    .distinct()
-                    .toList());
+        List<String> parts = parsePartsIfSubmitted(value, separator);
+        if (parts != null) {
+            setter.accept(parts);
         }
     }
 

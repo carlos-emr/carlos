@@ -139,19 +139,28 @@ public class SendEReferralMessage2Action extends ActionSupport {
         }
 
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
-        if (foundOpt.isEmpty() || foundOpt.get().isRevoked()) {
-            foundOpt.ifPresent(revoked ->
-                    EReferralAccessAudit.revoked(loggedInInfo, revoked, EReferralAccessAudit.MESSAGE));
+        if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            EReferralAccessAudit.chartClosed(
-                    loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.MESSAGE);
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0) {
+            if (!SmartPrivileges.hasPatientChartAccess(
+                    securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+                EReferralAccessAudit.chartClosed(
+                        loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.MESSAGE);
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            if (!securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_con", SecurityInfoManager.WRITE, String.valueOf(entity.getDemographicNo()))) {
+                EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.MESSAGE, "_con");
+                throw new SecurityException("missing required sec object (_con)");
+            }
+        }
+        if (entity.isRevoked()) {
+            EReferralAccessAudit.revoked(loggedInInfo, entity, EReferralAccessAudit.MESSAGE);
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
         Boolean persisted = persistMessageAtomically(loggedInInfo.getLoggedInProviderNo());

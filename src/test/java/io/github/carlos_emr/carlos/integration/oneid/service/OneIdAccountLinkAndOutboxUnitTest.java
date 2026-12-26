@@ -148,6 +148,9 @@ class OneIdAccountLinkAndOutboxUnitTest extends CarlosUnitTestBase {
         profile.setActiveSigningKeyAlias("sign-1");
         profile.setAuthTimeTrusted(trusted);
         profile.setMaxFreshAuthAgeSeconds(300);
+        if (trusted) {
+            profile.setPermittedAcrValues(List.of("loa-3"));
+        }
         return profile;
     }
 
@@ -290,6 +293,39 @@ class OneIdAccountLinkAndOutboxUnitTest extends CarlosUnitTestBase {
 
         assertThat(linkService.findMissingVerification(supervised(42, 100))).isEmpty();
         assertThat(linkService.findMissingVerification(freshSignIn)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should fail closed when both ACR and AMR allowlists are empty and honor clockSkewSeconds on fresh link auth")
+    void shouldEnforceAssurancePolicyAndClockSkew_whenEvaluatingFreshAuthLinkVerification() {
+        when(epochDao.findBySecurityNo(42)).thenReturn(Optional.of(epochWithContact()));
+
+        // Both permittedAcrValues and permittedAmrValues empty -> fail closed even with authTimeTrusted=true.
+        OneIdRegistrationProfile emptyAllowlists = profileWithAuthTimeTrusted(true);
+        emptyAllowlists.setPermittedAcrValues(List.of());
+        emptyAllowlists.setPermittedAmrValues(List.of());
+        OneIdAccountLinkService.LinkConfirmationRequest emptyPolicyReq =
+                new OneIdAccountLinkService.LinkConfirmationRequest(
+                        "clinic-on-1", 42, NOW.minusSeconds(30), false, null,
+                        emptyAllowlists, sampleTokens(NOW.minusSeconds(10)), "192.0.2.10");
+        assertThat(linkService.findMissingVerification(emptyPolicyReq))
+                .contains(OneIdAccountLinkException.Reason.AMBIENT_SSO_VERIFICATION_REQUIRED);
+
+        // Broker auth_time slightly ahead within clockSkewSeconds passes; beyond clockSkewSeconds fails closed.
+        OneIdRegistrationProfile skewProfile = profileWithAuthTimeTrusted(true);
+        skewProfile.setClockSkewSeconds(60);
+        OneIdAccountLinkService.LinkConfirmationRequest withinSkew =
+                new OneIdAccountLinkService.LinkConfirmationRequest(
+                        "clinic-on-1", 42, NOW.minusSeconds(30), false, null,
+                        skewProfile, sampleTokens(NOW.plusSeconds(45)), "192.0.2.10");
+        assertThat(linkService.findMissingVerification(withinSkew)).isEmpty();
+
+        OneIdAccountLinkService.LinkConfirmationRequest beyondSkew =
+                new OneIdAccountLinkService.LinkConfirmationRequest(
+                        "clinic-on-1", 42, NOW.minusSeconds(30), false, null,
+                        skewProfile, sampleTokens(NOW.plusSeconds(61)), "192.0.2.10");
+        assertThat(linkService.findMissingVerification(beyondSkew))
+                .contains(OneIdAccountLinkException.Reason.AMBIENT_SSO_VERIFICATION_REQUIRED);
     }
 
     private void arrangeLinkableAccount() {

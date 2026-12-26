@@ -133,6 +133,31 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
         assertThat(text()).contains(REFERRAL).doesNotContain("54321", "Attachment");
     }
 
+    @ParameterizedTest
+    @EnumSource
+    @DisplayName("should catch malformed QuestionnaireResponse parser exceptions without leaking form PHI into logs")
+    void shouldHandleMalformedQuestionnaireResponseSafely_withoutLeakingPhiToLogs(Pdf pdf) throws Exception {
+        io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse badForm =
+                new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse();
+        badForm.setId(99L);
+        badForm.setResponseJson("{not valid json FAKE-SENSITIVE-PATIENT-NOTE}");
+        EReferralQuestionnaireResponseDao qrDao = mock(EReferralQuestionnaireResponseDao.class);
+        when(qrDao.findByEReferralRequestId(1L)).thenReturn(List.of(badForm));
+        registerMock(EReferralQuestionnaireResponseDao.class, qrDao);
+
+        Class<?> loggerClass = pdf == Pdf.PACKET
+                ? PrintEReferralPacket2Action.class : EReferralPdfDownload2Action.class;
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(loggerClass)) {
+            open(pdf, REFERRAL);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(text()).contains(REFERRAL);
+            assertThat(log.messages()).isNotEmpty();
+            assertThat(log.messages()).noneMatch(msg -> msg.contains("FAKE-SENSITIVE-PATIENT-NOTE"));
+        }
+    }
+
     private void open(Pdf pdf, String serviceRequestId) throws Exception {
         if (pdf == Pdf.PACKET) {
             var action = new PrintEReferralPacket2Action();

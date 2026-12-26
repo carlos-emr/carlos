@@ -156,10 +156,22 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
             }
         }
 
-        int demoId = parsePositiveInt(demographicNo);
-        if (demoId > 0 && !SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demoId)) {
-            EReferralAccessAudit.chartClosed(loggedInInfo, null, demoId, EReferralAccessAudit.WORKQUEUE);
-            throw new SecurityException("missing required sec object (_demographic)");
+        int demoId = -1;
+        if (demographicNo != null && !demographicNo.isBlank()) {
+            demoId = parsePositiveInt(demographicNo);
+            if (demoId <= 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demoId)) {
+                EReferralAccessAudit.chartClosed(loggedInInfo, null, demoId, EReferralAccessAudit.WORKQUEUE);
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            if (!securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_con", SecurityInfoManager.READ, String.valueOf(demoId))) {
+                EReferralAccessAudit.noRight(loggedInInfo, null, EReferralAccessAudit.WORKQUEUE, "_con");
+                throw new SecurityException("missing required sec object (_con)");
+            }
         }
 
         Page page = readPage(loggedInInfo, demoId > 0 ? demoId : null, start);
@@ -173,25 +185,32 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         request.setAttribute("ereferralIncludeClosed", includeClosed);
         request.setAttribute("ereferralContinued", start != null);
         request.setAttribute("ereferralNextAfter", page.next() != null ? page.next().toString() : null);
-        request.setAttribute("ereferralCanWrite",
-                Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
+        request.setAttribute("ereferralCanWrite", Boolean.valueOf(securityInfoManager.hasPrivilege(
+                loggedInInfo, "_con", SecurityInfoManager.WRITE, demoId > 0 ? String.valueOf(demoId) : null)));
         EReferralAccessAudit.listed(loggedInInfo, demoId > 0 ? demoId : null, page.rows());
         return SUCCESS;
     }
 
+    /** Maximum batches scanned per workqueue request so heavily restricted clinics cannot exhaust CPU/DB. */
+    static final int MAX_SCAN_BATCHES = 20;
+
     /**
      * Reads on until the page is full of rows the clinician may see and one more shows that
-     * another page follows. Access is decided per patient in code, so a limit in the query alone
-     * would leave rows out unnoticed.
+     * another page follows, bounded by {@link #MAX_SCAN_BATCHES} batches per request. Access is
+     * decided per patient in code, so a limit in the query alone would leave rows out unnoticed.
      */
     private Page readPage(LoggedInInfo loggedInInfo, Integer patient, Position start) {
         List<EReferralRequest> rows = new ArrayList<>();
         Position last = null;
         Position read = start;
         boolean closed = start != null && start.closed();
-        while (true) {
+        Position lastScanned = null;
+        for (int batches = 0; batches < MAX_SCAN_BATCHES; batches++) {
             List<EReferralRequest> batch = requestDao.findForWorkqueue(patient, closed,
                     read != null ? read.changed() : null, read != null ? read.id() : null, PAGE_SIZE + 1);
+            if (!batch.isEmpty()) {
+                lastScanned = Position.of(batch.getLast(), closed);
+            }
             for (EReferralRequest row : readable(loggedInInfo, batch)) {
                 if (rows.size() == PAGE_SIZE) {
                     return new Page(rows, last);
@@ -208,17 +227,20 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
                 return new Page(rows, null);
             }
         }
+        return new Page(rows, read != null ? read : (last != null ? last : lastScanned));
     }
 
-    /** The rows whose patient's chart the clinician may open, from one read of the privileges. */
+    /** The rows whose patient's chart and consultations the clinician may open, from one read of the privileges. */
     private List<EReferralRequest> readable(LoggedInInfo loggedInInfo, List<EReferralRequest> batch) {
         List<EReferralRequest> rows = batch.stream()
                 .filter(row -> row.getDemographicNo() != null && row.getDemographicNo() > 0)
                 .toList();
         List<String> objects = new ArrayList<>();
         objects.add(SmartPrivileges.DEMOGRAPHIC);
+        objects.add("_con");
         for (EReferralRequest row : rows) {
             objects.add(SmartPrivileges.DEMOGRAPHIC + "$" + row.getDemographicNo());
+            objects.add("_con$" + row.getDemographicNo());
             objects.add("_eChart$" + row.getDemographicNo());
         }
         SecurityInfoManager.PrivilegeSnapshot access =
@@ -226,6 +248,8 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         // A failed read is thrown: leaving the rows out would look like there are no referrals.
         return rows.stream()
                 .filter(row -> access.hasPrivilegeOrThrow(SmartPrivileges.DEMOGRAPHIC,
+                                SecurityInfoManager.READ, String.valueOf(row.getDemographicNo()))
+                        && access.hasPrivilegeOrThrow("_con",
                                 SecurityInfoManager.READ, String.valueOf(row.getDemographicNo()))
                         && access.isAllowedAccessToPatientRecord(row.getDemographicNo()))
                 .toList();

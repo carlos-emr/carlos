@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,6 +49,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -62,6 +65,7 @@ import org.hl7.fhir.r4.model.QuestionnaireResponse;
 public class PrintEReferralPacket2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+    private static final Logger LOG = LogManager.getLogger(PrintEReferralPacket2Action.class);
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
@@ -149,12 +153,18 @@ public class PrintEReferralPacket2Action extends ActionSupport {
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            EReferralAccessAudit.chartClosed(
-                    loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.PDF_PACKET);
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0) {
+            if (!SmartPrivileges.hasPatientChartAccess(
+                    securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+                EReferralAccessAudit.chartClosed(
+                        loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.PDF_PACKET);
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            if (!securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_con", SecurityInfoManager.READ, String.valueOf(entity.getDemographicNo()))) {
+                EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.PDF_PACKET, "_con");
+                throw new SecurityException("missing required sec object (_con)");
+            }
         }
         if (entity.isRevoked()) {
             EReferralAccessAudit.revoked(loggedInInfo, entity, EReferralAccessAudit.PDF_PACKET);
@@ -165,8 +175,14 @@ public class PrintEReferralPacket2Action extends ActionSupport {
         List<SdcQuestionnaireService.ExtractedAnswer> answers = new ArrayList<>();
         for (EReferralQuestionnaireResponse row : qrDao.findByEReferralRequestId(entity.getId())) {
             if (row.getResponseJson() != null && !row.getResponseJson().isBlank()) {
-                QuestionnaireResponse qr = sdcService.parseQuestionnaireResponse(row.getResponseJson());
-                answers.addAll(sdcService.extractAnswers(qr));
+                try {
+                    QuestionnaireResponse qr = sdcService.parseQuestionnaireResponse(row.getResponseJson());
+                    answers.addAll(sdcService.extractAnswers(qr));
+                } catch (RuntimeException e) {
+                    // Only the exception class: parser messages can echo stored form PHI.
+                    LOG.warn("Stored eReferral form {} cannot be included in PDF packet: {}",
+                            LogSafe.sanitizeObject(row.getId()), e.getClass().getSimpleName());
+                }
             }
         }
 

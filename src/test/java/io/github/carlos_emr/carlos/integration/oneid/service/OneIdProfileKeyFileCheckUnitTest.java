@@ -117,6 +117,7 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
         stored.setDeploymentIdFromString(DEPLOY_ID);
         stored.setProfileStatus(OneIdProfileStatus.DRAFT.name());
         stored.setConfigVersion(1L);
+        when(configDao.findByDeploymentId(any())).thenReturn(Optional.of(stored));
         when(configDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(stored));
     }
 

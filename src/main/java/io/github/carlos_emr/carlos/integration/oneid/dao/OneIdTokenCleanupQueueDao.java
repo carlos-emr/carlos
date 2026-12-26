@@ -108,6 +108,17 @@ public interface OneIdTokenCleanupQueueDao extends AbstractDao<OneIdTokenCleanup
     int transitionHeldToPendingByDeployment(byte[] deploymentId, Instant now);
 
     /**
+     * Transitions {@code HELD_BY_ACTIVE_GRANT} access tokens belonging to grants of {@code flowMode}
+     * within {@code deploymentId} to {@code PENDING_REVOKE}.
+     *
+     * @param deploymentId byte[] UTF-8 deployment id
+     * @param flowMode     String grant flow mode ({@code DIRECT_LOGIN} or {@code STEP_UP_SUPPLEMENT})
+     * @param now          Instant transition timestamp
+     * @return int number of updated rows
+     */
+    int transitionHeldToPendingByDeploymentAndFlowMode(byte[] deploymentId, String flowMode, Instant now);
+
+    /**
      * Transitions to {@code PENDING_REVOKE} the {@code HELD_BY_ACTIVE_GRANT} access tokens whose
      * grant has ended without a logout or disconnect: it passed its idle, absolute or broker limit,
      * was revoked, or is no longer stored. Oldest rows first.

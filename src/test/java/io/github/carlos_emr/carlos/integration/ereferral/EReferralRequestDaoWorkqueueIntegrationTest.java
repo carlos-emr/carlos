@@ -102,6 +102,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     private final DemographicDao demographicDao = mock(DemographicDao.class);
     private final SmartFeatureAvailability ontario = new SmartFeatureAvailability(() -> "ON");
     private final Set<Integer> refusedPatients = new HashSet<>();
+    private final Set<Integer> refusedConPatients = new HashSet<>();
     private final Set<Integer> lockedPatients = new HashSet<>();
     private final LoggedInInfo clinician = new LoggedInInfo();
 
@@ -116,6 +117,10 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         provider.setProviderNo("999998");
         clinician.setLoggedInProvider(provider);
         when(security.hasPrivilege(any(), eq("_con"), any(), eq((String) null))).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_con"), any(), any(String.class)))
+                .thenAnswer(call -> !refusedConPatients.contains(Integer.valueOf(call.<String>getArgument(3))));
+        when(security.hasPrivilegeReadOnlyOrThrow(any(), eq("_con"), eq("r"), any(String.class)))
+                .thenAnswer(call -> !refusedConPatients.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), any(String.class)))
                 .thenAnswer(call -> !refusedPatients.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(security.hasPrivilegeReadOnlyOrThrow(any(), eq("_demographic"), eq("r"), any(String.class)))
@@ -268,6 +273,37 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     void shouldRefusePage_forMalformedPosition(String position) throws Exception {
         ViewEReferralWorkqueue2Action action = queue();
         action.setAfter(position);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        bind(response);
+
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("should hide referrals and refuse single-patient workqueue when patient-scoped _con is denied")
+    void shouldHideReferrals_whenPatientScopedConsultationPrivilegeDenied() throws Exception {
+        refusedConPatients.add(2);
+        save("FAKE-allowed", 1, "active", 0);
+        save("FAKE-con-denied", 2, "active", 1);
+
+        assertThat(idsOf(open(queue()))).containsExactly("FAKE-allowed");
+
+        ViewEReferralWorkqueue2Action single = queue();
+        single.setDemographicNo("2");
+        bind(new MockHttpServletResponse());
+        org.assertj.core.api.Assertions.assertThatThrownBy(single::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_con)");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"abc", "0", "-1", "1234567890", "1 OR 1=1"})
+    @DisplayName("should refuse non-blank invalid demographicNo with 400 instead of listing all patients")
+    void shouldRefuseWorkqueue_whenDemographicNoIsInvalid(String badDemographicNo) throws Exception {
+        save("FAKE-open", 1, "active", 0);
+        ViewEReferralWorkqueue2Action action = queue();
+        action.setDemographicNo(badDemographicNo);
         MockHttpServletResponse response = new MockHttpServletResponse();
         bind(response);
 

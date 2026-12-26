@@ -29,10 +29,15 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtecti
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -295,6 +300,58 @@ class SmartJwksCacheServiceUnitTest {
 
             assertThat(download).isNull();
             assertThat(closed.await(20, TimeUnit.SECONDS)).as("the connection is closed").isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should pin HTTPS connections to the validated IP address and harden TLS protocols and SNI")
+    void shouldPinConnectionToValidatedAddress_andEnforceTlsHardening() throws Exception {
+        var delegate = SSLContext.getDefault().getSocketFactory();
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            InetAddress loopback = server.getInetAddress();
+            int port = server.getLocalPort();
+            var factory = new SmartJwksCacheService.PinnedTlsSocketFactory(
+                    delegate, "partner.example.test", new InetAddress[] {loopback}, 2_000);
+
+            CountDownLatch accepted = new CountDownLatch(1);
+            Thread.ofVirtual().start(() -> {
+                try (Socket ignored = server.accept()) {
+                    accepted.countDown();
+                } catch (IOException ignored) {
+                    // Closed at end of test
+                }
+            });
+
+            // Connects directly to the pinned loopback address without resolving partner.example.test.
+            try (Socket plain = factory.createSocket()) {
+                plain.connect(InetSocketAddress.createUnresolved("partner.example.test", port), 2_000);
+                assertThat(accepted.await(10, TimeUnit.SECONDS)).isTrue();
+                try (SSLSocket wrapped = (SSLSocket) factory.createSocket(plain, "partner.example.test", port, true)) {
+                    assertThat(wrapped.getEnabledProtocols()).isNotEmpty().allMatch(p -> p.equals("TLSv1.2") || p.equals("TLSv1.3"));
+                    assertThat(wrapped.getSSLParameters().getEndpointIdentificationAlgorithm()).isEqualTo("HTTPS");
+                    assertThat(wrapped.getSSLParameters().getServerNames())
+                            .containsExactly(new SNIHostName("partner.example.test"));
+                }
+            }
+
+            // Mismatched host or non-pinned address is refused fail-closed.
+            try (Socket rejected = factory.createSocket()) {
+                assertThatThrownBy(() -> rejected.connect(
+                        InetSocketAddress.createUnresolved("other.example.test", port), 2_000))
+                        .isInstanceOf(IOException.class);
+            }
+            assertThatThrownBy(() -> factory.createSocket("other.example.test", port))
+                    .isInstanceOf(IOException.class);
+            assertThatThrownBy(() -> factory.createSocket(InetAddress.getByName("127.0.0.2"), port))
+                    .isInstanceOf(IOException.class);
+
+            HttpsURLConnection connection = SmartJwksCacheService.openPinnedConnection(
+                    new URI("https://partner.example.test:" + port + "/jwks"),
+                    new InetAddress[] {loopback},
+                    delegate);
+            assertThat(connection.getSSLSocketFactory())
+                    .isInstanceOf(SmartJwksCacheService.PinnedTlsSocketFactory.class);
+            connection.disconnect();
         }
     }
 

@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,6 +48,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -66,6 +69,7 @@ import org.hl7.fhir.r4.model.QuestionnaireResponse;
 public class EReferralPdfDownload2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+    private static final Logger LOG = LogManager.getLogger(EReferralPdfDownload2Action.class);
 
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
@@ -158,12 +162,27 @@ public class EReferralPdfDownload2Action extends ActionSupport {
             return NONE;
         }
         EReferralRequest entity = foundOpt.get();
-        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !SmartPrivileges.hasPatientChartAccess(
-                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            EReferralAccessAudit.chartClosed(
-                    loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.PDF_SUMMARY);
-            throw new SecurityException("missing required sec object (_demographic)");
+        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0) {
+            if (!SmartPrivileges.hasPatientChartAccess(
+                    securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+                EReferralAccessAudit.chartClosed(
+                        loggedInInfo, serviceRequestId, entity.getDemographicNo(), EReferralAccessAudit.PDF_SUMMARY);
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            String demoScope = String.valueOf(entity.getDemographicNo());
+            if (!securityInfoManager.hasPrivilege(
+                    loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, demoScope)) {
+                EReferralAccessAudit.noRight(
+                        loggedInInfo, serviceRequestId, EReferralAccessAudit.PDF_SUMMARY, "_ereferral");
+                throw new SecurityException("missing required sec object (_ereferral)");
+            }
+            if (securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)
+                    && !securityInfoManager.hasPrivilege(
+                            loggedInInfo, "_con", SecurityInfoManager.READ, demoScope)) {
+                EReferralAccessAudit.noRight(
+                        loggedInInfo, serviceRequestId, EReferralAccessAudit.PDF_SUMMARY, "_con");
+                throw new SecurityException("missing required sec object (_con)");
+            }
         }
         if (entity.isRevoked()) {
             EReferralAccessAudit.revoked(loggedInInfo, entity, EReferralAccessAudit.PDF_SUMMARY);
@@ -174,8 +193,14 @@ public class EReferralPdfDownload2Action extends ActionSupport {
         List<SdcQuestionnaireService.ExtractedAnswer> answers = new ArrayList<>();
         for (EReferralQuestionnaireResponse qrRow : questionnaireResponseDao.findByEReferralRequestId(entity.getId())) {
             if (qrRow.getResponseJson() != null && !qrRow.getResponseJson().isBlank()) {
-                QuestionnaireResponse qr = sdcService.parseQuestionnaireResponse(qrRow.getResponseJson());
-                answers.addAll(sdcService.extractAnswers(qr));
+                try {
+                    QuestionnaireResponse qr = sdcService.parseQuestionnaireResponse(qrRow.getResponseJson());
+                    answers.addAll(sdcService.extractAnswers(qr));
+                } catch (RuntimeException e) {
+                    // Only the exception class: parser messages can echo stored form PHI.
+                    LOG.warn("Stored eReferral form {} cannot be included in PDF summary: {}",
+                            LogSafe.sanitizeObject(qrRow.getId()), e.getClass().getSimpleName());
+                }
             }
         }
 

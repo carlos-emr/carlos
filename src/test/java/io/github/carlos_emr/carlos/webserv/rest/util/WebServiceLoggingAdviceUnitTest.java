@@ -309,11 +309,42 @@ class WebServiceLoggingAdviceUnitTest {
     @Test
     @DisplayName("leaves the patient column empty when the service has no use for the patient the caller added")
     void shouldLeaveThePatientColumnEmpty_whenTheServiceIgnoresTheParameter() throws Throwable {
-        OscarLog entry = auditRecord(serviceCall(DemographicService.class, "getDemographicSummary", 880401),
+        OscarLog entry = auditRecord(serviceCall(PersonaService.class, "getMyRights"),
                 parameters("demographicNo", "1"), "ok");
 
         assertThat(entry.getData()).isEqualTo("demographicNo=1");
         assertThat(entry.getDemographicId()).isNull();
+    }
+
+    @Test
+    @DisplayName("names the patient from @PathParam demographicNo/demoNo/demographicId, ignoring spurious query params")
+    void shouldRecordThePatient_whenPassedAsPathParameter() throws Throwable {
+        OscarLog summary = auditRecord(serviceCall(DemographicService.class, "getDemographicSummary", 880401),
+                parameters("demographicNo", "1"), "ok");
+        assertThat(summary.getDemographicId()).isEqualTo(880401);
+
+        OscarLog forms = auditRecord(
+                serviceCall(io.github.carlos_emr.carlos.webserv.rest.FormsService.class, "getFormOptions", "880401"),
+                parameters(), "ok");
+        assertThat(forms.getDemographicId()).isEqualTo(880401);
+
+        OscarLog byDemoNo = auditRecord(serviceCall(PathParamProbeService.class, "readByDemoNo", "770123"),
+                parameters(), "ok");
+        assertThat(byDemoNo.getDemographicId()).isEqualTo(770123);
+
+        OscarLog byDemographicId = auditRecord(serviceCall(PathParamProbeService.class, "readByDemographicId", 770456),
+                parameters(), "ok");
+        assertThat(byDemographicId.getDemographicId()).isEqualTo(770456);
+
+        OscarLog nonPositive = auditRecord(serviceCall(PathParamProbeService.class, "readByDemoNo", "not-a-number"),
+                parameters(), "ok");
+        assertThat(nonPositive.getDemographicId()).isNull();
+    }
+
+    private interface PathParamProbeService {
+        String readByDemoNo(@jakarta.ws.rs.PathParam("demoNo") String demoNo);
+
+        String readByDemographicId(@jakarta.ws.rs.PathParam("demographicId") Integer demographicId);
     }
 
     @ParameterizedTest

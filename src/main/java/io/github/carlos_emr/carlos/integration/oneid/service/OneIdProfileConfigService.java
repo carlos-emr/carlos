@@ -43,8 +43,13 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdStrictJsonReader;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.KeyStore;
 import java.time.Clock;
@@ -58,6 +63,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Versioned Draft -> Validate -> Activate administration service for Ontario ONE ID and ONE Access
@@ -248,6 +254,33 @@ public class OneIdProfileConfigService {
         this.discoveryClient = discoveryClient;
     }
 
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
+    private PlatformTransactionManager resolveTransactionManager() {
+        if (transactionManager != null) {
+            return transactionManager;
+        }
+        try {
+            return SpringUtils.getBean(PlatformTransactionManager.class);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private <T> T runInTransactionIfAvailable(Supplier<T> work) {
+        PlatformTransactionManager txManager = resolveTransactionManager();
+        if (txManager == null) {
+            return work.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        return template.execute(status -> work.get());
+    }
+
     private void revokeAllOneIdSmartGrants(String reason) {
         if (smartRevocationProvider == null
                 || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
@@ -389,7 +422,7 @@ public class OneIdProfileConfigService {
      * @param remoteIp        String admin client IP
      * @return ConfigActionOutcome success, with a notice when the active profile needs another key now
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ConfigActionOutcome withdrawKey(
             String alias, boolean confirmed, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
         String deploymentId = runtimeLoader.getTrustRoots().getDeploymentId();
@@ -594,16 +627,20 @@ public class OneIdProfileConfigService {
      * @param remoteIp        String admin client IP
      * @return ConfigActionOutcome validated status or detailed field errors (never echoing secrets)
      */
-    @Transactional
     public ConfigActionOutcome validateDraft(
             boolean validateGateway, Integer actorSecurityNo, String remoteIp) {
         String deploymentId = runtimeLoader.getTrustRoots().getDeploymentId();
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
-        Optional<OneIdProfileConfig> cfgOpt = configDao.findByDeploymentIdForUpdate(deployBytes);
+        // Read unlocked snapshot and perform key checks + outbound HTTPS discovery outside any
+        // database transaction or row lock so remote latency never holds a PESSIMISTIC_WRITE lock.
+        Optional<OneIdProfileConfig> cfgOpt = configDao.findByDeploymentId(deployBytes);
         if (cfgOpt.isEmpty() || cfgOpt.get().getDraftProfileJson() == null) {
             return new ConfigActionOutcome(false, List.of("No saved draft profile found."), null, null);
         }
-        OneIdProfileConfig cfg = cfgOpt.get();
+        OneIdProfileConfig snapshot = cfgOpt.get();
+        Long expectedVersion = snapshot.getConfigVersion();
+        String expectedDraftJson = snapshot.getDraftProfileJson();
+        String expectedSecretsJson = snapshot.getEncryptedSecretsJson();
         List<String> errors = new ArrayList<>();
 
         OneIdSchemaReadinessVerifier.ReadinessReport schemaReport = schemaVerifier.verify();
@@ -611,9 +648,9 @@ public class OneIdProfileConfigService {
             errors.add("Database schema is not ready; missing: " + String.join(", ", schemaReport.missingArtifacts()));
         }
 
-        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseDraftProfileJson(cfg.getDraftProfileJson());
+        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseDraftProfileJson(expectedDraftJson);
         OneIdDeploymentTrustRoots trustRoots = runtimeLoader.getTrustRoots();
-        OneIdProfileRuntimeLoader.ProfileSecrets secrets = readSecrets(runtimeLoader::decryptDraftSecrets, cfg);
+        OneIdProfileRuntimeLoader.ProfileSecrets secrets = readSecrets(runtimeLoader::decryptDraftSecrets, snapshot);
         if (secrets == null) {
             errors.add(ERROR_SAVED_SECRETS);
         }
@@ -633,21 +670,36 @@ public class OneIdProfileConfigService {
             String ref = auditService.record(
                     deploymentId, "ONEID_CONFIG_VALIDATE_FAILED", "DENIED", "VALIDATION_FAILED",
                     actorSecurityNo, null, null, remoteIp, null, "errorCount=" + errors.size());
-            return new ConfigActionOutcome(false, errors, cfg, ref);
+            return new ConfigActionOutcome(false, errors, snapshot, ref);
         }
 
-        if (!OneIdProfileStatus.ACTIVE.name().equals(cfg.getProfileStatus())) {
-            cfg.setProfileStatus(OneIdProfileStatus.VALIDATED.name());
-        }
-        cfg.setConfigVersion(cfg.getConfigVersion() + 1L);
-        cfg.setUpdatedBySecurityNo(actorSecurityNo);
-        cfg.setUpdatedAt(clock.instant());
-        configDao.merge(cfg);
+        return runInTransactionIfAvailable(() -> {
+            Optional<OneIdProfileConfig> lockedOpt = configDao.findByDeploymentIdForUpdate(deployBytes);
+            if (lockedOpt.isEmpty() || lockedOpt.get().getDraftProfileJson() == null) {
+                return new ConfigActionOutcome(false, List.of("No saved draft profile found."), null, null);
+            }
+            OneIdProfileConfig locked = lockedOpt.get();
+            if (!Objects.equals(expectedVersion, locked.getConfigVersion())
+                    || !Objects.equals(expectedDraftJson, locked.getDraftProfileJson())
+                    || !Objects.equals(expectedSecretsJson, locked.getEncryptedSecretsJson())) {
+                return new ConfigActionOutcome(false,
+                        List.of("Configuration was modified by another administrator; reload and retry."),
+                        locked, null);
+            }
+            if (!OneIdProfileStatus.ACTIVE.name().equals(locked.getProfileStatus())) {
+                locked.setProfileStatus(OneIdProfileStatus.VALIDATED.name());
+            }
+            long currentVer = locked.getConfigVersion() != null ? locked.getConfigVersion() : 0L;
+            locked.setConfigVersion(currentVer + 1L);
+            locked.setUpdatedBySecurityNo(actorSecurityNo);
+            locked.setUpdatedAt(clock.instant());
+            configDao.merge(locked);
 
-        String ref = auditService.recordInTransaction(
-                deploymentId, "ONEID_CONFIG_VALIDATED", "SUCCESS", "VALIDATED",
-                actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
-        return new ConfigActionOutcome(true, List.of(), cfg, ref);
+            String ref = auditService.recordInTransaction(
+                    deploymentId, "ONEID_CONFIG_VALIDATED", "SUCCESS", "VALIDATED",
+                    actorSecurityNo, null, null, remoteIp, null, "configVersion=" + locked.getConfigVersion());
+            return new ConfigActionOutcome(true, List.of(), locked, ref);
+        });
     }
 
     /**
@@ -749,7 +801,7 @@ public class OneIdProfileConfigService {
      * @param remoteIp               String admin client IP
      * @return ConfigActionOutcome active config or errors
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ConfigActionOutcome activateDraft(
             boolean confirmIssuerMigration,
             Integer actorSecurityNo,
@@ -851,7 +903,7 @@ public class OneIdProfileConfigService {
      * {@code gatewayEnabled}), advancing their respective monotonic generations on every toggle and
      * revoking/clearing affected grants and transitioning held cleanup rows whenever a mode is disabled.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ConfigActionOutcome updateModeSwitches(
             boolean directLoginEnabled,
             boolean stepUpEnabled,
@@ -889,38 +941,50 @@ public class OneIdProfileConfigService {
         }
 
         Instant now = clock.instant();
-        boolean revokeDeploymentGrants = false;
-        boolean transitionCleanupQueue = false;
+        boolean directDisabled = false;
+        boolean stepUpDisabled = false;
+        boolean gatewayDisabled = false;
         if (cfg.isDirectLoginEnabled() != directLoginEnabled) {
             cfg.setDirectLoginEnabled(directLoginEnabled);
             cfg.setDirectModeGeneration(cfg.getDirectModeGeneration() + 1L);
             if (!directLoginEnabled) {
-                revokeDeploymentGrants = true;
-                transitionCleanupQueue = true;
+                directDisabled = true;
             }
         }
         if (cfg.isStepUpEnabled() != stepUpEnabled) {
             cfg.setStepUpEnabled(stepUpEnabled);
             cfg.setStepUpModeGeneration(cfg.getStepUpModeGeneration() + 1L);
             if (!stepUpEnabled) {
-                revokeDeploymentGrants = true;
-                transitionCleanupQueue = true;
+                stepUpDisabled = true;
             }
         }
         if (cfg.isGatewayEnabled() != gatewayEnabled) {
             cfg.setGatewayEnabled(gatewayEnabled);
             cfg.setGatewayModeGeneration(cfg.getGatewayModeGeneration() + 1L);
             if (!gatewayEnabled) {
+                gatewayDisabled = true;
                 browserGrantDao.clearAccessTokensByDeployment(deployBytes, now);
-                transitionCleanupQueue = true;
             }
         }
-        if (revokeDeploymentGrants) {
+        if (directDisabled && stepUpDisabled) {
             browserGrantDao.revokeAllNonRevokedByDeployment(deployBytes, now);
             revokeAllOneIdSmartGrants("ONEID_MODE_DISABLED");
+        } else if (directDisabled) {
+            browserGrantDao.revokeAllNonRevokedByDeploymentAndFlowMode(
+                    deployBytes, OneIdDirectLoginService.FLOW_MODE_DIRECT, now);
+            revokeAllOneIdSmartGrants("ONEID_MODE_DISABLED");
+        } else if (stepUpDisabled) {
+            browserGrantDao.revokeAllNonRevokedByDeploymentAndFlowMode(
+                    deployBytes, OneIdStepUpService.FLOW_MODE_STEP_UP, now);
         }
-        if (transitionCleanupQueue) {
+        if (gatewayDisabled || (directDisabled && stepUpDisabled)) {
             cleanupQueueDao.transitionHeldToPendingByDeployment(deployBytes, now);
+        } else if (directDisabled) {
+            cleanupQueueDao.transitionHeldToPendingByDeploymentAndFlowMode(
+                    deployBytes, OneIdDirectLoginService.FLOW_MODE_DIRECT, now);
+        } else if (stepUpDisabled) {
+            cleanupQueueDao.transitionHeldToPendingByDeploymentAndFlowMode(
+                    deployBytes, OneIdStepUpService.FLOW_MODE_STEP_UP, now);
         }
         long ver = cfg.getConfigVersion() != null ? cfg.getConfigVersion() : 0L;
         cfg.setConfigVersion(ver + 1L);

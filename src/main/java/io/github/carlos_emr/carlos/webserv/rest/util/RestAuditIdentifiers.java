@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
@@ -40,8 +41,8 @@ public final class RestAuditIdentifiers {
     private static final Set<String> NO_CHART = Set.of("PatientDetailStatusService.getStatus",
             "PatientDetailStatusService.isUniqueHC", "PersonaService.hasRight");
 
-    /** The query parameters that name a patient. */
-    private static final List<String> PATIENT = List.of("demographicNo", "demographicId");
+    /** The query and path parameters that name a patient. */
+    private static final List<String> PATIENT = List.of("demographicNo", "demographicId", "demoNo");
 
     /** The query parameters of the REST resources that name another record. */
     private static final List<String> RECORD = List.of("requestId", "responseId", "noteUUID", "drugId", "parentId",
@@ -83,8 +84,8 @@ public final class RestAuditIdentifiers {
 
     /**
      * The patient whose record the call opened: the one the resource named, otherwise the one its own patient
-     * parameter was given. A patient number that the caller only added to the address counts for nothing, because the
-     * audit row would then stand on the page of a patient whose record nobody opened.
+     * query or path parameter was given. A patient number that the caller only added to the address counts for
+     * nothing, because the audit row would then stand on the page of a patient whose record nobody opened.
      *
      * @return Integer the patient, or {@code null} when the call opened no chart or does not say whose
      */
@@ -98,15 +99,29 @@ public final class RestAuditIdentifiers {
             return null;
         }
         Annotation[][] annotations = method.getParameterAnnotations();
-        Object[] arguments = call.getArguments();
-        if (arguments == null) {
-            return null;
-        }
-        for (int i = 0; i < annotations.length && i < arguments.length; i++) {
+        Object[] args = call.getArguments();
+        for (int i = 0; i < annotations.length; i++) {
             for (Annotation annotation : annotations[i]) {
-                if (annotation instanceof QueryParam parameter && PATIENT.contains(parameter.value())) {
-                    return arguments[i] instanceof Integer patient && patient > 0 ? patient : null;
+                boolean isPatientParam = (annotation instanceof QueryParam query && PATIENT.contains(query.value()))
+                        || (annotation instanceof PathParam path && PATIENT.contains(path.value()));
+                if (isPatientParam) {
+                    return parsePositivePatientId(args != null && i < args.length ? args[i] : null);
                 }
+            }
+        }
+        return null;
+    }
+
+    private static Integer parsePositivePatientId(Object arg) {
+        if (arg instanceof Integer patient) {
+            return patient > 0 ? patient : null;
+        }
+        if (arg instanceof String raw && !raw.isBlank()) {
+            try {
+                int parsed = Integer.parseInt(raw.trim());
+                return parsed > 0 ? parsed : null;
+            } catch (NumberFormatException ignored) {
+                return null;
             }
         }
         return null;

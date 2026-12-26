@@ -67,6 +67,20 @@ public final class SmartDiscoveryDocumentBuilder {
      * @return Map&lt;String, Object&gt; SMART v2.0 discovery payload
      */
     public static Map<String, Object> buildSmartConfiguration(String fhirBaseUrl, String idTokenSigningAlgorithm) {
+        return buildSmartConfiguration(fhirBaseUrl, normalizeAlgorithms(
+                idTokenSigningAlgorithm == null ? List.of() : List.of(idTokenSigningAlgorithm)));
+    }
+
+    /**
+     * Builds the {@code GET /fhir/r4/.well-known/smart-configuration} JSON object advertising all
+     * distinct signing algorithms of the currently published identity-token verification keys.
+     *
+     * @param fhirBaseUrl              String canonical {@code <baseUrl>/fhir/r4} URL
+     * @param idTokenSigningAlgorithms List&lt;String&gt; distinct JWS algorithms for published keys
+     * @return Map&lt;String, Object&gt; SMART v2.0 discovery payload
+     */
+    public static Map<String, Object> buildSmartConfiguration(
+            String fhirBaseUrl, List<String> idTokenSigningAlgorithms) {
         String base = normalizeBase(fhirBaseUrl);
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("issuer", base);
@@ -76,9 +90,10 @@ public final class SmartDiscoveryDocumentBuilder {
         doc.put("grant_types_supported", List.of("authorization_code", "refresh_token"));
         doc.put("response_types_supported", List.of("code"));
         doc.put("code_challenge_methods_supported", List.of("S256"));
+        doc.put("authorization_response_iss_parameter_supported", Boolean.TRUE);
         doc.put("token_endpoint_auth_methods_supported", List.of("private_key_jwt", "client_secret_basic"));
         doc.put("token_endpoint_auth_signing_alg_values_supported", List.of("RS384", "ES384"));
-        doc.put("id_token_signing_alg_values_supported", List.of(idTokenSigningAlgorithm));
+        doc.put("id_token_signing_alg_values_supported", normalizeAlgorithms(idTokenSigningAlgorithms));
         doc.put("scopes_supported", List.of(
                 "openid",
                 "fhirUser",
@@ -115,6 +130,20 @@ public final class SmartDiscoveryDocumentBuilder {
      * @return Map&lt;String, Object&gt; OpenID provider metadata
      */
     public static Map<String, Object> buildOpenIdConfiguration(String fhirBaseUrl, String idTokenSigningAlgorithm) {
+        return buildOpenIdConfiguration(fhirBaseUrl, normalizeAlgorithms(
+                idTokenSigningAlgorithm == null ? List.of() : List.of(idTokenSigningAlgorithm)));
+    }
+
+    /**
+     * Builds the {@code GET /fhir/r4/.well-known/openid-configuration} JSON object advertising all
+     * distinct signing algorithms of the currently published identity-token verification keys.
+     *
+     * @param fhirBaseUrl              String canonical {@code <baseUrl>/fhir/r4} URL, the issuer of the tokens
+     * @param idTokenSigningAlgorithms List&lt;String&gt; distinct JWS algorithms for published keys
+     * @return Map&lt;String, Object&gt; OpenID provider metadata
+     */
+    public static Map<String, Object> buildOpenIdConfiguration(
+            String fhirBaseUrl, List<String> idTokenSigningAlgorithms) {
         String base = normalizeBase(fhirBaseUrl);
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("issuer", base);
@@ -123,8 +152,22 @@ public final class SmartDiscoveryDocumentBuilder {
         doc.put("jwks_uri", base + "/smart/jwks");
         doc.put("response_types_supported", List.of("code"));
         doc.put("subject_types_supported", List.of("public"));
-        doc.put("id_token_signing_alg_values_supported", List.of(idTokenSigningAlgorithm));
+        doc.put("authorization_response_iss_parameter_supported", Boolean.TRUE);
+        doc.put("token_endpoint_auth_methods_supported", List.of("private_key_jwt", "client_secret_basic"));
+        doc.put("token_endpoint_auth_signing_alg_values_supported", List.of("RS384", "ES384"));
+        doc.put("id_token_signing_alg_values_supported", normalizeAlgorithms(idTokenSigningAlgorithms));
         return doc;
+    }
+
+    private static List<String> normalizeAlgorithms(List<String> algorithms) {
+        if (algorithms == null) {
+            return List.of("RS256");
+        }
+        List<String> cleaned = algorithms.stream()
+                .filter(alg -> alg != null && !alg.isBlank())
+                .distinct()
+                .toList();
+        return cleaned.isEmpty() ? List.of("RS256") : cleaned;
     }
 
     /**

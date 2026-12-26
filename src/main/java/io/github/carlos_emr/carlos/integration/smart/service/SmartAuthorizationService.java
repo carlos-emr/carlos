@@ -381,29 +381,39 @@ public class SmartAuthorizationService {
         return Collections.unmodifiableSet(origins);
     }
 
+    private record RegisteredCallback(SmartClient client, String redirectUri) {
+    }
+
     /**
-     * Checks that the application may connect and that the address is registered for it, so that every
-     * further answer to the authorization request can go to that address.
+     * Checks that the application may connect and that the address is registered for it, returning the
+     * DB-stored registered callback address so that every further answer to the authorization request
+     * uses the stored value rather than raw request input.
      *
      * @param clientId    String client identifier of the request
      * @param redirectUri String redirect address of the request
+     * @return String DB-stored registered callback address matching {@code redirectUri}
      * @throws SmartProtocolException 400 when either is missing or not registered
      */
     @Transactional(readOnly = true)
-    public void requireRegisteredCallback(String clientId, String redirectUri) {
+    public String requireRegisteredCallback(String clientId, String redirectUri) {
         requireEnabledSmartConfig();
-        clientOfCallback(clientId, redirectUri);
+        return clientOfCallback(clientId, redirectUri).redirectUri();
     }
 
-    private SmartClient clientOfCallback(String clientId, String redirectUri) {
+    private RegisteredCallback clientOfCallback(String clientId, String redirectUri) {
         SmartClient client = clientDao.findByClientId(clientId)
                 .filter(SmartClient::isEnabled)
                 .orElseThrow(() -> new SmartProtocolException(400, "unauthorized_client", "Unknown or disabled SMART client"));
-        if (redirectUri == null || !parseRedirectUris(client.getRedirectUrisJson()).contains(redirectUri)) {
+        String registeredRedirectUri = redirectUri == null ? null
+                : parseRedirectUris(client.getRedirectUrisJson()).stream()
+                        .filter(redirectUri::equals)
+                        .findFirst()
+                        .orElse(null);
+        if (registeredRedirectUri == null) {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "redirect_uri does not match registered URI");
         }
-        originValidator.validateHttpsUri(redirectUri, "redirect_uri");
-        return client;
+        originValidator.validateHttpsUri(registeredRedirectUri, "redirect_uri");
+        return new RegisteredCallback(client, registeredRedirectUri);
     }
 
     /** The same for a request without a {@code nonce}. */
@@ -437,7 +447,8 @@ public class SmartAuthorizationService {
             String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
         String expectedAud = resolveFhirBaseUrl(config);
-        SmartClient client = clientOfCallback(clientId, redirectUri);
+        RegisteredCallback registered = clientOfCallback(clientId, redirectUri);
+        SmartClient client = registered.client();
 
         if (!"code".equals(responseType)) {
             throw new SmartProtocolException(400, "unsupported_response_type", "Only response_type=code is supported");
@@ -508,7 +519,7 @@ public class SmartAuthorizationService {
                 handle,
                 client.getClientId(),
                 client.getDisplayName(),
-                redirectUri,
+                registered.redirectUri(),
                 canonicalScope,
                 scopeTokens,
                 state,
@@ -565,16 +576,20 @@ public class SmartAuthorizationService {
 
     /**
      * Ends a staged consent request that CARLOS itself refuses, before or in place of the clinician's
-     * decision, and records why.
+     * decision, consumes the underlying EHR launch handle so it cannot be replayed, and records why.
      *
      * @param handle        String opaque consent handle
      * @param providerNo    String provider signed in now, who need not be the one the launch belongs to
      * @param reason        String fixed reason for the audit log
      * @param correlationId String correlation id of the request
      */
+    @Transactional
     public void refuseConsent(String handle, String providerNo, String reason, String correlationId) {
-        abandonPendingConsent(handle).ifPresent(staged -> recordAudit(providerNo, staged.demographicNo(),
-                OP_CONSENT_DECISION, staged.clientId(), OUTCOME_DENIED, correlationId, reason));
+        abandonPendingConsent(handle).ifPresent(staged -> {
+            consumeLaunchContext(staged.launchContextId(), clock.instant());
+            recordAudit(providerNo, staged.demographicNo(),
+                    OP_CONSENT_DECISION, staged.clientId(), OUTCOME_DENIED, correlationId, reason);
+        });
     }
 
     /**
@@ -597,45 +612,49 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(403, ERR_ACCESS_DENIED, "Authenticated clinician required");
         }
         // The entry of the application may have changed while the clinician was asked.
-        clientOfCallback(staged.clientId(), staged.redirectUri());
+        RegisteredCallback registered = clientOfCallback(staged.clientId(), staged.redirectUri());
         boolean identityMatches = Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
                 && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
         boolean chartAuthorized = identityMatches
                 && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo());
 
         if (!approved || !chartAuthorized) {
+            consumeLaunchContext(staged.launchContextId(), now);
             recordAudit(staff.getLoggedInProviderNo(), staged.demographicNo(), OP_CONSENT_DECISION,
                     staged.clientId(), OUTCOME_DENIED, correlationId,
                     !identityMatches ? "SESSION_MISMATCH" : (!chartAuthorized ? "CHART_ACCESS_DENIED" : "USER_DENIED"));
-            return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
+            return new ConsentOutcome(registered.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
         }
 
         boolean isDirectOneId = staged.oneIdBrowserGrantId() != null
                 || SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT.equals(staged.authMethod());
         if (isDirectOneId) {
             if (staged.oneIdBrowserGrantId() == null) {
+                consumeLaunchContext(staged.launchContextId(), now);
                 recordAudit(staff.getLoggedInProviderNo(), staged.demographicNo(), OP_CONSENT_DECISION,
                         staged.clientId(), OUTCOME_DENIED, correlationId, REASON_ONEID_GRANT_MISSING);
-                return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
+                return new ConsentOutcome(registered.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
             }
             SmartDirectOneIdVerifier.VerificationResult check =
                     directOneIdVerifier.verify(staged.oneIdBrowserGrantId());
             if (!check.valid()) {
+                consumeLaunchContext(staged.launchContextId(), now);
                 recordAudit(staff.getLoggedInProviderNo(), staged.demographicNo(), OP_CONSENT_DECISION,
                         staged.clientId(), OUTCOME_DENIED, correlationId, check.refusalReason());
-                return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
+                return new ConsentOutcome(registered.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
             }
         } else if (!isNativeAccountLive(staged.securityNo(), staged.providerNo())) {
+            consumeLaunchContext(staged.launchContextId(), now);
             recordAudit(staff.getLoggedInProviderNo(), staged.demographicNo(), OP_CONSENT_DECISION,
                     staged.clientId(), OUTCOME_DENIED, correlationId, REASON_ACCOUNT_NOT_LIVE);
-            return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
+            return new ConsentOutcome(registered.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
         }
 
         int consumed = launchContextDao.consumeAtomically(staged.launchContextId(), now);
         if (consumed != 1) {
             recordAudit(staff.getLoggedInProviderNo(), staged.demographicNo(), OP_CONSENT_DECISION,
                     staged.clientId(), OUTCOME_DENIED, correlationId, "LAUNCH_ALREADY_CONSUMED");
-            return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
+            return new ConsentOutcome(registered.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
         }
 
         String rawCode = newToken(staged.nonce());
@@ -649,7 +668,7 @@ public class SmartAuthorizationService {
         auth.setServiceRequestId(staged.serviceRequestId());
         auth.setOneIdBrowserGrantId(staged.oneIdBrowserGrantId());
         auth.setAuthMethod(staged.authMethod());
-        auth.setRedirectUri(staged.redirectUri());
+        auth.setRedirectUri(registered.redirectUri());
         auth.setGrantedScopes(staged.grantedScopes());
         auth.setCodeHash(SmartSecretHasher.sha256Hex(rawCode));
         auth.setCodeChallenge(staged.codeChallenge());
@@ -663,7 +682,13 @@ public class SmartAuthorizationService {
 
         recordAudit(staged.providerNo(), staged.demographicNo(), "SMART_AUTHZ_CODE_ISSUED",
                 staged.clientId(), OUTCOME_SUCCESS, correlationId, null);
-        return new ConsentOutcome(staged.redirectUri(), staged.state(), rawCode, null);
+        return new ConsentOutcome(registered.redirectUri(), staged.state(), rawCode, null);
+    }
+
+    private void consumeLaunchContext(Long launchContextId, Instant now) {
+        if (launchContextId != null) {
+            launchContextDao.consumeAtomically(launchContextId, now);
+        }
     }
 
     /**

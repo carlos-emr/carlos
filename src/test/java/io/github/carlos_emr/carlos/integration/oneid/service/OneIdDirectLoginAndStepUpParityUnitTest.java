@@ -744,6 +744,43 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should still require local password for first-time MFA enrollment even with fresh phishing-resistant auth")
+    void shouldRequireLocalPasswordForMfaEnrollment_evenWithFreshPhishingResistantAuth() throws Exception {
+        try (MockedStatic<MfaManager> mfaStatic = mfaEnrollmentPolicy()) {
+            mfaStatic.when(MfaManager::generateMfaSecret).thenReturn(ENROLL_SECRET_A);
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdRegistrationProfile profile = sampleProfile();
+            profile.setAuthTimeTrusted(true);
+            profile.setPermittedAmrValues(List.of("hwk"));
+
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            Security security = securityDao.find(404);
+            security.setUsingMfa(Boolean.TRUE);
+            grant.setBrokerAuthTime(NOW.minusSeconds(10));
+            grant.setAmrValues(OneIdStepUpService.serializeAmrValues(List.of("hwk")));
+            when(mfaManager.getQRCodeImageData(404, ENROLL_SECRET_A)).thenReturn("data:image/png;base64,QRDATA");
+
+            OneIdDirectLoginService directService = revocationAwareService();
+            MockHttpServletRequest req = preAuthRequest("revoked-handle");
+            OneIdDirectLoginService.ChallengeViewState view =
+                    directService.inspectPendingChallenge(req, config, profile, "127.0.0.1");
+            assertThat(view.valid()).isTrue();
+            assertThat(view.requiresMfaEnrollment()).isTrue();
+            assertThat(view.requiresLocalPassword()).isTrue();
+
+            String validOtp = computeTestTotp(ENROLL_SECRET_A, NOW);
+            OneIdDirectLoginService.DirectLoginOutcome withoutPassword = submitProof(directService,
+                    req, new MockHttpServletResponse(), config, profile,
+                    new OneIdDirectLoginService.ChallengeSubmission(
+                            null, null, null, null, validOtp, true, false, null),
+                    "127.0.0.1");
+            assertThat(withoutPassword.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.RETRYABLE_PROOF_ERROR);
+            assertThat(withoutPassword.reasonCode()).isEqualTo("INVALID_LOCAL_PASSWORD");
+            verify(mfaManager, never()).saveMfaSecret(any(), any(), any());
+        }
+    }
+
+    @Test
     @DisplayName("should refuse the session without activating it when the login was revoked after the local proof began")
     void shouldRefuseDirectSignIn_whenTheLoginWasRevokedBeforeActivation() {
         try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
