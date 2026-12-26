@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "950dcd51f24adc8362a86a21a144859bfca5df3b",
+  "comparisonSha256": "99e1c9a5d04769a6d5a4f95bae8b0887bc2161351052be5b03459cabf21830a9",
+  "baselineCommit": "7f761c34b1439b4b7ebc5a0b6d6e6b8f1431123c",
+  "baselineSourceTree": "950dcd51f24adc8362a86a21a144859bfca5df3b",
+  "baselineReportSha256": "4be771b4ba3ed566b042fd53ec361ee832f769af6b11db365bcdee93202536b7",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16, focused LabPDFCreator*Test, LabPdfUnicodeIntegrationTest and PdfWriterFactoryUnitTest (48 passed, no failures, errors or skips)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java": {
+      "executableLines": 721,
+      "lines": 73.9251040221914,
+      "instructions": 70.18348623853211,
+      "branches": 69.40509915014164,
+      "sourceBlob": "8a9748f522565be2cd3dffbd0437bd88968dd901"
+    }
+  }
+}

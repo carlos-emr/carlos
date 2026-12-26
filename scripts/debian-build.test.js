@@ -87,7 +87,7 @@ test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and cus
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos.properties'), '');
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
   fs.symlinkSync(path.join(root, 'etc/carlos-emr/tomcat'), path.join(root, 'var/lib/carlos-emr/catalina/conf'));
-  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
+  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\nMODULES="java.base java.compiler jdk.compiler"\n');
   fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
   const catalina = path.join(root, 'usr/share/tomcat11/bin/catalina.sh');
   fs.writeFileSync(catalina, '#!/bin/sh\nset -eu\n[ "$1" = run ]\nprintf "%s\\n" "$CATALINA_OPTS"\n', { mode: 0o755 });
@@ -382,7 +382,7 @@ test('packaged Tomcat launcher hands catalina the preflight agent and refuses a 
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos-emr.env'), 'CARLOS_JAVA_OPTS=""\n');
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
   fs.symlinkSync(path.join(root, 'etc/carlos-emr/tomcat'), path.join(root, 'var/lib/carlos-emr/catalina/conf'));
-  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
+  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\nMODULES="java.base java.compiler jdk.compiler"\n');
   fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
   fs.writeFileSync(path.join(root, 'usr/share/tomcat11/bin/catalina.sh'),
     '#!/bin/sh\nset -eu\nprintf "%s\\n" "$CATALINA_OPTS"\n', { mode: 0o755 });
@@ -423,7 +423,7 @@ test('packaged Tomcat launcher fails closed on tampered conf or catalina/bin/set
   }
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos.properties'), '');
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
-  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
+  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\nMODULES="java.base java.compiler jdk.compiler"\n');
   fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
   fs.writeFileSync(path.join(root, 'usr/share/tomcat11/bin/catalina.sh'), '#!/bin/sh\necho STARTED\n', { mode: 0o755 });
   const run = () => spawnSync('bash', [launcher, 'run'], {

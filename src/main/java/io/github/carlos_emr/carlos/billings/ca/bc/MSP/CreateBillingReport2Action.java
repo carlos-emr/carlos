@@ -124,13 +124,6 @@ public class CreateBillingReport2Action extends ActionSupport {
     }
 
     protected void renderPdf(OutputStream outputStream) throws IOException {
-        request.getSession().getServletContext().getServletContextName();
-        if (!System.getProperties().containsKey("jasper.reports.compile.class.path")) {
-            String classpath = (String) ServletActionContext.getServletContext().getAttribute("org.apache.catalina.jsp_classpath");
-            if (classpath == null)
-                classpath = (String) request.getSession().getServletContext().getAttribute("com.ibm.websphere.servlet.application.classpath");
-            if (classpath != null) System.setProperty("jasper.reports.compile.class.path", classpath);
-        }
         if (!System.getProperties().containsKey("java.awt.headless")) {
             System.setProperty("java.awt.headless", "true");
         }

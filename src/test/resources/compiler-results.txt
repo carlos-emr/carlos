@@ -1,0 +1,232 @@
+org/oscarehr/common/web/BillingInvoiceTemplate.jrxml afb536435759d74e41224052737cffb5dd2b6c00cac5bfbe269543704d8d48ba
+org/oscarehr/common/web/reflabel.xml b5e476408e992121557333a2d7bc55239db124969e993759c6a4e0f000b619c1
+oscar/encounter/oscarMeasurements/flowsheets/chf.drl 63
+oscar/encounter/oscarMeasurements/flowsheets/ckd.drl 6
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/INR.drl 3
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-A1C.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-ACR.drl 2
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-BMI.drl 3
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-BP.drl 3
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-C-no-is-high.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-C-yes-is-high.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-EFGR.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-LDL.drl 2
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-TCHDL.drl 2
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-TG.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testA1C.drl 2
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testA1Cabove7p9.drl 2
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPabove139.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPabove140_90.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPabove140_90_1.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPhigher130_80.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPlower130_80.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPlower131.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPlower140_90.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPlower140_90_1.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testCD4between200350.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testCD4high350.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testCD4lower200.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testLDLlower2p6.drl 1
+oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testTripleWhammy.drl 10
+oscar/encounter/oscarMeasurements/flowsheets/diab.drl 69
+oscar/encounter/oscarMeasurements/flowsheets/finances.drl 20
+oscar/encounter/oscarMeasurements/flowsheets/hiv.drl 72
+oscar/encounter/oscarMeasurements/flowsheets/housing.drl 14
+oscar/encounter/oscarMeasurements/flowsheets/hypertension.drl 36
+oscar/encounter/oscarMeasurements/flowsheets/identification.drl 14
+oscar/encounter/oscarMeasurements/flowsheets/inrFlowsheet.drl 2
+oscar/encounter/oscarMeasurements/flowsheets/intake.drl 18
+oscar/encounter/oscarMeasurements/flowsheets/socialLegal.drl 18
+oscar/encounter/oscarMeasurements/flowsheets/tracker.drl 0
+oscar/form/bcar2020/BCAR2020_pg1.jrxml b2e6af2541ae0452f8c8e0b5d06ebdca11e4f7ac0841d012e4e4a8d52bd791fb
+oscar/form/bcar2020/BCAR2020_pg2.jrxml 133223ec62cb7be59657e384189404dd7710886bf9433598ebfd9baa75eeb1b5
+oscar/form/bcar2020/BCAR2020_pg3.jrxml 38d132ee746014a8bfa656eaf2898e94ba33870723959455275af1437dca08e4
+oscar/form/bcar2020/BCAR2020_pg4.jrxml 362a07bbb5c74b982bed644b9f7e298837d7a3a232c964d039bb7e49ebea825f
+oscar/form/bcar2020/BCAR2020_pg5.jrxml 362a07bbb5c74b982bed644b9f7e298837d7a3a232c964d039bb7e49ebea825f
+oscar/form/bcar2020/BCAR2020_pg6.jrxml 0af307cf342d656c9225d8c58d126cb2ddc8a969634e1d1052cb31b4ec8fce87
+oscar/form/rourke2017/page1.jrxml d28a16c8dafabdd70ad64c53f601d185780f19f35f18c184fab6cca7702b8063
+oscar/form/rourke2017/page2.jrxml d9c940ab345ad0bc9cbadd81227068a2b4b059bbd6d7ab856d5f14f41d767e60
+oscar/form/rourke2017/page3.jrxml b13f82a24d2b69deed29d70a7b5a7978a5f76dc5dc2e224da393c7276134e2fe
+oscar/form/rourke2017/page4.jrxml 61f789797f038401b7596a8c57e45b37ee7b26839579eb205c95247d0ccb11b7
+oscar/form/rourke2020/page1.jrxml a7c0ac2a68fedcea607a61e2bb0bc276e4adf34bcb498eec3fc4cddaea6445e4
+oscar/form/rourke2020/page2-notes.jrxml a6df62959ac5ed3e3bae35e4f52f0de0b1019cdddbcd4675a4b3023bfaa67a98
+oscar/form/rourke2020/page2.jrxml ef13f378b4b965299fc5f1795f46941dbdfa80d7699b4f953f425953760dfbf7
+oscar/form/rourke2020/page3.jrxml f70b96977ab2dc0fea6dca0c00213b6b1ab64d9c96ce81ea0869cf5a4eecf9c7
+oscar/form/rourke2020/page4.jrxml c5ed584bc65b31ccbfcadeb0a939b0543bbeb2ca1bedcc5e0114c9112314ae1a
+oscar/oscarBilling/ca/bc/reports/broadcastmessages.jrxml 9f482ae76e067e3ff9f9c7fd56ae88839b0d98d077249b9e5cd29aa76b8f28c2
+oscar/oscarBilling/ca/bc/reports/msppremsum.practsum.jrxml 4a91162b63a2d8f6623081935c0683fae5446b043f8bfa852379917065c204a1
+oscar/oscarBilling/ca/bc/reports/msppremsum.s23.jrxml c04a7c9ef295230581058633c4d2aa0369443fd4c0c99b5c00f92e51578fcccb
+oscar/oscarBilling/ca/bc/reports/pdf_rep_account_rec.jrxml 2ce7a1c8d766df8bb2b2b2582ebd5b290b870407d510680c6a2700fcf0f59e94
+oscar/oscarBilling/ca/bc/reports/pdf_rep_invoice.jrxml e85393639af68afa85238eb071c3096b81aba27623c7746074f6360bf82b1b54
+oscar/oscarBilling/ca/bc/reports/pdf_rep_msprem.jrxml 615c01ee356025eeaf9b65255cbe62df8cbc4d5f6655d14bba4a1c919b521b29
+oscar/oscarBilling/ca/bc/reports/pdf_rep_mspremsum.jrxml 74a70d2213fe5450f624c10397d962fbd04ffac531e218a7c208930357c68cd9
+oscar/oscarBilling/ca/bc/reports/pdf_rep_payref.jrxml 164460dccdc7e522d5af68133888aed5366f544ee57bcbafcb85f656783a2155
+oscar/oscarBilling/ca/bc/reports/pdf_rep_payref_sum.jrxml 74d0b3d35ca76d58248ff8f4083212dfb47e358bd5f60ca302f0d2abba68c15e
+oscar/oscarBilling/ca/bc/reports/pdf_rep_rej.jrxml eca200caa1e0449c498717a3e4a1ce4a7d7f834aac942a42e8257ea269b76d87
+oscar/oscarBilling/ca/bc/reports/pdf_rep_wo.jrxml d4e267037602d3086eb2ca23958075253d72c4cca27ee31c14e662ed50b556a7
+oscar/oscarBilling/ca/on/reports/end_year_statement_report.jrxml fc4827f33bf151cf2862f8128982ebf8fc7743f8c9012577afe4fa25324b4a0e
+oscar/oscarBilling/ca/on/reports/end_year_statement_subreport.jrxml 732ce8360fbbc78f800dc4f86f065ff7b413a252c90dbe3efc61dc181e724962
+oscar/oscarDemographic/Addresslabel.xml a2491bd692d3611ca85f8189b7147a47e84fbb22a662367ba836f488aecf694f
+oscar/oscarDemographic/AppointmentReceipt.xml 813d8402e3ef70f055aec68072afcfee5fc355f7c9d9b8225a727c08567c2920
+oscar/oscarDemographic/Chartlabel.xml 93ca77aa798b54588bb05d6e910eedd692734234aac0f190958525275b8c3af0
+oscar/oscarDemographic/ClientLabLabel.xml 851592622d072c683f81e112f27b09b3610e99cbd5f383f45a6e07b551715e69
+oscar/oscarDemographic/SexualHealthClinicLabel.xml d5bcb7af8b4a263c452c22b2f4ad1711cff88f303b94587c11d96a43da0b96e2
+oscar/oscarDemographic/label.xml c0ee2f0310487755c9508931b02bae429fb86d5c84052a3936096f66692fa253
+oscar/oscarReport/pageUtil/billDaySheet.xml 7e6d5a73918503ea63e85f6e270f230d9f643014d7bb66756effc8f0a7316106
+oscar/oscarReport/pageUtil/labDaySheet.xml eef04acbe1f451ff55296d8f49af46bc6a49d419b1af298250c472cb555199d1
+oscar/oscarWorkflow/rules/Rh_workflow.drl 10
+oscar/prevention/prevention.drl 68
+ckdFlowsheet.xml ACR target 2
+diabetesQueensFlowsheet.xml A1C target 2
+diabetesQueensFlowsheet.xml HYPE target 1
+diabetesQueensFlowsheet.xml BMI target 2
+diabetesQueensFlowsheet.xml LDL target 1
+diabetesQueensFlowsheet.xml TCHD target 1
+diabetesQueensFlowsheet.xml ACR target 2
+hepCFlowsheet.xml FIBM target 1
+hepCFlowsheet.xml FIBS rec 3
+hepCFlowsheet.xml APRI target 1
+hepCFlowsheet.xml FIB4 target 1
+hepCFlowsheet.xml USND rec 3
+hivFlowsheet.xml CD4 rec 3
+hivFlowsheet.xml CD4P rec 3
+hivFlowsheet.xml VLOA rec 3
+hivFlowsheet.xml Hb rec 3
+hivFlowsheet.xml ALT rec 3
+hivFlowsheet.xml SCR rec 3
+hivFlowsheet.xml FBS rec 3
+hivFlowsheet.xml TCHD rec 3
+hivFlowsheet.xml LDL rec 3
+hivFlowsheet.xml WT rec 3
+hivFlowsheet.xml IART rec 1
+hivFlowsheet.xml 5DAA rec 3
+hivFlowsheet.xml HLA rec 1
+hivFlowsheet.xml HIVG rec 1
+hivFlowsheet.xml HpBS rec 1
+hivFlowsheet.xml HpBA rec 1
+hivFlowsheet.xml HPBC rec 1
+hivFlowsheet.xml HpCA rec 1
+hivFlowsheet.xml HPCP rec 1
+hivFlowsheet.xml VDRL rec 1
+hivFlowsheet.xml TOXP rec 1
+hivFlowsheet.xml PPD rec 1
+hivFlowsheet.xml PAP rec 2
+hivFlowsheet.xml Flu rec 2
+hivFlowsheet.xml Td rec 2
+hivFlowsheet.xml HepA rec 1
+hivFlowsheet.xml HepB rec 1
+omdAsthmaFlowsheet.xml ADYSY target 1
+omdAsthmaFlowsheet.xml ACOSY target 1
+omdAsthmaFlowsheet.xml AWHSY target 1
+omdAsthmaFlowsheet.xml ACTSY target 1
+omdAsthmaFlowsheet.xml ANSY target 1
+omdAsthmaFlowsheet.xml ANELV target 1
+omdAsthmaFlowsheet.xml ASWA target 1
+omdAsthmaFlowsheet.xml ASWAN target 1
+omdAsthmaFlowsheet.xml ALPA target 1
+omdAsthmaFlowsheet.xml ANR target 1
+omdCOPDFlowsheet.xml BMI target 1
+omdCOPDFlowsheet.xml SUO2 rec 2
+omdCOPDFlowsheet.xml NOVS rec 2
+omdCOPDFlowsheet.xml COPM rec 2
+omdCOPDFlowsheet.xml RPPT rec 2
+omdCOPDFlowsheet.xml EPR2 rec 2
+omdCOPDFlowsheet.xml PSPA rec 2
+omdChf.xml EGFR target 1
+omdChf.xml SCR target 2
+omdChf.xml CERV target 1
+omdDiabetesFlowsheet.xml A1C rec 2
+omdDiabetesFlowsheet.xml A1C target 1
+omdDiabetesFlowsheet.xml FBS rec 2
+omdDiabetesFlowsheet.xml FBS target 2
+omdDiabetesFlowsheet.xml FBPC rec 2
+omdDiabetesFlowsheet.xml FBPC target 2
+omdDiabetesFlowsheet.xml LDL rec 2
+omdDiabetesFlowsheet.xml LDL target 1
+omdDiabetesFlowsheet.xml HDL rec 2
+omdDiabetesFlowsheet.xml TCHD rec 2
+omdDiabetesFlowsheet.xml TCHD target 1
+omdDiabetesFlowsheet.xml TG rec 2
+omdDiabetesFlowsheet.xml TG target 1
+omdDiabetesFlowsheet.xml ACR rec 2
+omdDiabetesFlowsheet.xml ACR target 2
+omdDiabetesFlowsheet.xml EGFR rec 2
+omdDiabetesFlowsheet.xml Flu rec 2
+omdDiabetesFlowsheet.xml BP rec 2
+omdDiabetesFlowsheet.xml BMI rec 3
+omdDiabetesFlowsheet.xml BMI target 2
+omdDiabetesFlowsheet.xml WAIS rec 3
+omdDiabetesFlowsheet.xml WAIS target 2
+omdDiabetesFlowsheet.xml EDF rec 1
+omdDiabetesFlowsheet.xml SMBG rec 2
+omdDiabetesFlowsheet.xml HYPE rec 2
+omdDiabetesFlowsheet.xml HYPE target 1
+omdDiabetesFlowsheet.xml EYEE rec 2
+omdDiabetesFlowsheet.xml FTE rec 2
+omdDiabetesFlowsheet.xml FTLS rec 2
+omdDiabetesFlowsheet.xml NRTF rec 2
+omdDiabetesFlowsheet.xml FGLC rec 2
+omdDiabetesFlowsheet.xml ECG rec 2
+omdDiabetesFlowsheet.xml MCCS rec 3
+omdDiabetesFlowsheet.xml MCCN rec 3
+omdDiabetesFlowsheet.xml MCCE rec 3
+omdDiabetesFlowsheet.xml MCCO rec 3
+omdDiabetesFlowsheet.xml DMME rec 2
+omdDiabetesFlowsheet.xml EDNL rec 2
+omdDiabetesFlowsheet.xml EDND rec 2
+omdDiabetesFlowsheet.xml CGSD rec 3
+omdDiabetesFlowsheet.xml SMCD rec 3
+omdHypertensionFlowsheet.xml FBS target 1
+omdHypertensionFlowsheet.xml LDL target 1
+omdHypertensionFlowsheet.xml TCHD target 1
+omdHypertensionFlowsheet.xml EGFR rec 2
+omdHypertensionFlowsheet.xml BP target 2
+omdHypertensionFlowsheet.xml BMI target 2
+omdHypertensionFlowsheet.xml WAIS target 2
+omdHypertensionFlowsheet.xml DRPW target 2
+omdHypertensionFlowsheet.xml UMS rec 2
+omdHypertensionFlowsheet.xml UMS target 2
+painAssistant.xml ORSK target 3
+painAssistant.xml KEEL target 2
+painAssistant.xml BMI rec 3
+painAssistant.xml BMI target 2
+painAssistant.xml DRPW target 2
+painAssistant.xml A1C rec 2
+painAssistant.xml A1C target 2
+painAssistant.xml DMOE target 1
+periodicHealthVisit.xml BMI rec 3
+periodicHealthVisit.xml BMI target 2
+periodicHealthVisit.xml WAIS rec 3
+periodicHealthVisit.xml WAIS target 2
+periodicHealthVisit.xml DTaP rec 2
+periodicHealthVisit.xml Flu rec 2
+periodicHealthVisit.xml Pneumovax rec 2
+periodicHealthVisit.xml VZ rec 1
+periodicHealthVisit.xml HPV Vaccine rec 4
+periodicHealthVisit.xml PAP rec 5
+periodicHealthVisit.xml MAM rec 5
+periodicHealthVisit.xml COLONOSCOPY rec 2
+periodicHealthVisit.xml FOBT rec 3
+periodicHealthVisit.xml BMD rec 2
+periodicHealthVisit.xml POSK rec 1
+periodicHealthVisit.xml MCCS rec 4
+periodicHealthVisit.xml DRPW target 2
+periodicHealthVisit.xml STIS rec 2
+periodicHealthVisit.xml BCTR rec 1
+periodicHealthVisit.xml FAS rec 3
+periodicHealthVisit.xml MMRV rec 3
+periodicHealthVisit.xml COGA rec 2
+periodicHealthVisit.xml FAHS rec 2
+periodicHealthVisit.xml ECHK rec 2
+periodicHealthVisit.xml HCON rec 1
+periodicHealthVisit.xml A1C rec 2
+periodicHealthVisit.xml A1C target 2
+periodicHealthVisit.xml FBS rec 2
+periodicHealthVisit.xml FBS target 2
+periodicHealthVisit.xml TCHD rec 2
+periodicHealthVisit.xml TCHD target 1
+physicalFunctionFlowsheet.xml Exer rec 2
+physicalFunctionFlowsheet.xml FAHS rec 2
+physicalFunctionFlowsheet.xml TUG rec 2
+physicalFunctionFlowsheet.xml RPHR rec 2
+physicalFunctionFlowsheet.xml CDMP rec 2
