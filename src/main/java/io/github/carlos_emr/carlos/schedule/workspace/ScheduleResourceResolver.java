@@ -274,7 +274,8 @@ public class ScheduleResourceResolver {
                                                          String rememberedSite, boolean multisites, boolean mobile,
                                                          String dayProviderNo, String weekProviderNo) {
         String requestedProviderNo = weekProviderNo != null ? weekProviderNo : dayProviderNo;
-        if (loggedInInfo == null || requestedProviderNo == null || requestedProviderNo.isBlank()) {
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null
+                || requestedProviderNo == null || requestedProviderNo.isBlank()) {
             return Optional.empty();
         }
         String group = (myGroupNo == null || myGroupNo.isBlank())

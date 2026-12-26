@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.apache.logging.log4j.Level;
 import org.mockito.MockedConstruction;
@@ -205,7 +207,7 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
     }
 
     @Test
-    @DisplayName("should continue a validated request if its session ends during token generation")
+    @DisplayName("should continue a validated request when getSession(false) throws IllegalStateException")
     void shouldContinueValidatedRequest_whenSessionEndedDuringTokenGeneration() throws Exception {
         try (var _ = CsrfGuardFixture.loadShippedConfiguration();
              LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class);
@@ -262,6 +264,60 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
                 assertThat(event.getMessage().getFormattedMessage())
                         .startsWith("Session ended during CSRF token generation for validated GET request");
             });
+        }
+    }
+
+    @Test
+    @DisplayName("should reject with 503 when a non-IllegalStateException token failure occurs even if the session was invalidated")
+    void shouldRejectWithServiceUnavailable_whenNonIllegalStateFailureOccursAfterSessionInvalidation() throws Exception {
+        try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration();
+             LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
+            MockHttpServletRequest request = scheduleRequest("GET");
+            HttpSession activeSession = request.getSession(false);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            CsrfGuard guard = spy(fixture.guard());
+            var tokens = spy(fixture.guard().getTokenService());
+            var sessionKey = fixture.guard().getLogicalSessionExtractor().extract(request).getKey();
+            var reached = new AtomicBoolean();
+            doReturn(tokens).when(guard).getTokenService();
+            doAnswer(_ -> {
+                activeSession.invalidate();
+                throw new IllegalArgumentException("FAKE token service fault");
+            }).when(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());
+
+            try (MockedStatic<CsrfGuard> configured = mockStatic(CsrfGuard.class)) {
+                configured.when(CsrfGuard::getInstance).thenReturn(guard);
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+            }
+
+            assertThat(reached).isFalse();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            assertThat(logs.events()).singleElement().satisfies(event ->
+                    assertThat(event.getLevel()).isEqualTo(Level.ERROR));
+        }
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"GET, /logoutPage", "POST, /logout"})
+    @DisplayName("should skip token generation for CSRF-exempt logout routes so clinicians can always sign out")
+    void shouldSkipTokenGeneration_forLogoutRoutesWhenTokenServiceUnavailable(String method, String path) throws Exception {
+        try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration()) {
+            CsrfGuard guard = spy(fixture.guard());
+            doThrow(new IllegalStateException("FAKE session store unavailable")).when(guard).getLogicalSessionExtractor();
+            MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+            request.setServletPath(path);
+            request.getSession();
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            var reached = new AtomicBoolean();
+
+            try (MockedStatic<CsrfGuard> configured = mockStatic(CsrfGuard.class)) {
+                configured.when(CsrfGuard::getInstance).thenReturn(guard);
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+            }
+
+            assertThat(reached).as("logout route must proceed even when token generation is unavailable").isTrue();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            verify(guard, never()).getLogicalSessionExtractor();
         }
     }
 

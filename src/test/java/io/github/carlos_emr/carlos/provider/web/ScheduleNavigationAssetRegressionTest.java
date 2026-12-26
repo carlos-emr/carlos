@@ -407,49 +407,90 @@ class ScheduleNavigationAssetRegressionTest {
                         + "scheduleRights.hasPrivilege(loggedInInfo, \"_pref\", \"w\", null));");
 
         int displayIdx = providerPreference.indexOf("id=\"secDisplay\"");
+        int nextSectionIdx = providerPreference.indexOf("id=\"secEchart\"", displayIdx);
         int colourGateIdx = providerPreference.indexOf("<c:if test=\"${canEditProviderColour}\">");
+        int colourGateCloseIdx = providerPreference.indexOf("</c:if>", colourGateIdx);
         int colourLinkIdx = providerPreference.indexOf("href=\"${pageContext.request.contextPath}/setProviderColour\"");
         assertThat(displayIdx).isGreaterThan(0);
+        assertThat(nextSectionIdx).isGreaterThan(displayIdx);
         assertThat(colourGateIdx).isGreaterThan(displayIdx);
         assertThat(colourLinkIdx).isGreaterThan(colourGateIdx);
+        assertThat(colourGateCloseIdx).isGreaterThan(colourLinkIdx).isLessThan(nextSectionIdx);
+        assertThat(providerPreference.substring(colourGateIdx, colourGateCloseIdx))
+                .contains("target=\"_blank\" rel=\"noopener noreferrer\"")
+                .contains("<i class=\"fas fa-palette\" aria-hidden=\"true\"></i> <fmt:message key=\"provider.setColour.title\"/>");
+
+        String colourPicker = Files.readString(
+                PROVIDER_PREFERENCE_JSP.resolveSibling("providerColourPicker.jsp"), StandardCharsets.UTF_8);
+        assertThat(colourPicker).doesNotContain("validate()");
     }
 
     @Test
-    @DisplayName("the legacy sheet resolves the week or zoom before selecting a date and a saved provider")
+    @DisplayName("the legacy sheet strictly parses view and authorizes week or zoom before selecting a date and a saved provider")
     void shouldResolveLegacyProvider_beforeAdjustingWeekAndApplyingSavedView() throws IOException {
         String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
 
         assertThat(day).containsSubsequence(
-                "if (ScheduleViewRoute.legacyRequested(request) && (isWeekView || view == 1))",
-                "legacyZoom = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,"
+                "int view = \"1\".equals(request.getParameter(\"view\")) ? 1 : 0;",
+                "boolean isLegacyRequested = ScheduleViewRoute.legacyRequested(request);",
+                "if (isWeekView || view != 0)",
+                "authorizedTarget = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,"
                         + " isMobileOptimized, request.getParameter(\"curProvider\"), isWeekView ? provNum : null)",
-                "if (isWeekView || legacyZoom == null) { view = 0;",
-                "if (legacyZoom == null) { isWeekView = false;",
+                "if (isWeekView || authorizedTarget == null) { view = 0;",
+                "if (authorizedTarget == null) { isWeekView = false;",
+                "ScheduleResourceResolver.ScheduleResource legacyZoom = isLegacyRequested ? authorizedTarget : null;",
                 "cal.add(Calendar.DATE,",
+                "boolean isSingleProviderSaved = mygroupno != null && providerBean.get(mygroupno) != null;",
                 "if (legacyZoom != null && !isWeekView) { numProvider = 1;",
                 "curProvider_no = new String[]{legacyZoom.providerNo()};",
                 "curProviderName = new String[]{legacyZoom.name()};",
-                "else if (mygroupno != null && providerBean.get(mygroupno) != null)",
-                "if (isWeekView && legacyZoom != null && !Arrays.asList(curProvider_no).contains(provNum))",
-                "curProvider_no[numProvider] = legacyZoom.providerNo();",
-                "curProviderName[numProvider] = legacyZoom.name();",
+                "else if (isSingleProviderSaved)",
+                "curProvider_no = new String[]{authorizedTarget.providerNo()};",
+                "curProviderName = new String[]{authorizedTarget.name()};",
+                "if (isWeekView && authorizedTarget != null && (isLegacyRequested || !isSingleProviderSaved)"
+                        + " && !Arrays.asList(curProvider_no).contains(authorizedTarget.providerNo()))",
+                "curProvider_no[numProvider] = authorizedTarget.providerNo();",
+                "curProviderName[numProvider] = authorizedTarget.name();",
                 "numProvider++;");
     }
 
     @Test
-    @DisplayName("legacy zoom and week navigation keep the explicit route so each date rechecks the provider")
+    @DisplayName("legacy zoom and week navigation keep the explicit route, safe URI encoding, review(), Alt+C, and Quick Search")
     void shouldPreserveResolvedLegacyView_whenChangingDatesOrUpdatingStatus() throws IOException {
         String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
         assertThat(day).containsSubsequence(
+                "function legacyViewSuffix()",
+                "function goWeekView(s)",
+                "+ legacyViewSuffix();",
+                "function goZoomView(s, n)",
+                "+ legacyViewSuffix();",
+                "function review(key)",
+                "var targetUrl = new URL(self.location.href);",
+                "targetUrl.searchParams.set(\"viewall\", key);",
+                "int navView = view;",
+                "SafeEncode.forUriComponent(resolvedCurProvider).replace(\"~\", \"%7E\")",
+                "SafeEncode.forUriComponent(resolvedCurProviderName).replace(\"~\", \"%7E\")",
                 "String viewString = view == 0 ? \"&view=0\" : \"&view=1\" + curProviderString + curProviderNameString;",
                 "if (legacyZoom != null) {",
                 "viewString += \"&scheduleView=legacy\";",
+                "id=\"scheduleView\" value=\"<carlos:encode value='<%= String.valueOf(navView) %>' context=\"htmlAttribute\"/>\"",
+                "id=\"scheduleCurProvider\"",
+                "id=\"scheduleLegacyRoute\"",
                 "(day-7):(day-1)%><%=viewString%>",
                 "String calendarView = legacyZoom == null ? \"&view=0\" : viewString;",
+                "URLEncoder.encode(calendarView + \"&displaymode=day&dboperation=searchappointmentday&viewall=\" + encodedCalendarViewAll",
                 "(day+7):(day+1)%><%=viewString%>",
-                "<%=viewString.substring(1)%>");
-        assertThat(Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8))
-                .containsSubsequence("qsParm['scheduleView'] === 'legacy'", "destination += '&scheduleView=legacy';");
+                "<%=viewString.substring(1)%>",
+                "case <fmt:message key=\"global.calendarShortcut\"/> : popupOscarRx(425, 430, '<carlos:encode value='<%= calendarUrl %>' context=\"javaScript\"/>');",
+                "var targetView = (scheduleView === '1' && scheduleCurProvider) ? '1' : '0';");
+
+        String script = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
+        assertThat(script).containsSubsequence(
+                "decodeURIComponent(val.replace(/\\+/g, ' '))",
+                "qsParm['scheduleView'] === 'legacy' && (qsParm['view'] === '1' || qsParm['weekView'] === 'true')",
+                "destination += '&scheduleView=legacy';",
+                "decodeURIComponent(kv.slice(1).join('=').replace(/\\+/g, ' '))");
+
         assertThat(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP.resolveSibling("provideraddstatus.jsp"),
                 StandardCharsets.UTF_8))
                 .containsSubsequence("\"legacy\".equals(request.getParameter(\"scheduleView\"))",

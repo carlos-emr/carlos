@@ -291,7 +291,7 @@
     }
     int lenLimitedS = 3; //S - short
     int len = lenLimitedL;
-    int view = request.getParameter("view") != null ? Integer.parseInt(request.getParameter("view")) : 0; //0-multiple views, 1-single view
+    int view = "1".equals(request.getParameter("view")) ? 1 : 0; //0-multiple views, 1-single view
     //// THIS IS THE VALUE I HAVE BEEN LOOKING FOR!!!!!
     boolean bDispTemplatePeriod = (oscarVariables.getProperty("receptionist_alt_view") != null && oscarVariables.getProperty("receptionist_alt_view").equals("yes")); // true - display as schedule template period, false - display as preference
 
@@ -318,23 +318,25 @@
     if (provNum == null || provNum.isBlank()) {
         isWeekView = false;
     }
+    boolean isLegacyRequested = ScheduleViewRoute.legacyRequested(request);
     boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
-    ScheduleResourceResolver.ScheduleResource legacyZoom = null;
-    if (ScheduleViewRoute.legacyRequested(request) && (isWeekView || view == 1)) {
+    ScheduleResourceResolver.ScheduleResource authorizedTarget = null;
+    if (isWeekView || view != 0) {
         ScheduleResourceResolver resolver = SpringUtils.getBean(ScheduleResourceResolver.class);
         if (resolver != null) {
-            legacyZoom = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,
+            authorizedTarget = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,
                     isMobileOptimized, request.getParameter("curProvider"), isWeekView ? provNum : null).orElse(null);
         }
         // Weeks use provider_no. Discard a previous day's zoom, including on subsequent links.
-        if (isWeekView || legacyZoom == null) {
+        if (isWeekView || authorizedTarget == null) {
             view = 0;
         }
         // Fall back to the ordinary day before adjusting its date to the start of a week.
-        if (legacyZoom == null) {
+        if (authorizedTarget == null) {
             isWeekView = false;
         }
     }
+    ScheduleResourceResolver.ScheduleResource legacyZoom = isLegacyRequested ? authorizedTarget : null;
     int nProvider;
 
     GregorianCalendar cal = new GregorianCalendar();
@@ -559,12 +561,13 @@
 
             function review(key) {
                 if (self.location.href.lastIndexOf("?") > 0) {
-                    if (self.location.href.lastIndexOf("&viewall=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&viewall="));
-                    else a = self.location.href;
-                } else {
-                    a = "<%= request.getContextPath() %>/provider/providercontrol?year=" + document.jumptodate.year.value + "&month=" + document.jumptodate.month.value + "&day=" + document.jumptodate.day.value + "&view=0&displaymode=day&dboperation=searchappointmentday&site=" + "<%=(selectedSite==null? "none" : SafeEncode.forJavaScriptBlock(selectedSite) )%>";
+                    var targetUrl = new URL(self.location.href);
+                    targetUrl.searchParams.set("viewall", key);
+                    self.location.href = targetUrl.toString();
+                    return;
                 }
-                self.location.href = a + "&viewall=" + key;
+                var a = "<%= request.getContextPath() %>/provider/providercontrol?year=" + document.jumptodate.year.value + "&month=" + document.jumptodate.month.value + "&day=" + document.jumptodate.day.value + "&view=0&displaymode=day&dboperation=searchappointmentday&site=" + "<%=(selectedSite==null? "none" : SafeEncode.forJavaScriptBlock(selectedSite) )%>";
+                self.location.href = a + "&viewall=" + encodeURIComponent(key);
             }
 
 
@@ -710,11 +713,12 @@
             }
         }
 
+        boolean isSingleProviderSaved = mygroupno != null && providerBean.get(mygroupno) != null;
         if (legacyZoom != null && !isWeekView) {
             numProvider = 1;
             curProvider_no = new String[]{legacyZoom.providerNo()};
             curProviderName = new String[]{legacyZoom.name()};
-        } else if (mygroupno != null && providerBean.get(mygroupno) != null) { //single appointed providers view
+        } else if (isSingleProviderSaved) { //single appointed providers view
             numProvider = 1;
             curProvider_no = new String[numProvider];
             curProviderName = new String[numProvider];
@@ -819,20 +823,20 @@
                 }
             } else { //single view
                 numProvider = 1;
-                curProvider_no = new String[numProvider];
-                curProviderName = new String[numProvider];
-                curProvider_no[0] = request.getParameter("curProvider");
-                curProviderName[0] = request.getParameter("curProviderName");
+                curProvider_no = new String[]{authorizedTarget.providerNo()};
+                curProviderName = new String[]{authorizedTarget.name()};
             }
         }
 
         // The week picker still offers the saved day columns. Include the authorized week
-        // provider when it is outside that list so the week loop can select it by provider_no.
-        if (isWeekView && legacyZoom != null && !Arrays.asList(curProvider_no).contains(provNum)) {
+        // provider when it is outside that list (for explicit legacy links or non-pinned
+        // group views such as Month week links) so the week loop can select it by provider_no.
+        if (isWeekView && authorizedTarget != null && (isLegacyRequested || !isSingleProviderSaved)
+                && !Arrays.asList(curProvider_no).contains(authorizedTarget.providerNo())) {
             curProvider_no = Arrays.copyOf(curProvider_no, numProvider + 1);
             curProviderName = Arrays.copyOf(curProviderName, numProvider + 1);
-            curProvider_no[numProvider] = legacyZoom.providerNo();
-            curProviderName[numProvider] = legacyZoom.name();
+            curProvider_no[numProvider] = authorizedTarget.providerNo();
+            curProviderName[numProvider] = authorizedTarget.name();
             numProvider++;
         }
 
@@ -843,8 +847,13 @@
 
         //later in the code there is a complex inline ternary function that uses view as a parameter.
         //the following code "caches" the result of this function (as viewString) before setting view=1
-        String curProviderString = request.getParameter("curProvider") != null ? "&curProvider=" + SafeEncode.forUriComponent(request.getParameter("curProvider")) : "";
-        String curProviderNameString = request.getParameter("curProviderName") != null ? "&curProviderName=" + URLEncoder.encode(request.getParameter("curProviderName"), StandardCharsets.UTF_8) : "";
+        int navView = view;
+        String resolvedCurProvider = (authorizedTarget != null && !isWeekView) ? authorizedTarget.providerNo() : null;
+        String resolvedCurProviderName = (authorizedTarget != null && !isWeekView) ? authorizedTarget.name() : null;
+        String curProviderString = resolvedCurProvider != null
+                ? "&curProvider=" + SafeEncode.forUriComponent(resolvedCurProvider).replace("~", "%7E") : "";
+        String curProviderNameString = resolvedCurProviderName != null
+                ? "&curProviderName=" + SafeEncode.forUriComponent(resolvedCurProviderName).replace("~", "%7E") : "";
         String viewString = view == 0 ? "&view=0" : "&view=1" + curProviderString + curProviderNameString;
         if (legacyZoom != null) {
             // Recheck the chosen provider on each date, even if a different single provider is saved.
@@ -902,7 +911,9 @@
     <input type="hidden" id="scheduleVisibleProviderNos" value="<carlos:encode value='<%= java.util.Arrays.stream(curProvider_no).filter(p -> p != null && !p.isEmpty()).collect(java.util.stream.Collectors.joining(",")) %>' context="htmlAttribute"/>"/>
     <%-- Current schedule view parameters needed to rebuild the navigation URL after finding a slot --%>
     <input type="hidden" id="scheduleViewAll" value="<carlos:encode value='<%= request.getParameter("viewall") != null ? request.getParameter("viewall") : "1" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-    <input type="hidden" id="scheduleView" value="<carlos:encode value='<%= request.getParameter("view") != null ? request.getParameter("view") : "0" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+    <input type="hidden" id="scheduleView" value="<carlos:encode value='<%= String.valueOf(navView) %>' context="htmlAttribute"/>"/>
+    <input type="hidden" id="scheduleCurProvider" value="<carlos:encode value='<%= (navView == 1 && resolvedCurProvider != null) ? resolvedCurProvider : "" %>' context="htmlAttribute"/>"/>
+    <input type="hidden" id="scheduleLegacyRoute" value="<carlos:encode value='<%= legacyZoom != null ? "legacy" : "" %>' context="htmlAttribute"/>"/>
 
     <div id="fixedHeaderWrapper">
     <table id="firstTable" class="noprint">
@@ -1229,10 +1240,12 @@
                 </a>
                 <%
                     String calendarView = legacyZoom == null ? "&view=0" : viewString;
-                    String calendarUrl = request.getContextPath() + "/share/CalendarPopup?urlfrom=" + request.getContextPath() + "/provider/providercontrol" + "&year=" + strYear + "&month=" + strMonth + "&param=" + URLEncoder.encode(calendarView + "&displaymode=day&dboperation=searchappointmentday&viewall=" + viewall, "UTF-8");
+                    String encodedCalendarViewAll = SafeEncode.forUriComponent(io.github.carlos_emr.carlos.util.StringUtils.noNull(viewall)).replace("~", "%7E");
+                    String calendarUrl = request.getContextPath() + "/share/CalendarPopup?urlfrom=" + request.getContextPath() + "/provider/providercontrol" + "&year=" + strYear + "&month=" + strMonth + "&param=" + URLEncoder.encode(calendarView + "&displaymode=day&dboperation=searchappointmentday&viewall=" + encodedCalendarViewAll, StandardCharsets.UTF_8);
 
                     if (isWeekView) {
-                        calendarUrl += URLEncoder.encode("&weekView=true&provider_no=" + provNum, "UTF-8");
+                        String calendarWeekProvider = authorizedTarget != null ? authorizedTarget.providerNo() : io.github.carlos_emr.carlos.util.StringUtils.noNull(provNum);
+                        calendarUrl += URLEncoder.encode("&weekView=true&provider_no=" + SafeEncode.forUriComponent(calendarWeekProvider).replace("~", "%7E"), StandardCharsets.UTF_8);
                     }
                 %>
                 <b><a href="#" class="clickable-date" onclick="popupPage(425,430,'<%=calendarUrl%>'); return false;"
@@ -1399,7 +1412,7 @@
                             <%
                                 for (nProvider = 0; nProvider < numProvider; nProvider++) {
                             %>
-                            <option value="<%=curProvider_no[nProvider]%>"<%=curProvider_no[nProvider].equals(provNum) ? " selected" : ""%>><%=curProviderName[nProvider]%>
+                            <option value="<carlos:encode value='<%= curProvider_no[nProvider] %>' context="htmlAttribute"/>"<%=curProvider_no[nProvider].equals(provNum) ? " selected" : ""%>><carlos:encode value='<%= curProviderName[nProvider] %>' context="html"/>
                             </option>
                             <%
                                 }
@@ -2519,7 +2532,7 @@
                         newWindow("<%= request.getContextPath() %>/administration", "admin");
                         return false;  //run code for 'A'dmin
                     case <fmt:message key="global.calendarShortcut"/> :
-                        popupOscarRx(425, 430, '<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<%= request.getContextPath() %>/provider/providercontrol&year=<%=strYear%>&month=<%=strMonth%>&param=<%=URLEncoder.encode("&view=0&displaymode=day&dboperation=searchappointmentday","UTF-8")%>');
+                        popupOscarRx(425, 430, '<carlos:encode value='<%= calendarUrl %>' context="javaScript"/>');
                         return false;  //run code for 'C'alendar
                     case <fmt:message key="global.edocShortcut"/> :
                         popupOscarRx('800', '1200', '<%= request.getContextPath() %>/documentManager/ViewDocumentReport?function=providers&functionid=<%=SafeEncode.forUriComponent(loggedInInfo1.getLoggedInProviderNo())%>', 'edocView');
@@ -2658,6 +2671,8 @@
         // var scheduleVisibleProviderNos = document.getElementById('scheduleVisibleProviderNos').value; // Reserved for future multi-provider slot search
         var scheduleViewAll = document.getElementById('scheduleViewAll').value;
         var scheduleView = document.getElementById('scheduleView').value;
+        var scheduleCurProvider = (document.getElementById('scheduleCurProvider') || {value: ''}).value;
+        var scheduleLegacyRoute = (document.getElementById('scheduleLegacyRoute') || {value: ''}).value;
 
         <%-- OWASP-encode each i18n message for JavaScript string context --%>
         <fmt:message var="qsNoPatientsFound"    key="provider.appointmentProviderAdminDay.quickSearch.noPatientsFound"/>
@@ -2978,15 +2993,22 @@
                     }
 
                     // Navigate the schedule to the next available day (include provider_no to preserve schedule context)
+                    var targetView = (scheduleView === '1' && scheduleCurProvider) ? '1' : '0';
                     var navUrl = '<%= request.getContextPath() %>/provider/providercontrol'
                         + '?year='          + encodeURIComponent(String(slot.year))
                         + '&month='         + encodeURIComponent(String(slot.month))
                         + '&day='           + encodeURIComponent(String(slot.day))
-                        + '&view='          + encodeURIComponent(scheduleView)
+                        + '&view='          + encodeURIComponent(targetView)
                         + '&displaymode=day'
                         + '&dboperation=searchappointmentday'
                         + '&viewall='       + encodeURIComponent(scheduleViewAll)
                         + '&provider_no='   + encodeURIComponent(slot.providerNo);
+                    if (targetView === '1') {
+                        navUrl += '&curProvider=' + encodeURIComponent(scheduleCurProvider);
+                        if (scheduleLegacyRoute === 'legacy') {
+                            navUrl += '&scheduleView=legacy';
+                        }
+                    }
                     window.location.href = navUrl;
                 })
                 .catch(function(err) {

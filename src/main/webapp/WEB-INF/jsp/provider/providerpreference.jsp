@@ -1089,7 +1089,7 @@
                 <div class="pref-label"><fmt:message key="provider.setColour.msgProviderColour"/></div>
                 <div class="pref-value">
                     <a href="${pageContext.request.contextPath}/setProviderColour" class="pref-link" target="_blank" rel="noopener noreferrer">
-                        <i class="fas fa-palette"></i> <fmt:message key="provider.setColour.msgProviderColour"/>
+                        <i class="fas fa-palette" aria-hidden="true"></i> <fmt:message key="provider.setColour.title"/>
                     </a>
                 </div>
             </div>

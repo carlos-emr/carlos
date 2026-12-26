@@ -573,7 +573,7 @@ one small page and reads nothing about any patient. The search that was waiting 
 the window that pressed Connect, in the browser's `sessionStorage`: the patient number, the
 period and the time, and nothing else. The page's script reads it and, when it is no more
 than 15 minutes old, goes to `dhdr/history` for that patient. There the usual access check
-runs, and the page uses the kept period for its first search and then discards it. With
+runs, and the page auto-posts the search with the kept period and then discards it. With
 nothing kept, the page says that ONE ID is connected and asks the user to reopen DHDR from
 the chart. Nothing is kept on the server and nothing is written to the database.
 The four routes that continue a consent step name a decision by its number. Each first
@@ -730,7 +730,7 @@ Rules common to all three:
 1. The user clicks **DHDR** in the link bar of the prescribing screen. `ViewDhdrHistory2Action`
    renders the page shell for that one patient.
 2. The user clicks **Search** to post to `dhdr/search` with the selected period (defaulting to
-   the configured period), or — straight after a ONE ID reconnect — the page auto-posts with the
+   the default search period), or — straight after a ONE ID reconnect — the page auto-posts with the
    period this window kept (section 6.5). The user can change the period and search again; that
    never changes a default.
 3. `SearchDhdr2Action` checks `_rx` read for the patient through the existing

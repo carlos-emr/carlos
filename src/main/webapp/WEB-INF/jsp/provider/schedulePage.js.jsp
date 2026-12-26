@@ -194,7 +194,7 @@ function getQSValues() {
         if (pos > 0) {
             var key = parms[i].substring(0, pos);
             var val = parms[i].substring(pos + 1);
-            qsParm[key] = decodeURIComponent(val);
+            qsParm[key] = decodeURIComponent(val.replace(/\+/g, ' '));
         }
     }
 }
@@ -859,8 +859,8 @@ if (parts.length > 1) {
     for (var i = 0; i < pairs.length; i++) {
         if (!pairs[i]) { continue; }
         var kv = pairs[i].split('=');
-        var name = decodeURIComponent(kv[0]);
-        var value = kv.length > 1 ? decodeURIComponent(kv.slice(1).join('=')) : '';
+        var name = decodeURIComponent(kv[0].replace(/\+/g, ' '));
+        var value = kv.length > 1 ? decodeURIComponent(kv.slice(1).join('=').replace(/\+/g, ' ')) : '';
         body.append(name, value);
     }
 }
