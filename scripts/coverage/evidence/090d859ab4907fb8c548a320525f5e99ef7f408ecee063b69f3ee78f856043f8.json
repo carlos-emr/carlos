@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8027c7a3cdc7db5fd88f2c2c1f64e90d3710954d",
+  "comparisonSha256": "7e0d630ad8269103bb9b4e133b7cc14ed6ddb5ceefb5d434ff6f9c70424558a9",
+  "baselineCommit": "8417d5dbe324413909d9608d67ccfef8cd97c113",
+  "baselineSourceTree": "8027c7a3cdc7db5fd88f2c2c1f64e90d3710954d",
+  "baselineReportSha256": "7b7659b88ce33b99c7b0b727046e224cc37b3e82ad224c2ca1ddf8c7c0eae44b",
+  "baselineLane": "JDK 25 focused JDBC, CDS, lock and cleanup tests plus MariaDB 11.8.8 report lease and connector suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "executableLines": 79,
+      "lines": 75.9493670886076,
+      "instructions": 93.56884057971014,
+      "branches": 64.0,
+      "sourceBlob": "06d66586917242b60e1eee3e56d842aa493b62d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java": {
+      "executableLines": 64,
+      "lines": 90.625,
+      "instructions": 88.76811594202898,
+      "branches": 81.57894736842105,
+      "sourceBlob": "ad4e84bbaacaee843a7e07b20cc9f8f287f2a73b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 557,
+      "lines": 84.02154398563734,
+      "instructions": 84.06289842753931,
+      "branches": 79.54545454545455,
+      "sourceBlob": "62c2f96adad927dac6277582bbf3cf406a3ca250"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 180,
+      "lines": 88.33333333333333,
+      "instructions": 87.39255014326648,
+      "branches": 77.98165137614679,
+      "sourceBlob": "c4da9090bba916cd4e5638e0a3d9205c44a9b877"
+    }
+  }
+}

@@ -22,8 +22,6 @@ import org.mariadb.jdbc.Configuration;
 import org.mariadb.jdbc.export.HaMode;
 import java.sql.SQLException;
 import java.util.Properties;
-import org.apache.commons.dbcp2.ConnectionFactory;
-import org.apache.commons.dbcp2.DriverConnectionFactory;
 
 /**
  * Per-factory network policy for controlled CDS connections; ordinary default-off pools are
@@ -90,13 +88,14 @@ public final class CdsJdbcConnectionTimeouts {
      * Clone the resolved driver, URL and credential properties; never mutate shared pool
      * configuration.
      */
-    public static ConnectionFactory bounded(ConnectionFactory factory) throws SQLException {
-        if (!(factory instanceof DriverConnectionFactory configured)) throw invalid();
-        Properties original = configured.getProperties();
+    public static CarlosConnectionFactory bounded(CarlosConnectionFactory factory) throws SQLException {
+        if (!(factory instanceof CarlosDriverConnectionFactory(var driver, var connectionString, var original))) {
+            throw invalid();
+        }
         Properties copy = new Properties();
         for (String name : original.stringPropertyNames())
             copy.setProperty(name, original.getProperty(name));
-        String url = configured.getConnectionString();
+        String url = connectionString;
         if (url == null
                 || !(url.startsWith("jdbc:mysql://") || url.startsWith("jdbc:mariadb://"))) {
             throw singleHostRequired();
@@ -140,7 +139,7 @@ public final class CdsJdbcConnectionTimeouts {
                             + connect
                             + "&socketTimeout="
                             + socket;
-            return new DriverConnectionFactory(configured.getDriver(), url, copy);
+            return new CarlosDriverConnectionFactory(driver, url, copy);
         } catch (SQLException malformed) {
             if ("CDS_JDBC_SINGLE_HOST_REQUIRED".equals(malformed.getMessage()))
                 throw singleHostRequired();

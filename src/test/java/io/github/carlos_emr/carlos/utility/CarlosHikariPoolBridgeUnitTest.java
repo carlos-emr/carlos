@@ -1,0 +1,385 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.utility;
+
+import com.zaxxer.hikari.HikariDataSource;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.sql.Connection;
+import java.sql.Driver;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests verifying that {@link CarlosDataSource} delegates connection pooling to
+ * {@link HikariDataSource} via {@link CarlosHikariPoolBridge}, enforces MariaDB-safe pool
+ * lifetimes, executes {@code connectionInitSqls}, supports eviction, and honors the opt-in
+ * acquisition stack-trace toggle.
+ *
+ * @since 2026-12-24
+ */
+@Tag("unit")
+@Isolated
+class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
+
+    @AfterEach
+    void tearDown() {
+        CarlosDataSource.clearTrackingState();
+    }
+
+    @Test
+    void shouldBackDataSourceWithHikariPool_whenBorrowingAndClosingConnections() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            assertThat(pool.isWrapperFor(DataSource.class)).isTrue();
+            assertThat(pool.unwrap(DataSource.class)).isSameAs(pool);
+            assertThat(pool.isWrapperFor(HikariDataSource.class)).isFalse();
+            assertThatThrownBy(() -> pool.unwrap(HikariDataSource.class)).isInstanceOf(SQLException.class);
+            assertThat(pool.isPoolInitialized()).isFalse();
+
+            DataSource delegate = pool.createDataSource();
+            assertThat(pool.isWrapperFor(HikariDataSource.class)).isTrue();
+            assertThat(pool.unwrap(HikariDataSource.class)).isSameAs(delegate);
+            assertThat(delegate).isInstanceOf(HikariDataSource.class);
+
+            HikariDataSource hikari = (HikariDataSource) delegate;
+            assertThat(hikari.getMaximumPoolSize()).isEqualTo(4);
+            assertThat(hikari.getMinimumIdle()).isEqualTo(2);
+            assertThat(hikari.getMaxLifetime()).isEqualTo(CarlosHikariPoolBridge.DEFAULT_MAX_LIFETIME_MS);
+            assertThat(hikari.getKeepaliveTime()).isEqualTo(CarlosHikariPoolBridge.DEFAULT_KEEPALIVE_TIME_MS);
+
+            try (Connection conn = pool.getConnection();
+                 Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT 1")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(1);
+                assertThat(pool.getNumActive()).isEqualTo(1);
+            }
+
+            assertThat(pool.getNumActive()).isZero();
+            assertThat(pool.getNumIdle()).isGreaterThanOrEqualTo(1);
+        }
+    }
+
+    @Test
+    void shouldExecuteConnectionInitSqls_whenOpeningPhysicalConnections() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setConnectionInitSqls(List.of("SET @carlos_init_marker = 42"));
+            try (Connection conn = pool.getConnection();
+                 Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT @carlos_init_marker")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(42);
+            }
+        }
+    }
+
+    @Test
+    void shouldPreserveWrapperIdentityAndNativeUnwrap_whenGuardingPhysicalConnections() throws Exception {
+        var policy = new CarlosHikariPoolBridge.ReturnPolicy();
+        try (var physical = java.sql.DriverManager.getConnection("jdbc:h2:mem:identity_" + UUID.randomUUID())) {
+            var guarded = policy.guard(physical);
+            assertThat(guarded.equals(guarded)).isTrue();
+            assertThat(guarded.equals(physical)).isFalse();
+            assertThat(guarded.hashCode()).isEqualTo(System.identityHashCode(guarded));
+            assertThat(guarded.toString()).isEqualTo(physical.toString());
+            assertThat(guarded.isWrapperFor(org.h2.jdbc.JdbcConnection.class)).isTrue();
+            assertThat(guarded.unwrap(org.h2.jdbc.JdbcConnection.class)).isSameAs(physical);
+        }
+    }
+
+    @Test
+    void shouldKeepJdbcBackReferencesOnTheTrackedLease_whenUsingPooledConnections() throws Exception {
+        try (var pool = newH2Pool()) {
+            try (var lease = pool.getConnection();
+                    var statement = lease.prepareStatement("SELECT 1");
+                    var rows = statement.executeQuery()) {
+                assertThat(lease.unwrap(Connection.class)).isSameAs(lease);
+                assertThat(lease.getMetaData().getConnection()).isSameAs(lease);
+                assertThat(rows.getStatement()).isSameAs(statement);
+                assertThat(statement.getConnection()).isSameAs(lease);
+                assertThat(statement.isWrapperFor(Statement.class)).isTrue();
+                assertThat(statement.unwrap(Statement.class)).isSameAs(statement);
+                assertThat(rows.isWrapperFor(ResultSet.class)).isTrue();
+                assertThat(rows.unwrap(ResultSet.class)).isSameAs(rows);
+                assertThat(rows.isClosed()).isFalse();
+                pool.invalidateConnection(lease);
+                assertThat(rows.isClosed()).isTrue();
+                assertThat(statement.isClosed()).isTrue();
+                assertThatThrownBy(rows::next).isInstanceOf(SQLException.class);
+            }
+        }
+    }
+
+    @Test
+    void shouldPreserveDriverCursorSemantics_whenReadingDatabaseMetadata() throws Exception {
+        try (var pool = newH2Pool(); var lease = pool.getConnection();
+                var tables = lease.getMetaData().getTables(null, null, "%", null)) {
+            // H2 creates its metadata cursor without a statement.
+            assertThat(tables.getStatement()).isNull();
+            assertThat(tables.isWrapperFor(Connection.class)).isFalse();
+            assertThatThrownBy(() -> tables.unwrap(Connection.class)).isInstanceOf(SQLException.class);
+            assertThat(tables.next()).isTrue();
+            assertThat(tables.getString("TABLE_NAME")).isNotBlank();
+            tables.close();
+            assertThat(tables.isClosed()).isTrue();
+            assertThat(lease.isValid(1)).isTrue();
+        }
+    }
+
+    @Test
+    void shouldBoundTheEntireValidatedCheckout_whenTheReplacementDriverIgnoresInterruption() throws Exception {
+        DataSource source = mock(DataSource.class);
+        Connection stale = mock(Connection.class);
+        Connection late = mock(Connection.class);
+        var validating = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var discarded = new CountDownLatch(1);
+        when(source.getConnection()).thenReturn(stale, late);
+        when(late.isValid(org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+            validating.countDown();
+            // Simulate a driver that can finish validation after the caller times out.
+            while (release.getCount() != 0) {
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) throw new AssertionError("Driver never released");
+                } catch (InterruptedException ignored) {
+                    // No interrupt support in this synthetic driver.
+                }
+            }
+            return true;
+        });
+        org.mockito.Mockito.doAnswer(call -> {
+            discarded.countDown();
+            return null;
+        }).when(late).close();
+        try (var pool = new CarlosDataSource() {
+            @Override protected DataSource createDataSource() { return source; }
+        }; var callers = Executors.newSingleThreadExecutor()) {
+            pool.setTestOnBorrow(true);
+            pool.setMaxWaitMillis(500);
+            var checkout = callers.submit(() -> pool.getConnection());
+            try {
+                assertThat(validating.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> checkout.get(3, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(SQLTimeoutException.class);
+                verify(stale).close();
+            } finally {
+                release.countDown();
+            }
+            assertThat(discarded.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+        }
+    }
+
+    @Test
+    void shouldRejectForeignHikariProxies_whenTheSourceCannotProveOwnership() throws Exception {
+        try (var first = newH2Pool(); var second = newH2Pool()) {
+            var foreign = (HikariDataSource) first.createDataSource();
+            var owner = (HikariDataSource) second.createDataSource();
+            try (var raw = owner.getConnection()) {
+                assertThat(CarlosDataSource.tryEvictFromPool(foreign, raw)).isFalse();
+                assertThat(raw.isValid(1)).isTrue();
+                assertThat(second.getNumActive()).isOne();
+            }
+            assertThat(second.getNumActive()).isZero();
+        }
+    }
+
+    @Test
+    void shouldEvictAndUntrackConnection_whenInvalidated() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            Connection conn = pool.getConnection();
+            assertThat(pool.getNumActive()).isEqualTo(1);
+            assertThat(CarlosDataSource.isConnectionTracked(conn)).isTrue();
+
+            pool.invalidateConnection(conn);
+
+            assertThat(CarlosDataSource.isConnectionTracked(conn)).isFalse();
+            assertThat(pool.getNumActive()).isZero();
+        }
+    }
+
+    @Test
+    void shouldSkipAcquisitionStackTraceCapture_whenDisabledForProduction() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setCaptureAcquisitionTraces(false);
+            try (Connection conn = pool.getConnection();
+                 LogCapture capture = LogCapture.forLogger(CarlosDataSource.logger.getName())) {
+                assertThat(CarlosDataSource.isConnectionTracked(conn)).isTrue();
+                CarlosDataSource.logDebugMapToError();
+                assertThat(capture.messages()).anySatisfy(msg ->
+                        assertThat(msg).contains(conn.toString()).doesNotContain(".trackConnection("));
+            }
+        }
+    }
+
+    @Test
+    void shouldRejectBorrowAfterClose_whenPoolIsClosed() throws Exception {
+        CarlosDataSource pool = newH2Pool();
+        try (Connection conn = pool.getConnection()) {
+            assertThat(conn.isClosed()).isFalse();
+        }
+        pool.close();
+
+        assertThat(pool.isClosed()).isTrue();
+        assertThat(pool.getNumActive()).isZero();
+        assertThat(pool.getNumIdle()).isZero();
+        assertThatThrownBy(pool::getConnection).isInstanceOf(SQLException.class);
+    }
+
+    @Test
+    void shouldPropagateValidationTimeout_toHikariConfigAndLiveMxBean() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setMaxWaitMillis(15_000L);
+            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(11));
+
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            assertThat(hikari.getValidationTimeout()).isEqualTo(11_000L);
+            assertThat(pool.getValidationQueryTimeoutDuration()).isEqualTo(java.time.Duration.ofSeconds(11));
+
+            // Updating validation timeout dynamically clamps to connection timeout.
+            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(30));
+            assertThat(hikari.getValidationTimeout()).isEqualTo(15_000L);
+
+            // Tightening connection timeout also clamps live validation timeout.
+            pool.setMaxWaitMillis(4_000L);
+            assertThat(hikari.getConnectionTimeout()).isEqualTo(4_000L);
+            assertThat(hikari.getValidationTimeout()).isEqualTo(4_000L);
+        }
+    }
+
+    @Test
+    void shouldExecuteMixedSetAndSelectConnectionInitSqls_whenOpeningPhysicalConnections() throws Exception {
+        try (CarlosDataSource pool = newH2Pool()) {
+            pool.setConnectionInitSqls(List.of(
+                    "SET @carlos_init_a = 10",
+                    "SELECT 1",
+                    "SET @carlos_init_b = 32"));
+            try (Connection conn = pool.getConnection();
+                 Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT @carlos_init_a + @carlos_init_b")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(42);
+            }
+        }
+    }
+
+    @Test
+    void shouldProtectFactoryProperties_whenDriverMutatesPropertiesOnConnect() throws Exception {
+        Properties initial = new Properties();
+        initial.setProperty("user", "FAKE-user");
+        initial.setProperty("customOpt", "kept");
+        List<String> observedValues = new ArrayList<>();
+        Driver mutatingDriver = mock(Driver.class);
+        when(mutatingDriver.connect(eq("jdbc:h2:mem:mutating"), any(Properties.class))).thenAnswer(call -> {
+            Properties passed = call.getArgument(1);
+            observedValues.add(passed.getProperty("customOpt"));
+            passed.clear();
+            return mock(Connection.class);
+        });
+
+        CarlosDriverConnectionFactory factory =
+                new CarlosDriverConnectionFactory(mutatingDriver, "jdbc:h2:mem:mutating", initial);
+        initial.clear();
+
+        assertThat(factory.createConnection()).isNotNull();
+        assertThat(factory.createConnection()).isNotNull();
+        assertThat(observedValues).containsExactly("kept", "kept");
+        assertThat(factory.properties().getProperty("customOpt")).isEqualTo("kept");
+    }
+
+    @Test
+    void shouldClosePhysicalConnection_whenInitSqlFails() throws Exception {
+        Connection physical = mock(Connection.class);
+        Statement initStmt = mock(Statement.class);
+        SQLException initFailure = new SQLException("synthetic init SQL failure");
+        SQLException closeFailure = new SQLException("synthetic close failure");
+        when(physical.createStatement()).thenReturn(initStmt);
+        when(initStmt.execute("SET @carlos_bad = 1")).thenThrow(initFailure);
+        doThrow(closeFailure).when(physical).close();
+
+        try (CarlosDataSource pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() {
+                return () -> physical;
+            }
+        }) {
+            pool.setConnectionInitSqls(List.of("SET @carlos_bad = 1"));
+            pool.setMaxTotal(1);
+            pool.setMaxWaitMillis(1_000L);
+
+            assertThatThrownBy(pool::createDataSource)
+                    .isSameAs(initFailure);
+            verify(physical).close();
+            assertThat(initFailure.getSuppressed()).containsExactly(closeFailure);
+        }
+    }
+
+    @Test
+    void shouldRejectNonProxyOrClosedPoolConnections_whenEvictingDirectlyThroughBridge() throws Exception {
+        Connection nonProxy = mock(Connection.class);
+        assertThat(CarlosHikariPoolBridge.tryEvict(null, nonProxy)).isFalse();
+        assertThat(CarlosDataSource.tryEvictFromPool(null, nonProxy)).isFalse();
+        assertThatThrownBy(() -> CarlosHikariPoolBridge.validateEvictable(null, nonProxy))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(CarlosHikariPoolBridge.threadsAwaitingConnection(null)).isZero();
+        assertThat(CarlosHikariPoolBridge.normalizeConnectionTimeout(0L))
+                .isEqualTo(CarlosHikariPoolBridge.DEFAULT_CONNECTION_TIMEOUT_MS);
+
+        try (CarlosDataSource pool = newH2Pool()) {
+            HikariDataSource hikari = (HikariDataSource) pool.createDataSource();
+            assertThat(CarlosHikariPoolBridge.tryEvict(hikari, nonProxy)).isFalse();
+            assertThat(CarlosDataSource.tryEvictFromPool(hikari, nonProxy)).isFalse();
+            assertThatThrownBy(() -> CarlosHikariPoolBridge.validateEvictable(hikari, nonProxy))
+                    .isInstanceOf(IllegalStateException.class);
+
+            try (Connection raw = hikari.getConnection()) {
+                assertThat(CarlosDataSource.tryEvictFromPool(hikari, raw)).isFalse();
+                assertThat(raw.isValid(1)).isTrue();
+                assertThat(pool.getNumActive()).isOne();
+            }
+
+            pool.close();
+            assertThat(CarlosHikariPoolBridge.threadsAwaitingConnection(hikari)).isZero();
+            assertThat(CarlosHikariPoolBridge.tryEvict(hikari, nonProxy)).isFalse();
+            assertThatThrownBy(() -> CarlosHikariPoolBridge.evict(hikari, nonProxy))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    private static CarlosDataSource newH2Pool() {
+        CarlosDataSource pool = new CarlosDataSource();
+        pool.setDriverClassName("org.h2.Driver");
+        pool.setUrl("jdbc:h2:mem:hikari_bridge_" + UUID.randomUUID().toString().replace("-", "") + ";DB_CLOSE_DELAY=-1");
+        pool.setUsername("sa");
+        pool.setPassword("");
+        pool.setMaxTotal(4);
+        pool.setMinIdle(2);
+        return pool;
+    }
+}

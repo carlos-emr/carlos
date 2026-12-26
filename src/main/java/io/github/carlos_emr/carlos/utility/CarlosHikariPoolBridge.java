@@ -1,0 +1,511 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.utility;
+
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariConfigMXBean;
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
+import com.zaxxer.hikari.SQLExceptionOverride;
+import com.zaxxer.hikari.pool.ProxyConnection;
+import java.io.PrintWriter;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Statement;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Logger;
+import javax.sql.DataSource;
+
+/**
+ * Bridges {@link CarlosDataSource}'s connection factory (including
+ * {@link MariaDbJdbcCompatibility} normalization and optional
+ * {@link CdsJdbcConnectionTimeouts} bounding) onto a {@link HikariDataSource}
+ * connection pool.
+ *
+ * <p>Default pool lifetimes are aligned with CARLOS's MariaDB {@code wait_timeout = 600}
+ * configuration: {@code maxLifetime = 540_000} ms (9 minutes) and
+ * {@code keepaliveTime = 120_000} ms (2 minutes), preventing stale-connection errors
+ * between borrows. Callers can also request JDBC validation at checkout.</p>
+ *
+ * @since 2026-12-24
+ */
+public final class CarlosHikariPoolBridge {
+
+    /** Default pool size when no positive maximum is configured. */
+    public static final int DEFAULT_MAX_POOL_SIZE = 32;
+
+    /** Default checkout wait timeout in milliseconds (matches legacy {@code db_max_wait}). */
+    public static final long DEFAULT_CONNECTION_TIMEOUT_MS = 20_000L;
+
+    /** Default JDBC4 validation timeout in milliseconds (matches HikariCP default). */
+    public static final long DEFAULT_VALIDATION_TIMEOUT_MS = 5_000L;
+
+    /** Default connection max lifetime (9 min), safely below MariaDB's 600 s {@code wait_timeout}. */
+    public static final long DEFAULT_MAX_LIFETIME_MS = 540_000L;
+
+    /** Default background keepalive interval (2 min) for idle connections. */
+    public static final long DEFAULT_KEEPALIVE_TIME_MS = 120_000L;
+
+    /** Default idle timeout (5 min) when {@code minimumIdle < maximumPoolSize}. */
+    public static final long DEFAULT_IDLE_TIMEOUT_MS = 300_000L;
+
+    /** HikariCP's minimum supported connectionTimeout/validationTimeout in milliseconds. */
+    private static final long MIN_HIKARI_CONNECTION_TIMEOUT_MS = 250L;
+
+    /** HikariCP's minimum supported non-zero maxLifetime/keepaliveTime in milliseconds. */
+    private static final long MIN_HIKARI_LIFETIME_MS = 30_000L;
+
+    /** HikariCP's minimum supported non-zero leakDetectionThreshold in milliseconds. */
+    private static final long MIN_HIKARI_LEAK_DETECTION_MS = 2_000L;
+
+    private static final AtomicInteger POOL_SEQUENCE = new AtomicInteger();
+
+    private CarlosHikariPoolBridge() {}
+
+    /**
+     * Hikari normally recycles the proxy in a finally block even when rollback or
+     * session reset fails with a non-fatal SQL state. Decide before that happens.
+     * Only the returning thread and its own pool see this override.
+     */
+    static final class ReturnPolicy implements SQLExceptionOverride {
+        private final ScopedValue<Boolean> returning = ScopedValue.newInstance();
+
+        @java.lang.Override
+        public Override adjudicate(SQLException failure) {
+            return returning.isBound() ? Override.MUST_EVICT : Override.CONTINUE_EVICT;
+        }
+
+        void close(Connection connection) throws SQLException {
+            try {
+                ScopedValue.where(returning, true).call(() -> {
+                    connection.close();
+                    return null;
+                });
+            } catch (ResetFailure failure) {
+                // Hikari has discarded the session. Preserve the original driver failure.
+                if (failure.getCause() instanceof Error error) throw error;
+                throw (RuntimeException) failure.getCause();
+            }
+        }
+
+        /**
+         * Hikari catches only SQLException before recycling in finally. Translate
+         * unchecked driver failures below Hikari, while the return policy can
+         * still evict. Statement execution and row access need no extra wrapper.
+         */
+        Connection guard(Connection physical) {
+            return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
+                    new Class<?>[] {Connection.class}, (proxy, method, args) -> {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return switch (method.getName()) {
+                                case "equals" -> proxy == args[0];
+                                case "hashCode" -> System.identityHashCode(proxy);
+                                default -> physical.toString();
+                            };
+                        }
+                        try {
+                            return method.invoke(physical, args);
+                        } catch (InvocationTargetException wrapped) {
+                            Throwable cause = wrapped.getCause();
+                            if (returning.isBound() && (cause instanceof RuntimeException || cause instanceof Error)) {
+                                throw new ResetFailure(cause);
+                            }
+                            throw cause;
+                        }
+                    });
+        }
+
+        private static final class ResetFailure extends SQLException {
+            private static final long serialVersionUID = 1L;
+
+            ResetFailure(Throwable cause) {
+                super("JDBC session reset failed", "08006", cause);
+            }
+        }
+    }
+
+    /**
+     * Pool tuning parameters translated from {@link CarlosDataSource}
+     * properties into a {@link HikariConfig}.
+     *
+     * @param maxPoolSize maximum number of physical connections
+     * @param minIdle target number of idle connections
+     * @param connectionTimeoutMs maximum milliseconds a caller waits for a connection
+     * @param validationTimeoutMs maximum milliseconds HikariCP waits on JDBC4 validation
+     * @param maxLifetimeMs maximum connection lifetime in milliseconds (0 disables)
+     * @param keepaliveTimeMs background keepalive interval in milliseconds (0 disables)
+     * @param leakDetectionThresholdMs leak warning threshold in milliseconds (0 disables)
+     * @param autoCommit default auto-commit mode for borrowed connections
+     * @param defaultTransactionIsolation JDBC transaction isolation constant, or negative for driver default
+     * @param connectionInitSqls optional SQL statements executed on each newly opened physical connection
+     */
+    public record PoolSettings(
+            int maxPoolSize,
+            int minIdle,
+            long connectionTimeoutMs,
+            long validationTimeoutMs,
+            long maxLifetimeMs,
+            long keepaliveTimeMs,
+            long leakDetectionThresholdMs,
+            boolean autoCommit,
+            int defaultTransactionIsolation,
+            List<String> connectionInitSqls) {
+
+        public PoolSettings {
+            connectionInitSqls = connectionInitSqls == null ? List.of() : List.copyOf(connectionInitSqls);
+        }
+    }
+
+    /**
+     * Builds a {@link HikariDataSource} backed by the given {@link CarlosConnectionFactory}.
+     *
+     * @param connectionFactory physical JDBC connection factory (already normalized/bounded)
+     * @param settings pool tuning settings
+     * @param returnPolicy the owning datasource’s session reset policy
+     * @return configured HikariCP data source
+     * @throws SQLException if initial connection verification fails
+     */
+    static HikariDataSource createPool(CarlosConnectionFactory connectionFactory, PoolSettings settings, ReturnPolicy returnPolicy)
+            throws SQLException {
+        Objects.requireNonNull(connectionFactory, "connectionFactory must not be null");
+        Objects.requireNonNull(settings, "settings must not be null");
+
+        int effectiveMax = settings.maxPoolSize() > 0 ? settings.maxPoolSize() : DEFAULT_MAX_POOL_SIZE;
+        int effectiveMinIdle = Math.clamp(settings.minIdle(), 0, effectiveMax);
+        long effectiveTimeout = normalizeConnectionTimeout(settings.connectionTimeoutMs());
+        long effectiveValidationTimeout = normalizeValidationTimeout(settings.validationTimeoutMs(), effectiveTimeout);
+        long effectiveMaxLifetime = normalizeLifetime(settings.maxLifetimeMs());
+        long effectiveKeepalive = normalizeKeepalive(settings.keepaliveTimeMs(), effectiveMaxLifetime);
+        long effectiveIdleTimeout = normalizeIdleTimeout(effectiveMaxLifetime);
+        long effectiveLeakDetection = normalizeLeakDetection(settings.leakDetectionThresholdMs());
+
+        HikariConfig config = new HikariConfig();
+        config.setPoolName("carlos-hikari-" + POOL_SEQUENCE.incrementAndGet());
+        config.setDataSource(new ConnectionFactoryDataSource(
+                () -> returnPolicy.guard(connectionFactory.createConnection()), settings.connectionInitSqls()));
+        config.setMaximumPoolSize(effectiveMax);
+        config.setMinimumIdle(effectiveMinIdle);
+        config.setConnectionTimeout(effectiveTimeout);
+        config.setValidationTimeout(effectiveValidationTimeout);
+        config.setMaxLifetime(effectiveMaxLifetime);
+        config.setKeepaliveTime(effectiveKeepalive);
+        if (effectiveMinIdle < effectiveMax) {
+            config.setIdleTimeout(effectiveIdleTimeout);
+        }
+        if (effectiveLeakDetection > 0L) {
+            config.setLeakDetectionThreshold(effectiveLeakDetection);
+        }
+        config.setAutoCommit(settings.autoCommit());
+
+        String isolationName = toTransactionIsolationName(settings.defaultTransactionIsolation());
+        if (isolationName != null) {
+            config.setTransactionIsolation(isolationName);
+        }
+
+        // Fail fast on the first physical connection attempt (propagating driver/CDS socket
+        // timeouts immediately instead of retrying until connectionTimeout expires). Because
+        // CarlosDataSource calls createDataSource() lazily on first borrow, bean
+        // wiring still opens zero connections at Spring context startup.
+        config.setInitializationFailTimeout(1L);
+        config.setRegisterMbeans(false);
+        config.setExceptionOverride(returnPolicy);
+
+        try {
+            return new HikariDataSource(config);
+        } catch (com.zaxxer.hikari.pool.HikariPool.PoolInitializationException initFailure) {
+            Throwable cause = initFailure.getCause();
+            if (cause instanceof SQLException sqlException) {
+                throw sqlException;
+            }
+            throw new SQLException("Failed to initialize HikariCP pool", initFailure);
+        }
+    }
+
+    /**
+     * Verifies that {@code pool} is open and {@code pooledConnection} is an active HikariCP proxy
+     * that can be evicted rather than silently ignored.
+     *
+     * @param pool HikariCP data source
+     * @param pooledConnection candidate pooled connection
+     * @throws IllegalStateException if the pool is closed/uninitialized or the connection is not a Hikari proxy
+     */
+    static void validateEvictable(HikariDataSource pool, Connection pooledConnection) {
+        if (pool == null || pool.isClosed()) {
+            throw new IllegalStateException("Connection pool is not open");
+        }
+        if (!(pooledConnection instanceof ProxyConnection)) {
+            throw new IllegalStateException("Connection is not an active HikariCP pooled connection");
+        }
+    }
+
+    /**
+     * Evicts a proxy after the caller has checked lease ownership.
+     *
+     * @param pool HikariCP data source
+     * @param pooledConnection pooled connection handle to evict
+     * @throws IllegalStateException if the pool is not open or the handle is not a Hikari proxy
+     */
+    static void evict(HikariDataSource pool, Connection pooledConnection) {
+        validateEvictable(pool, pooledConnection);
+        pool.evictConnection(pooledConnection);
+    }
+
+    /** Only for a proxy borrowed directly from the supplied pool. */
+    static boolean tryEvict(HikariDataSource pool, Connection connection) {
+        if (pool == null || pool.isClosed() || !(connection instanceof ProxyConnection)) {
+            return false;
+        }
+        pool.evictConnection(connection);
+        return true;
+    }
+
+    /** Updates maximum pool size on an active HikariCP pool if open. */
+    public static void updateMaxPoolSize(HikariDataSource pool, int maxPoolSize) {
+        HikariConfigMXBean mxBean = openConfigBean(pool);
+        if (mxBean != null) {
+            mxBean.setMaximumPoolSize(maxPoolSize);
+        }
+    }
+
+    /** Updates minimum idle count on an active HikariCP pool if open. */
+    public static void updateMinIdle(HikariDataSource pool, int minIdle, int maxPoolSize) {
+        HikariConfigMXBean mxBean = openConfigBean(pool);
+        if (mxBean != null) {
+            mxBean.setMinimumIdle(Math.clamp(minIdle, 0, Math.max(1, maxPoolSize)));
+        }
+    }
+
+    /** Updates connection checkout timeout on an active HikariCP pool if open. */
+    public static void updateConnectionTimeout(HikariDataSource pool, long maxWaitMillis) {
+        HikariConfigMXBean mxBean = openConfigBean(pool);
+        if (mxBean != null) {
+            long effectiveTimeout = normalizeConnectionTimeout(maxWaitMillis);
+            mxBean.setConnectionTimeout(effectiveTimeout);
+            if (mxBean.getValidationTimeout() > effectiveTimeout) {
+                mxBean.setValidationTimeout(effectiveTimeout);
+            }
+        }
+    }
+
+    /** Updates validation timeout on an active HikariCP pool if open. */
+    public static void updateValidationTimeout(HikariDataSource pool, long validationTimeoutMs, long maxWaitMillis) {
+        HikariConfigMXBean mxBean = openConfigBean(pool);
+        if (mxBean != null) {
+            mxBean.setValidationTimeout(
+                    normalizeValidationTimeout(validationTimeoutMs, normalizeConnectionTimeout(maxWaitMillis)));
+        }
+    }
+
+    /** Updates maximum connection lifetime on an active HikariCP pool if open. */
+    public static void updateMaxLifetime(HikariDataSource pool, long maxLifetimeMs) {
+        HikariConfigMXBean mxBean = openConfigBean(pool);
+        if (mxBean != null) {
+            mxBean.setMaxLifetime(normalizeLifetime(maxLifetimeMs));
+        }
+    }
+
+    /** Updates leak detection threshold on an active HikariCP pool if open. */
+    public static void updateLeakDetectionThreshold(HikariDataSource pool, long leakDetectionMs) {
+        HikariConfigMXBean mxBean = openConfigBean(pool);
+        if (mxBean != null) {
+            mxBean.setLeakDetectionThreshold(normalizeLeakDetection(leakDetectionMs));
+        }
+    }
+
+    private static HikariConfigMXBean openConfigBean(HikariDataSource pool) {
+        return (pool == null || pool.isClosed()) ? null : pool.getHikariConfigMXBean();
+    }
+
+    /**
+     * Returns the number of active (checked-out) connections in the HikariCP pool, or 0 if closed/uninitialized.
+     *
+     * @param pool HikariCP data source, may be null
+     * @return active connection count
+     */
+    public static int activeConnections(HikariDataSource pool) {
+        if (pool == null || pool.isClosed()) {
+            return 0;
+        }
+        HikariPoolMXBean mxBean = pool.getHikariPoolMXBean();
+        return mxBean == null ? 0 : mxBean.getActiveConnections();
+    }
+
+    /**
+     * Returns the number of idle connections in the HikariCP pool, or 0 if closed/uninitialized.
+     *
+     * @param pool HikariCP data source, may be null
+     * @return idle connection count
+     */
+    public static int idleConnections(HikariDataSource pool) {
+        if (pool == null || pool.isClosed()) {
+            return 0;
+        }
+        HikariPoolMXBean mxBean = pool.getHikariPoolMXBean();
+        return mxBean == null ? 0 : mxBean.getIdleConnections();
+    }
+
+    /**
+     * Returns the number of threads currently awaiting a connection from the HikariCP pool.
+     *
+     * @param pool HikariCP data source, may be null
+     * @return waiting thread count
+     */
+    public static int threadsAwaitingConnection(HikariDataSource pool) {
+        if (pool == null || pool.isClosed()) {
+            return 0;
+        }
+        HikariPoolMXBean mxBean = pool.getHikariPoolMXBean();
+        return mxBean == null ? 0 : mxBean.getThreadsAwaitingConnection();
+    }
+
+    static long normalizeConnectionTimeout(long configuredMs) {
+        return configuredMs > 0L
+                ? Math.max(MIN_HIKARI_CONNECTION_TIMEOUT_MS, configuredMs)
+                : DEFAULT_CONNECTION_TIMEOUT_MS;
+    }
+
+    private static long normalizeValidationTimeout(long configuredMs, long effectiveConnectionTimeoutMs) {
+        long requested = configuredMs > 0L
+                ? Math.max(MIN_HIKARI_CONNECTION_TIMEOUT_MS, configuredMs)
+                : DEFAULT_VALIDATION_TIMEOUT_MS;
+        return Math.min(requested, effectiveConnectionTimeoutMs);
+    }
+
+    private static long normalizeLifetime(long configuredMs) {
+        if (configuredMs <= 0L) {
+            return 0L;
+        }
+        return Math.max(MIN_HIKARI_LIFETIME_MS, configuredMs);
+    }
+
+    private static long normalizeKeepalive(long configuredMs, long maxLifetimeMs) {
+        if (configuredMs <= 0L) {
+            return 0L;
+        }
+        long keepalive = Math.max(MIN_HIKARI_LIFETIME_MS, configuredMs);
+        if (maxLifetimeMs > 0L && keepalive >= maxLifetimeMs) {
+            // HikariCP rejects keepaliveTime >= maxLifetime; disable if window is too small.
+            long reduced = maxLifetimeMs / 2L;
+            return reduced >= MIN_HIKARI_LIFETIME_MS ? reduced : 0L;
+        }
+        return keepalive;
+    }
+
+    private static long normalizeIdleTimeout(long maxLifetimeMs) {
+        if (maxLifetimeMs > 0L && DEFAULT_IDLE_TIMEOUT_MS >= maxLifetimeMs) {
+            return Math.max(10_000L, maxLifetimeMs - 10_000L);
+        }
+        return DEFAULT_IDLE_TIMEOUT_MS;
+    }
+
+    private static long normalizeLeakDetection(long configuredMs) {
+        if (configuredMs <= 0L) {
+            return 0L;
+        }
+        return Math.max(MIN_HIKARI_LEAK_DETECTION_MS, configuredMs);
+    }
+
+    private static String toTransactionIsolationName(int isolation) {
+        return switch (isolation) {
+            case Connection.TRANSACTION_NONE -> "TRANSACTION_NONE";
+            case Connection.TRANSACTION_READ_UNCOMMITTED -> "TRANSACTION_READ_UNCOMMITTED";
+            case Connection.TRANSACTION_READ_COMMITTED -> "TRANSACTION_READ_COMMITTED";
+            case Connection.TRANSACTION_REPEATABLE_READ -> "TRANSACTION_REPEATABLE_READ";
+            case Connection.TRANSACTION_SERIALIZABLE -> "TRANSACTION_SERIALIZABLE";
+            default -> null;
+        };
+    }
+
+    /**
+     * Minimal {@link DataSource} adapter over a {@link CarlosConnectionFactory} that executes
+     * any configured {@code connectionInitSqls} on newly opened physical connections
+     * (supporting multi-statement init lists without requiring {@code allowMultiQueries=true}).
+     */
+    private static final class ConnectionFactoryDataSource implements DataSource {
+
+        private final CarlosConnectionFactory factory;
+        private final List<String> initSqls;
+        private final AtomicReference<PrintWriter> logWriter = new AtomicReference<>();
+        private volatile int loginTimeout;
+
+        private ConnectionFactoryDataSource(CarlosConnectionFactory factory, List<String> initSqls) {
+            this.factory = factory;
+            this.initSqls = initSqls;
+        }
+
+        @Override
+        @SuppressWarnings("java:S6912") // JDBC executeBatch() rejects result-producing init SQLs (e.g. SELECT 1); physical connection init runs at most once per maxLifetime.
+        @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+                value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE", "SQL_INJECTION_JDBC"},
+                justification = "Only the fixed session setup list captured at pool startup is executed here.")
+        public Connection getConnection() throws SQLException {
+            Connection connection = factory.createConnection();
+            if (!initSqls.isEmpty()) {
+                try (Statement statement = connection.createStatement()) {
+                    for (String sql : initSqls) {
+                        statement.execute(sql); // nosemgrep: hibernate-sqli -- static operator/CLI connectionInitSqls configured at pool creation
+                    }
+                } catch (SQLException | RuntimeException failure) {
+                    try {
+                        connection.close();
+                    } catch (SQLException closeFailure) {
+                        failure.addSuppressed(closeFailure);
+                    }
+                    throw failure;
+                }
+            }
+            return connection;
+        }
+
+        @Override
+        public Connection getConnection(String username, String password) throws SQLException {
+            throw new SQLFeatureNotSupportedException("Per-call credentials are not supported by pooled connections");
+        }
+
+        @Override
+        public PrintWriter getLogWriter() {
+            return logWriter.get();
+        }
+
+        @Override
+        public void setLogWriter(PrintWriter out) {
+            this.logWriter.set(out);
+        }
+
+        @Override
+        public void setLoginTimeout(int seconds) {
+            this.loginTimeout = seconds;
+        }
+
+        @Override
+        public int getLoginTimeout() {
+            return loginTimeout;
+        }
+
+        @Override
+        public Logger getParentLogger() throws SQLFeatureNotSupportedException {
+            throw new SQLFeatureNotSupportedException("java.util.logging is not used");
+        }
+
+        @Override
+        public <T> T unwrap(Class<T> iface) throws SQLException {
+            if (iface.isInstance(this)) {
+                return iface.cast(this);
+            }
+            throw new SQLException("Not a wrapper for " + iface.getName());
+        }
+
+        @Override
+        public boolean isWrapperFor(Class<?> iface) {
+            return iface.isInstance(this);
+        }
+    }
+}

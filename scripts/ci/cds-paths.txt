@@ -71,6 +71,7 @@ debian/assets/tomcat/*
 debian/assets/config/*
 debian/carlos-ctl.pin
 pom.xml
+scripts/build/GenerateJdbcRows.java
 dependencies-lock*.json
 local_repo/*
 .devcontainer/development/*

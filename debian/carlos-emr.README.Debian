@@ -1049,27 +1049,22 @@ also declares the upstream the site proxies to; configure says so, and
 "sudo cp /usr/share/carlos-emr/skel/carlos-emr-limits.conf /etc/nginx/conf.d/"
 restores it.
 
-Earlier packages copied a 15-second db_remove_abandoned_timeout into
-/etc/carlos-emr/carlos.properties. On upgrade, configure removes that setting
-once when it is a single literal 15 and launch verification confirms that
-removing it restores the packaged 360-second default. The normal package
-restart applies the change. Configure
-preserves custom values, duplicate definitions and service-user home overrides.
+The web application uses HikariCP. Old db_remove_abandoned,
+db_remove_abandoned_timeout and db_log_abandoned options are ignored.
+Configure leaves these settings in existing carlos.properties files, including
+the former 15-second and 360-second defaults. You can remove them after your
+rollback window. The same applies to db_max_idle and db_validationQuery.
 
-Configure checks the effective systemd unit after reloading the manager. It
-reads the packaged defaults, the file selected by -Dcarlos_override_properties
-in CARLOS_JAVA_OPTS (or the managed file above), and any service-user home
-carlos.properties override in application startup order. It checks the installed
-Tomcat launch scripts and deployment descriptors against package checksums.
+A borrowed connection can hold a transaction or a database lock while the
+application works between SQL calls. The pool leaves it with its owner even
+when other requests are waiting. db_max_wait limits the wait for a free
+connection in milliseconds. Report by Template keeps its own deadline in
+report_by_template.timeout_seconds.
 
-If the timeout still resolves to 15 or the launch cannot be verified, configure
-prints a warning. An offline manager, a customized launcher or deployment, or
-startup options that cannot be read as literal settings require manual
-verification. To adopt the 360-second default, remove the effective override
-or set it to 360, then run `sudo carlos-ctl restart`.
-For a site-specific timeout, set db_remove_abandoned_timeout in the effective
-carlos.properties and run `sudo carlos-ctl restart`. Choose a value above the
-longest legitimate query or transaction.
+db_leak_detection_threshold_ms logs a warning for a long checkout (default
+60000 ms, 0 disables warnings). Reports can legitimately exceed this threshold.
+If the warnings persist and requests time out, trace the checkout to its caller
+and check that it closes the connection on success and failure.
 
 If a migration fails, the service will not start (the boot-time validate gate
 is doing its job). Fix the cause, run `carlos-ctl db-migrate`, then

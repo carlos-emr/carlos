@@ -212,9 +212,22 @@ jobs:
             nginx -t
             /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
           '
-      - name: Verify the installed report lease upgrade
-        if: ${{ !inputs.beta10_upgrade }}
-        run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
+      - name: Verify the installed JDBC pool defaults
+        run: |
+          docker exec -i "$CONTAINER" python3 - <<'PY'
+          import pathlib
+          import re
+          import xml.etree.ElementTree as ET
+          share = pathlib.Path("/usr/share/carlos-emr")
+          classes = share / "webapp/carlos/WEB-INF/classes"
+          pool = ET.parse(classes / "spring_jpa.xml").find("{*}bean[@id='dataSource']")
+          assert pool.get("class") == "io.github.carlos_emr.carlos.utility.CarlosDataSource"
+          properties = {item.get("name") for item in pool.findall("{*}property")}
+          assert "leakDetectionThresholdMillis" in properties
+          assert not any("abandoned" in name.lower() for name in properties)
+          for defaults in (share / "skel/carlos.properties", classes / "carlos.properties"):
+              assert not re.search(rb"(?m)^\s*db_(remove_abandoned(_timeout)?|log_abandoned)\b", defaults.read_bytes())
+          PY
       - name: Verify migration diagnostics on fresh install
         if: ${{ !inputs.beta10_upgrade }}
         run: |

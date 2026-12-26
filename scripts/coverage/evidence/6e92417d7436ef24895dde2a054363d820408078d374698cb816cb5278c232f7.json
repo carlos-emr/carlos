@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5233ffcf33260e1db767fea86d80a3f6aab2e2a8",
+  "comparisonSha256": "d9188bbccdc48c3aa9fd5d4143866129d9b843a06b0f6cfa79982ff18c0a8b9b",
+  "baselineCommit": "839ca560701afe439d00d790d8c7cd66bfae52b6",
+  "baselineSourceTree": "5233ffcf33260e1db767fea86d80a3f6aab2e2a8",
+  "baselineReportSha256": "5e4ea5df865f75af2d78a8870841095b17932613764853a691c41b0b95a6d2c8",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16, focused H2 JDBC, report, billing, CDS and wiring tests (378 cases, 17 skipped, plus 27 passing pool tests on rerun)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 580,
+      "lines": 82.41379310344827,
+      "instructions": 82.07739307535641,
+      "branches": 76.6025641025641,
+      "sourceBlob": "3f84c99fdf77da05832644dabb1ee1ad4e0a3481"
+    }
+  }
+}

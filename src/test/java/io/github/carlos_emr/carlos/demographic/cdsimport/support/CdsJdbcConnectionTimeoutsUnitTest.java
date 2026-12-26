@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.mariadb.jdbc.Driver;
 import io.github.carlos_emr.carlos.demographic.cdsimport.cli.CdsCliSpringConfiguration;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.SocketTimeoutException;
@@ -42,7 +42,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
-import org.apache.commons.dbcp2.DriverConnectionFactory;
+import io.github.carlos_emr.carlos.utility.CarlosDriverConnectionFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -95,9 +95,9 @@ class CdsJdbcConnectionTimeoutsUnitTest {
         org.mockito.Mockito.verifyNoInteractions(connection);
     }
 
-    static class Inspectable extends OscarTrackingBasicDataSource {
-        DriverConnectionFactory factory() throws SQLException {
-            return (DriverConnectionFactory) createConnectionFactory();
+    static class Inspectable extends CarlosDataSource {
+        CarlosDriverConnectionFactory factory() throws SQLException {
+            return (CarlosDriverConnectionFactory) createConnectionFactory();
         }
     }
 
@@ -164,7 +164,7 @@ class CdsJdbcConnectionTimeoutsUnitTest {
             assertThat(effective(source.factory()))
                     .containsEntry("connectTimeout", "5000")
                     .containsEntry("socketTimeout", "60000");
-            assertThat(source.getConnectionPool()).isNull();
+            assertThat(source.isPoolInitialized()).isFalse();
         }
     }
 
@@ -175,20 +175,20 @@ class CdsJdbcConnectionTimeoutsUnitTest {
         properties.setProperty("connectTimeout", "2345");
         properties.setProperty("socketTimeout", "3456");
         var original =
-                new DriverConnectionFactory(
+                new CarlosDriverConnectionFactory(
                         new Driver(), URL + "?connectTimeout=4567&socketTimeout=5678", properties);
-        var bounded = (DriverConnectionFactory) CdsJdbcConnectionTimeouts.bounded(original);
+        var bounded = (CarlosDriverConnectionFactory) CdsJdbcConnectionTimeouts.bounded(original);
         assertThat(effective(bounded))
                 .containsEntry("connectTimeout", "2345")
                 .containsEntry("socketTimeout", "3456");
         assertThat(properties)
                 .containsEntry("connectTimeout", "2345")
                 .containsEntry("socketTimeout", "3456");
-        assertThat(bounded.getProperties()).isNotSameAs(properties);
+        assertThat(bounded.properties()).isNotSameAs(properties);
         var urlOnly =
-                (DriverConnectionFactory)
+                (CarlosDriverConnectionFactory)
                         CdsJdbcConnectionTimeouts.bounded(
-                                new DriverConnectionFactory(
+                                new CarlosDriverConnectionFactory(
                                         new Driver(),
                                         URL + "?connectTimeout=4567&socketTimeout=5678",
                                         new Properties()));
@@ -201,17 +201,17 @@ class CdsJdbcConnectionTimeoutsUnitTest {
     void shouldRetainFrameworkDefaultHostAndSingleHostDescriptorPrecedence_whenBounded()
             throws Exception {
         var local =
-                (DriverConnectionFactory)
+                (CarlosDriverConnectionFactory)
                         CdsJdbcConnectionTimeouts.bounded(
-                                new DriverConnectionFactory(
+                                new CarlosDriverConnectionFactory(
                                         new Driver(), "jdbc:mysql:///synthetic", new Properties()));
         assertThat(effective(local))
                 .containsEntry("connectTimeout", "5000")
                 .containsEntry("socketTimeout", "60000");
         var addressed =
-                (DriverConnectionFactory)
+                (CarlosDriverConnectionFactory)
                         CdsJdbcConnectionTimeouts.bounded(
-                                new DriverConnectionFactory(
+                                new CarlosDriverConnectionFactory(
                                         new Driver(),
                                         "jdbc:mysql://address=(host=db.invalid)(connectTimeout=1000)(socketTimeout=2000)/synthetic?connectTimeout=0&socketTimeout=0",
                                         new Properties()));
@@ -223,9 +223,9 @@ class CdsJdbcConnectionTimeoutsUnitTest {
     @Test
     void shouldHonorEncodedTimeouts_andRefuseExplicitUnboundedPropertyDefaults() throws Exception {
         var encoded =
-                (DriverConnectionFactory)
+                (CarlosDriverConnectionFactory)
                         CdsJdbcConnectionTimeouts.bounded(
-                                new DriverConnectionFactory(
+                                new CarlosDriverConnectionFactory(
                                         new Driver(),
                                         URL + "?%63onnectTimeout=%31%32%33%34&socketTimeout=2345",
                                         new Properties()));
@@ -238,7 +238,7 @@ class CdsJdbcConnectionTimeoutsUnitTest {
         assertThatThrownBy(
                         () ->
                                 CdsJdbcConnectionTimeouts.bounded(
-                                        new DriverConnectionFactory(new Driver(), URL, properties)))
+                                        new CarlosDriverConnectionFactory(new Driver(), URL, properties)))
                 .isInstanceOf(SQLException.class)
                 .hasMessage("CDS_JDBC_TIMEOUT_CONFIGURATION_INVALID");
         assertThat(properties).isEmpty();
@@ -283,7 +283,7 @@ class CdsJdbcConnectionTimeoutsUnitTest {
     void shouldRejectUnboundedInvalidAndOverCeilingOptions_withoutLeakingConfiguration(
             String option) {
         var configured =
-                new DriverConnectionFactory(new Driver(), URL + "?" + option, new Properties());
+                new CarlosDriverConnectionFactory(new Driver(), URL + "?" + option, new Properties());
         assertThatThrownBy(() -> CdsJdbcConnectionTimeouts.bounded(configured))
                 .isInstanceOf(SQLException.class)
                 .hasMessage("CDS_JDBC_TIMEOUT_CONFIGURATION_INVALID")
@@ -311,7 +311,7 @@ class CdsJdbcConnectionTimeoutsUnitTest {
             })
     void shouldRefuseUnsupportedTopology_beforeAnyDriverConnectionOrSrvLookup(String url) {
         var driver = new CapturingDriver();
-        var factory = new DriverConnectionFactory(driver, url, new Properties());
+        var factory = new CarlosDriverConnectionFactory(driver, url, new Properties());
         assertThatThrownBy(() -> CdsJdbcConnectionTimeouts.bounded(factory))
                 .isInstanceOf(SQLException.class)
                 .hasMessage("CDS_JDBC_SINGLE_HOST_REQUIRED");
@@ -345,7 +345,7 @@ class CdsJdbcConnectionTimeoutsUnitTest {
                             + ":"
                             + server.getLocalPort()
                             + "/synthetic?connectTimeout=200&socketTimeout=200&useSSL=false";
-            try (OscarTrackingBasicDataSource source =
+            try (CarlosDataSource source =
                     boundary == Boundary.CLI_POOL ? cliSource(uri) : source(uri)) {
                 if (boundary == Boundary.WEB_OPT_IN_POOL) source.setBoundedCdsConnections(true);
                 long started = System.nanoTime();
@@ -405,6 +405,33 @@ class CdsJdbcConnectionTimeoutsUnitTest {
         assertThat(bounded).isEqualTo("${cds.import.maintenanceGuardEnabled:false}");
     }
 
+    @Test
+    void shouldRejectNonDriverFactoryMalformedTimeoutAndPropertyDnsSrv_whenBounded() throws Exception {
+        assertThatThrownBy(() -> CdsJdbcConnectionTimeouts.bounded(() -> null))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("CDS_JDBC_TIMEOUT_CONFIGURATION_INVALID");
+
+        Properties dnsSrvProps = new Properties();
+        dnsSrvProps.setProperty("dnsSrv", "true");
+        var dnsSrvFactory = new CarlosDriverConnectionFactory(new Driver(), URL, dnsSrvProps);
+        assertThatThrownBy(() -> CdsJdbcConnectionTimeouts.bounded(dnsSrvFactory))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("CDS_JDBC_SINGLE_HOST_REQUIRED");
+
+        var nonNumericFactory = new CarlosDriverConnectionFactory(
+                new Driver(), URL + "?connectTimeout=abc", new Properties());
+        assertThatThrownBy(() -> CdsJdbcConnectionTimeouts.bounded(nonNumericFactory))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("CDS_JDBC_TIMEOUT_CONFIGURATION_INVALID");
+
+        var queryBeforeSlash = (CarlosDriverConnectionFactory) CdsJdbcConnectionTimeouts.bounded(
+                new CarlosDriverConnectionFactory(
+                        new Driver(), "jdbc:mysql://db.invalid?connectTimeout=1500", new Properties()));
+        assertThat(effective(queryBeforeSlash))
+                .containsEntry("connectTimeout", "1500")
+                .containsEntry("socketTimeout", "60000");
+    }
+
     private static Inspectable source(String url) {
         var source = new Inspectable();
         source.setDriverClassName("com.mysql.cj.jdbc.Driver");
@@ -412,7 +439,7 @@ class CdsJdbcConnectionTimeoutsUnitTest {
         return source;
     }
 
-    private static OscarTrackingBasicDataSource cliSource(String url) {
+    private static CarlosDataSource cliSource(String url) {
         Properties properties = new Properties();
         properties.setProperty("db_driver", "com.mysql.cj.jdbc.Driver");
         properties.setProperty("db_uri", url.substring(0, url.lastIndexOf('/') + 1));
@@ -424,12 +451,12 @@ class CdsJdbcConnectionTimeoutsUnitTest {
         return source;
     }
 
-    private static Map<String, String> effective(DriverConnectionFactory factory)
+    private static Map<String, String> effective(CarlosDriverConnectionFactory factory)
             throws SQLException {
         Map<String, String> values = new HashMap<>();
         for (DriverPropertyInfo property :
-                factory.getDriver()
-                        .getPropertyInfo(factory.getConnectionString(), factory.getProperties()))
+                factory.driver()
+                        .getPropertyInfo(factory.connectionString(), factory.properties()))
             if (property.name.equals("connectTimeout") || property.name.equals("socketTimeout"))
                 values.put(property.name, property.value);
         return values;

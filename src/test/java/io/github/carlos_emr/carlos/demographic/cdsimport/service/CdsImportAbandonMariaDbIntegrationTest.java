@@ -44,7 +44,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportActorDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportReceiptDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.IOException;
 import java.io.InputStream;
@@ -106,7 +106,7 @@ class CdsImportAbandonMariaDbIntegrationTest {
     private static String scratchUrl;
     private static String scratch;
     private static Properties jdbc;
-    private static OscarTrackingBasicDataSource dataSource;
+    private static CarlosDataSource dataSource;
     private static AnnotationConfigApplicationContext context;
     private static CdsImportLedgerService ledger;
     private static CdsImportAbandonService abandon;
@@ -164,7 +164,7 @@ class CdsImportAbandonMariaDbIntegrationTest {
                 serverUrl.replaceFirst("/cds_export_test(\\?.*)?$", "/" + scratch)
                         + "?useUnicode=true&characterEncoding=UTF-8"
                         + "&connectionCollation=utf8mb4_unicode_ci";
-        dataSource = new OscarTrackingBasicDataSource();
+        dataSource = new CarlosDataSource();
         dataSource.setDriverClassName("org.mariadb.jdbc.Driver");
         dataSource.setUrl(scratchUrl);
         dataSource.setUsername(jdbc.getProperty("jdbcUser"));
@@ -198,7 +198,7 @@ class CdsImportAbandonMariaDbIntegrationTest {
         results = mock(CdsImportResultService.class);
         context = new AnnotationConfigApplicationContext();
         context.register(Config.class);
-        context.registerBean("dataSource", OscarTrackingBasicDataSource.class, () -> dataSource);
+        context.registerBean("dataSource", CarlosDataSource.class, () -> dataSource);
         context.registerBean(
                 "entityManagerFactory",
                 LocalContainerEntityManagerFactoryBean.class,

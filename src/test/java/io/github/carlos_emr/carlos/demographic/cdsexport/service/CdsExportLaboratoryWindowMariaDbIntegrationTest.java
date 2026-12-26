@@ -35,7 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -65,7 +65,7 @@ class CdsExportLaboratoryWindowMariaDbIntegrationTest extends CdsExportLaborator
     @EnableTransactionManagement(proxyTargetClass = true)
     static class Config {}
 
-    private BasicDataSource database;
+    private CarlosDataSource database;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
     private TransactionTemplate read;
@@ -85,7 +85,7 @@ class CdsExportLaboratoryWindowMariaDbIntegrationTest extends CdsExportLaborator
                 || !settings.getProperty("jdbcUrl", "")
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?"))
             throw new IllegalArgumentException("Owned disposable laboratory database required");
-        database = new BasicDataSource();
+        database = new CarlosDataSource();
         database.setMaxTotal(4);
         database.setUrl(settings.getProperty("jdbcUrl"));
         database.setUsername(settings.getProperty("jdbcUser"));

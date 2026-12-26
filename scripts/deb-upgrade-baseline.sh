@@ -271,16 +271,8 @@ active_properties_hash() {
 }
 value=$(properties_without_cutover | active_properties_hash) || exit 1
 emit cfg.carlos.properties.active.sha "${value:0:16}"
-# Also fingerprint the exact edit the one-time report lease migration may make.
-# Custom values stay in the ordinary preservation hashes.
-stock_lease='^[[:blank:]]*db_remove_abandoned_timeout([[:blank:]]*[=:][[:blank:]]*|[[:blank:]]+)15[[:space:]]*$'
-if [[ ! -e $CARLOS_STATE_DIR/.report-lease-default-migrated ]] \
-    && [[ $(LC_ALL=C grep -Ec "$stock_lease" "$CARLOS_ETC_DIR/carlos.properties" || true) == 1 ]]; then
-    value=$(properties_without_cutover | LC_ALL=C sed -E "/$stock_lease/d" | active_properties_hash) || exit 1
-    emit cfg.carlos.properties.afterLeaseMigration.sha "${value:0:16}"
-fi
 emit cfg.initialAdminTxt "$([ -e "$CARLOS_ETC_DIR/initial-admin.txt" ] && echo present || echo absent)"
-for s in .legacy-chart-filters-disabled .report-lease-default-migrated .consult-signature-default-migrated .health-tracker-default-migrated .oscar-feature-defaults-migrated .oauth-access-defaults-migrated .lab-measurement-filter-migrated .help-url-default-migrated .db-name-default-migrated .first-configure-pending .seed-credential-live; do
+for s in .legacy-chart-filters-disabled .consult-signature-default-migrated .health-tracker-default-migrated .oscar-feature-defaults-migrated .oauth-access-defaults-migrated .lab-measurement-filter-migrated .help-url-default-migrated .db-name-default-migrated .first-configure-pending .seed-credential-live; do
     emit "sentinel.$s" "$([ -e "$CARLOS_STATE_DIR/$s" ] && echo yes || echo no)"
 done
 emit docs.store ok

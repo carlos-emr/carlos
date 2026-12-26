@@ -57,7 +57,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
@@ -861,7 +861,7 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
         Properties configuration = CarlosProperties.getInstance();
         String previousEnabled = configuration.getProperty("save_as_xml");
         String previousPath = configuration.getProperty("form_record_path");
-        BasicDataSource pool = (BasicDataSource) source;
+        CarlosDataSource pool = (CarlosDataSource) source;
         int previousMax = pool.getMaxTotal();
         java.time.Duration previousWait = pool.getMaxWaitDuration();
         List<java.sql.Connection> held = new java.util.ArrayList<>();

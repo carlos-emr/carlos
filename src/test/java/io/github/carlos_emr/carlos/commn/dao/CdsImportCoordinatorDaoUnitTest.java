@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -37,7 +37,7 @@ import static org.mockito.Mockito.*;
 /** Acquisition must preserve its original failure and retire untransferred physical connections. */
 @Tag("unit")
 class CdsImportCoordinatorDaoUnitTest {
-    private final OscarTrackingBasicDataSource source = mock(OscarTrackingBasicDataSource.class);
+    private final CarlosDataSource source = mock(CarlosDataSource.class);
     private final Connection connection = mock(Connection.class);
     private final ResultSet acquisition = mock(ResultSet.class);
     private final CdsImportCoordinatorDao dao = new CdsImportCoordinatorDao(source);

@@ -5,7 +5,7 @@
 package io.github.carlos_emr.carlos.config;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -131,7 +131,7 @@ class JdbcDefaultsWiringUnitTest {
             reader.registerBeanDefinitions(onlyBean("/applicationContext.xml", "propertyConfigurer"), null);
             reader.registerBeanDefinitions(onlyBean("/spring_jpa.xml", "dataSource"), null);
             context.refresh();
-            OscarTrackingBasicDataSource source = context.getBean("dataSource", OscarTrackingBasicDataSource.class);
+            CarlosDataSource source = context.getBean("dataSource", CarlosDataSource.class);
             assertThat(source.getNumActive()).isZero();
             return source.getUrl();
         }

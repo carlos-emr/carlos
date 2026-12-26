@@ -88,8 +88,8 @@ class JdbcConnectorMariaDbIntegrationTest {
         }
     }
 
-    private OscarTrackingBasicDataSource source(boolean legacy, String options) {
-        var source = new OscarTrackingBasicDataSource();
+    private CarlosDataSource source(boolean legacy, String options) {
+        var source = new CarlosDataSource();
         source.setDriverClassName(legacy ? "com.mysql.cj.jdbc.Driver" : "org.mariadb.jdbc.Driver");
         String configured = server + database + "?connectionCollation=utf8mb4_general_ci&" + options;
         source.setUrl(legacy ? configured.replace("jdbc:mariadb:", "jdbc:mysql:") : configured);

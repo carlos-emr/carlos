@@ -23,7 +23,7 @@ package io.github.carlos_emr.carlos.demographic.cds.cli;
 
 import io.github.carlos_emr.carlos.db.FlywaySchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.time.Duration;
@@ -37,8 +37,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 public final class CdsProcessPersistence {
     private CdsProcessPersistence() {}
 
-    public static OscarTrackingBasicDataSource dataSource(Properties properties) {
-        OscarTrackingBasicDataSource source = new OscarTrackingBasicDataSource();
+    public static CarlosDataSource dataSource(Properties properties) {
+        CarlosDataSource source = new CarlosDataSource();
         source.setBoundedCdsConnections(true);
         source.setDriverClassName(required(properties, "db_driver"));
         String metadata = properties.getProperty("db_default_use_information_schema");
@@ -64,21 +64,18 @@ public final class CdsProcessPersistence {
                 "SET SESSION sql_mode=IF(FIND_IN_SET('STRICT_ALL_TABLES',@@SESSION.sql_mode)>0,"
                         + "@@SESSION.sql_mode,CONCAT_WS(',',NULLIF(@@SESSION.sql_mode,''),'STRICT_ALL_TABLES'))");
         source.setConnectionInitSqls(initialization);
-        // CLI has one foreground worker and a bounded progress reader, never the
-        // web server's full pool or abandoned-transaction recovery heuristics.
+        // The CLI pool is sized for one foreground worker and a bounded
+        // progress reader, independent of the web pool.
         source.setMaxTotal(4);
-        source.setMaxIdle(2);
         source.setMinIdle(0);
         source.setMaxWait(Duration.ofSeconds(30));
-        source.setValidationQuery("SELECT 1");
         source.setValidationQueryTimeout(Duration.ofSeconds(10));
         source.setTestOnBorrow(true);
-        source.setPoolPreparedStatements(false);
         return source;
     }
 
     public static FlywaySchemaValidator schemaGate(
-            OscarTrackingBasicDataSource source, Properties properties) {
+            CarlosDataSource source, Properties properties) {
         // Validation only: this command never applies an implicit migration.
         return new FlywaySchemaValidator(
                 source,
@@ -88,14 +85,14 @@ public final class CdsProcessPersistence {
     }
 
     public static CdsJdbcAdmissionInitializer admissionInitializer(
-            OscarTrackingBasicDataSource source) {
+            CarlosDataSource source) {
         // This dedicated runtime always understands the guard, including status
         // queries after admission is disabled. It never starts ordinary writers.
         return new CdsJdbcAdmissionInitializer(source, true, "validate");
     }
 
     public static LocalContainerEntityManagerFactoryBean entityManagerFactory(
-            OscarTrackingBasicDataSource source, Properties properties) {
+            CarlosDataSource source, Properties properties) {
         LocalContainerEntityManagerFactoryBean factory =
                 new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(source);

@@ -33,7 +33,7 @@ import io.github.carlos_emr.carlos.daos.security.SecuserroleDaoImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.db.FlywaySchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Properties;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -320,14 +320,14 @@ public class CdsExportCliSpringConfiguration {
     }
 
     @Bean(destroyMethod = "close")
-    public OscarTrackingBasicDataSource dataSource(
+    public CarlosDataSource dataSource(
             @Qualifier("cdsExportProperties") Properties properties) {
         return CdsProcessPersistence.dataSource(properties);
     }
 
     @Bean
     public FlywaySchemaValidator cdsCliSchemaGate(
-            OscarTrackingBasicDataSource source,
+            CarlosDataSource source,
             @Qualifier("cdsExportProperties") Properties properties) {
         return CdsProcessPersistence.schemaGate(source, properties);
     }
@@ -335,14 +335,14 @@ public class CdsExportCliSpringConfiguration {
     @Bean(initMethod = "initialize")
     @DependsOn("cdsCliSchemaGate")
     public CdsJdbcAdmissionInitializer cdsCliAdmissionInitializer(
-            OscarTrackingBasicDataSource source) {
+            CarlosDataSource source) {
         return CdsProcessPersistence.admissionInitializer(source);
     }
 
     @Bean(name = "entityManagerFactory")
     @DependsOn("cdsCliAdmissionInitializer")
     public LocalContainerEntityManagerFactoryBean entityManagerFactory(
-            OscarTrackingBasicDataSource source,
+            CarlosDataSource source,
             @Qualifier("cdsExportProperties") Properties properties) {
         return CdsProcessPersistence.entityManagerFactory(source, properties);
     }

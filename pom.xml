@@ -664,12 +664,6 @@
                 <version>${httpclient5.version}</version>
             </dependency>
             <!-- Maintenance pins for selected transitive libraries. -->
-            <!-- DBCP connection pooling. -->
-            <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-pool2</artifactId>
-                <version>2.13.1</version>
-            </dependency>
             <!-- StAX helpers used by Jackson XML and Woodstox. -->
             <dependency>
                 <groupId>org.codehaus.woodstox</groupId>
@@ -1059,9 +1053,9 @@
 
         <!-- ==================== Hibernate / Database ==================== -->
         <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-dbcp2</artifactId>
-            <version>2.14.0</version>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>7.0.2</version>
         </dependency>
         <!-- MariaDB Connector/J supports MariaDB and MySQL; legacy configuration is adapted at the boundary. -->
         <dependency>
@@ -1885,10 +1879,6 @@
             <version>4.0.3</version>
         </dependency>
         <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-pool2</artifactId>
-        </dependency>
-        <dependency>
             <groupId>org.apache.httpcomponents.core5</groupId>
             <artifactId>httpcore5</artifactId>
         </dependency>
@@ -2177,6 +2167,19 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.2.0</version>
                 <executions>
+                    <execution>
+                        <id>jdbc-result-set</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <exec executable="${java.home}/bin/java" failonerror="true">
+                                    <arg file="scripts/build/GenerateJdbcRows.java"/>
+                                    <arg file="${project.build.directory}/generated-sources/jdbc"/>
+                                </exec>
+                            </target>
+                        </configuration>
+                    </execution>
                     <!-- The checked-in flowsheet bindings resolve XMLBeans type handles via
                          the original schemaorg_apache_xmlbeans system. Generate the matching
                          metadata without compiling a second copy of those Java bindings. -->
@@ -2494,6 +2497,14 @@
                 <version>3.6.2</version>
                 <executions>
                     <execution>
+                        <id>add-jdbc-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>add-source</goal></goals>
+                        <configuration>
+                            <sources><source>${project.build.directory}/generated-sources/jdbc</source></sources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>timestamp-property</id>
                         <goals>
                             <goal>timestamp-property</goal>
@@ -2599,6 +2610,24 @@
                                         <exclude>org.jdom:*</exclude>
                                     </excludes>
                                     <message>CARLOS no longer ships JDOM. Parse with XmlUtils.createSecureXmlTreeParser() and see docs/xml-tree.md (#5482).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>ban-legacy-commons-dbcp</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>commons-dbcp:*</exclude>
+                                        <exclude>org.apache.commons:commons-dbcp2</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>CARLOS uses HikariCP via CarlosDataSource and no longer ships Apache Commons DBCP (#7520).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

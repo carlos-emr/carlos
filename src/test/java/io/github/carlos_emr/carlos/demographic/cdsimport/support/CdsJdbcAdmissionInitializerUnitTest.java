@@ -22,11 +22,12 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.support;
 
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
-import java.lang.reflect.Proxy;
+import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
@@ -41,12 +42,12 @@ class CdsJdbcAdmissionInitializerUnitTest {
             bootState(dataSource, false);
             new CdsJdbcAdmissionInitializer(dataSource, false, "off").initialize();
             try (Connection connection = dataSource.getConnection()) {
-                assertThat(Proxy.isProxyClass(connection.getClass())).isFalse();
-                assertThat(Proxy.isProxyClass(connection.getMetaData().getConnection().getClass())).isFalse();
+                assertThat(connection.getMetaData().getConnection()).isSameAs(connection);
+                assertThat(connection.isWrapperFor(CdsBinaryReads.Capability.class)).isFalse();
                 assertThat(dataSource.getCdsAdmissionState()).isNull();
             }
         } finally {
-            OscarTrackingBasicDataSource.releaseThreadConnections();
+            CarlosDataSource.releaseThreadConnections();
         }
     }
 
@@ -58,7 +59,7 @@ class CdsJdbcAdmissionInitializerUnitTest {
                     .doesNotThrowAnyException();
             assertThat(existing.isValid(1)).isTrue();
         } finally {
-            OscarTrackingBasicDataSource.releaseThreadConnections();
+            CarlosDataSource.releaseThreadConnections();
         }
     }
 
@@ -68,10 +69,14 @@ class CdsJdbcAdmissionInitializerUnitTest {
             bootState(dataSource, false);
             new CdsJdbcAdmissionInitializer(dataSource, false, true, "off").initialize();
             try (Connection connection = dataSource.getConnection()) {
-                assertThat(Proxy.isProxyClass(connection.getMetaData().getConnection().getClass())).isTrue();
+                Connection owner = connection.getMetaData().getConnection();
+                assertThat(owner).isSameAs(connection);
+                assertThatThrownBy(() -> owner.prepareStatement("UPDATE cds_import_run SET operator=? WHERE id=?"))
+                        .isInstanceOf(SQLException.class)
+                        .hasMessageContaining("verified UTF-8 JDBC encoder");
             }
         } finally {
-            OscarTrackingBasicDataSource.releaseThreadConnections();
+            CarlosDataSource.releaseThreadConnections();
         }
     }
 
@@ -85,8 +90,8 @@ class CdsJdbcAdmissionInitializerUnitTest {
         }
     }
 
-    private static OscarTrackingBasicDataSource dataSource() {
-        var dataSource = spy(new OscarTrackingBasicDataSource());
+    private static CarlosDataSource dataSource() {
+        var dataSource = spy(new CarlosDataSource());
         dataSource.setDriverClassName("org.h2.Driver");
         dataSource.setUrl("jdbc:h2:mem:cds-off-" + java.util.UUID.randomUUID());
         dataSource.setUsername("sa");
@@ -94,7 +99,7 @@ class CdsJdbcAdmissionInitializerUnitTest {
         return dataSource;
     }
 
-    private static void bootState(OscarTrackingBasicDataSource dataSource, boolean held) throws Exception {
+    private static void bootState(CarlosDataSource dataSource, boolean held) throws Exception {
         Connection boot = mock(Connection.class);
         PreparedStatement engine = mock(PreparedStatement.class), gate = mock(PreparedStatement.class);
         ResultSet engineRows = mock(ResultSet.class), gateRows = mock(ResultSet.class);

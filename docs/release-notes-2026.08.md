@@ -1384,14 +1384,34 @@ and [modern chart cutover and rollback](modern-chart-cutover.md).
 
 ### JDBC and packaged installation
 
-The public `OscarTrackingBasicDataSource.debugMap` field has been removed.
-The packaged application has no extension that needs rebuilding for this change.
-Sites that added Java code or a JSP that accesses the field directly must update
-and rebuild that customization. Use `isConnectionTracked(connection)`
-for membership, `trackedConnectionCount()` for the current count, and
-`logDebugMapToError()` to log a snapshot of acquisition traces. Code that used
-`synchronized (debugMap)` for its own shared state must use its own lock.
-The data source owns tracking updates and shutdown cleanup.
+The JDBC pool now uses HikariCP through `CarlosDataSource`. The pool leaves a
+borrowed connection with its owner even during long gaps between SQL calls.
+This protects open transactions and advisory locks. If all connections are
+busy, a new request waits up to `db_max_wait` milliseconds for a slot.
+Request and worker cleanup still release legacy JDBC resources, and Report by
+Template still enforces `report_by_template.timeout_seconds`.
+
+**Site configuration.** The pool ignores `db_remove_abandoned`,
+`db_remove_abandoned_timeout`, `db_log_abandoned`, `db_max_idle` and
+`db_validationQuery`. Debian upgrades leave those overrides in place. You can
+remove them after the rollback window. The new `db_min_idle` (default 0) sets
+the minimum number of idle connections. A busy pool can retain up to
+`db_max_active` idle connections. HikariCP validates connections using JDBC.
+Set `db_test_on_borrow=true` to request an extra check on every checkout.
+
+**Leak warnings.** The web pool logs a possible leak after a checkout lasts
+`db_leak_detection_threshold_ms` milliseconds (default 60000, 0 disables
+warnings). A long report may trigger a warning and still finish normally.
+If warnings persist and callers time out, check the allocation stack and fix
+the missing close. A leak can occupy a slot until cleanup or pool shutdown.
+
+**Custom Java and JSP code.** Rebuild extensions that use
+`OscarTrackingBasicDataSource`, its public `debugMap` field or Commons DBCP.
+Use `javax.sql.DataSource` for JDBC access. `CarlosDataSource` provides
+`isConnectionTracked(connection)` for membership and `trackedConnectionCount()`
+for the current count. For a diagnostic snapshot with acquisition traces, enable
+`db_capture_acquisition_traces=true` before calling `logDebugMapToError()`.
+Code that used `synchronized (debugMap)` for its own shared state must use its own lock.
 
 MariaDB Connector/J 3.5.11 replaces MySQL Connector/J. The compatibility adapter
 accepts legacy driver names and MySQL-style URLs, including those still produced

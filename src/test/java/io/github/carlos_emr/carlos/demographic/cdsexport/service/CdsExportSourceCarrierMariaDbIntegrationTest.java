@@ -70,7 +70,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -108,7 +108,7 @@ class CdsExportSourceCarrierMariaDbIntegrationTest {
 
     private static final String HASH = "a".repeat(64), PATIENT_KEY = "b".repeat(64);
     @TempDir Path directory;
-    private BasicDataSource source;
+    private CarlosDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
     private TransactionTemplate read, write;
@@ -127,7 +127,7 @@ class CdsExportSourceCarrierMariaDbIntegrationTest {
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?")
                 || !"true".equals(properties.getProperty("ownedDisposableDatabase")))
             throw new IllegalArgumentException("Owned CDS database required");
-        source = new BasicDataSource();
+        source = new CarlosDataSource();
         source.setMaxTotal(4);
         source.setUrl(properties.getProperty("jdbcUrl"));
         source.setUsername(properties.getProperty("jdbcUser"));

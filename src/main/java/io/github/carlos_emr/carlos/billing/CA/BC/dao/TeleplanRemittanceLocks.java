@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
@@ -11,7 +12,6 @@ import java.util.Locale;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.commons.dbcp2.BasicDataSource;
 import org.hibernate.ConnectionReleaseMode;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -104,13 +104,12 @@ public final class TeleplanRemittanceLocks implements TransactionSynchronization
 
     // Never return a session that might still own locks to the pool.
     private void discard() {
-        if (source instanceof BasicDataSource pool) {
-            try {
-                pool.invalidateConnection(connection);
+        try {
+            if (CarlosDataSource.tryEvictFromPool(source, connection)) {
                 return;
-            } catch (IllegalStateException failure) {
-                MiscUtils.getLogger().error("Could not invalidate remittance connection", failure);
             }
+        } catch (IllegalStateException failure) {
+            MiscUtils.getLogger().error("Could not invalidate remittance connection", failure);
         }
         try {
             connection.abort(Runnable::run);

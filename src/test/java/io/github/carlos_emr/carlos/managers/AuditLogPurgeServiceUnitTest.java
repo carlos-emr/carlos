@@ -161,7 +161,7 @@ class AuditLogPurgeServiceUnitTest {
 
     @Test
     void shouldPreservePrimaryFailureAndAbortConnection_whenRollbackAndPoolInvalidationFail() throws Exception {
-        var pool = mock(org.apache.commons.dbcp2.BasicDataSource.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         SQLException rollback = new SQLException("Synthetic rollback failure");
         IllegalStateException invalidation = new IllegalStateException("Synthetic invalidation failure");
@@ -180,7 +180,7 @@ class AuditLogPurgeServiceUnitTest {
 
     @Test
     void shouldRetainEveryCleanupError_whenPoolInvalidationAndAbortAlsoFail() throws Exception {
-        var pool = mock(org.apache.commons.dbcp2.BasicDataSource.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         SQLException rollback = new SQLException("Synthetic rollback failure");
         IllegalStateException invalidation = new IllegalStateException("Synthetic invalidation failure");
@@ -196,7 +196,7 @@ class AuditLogPurgeServiceUnitTest {
 
     @Test
     void shouldInvalidatePooledConnection_whenCleanupFailsAfterAnOtherwiseSuccessfulOperation() throws Exception {
-        var pool = mock(org.apache.commons.dbcp2.BasicDataSource.class);
+        var pool = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
         Connection connection = mock(Connection.class);
         SQLException rollback = new SQLException("Synthetic rollback failure");
         doThrow(rollback).when(connection).rollback();
@@ -216,6 +216,20 @@ class AuditLogPurgeServiceUnitTest {
         var cleanup = new AuditLogPurgeService(source).new PurgeSession(connection, "serial", "witness");
         cleanup.transactional = true;
         assertThatThrownBy(cleanup::close).isSameAs(rollback);
+        verify(connection).abort(any());
+    }
+
+    @Test
+    void shouldAbortWrappedConnection_whenRawHikariDataSourceCannotEvictNonProxy() throws Exception {
+        var rawHikari = mock(com.zaxxer.hikari.HikariDataSource.class);
+        when(rawHikari.isClosed()).thenReturn(false);
+        Connection connection = mock(Connection.class);
+        SQLException rollback = new SQLException("Synthetic rollback failure");
+        doThrow(rollback).when(connection).rollback();
+        var cleanup = new AuditLogPurgeService(rawHikari).new PurgeSession(connection, "serial", "witness");
+        cleanup.transactional = true;
+        assertThatThrownBy(cleanup::close).isSameAs(rollback);
+        verify(rawHikari, never()).evictConnection(any());
         verify(connection).abort(any());
     }
 

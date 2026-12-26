@@ -157,10 +157,7 @@ class CdsJdbcAdmissionGuardUnitTest {
         verify(raw, never()).prepareStatement(anyString());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"latin1", "utf8mb3"})
-    void shouldRefuseLossySessionCharset_withTheVerifiedUtf8Driver(String charset)
-            throws Exception {
+    private static Connection metadataDriver(String sqlMode, String charset) throws SQLException {
         Connection raw = mock(Connection.class);
         when(raw.isWrapperFor(org.mariadb.jdbc.Connection.class)).thenReturn(true);
         Statement query = mock(Statement.class);
@@ -168,10 +165,18 @@ class CdsJdbcAdmissionGuardUnitTest {
         when(raw.createStatement()).thenReturn(query);
         when(query.executeQuery(anyString())).thenReturn(rows);
         when(rows.next()).thenReturn(true);
-        when(rows.getString(1)).thenReturn("STRICT_ALL_TABLES");
+        when(rows.getString(1)).thenReturn(sqlMode);
         when(rows.getString(2)).thenReturn(charset);
         when(rows.getString(3)).thenReturn(charset);
         when(rows.getString(4)).thenReturn(charset);
+        return raw;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"latin1", "utf8mb3"})
+    void shouldRefuseLossySessionCharset_withTheVerifiedUtf8Driver(String charset)
+            throws Exception {
+        Connection raw = metadataDriver("STRICT_ALL_TABLES", charset);
         Connection guarded = CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
         assertThatThrownBy(
                         () ->
@@ -185,22 +190,78 @@ class CdsJdbcAdmissionGuardUnitTest {
     @Test
     void shouldAllowUtf8mb4Metadata_whenTheShippedDriverAndStrictSessionAreVerified()
             throws Exception {
-        Connection raw = mock(Connection.class);
-        when(raw.isWrapperFor(org.mariadb.jdbc.Connection.class)).thenReturn(true);
-        Statement query = mock(Statement.class);
-        java.sql.ResultSet rows = mock(java.sql.ResultSet.class);
-        when(raw.createStatement()).thenReturn(query);
-        when(query.executeQuery(anyString())).thenReturn(rows);
-        when(rows.next()).thenReturn(true);
-        when(rows.getString(1)).thenReturn("STRICT_ALL_TABLES");
-        when(rows.getString(2)).thenReturn("utf8mb4");
-        when(rows.getString(3)).thenReturn("utf8mb4");
-        when(rows.getString(4)).thenReturn("utf8mb4");
+        Connection raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
         String sql = "UPDATE cds_import_run SET operator=? WHERE id=?";
         var prepared = mock(java.sql.PreparedStatement.class);
         when(raw.prepareStatement(sql)).thenReturn(prepared);
         assertThat(CdsJdbcAdmissionGuard.wrapMetadataOnly(raw).prepareStatement(sql)).isNotNull();
         verify(raw).prepareStatement(sql);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReturnTheOwner_fromStatementAndMetadataBackReferences(boolean pooled)
+            throws Exception {
+        var raw = mock(Connection.class);
+        var lease = mock(Connection.class);
+        when(raw.createStatement()).thenReturn(mock(Statement.class));
+        when(raw.getMetaData()).thenReturn(mock(java.sql.DatabaseMetaData.class));
+        var state = new CdsJdbcAdmissionState("fixture");
+        var guarded = pooled ? CdsJdbcAdmissionGuard.wrapPooled(raw, state, lease)
+                : CdsJdbcAdmissionGuard.wrap(raw, state);
+        try (var statement = guarded.createStatement()) {
+            assertThat(statement.getConnection()).isSameAs(pooled ? lease : guarded);
+            assertThat(guarded.getMetaData().getConnection()).isSameAs(pooled ? lease : guarded);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDiscardTheOwner_whenImplicitMetadataCommitFails(boolean pooled) throws Exception {
+        var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
+        var lease = mock(Connection.class);
+        var failure = new SQLException("commit failed", "HY000");
+        when(raw.getAutoCommit()).thenReturn(true, false);
+        doThrow(failure).when(raw).commit();
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = pooled ? CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease)
+                : CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
+        try (var update = guarded.prepareStatement(sql)) {
+            assertThatThrownBy(update::executeUpdate).isSameAs(failure);
+        }
+        verify(raw).rollback();
+        verify(raw, never()).setAutoCommit(true);
+        verify(raw, pooled ? never() : times(1)).close();
+        verify(lease, pooled ? times(1) : never()).abort(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAbortTheOwner_whenSqlModeRestoreFailsAfterCommit(boolean pooled) throws Exception {
+        var raw = metadataDriver("", "utf8mb4");
+        var lease = mock(Connection.class);
+        var mode = mock(java.sql.PreparedStatement.class);
+        var failure = new SQLException("restore failed", "HY000");
+        when(raw.prepareStatement("SET SESSION sql_mode=?")).thenReturn(mode);
+        when(mode.executeUpdate()).thenReturn(0).thenThrow(failure);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = pooled ? CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease)
+                : CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
+        try (var update = guarded.prepareStatement(sql)) {
+            update.executeUpdate();
+            assertThatThrownBy(guarded::commit)
+                    .isInstanceOfSatisfying(SQLException.class,
+                            error -> assertThat(error.getSQLState()).isEqualTo("08007"))
+                    .hasCause(failure);
+        }
+        var order = inOrder(mode, raw);
+        order.verify(mode).setString(1, "STRICT_ALL_TABLES");
+        order.verify(raw).commit();
+        order.verify(mode).setString(1, "");
+        verify(lease, pooled ? times(1) : never()).abort(any());
+        verify(raw, pooled ? never() : times(1)).abort(any());
     }
 
     @ParameterizedTest

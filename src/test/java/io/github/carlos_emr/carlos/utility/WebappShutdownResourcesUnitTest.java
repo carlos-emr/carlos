@@ -224,7 +224,7 @@ public class WebappShutdownResourcesUnitTest {
         };
 
         try (MockedStatic<DbConnectionFilter> dbConnections = mockStatic(DbConnectionFilter.class);
-             MockedStatic<OscarTrackingBasicDataSource> tracking = mockStatic(OscarTrackingBasicDataSource.class);
+             MockedStatic<CarlosDataSource> tracking = mockStatic(CarlosDataSource.class);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class);
              MockedStatic<DroolsShutdownResources> droolsShutdown = mockStatic(DroolsShutdownResources.class);
              MockedStatic<QueueCache> queueCache = mockStatic(QueueCache.class)) {
@@ -237,7 +237,7 @@ public class WebappShutdownResourcesUnitTest {
             assertThat(report.results().stream().filter(result -> result.step()
                     == WebappShutdownResources.ShutdownStep.DB_THREAD_RESOURCES).findFirst().orElseThrow().successful()).isFalse();
             assertThat(report.failureCount()).isEqualTo(1);
-            tracking.verify(OscarTrackingBasicDataSource::clearTrackingState);
+            tracking.verify(CarlosDataSource::clearTrackingState);
             logAction.verify(LogAction::shutdownExecutorService);
             droolsShutdown.verify(DroolsShutdownResources::shutdownExecutors);
             queueCache.verify(QueueCache::shutdownSharedTimer);
@@ -248,7 +248,7 @@ public class WebappShutdownResourcesUnitTest {
     void shouldStopDatabaseProducers_beforeClosingTrackedConnections() {
         java.util.List<String> calls = new java.util.ArrayList<>();
         try (MockedStatic<DbConnectionFilter> db = mockStatic(DbConnectionFilter.class);
-             MockedStatic<OscarTrackingBasicDataSource> tracking = mockStatic(OscarTrackingBasicDataSource.class);
+             MockedStatic<CarlosDataSource> tracking = mockStatic(CarlosDataSource.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class);
              MockedStatic<DroolsShutdownResources> drools = mockStatic(DroolsShutdownResources.class);
              MockedStatic<QueueCache> queues = mockStatic(QueueCache.class)) {
@@ -256,7 +256,7 @@ public class WebappShutdownResourcesUnitTest {
             drools.when(DroolsShutdownResources::shutdownExecutors).thenAnswer(call -> { calls.add("drools"); return 0; });
             queues.when(QueueCache::shutdownSharedTimer).thenAnswer(call -> { calls.add("queue"); return null; });
             db.when(DbConnectionFilter::releaseAllThreadDbResources).thenAnswer(call -> { calls.add("db"); return null; });
-            tracking.when(OscarTrackingBasicDataSource::clearTrackingState).thenAnswer(call -> { calls.add("tracking"); return null; });
+            tracking.when(CarlosDataSource::clearTrackingState).thenAnswer(call -> { calls.add("tracking"); return null; });
 
             WebappShutdownResources.releaseForContext(new ClassLoader(null) { });
 
