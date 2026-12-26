@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "41f221d69010400ef64f0718ee845f52c0311fd9",
+  "comparisonSha256": "0bd88e01a2055e1d7da1a6dd08f7fedfdc6469d2d8803b257a455f6d40c7d991",
+  "baselineCommit": "9f9afcdcb8045dfec7854c9c1bfd2ce218fd3312",
+  "baselineSourceTree": "41f221d69010400ef64f0718ee845f52c0311fd9",
+  "baselineReportSha256": "3c8c6e9bb5744477d4c040ee165231bc78396b088d0ecbd1cbe312a0314560f4",
+  "baselineLane": "focused H2/JDBC JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 752,
+      "lines": 82.18085106382979,
+      "instructions": 76.08060747663552,
+      "branches": 73.89033942558747,
+      "sourceBlob": "0e5105d2475f73e66029dbcf7d2caaa118bb1536"
+    }
+  }
+}
