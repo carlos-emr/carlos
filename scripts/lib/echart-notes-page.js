@@ -154,10 +154,23 @@ async function openChart(browser, answers) {
   page.on('console', message => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text());
   });
-  page.on('dialog', dialog => {
+  let closing = false;
+  page.on('dialog', async dialog => {
     dialogs.push(dialog.message());
-    return answers.confirm === false ? dialog.dismiss() : dialog.accept();
+    try {
+      await (answers.confirm === false ? dialog.dismiss() : dialog.accept());
+    } catch (error) {
+      if (!closing) throw error;
+    }
   });
+  // Closing cuts off a request that is still running, and the page reports that with an alert. Neither the alert nor
+  // the stand-in server's late answer can reach the closed page; outside a test, Node would fail the whole file for it.
+  const close = page.close.bind(page);
+  page.close = async () => {
+    closing = true;
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+    await close();
+  };
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     const file = path.join(WEB, url.pathname);
